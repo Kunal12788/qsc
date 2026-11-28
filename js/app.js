@@ -1731,9 +1731,46 @@
     `;
   }
 
+  // Thermal-optimized QR Mask Scorer: minimizes trapped 1x1 white holes and vertical Y-bleed trails on 203 DPI TSC printheads
+  function scoreThermalQrMask(qrInstance) {
+    const n = qrInstance.getModuleCount();
+    let dark = 0;
+    let trappedHoles = 0;
+    let cappedPockets = 0;
+    let yBleed = 0;
+    let isolatedDark = 0;
+    const inFinderZone = (r, c) =>
+      (r <= 8 && c <= 8) || (r <= 8 && c >= n - 8) || (r >= n - 8 && c <= 8);
+
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const isD = qrInstance.isDark(r, c);
+        if (isD) dark++;
+        if (inFinderZone(r, c)) continue;
+        if (!isD && r > 0 && c > 0 && r < n - 1 && c < n - 1) {
+          const u = qrInstance.isDark(r - 1, c);
+          const d = qrInstance.isDark(r + 1, c);
+          const l = qrInstance.isDark(r, c - 1);
+          const rt = qrInstance.isDark(r, c + 1);
+          if (u && d && l && rt) trappedHoles++;
+          else if (u && l && rt) cappedPockets++;
+          if (u && r > 1 && qrInstance.isDark(r - 2, c)) yBleed++;
+        } else if (isD && r > 0 && c > 0 && r < n - 1 && c < n - 1) {
+          if (!qrInstance.isDark(r - 1, c) && !qrInstance.isDark(r + 1, c) && !qrInstance.isDark(r, c - 1) && !qrInstance.isDark(r, c + 1)) {
+            isolatedDark++;
+          }
+        }
+      }
+    }
+    const darkRatio = dark / (n * n);
+    const excessDark = Math.max(0, darkRatio - 0.48);
+    return (trappedHoles * 100) + (cappedPockets * 25) + (yBleed * 10) + (isolatedDark * 8) + (excessDark * 200) + (darkRatio * 20);
+  }
+
   function createTagQrMatrix(text) {
     const cleanText = String(text || '45GNA3/Q1').trim();
     const isAlnum = /^[0-9A-Z $%*+\-./:]+$/.test(cleanText);
+    let firstValid = null;
     for (const ecc of ['M', 'L']) {
       try {
         const qr = qrcode(0, ecc);
@@ -1742,29 +1779,62 @@
         } else {
           qr.addData(cleanText);
         }
-        qr.make();
-        return qr;
+        qr.make(scoreThermalQrMask);
+        if (!firstValid) firstValid = qr;
+        // Prefer simplest open Version 1 (21x21, no alignment box) over denser Version 2 (25x25)
+        if (qr.getModuleCount() <= 21) return qr;
       } catch (eTry) {}
     }
+    if (firstValid) return firstValid;
     const fallbackQr = qrcode(0, 'L');
     fallbackQr.addData(cleanText);
-    fallbackQr.make();
+    fallbackQr.make(scoreThermalQrMask);
     return fallbackQr;
   }
 
   function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal) {
     const cleanField = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z $%*+\-./:]/g, ' ').replace(/\s+/g, ' ').trim();
-    // Compact YY format & trailing 916/925 keeps payload <= 38 Alphanumeric chars -> large crisp 25x25 Version 2 ECC M grid
-    const shortDate = cleanField(dateStr).replace(/^(\d{2}-\d{2})-20(\d{2})$/, '$1-$2');
-    const shortPurity = cleanField(purityVal).replace(/^22K\s*/, '');
-    return [
-      cleanField(huidStr),
-      ...(showTagNo && tagNoStr ? [cleanField(tagNoStr)] : []),
-      shortDate,
-      cleanField(articleVal),
-      shortPurity,
-      cleanField(grossVal)
-    ].filter(Boolean).join('/');
+    // HUID/TAGNO/PURITY/WEIGHT <= 20 chars encodes into clean 21x21 Version 1 ECC M (5x5 dot open squares @ 203 DPI)
+    const h = cleanField(huidStr);
+    const t = showTagNo && tagNoStr ? cleanField(tagNoStr) : '';
+    const p = cleanField(purityVal).replace(/^22K\s*/i, '').replace(/\s+/g, '');
+    const wRaw = cleanField(grossVal);
+    const wNoUnit = wRaw.replace(/G$/i, '');
+    const full = [h, ...(t ? [t] : []), p, wNoUnit].filter(Boolean).join('/');
+    if (full.length <= 25) return full;
+    return [h, ...(t ? [t] : []), wNoUnit].filter(Boolean).join('/');
+  }
+
+  function renderCrispQrPngDataUrl(qr, cellPx, quietPx = 0) {
+    try {
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+      const mods = qr.getModuleCount();
+      const dim = (mods * cellPx) + (quietPx * 2);
+      const canvas = document.createElement('canvas');
+      if (!canvas || typeof canvas.getContext !== 'function') return null;
+      canvas.width = dim;
+      canvas.height = dim;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, dim, dim);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < mods; r++) {
+        let c = 0;
+        while (c < mods) {
+          if (qr.isDark(r, c)) {
+            const startC = c;
+            while (c < mods && qr.isDark(r, c)) c++;
+            ctx.fillRect(quietPx + startC * cellPx, quietPx + r * cellPx, (c - startC) * cellPx, cellPx);
+          } else {
+            c++;
+          }
+        }
+      }
+      return canvas.toDataURL('image/png');
+    } catch (e) {
+      return null;
+    }
   }
 
   function generateQrCodeSvg(text, size = 64, opts = {}) {
@@ -3284,15 +3354,29 @@
         const dataPt = (baseDataPt * fontScaleFactor).toFixed(2);
         const qrFooterPt = dataPt;
 
-        // Snap inner QR matrix size to exact 0.125mm integer dot multiples (25 * 0.500mm = 12.500mm on 50x15mm tags)
-        let modCountHtml = 25;
-        if (typeof qrcode === 'function') {
-          try { modCountHtml = createTagQrMatrix(qrPayload).getModuleCount(); } catch (eM) {}
+        // Render 21x21 Version 1 QR locked to exact thermal printhead dot multiple (~12.5-13.1mm physical size)
+        // Use 1:1 binary PNG on direct browser print (eliminates Chrome 96-DPI fractional anti-aliasing grains!) while keeping SVG for New Tab preview
+        const activeDpm = typeof getTsplPrinterConfig === 'function' ? getTsplPrinterConfig().dpm : 8;
+        const deviceDotMm = 1 / activeDpm;
+        let qrVisualHtml = '';
+        if (incQr) {
+          let qrObj = null;
+          let modCountHtml = 21;
+          if (typeof qrcode === 'function') {
+            try {
+              qrObj = createTagQrMatrix(qrPayload);
+              modCountHtml = qrObj.getModuleCount();
+            } catch (eM) {}
+          }
+          const availQrMm = Math.max(6.0, Math.min(hMm - 1.7, tailWMm - 4.0));
+          const dotsPerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * deviceDotMm)));
+          const exactMatrixMm = Number((dotsPerMod * modCountHtml * deviceDotMm).toFixed(3));
+          const exactPx = dotsPerMod * modCountHtml;
+          const qrPng = (!forNewTab && qrObj) ? renderCrispQrPngDataUrl(qrObj, dotsPerMod, 0) : null;
+          qrVisualHtml = qrPng
+            ? `<img src="${qrPng}" width="${exactPx}" height="${exactPx}" alt="QR" style="width:${exactMatrixMm}mm;height:${exactMatrixMm}mm;display:block;image-rendering:pixelated;-ms-interpolation-mode:nearest-neighbor;" />`
+            : generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
         }
-        const availQrMm = Math.max(6.0, Math.min(hMm - 2.0, tailWMm - 4.0));
-        const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * 0.125)));
-        const exactMatrixMm = Number((dots203PerMod * modCountHtml * 0.125).toFixed(3));
-        const qrSvg = incQr ? generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm }) : '';
 
         return `
           <div class="print-tag tag-split-mode" style="width:${wMm}mm; height:${hMm}mm; max-width:${wMm}mm; max-height:${hMm}mm; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; padding-top:${padTopMm}mm; padding-bottom:${padBotMm}mm; padding-left:${padLeftMm}mm; padding-right:${padRightMm}mm; ${pageBreakCss} page-break-inside:avoid; break-inside:avoid; box-sizing:border-box; background:#ffffff; color:#000000; overflow:hidden; font-family:Arial,Helvetica,sans-serif; font-weight:400; text-rendering:geometricPrecision;">
@@ -3322,8 +3406,8 @@
                   <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap; color:#000000;">
                     ${escapeHtmlStr(huidStr)}
                   </div>
-                  <div style="display:flex; align-items:center; justify-content:center; padding:0.5mm; flex-shrink:0; background:#ffffff;">
-                    ${qrSvg}
+                  <div style="display:flex; align-items:center; justify-content:center; padding:0.35mm; flex-shrink:0; background:#ffffff;">
+                    ${qrVisualHtml}
                   </div>
                 </div>
               ` : `<div style="width:${tailWMm}mm; height:100%;"></div>`}
@@ -3341,14 +3425,27 @@
         const compactMetaPt = dataPt;
         const qrFooterPt = dataPt;
 
-        let modCountCompact = 25;
-        if (typeof qrcode === 'function') {
-          try { modCountCompact = createTagQrMatrix(qrPayload).getModuleCount(); } catch (eM) {}
+        const activeDpmC = typeof getTsplPrinterConfig === 'function' ? getTsplPrinterConfig().dpm : 8;
+        const deviceDotMmC = 1 / activeDpmC;
+        let qrCompactHtml = '';
+        if (incQr) {
+          let qrObjC = null;
+          let modCountCompact = 21;
+          if (typeof qrcode === 'function') {
+            try {
+              qrObjC = createTagQrMatrix(qrPayload);
+              modCountCompact = qrObjC.getModuleCount();
+            } catch (eM) {}
+          }
+          const availQrMm = Math.max(6.0, Math.min(hMm - 1.5, (usableW * 0.49) - 3.6));
+          const dotsPerModC = Math.max(2, Math.floor(availQrMm / (modCountCompact * deviceDotMmC)));
+          const exactMatrixMm = Number((dotsPerModC * modCountCompact * deviceDotMmC).toFixed(3));
+          const exactPxC = dotsPerModC * modCountCompact;
+          const qrPngC = (!forNewTab && qrObjC) ? renderCrispQrPngDataUrl(qrObjC, dotsPerModC, 0) : null;
+          qrCompactHtml = qrPngC
+            ? `<img src="${qrPngC}" width="${exactPxC}" height="${exactPxC}" alt="QR" style="width:${exactMatrixMm}mm;height:${exactMatrixMm}mm;display:block;image-rendering:pixelated;-ms-interpolation-mode:nearest-neighbor;" />`
+            : generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
         }
-        const availQrMm = Math.max(6.0, Math.min(hMm - 1.6, (usableW * 0.49) - 3.6));
-        const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountCompact * 0.125)));
-        const exactMatrixMm = Number((dots203PerMod * modCountCompact * 0.125).toFixed(3));
-        const qrSvg = incQr ? generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm }) : '';
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
 
         return `
@@ -3371,8 +3468,8 @@
                 <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap;">
                   ${escapeHtmlStr(huidStr)}
                 </div>
-                <div style="display:flex; align-items:center; justify-content:center; padding:0.4mm; flex-shrink:0; background:#ffffff;">
-                  ${qrSvg}
+                <div style="display:flex; align-items:center; justify-content:center; padding:0.35mm; flex-shrink:0; background:#ffffff;">
+                  ${qrCompactHtml}
                 </div>
               </div>
             ` : '<div style="width:100%; height:100%;"></div>'}
@@ -4189,26 +4286,29 @@
         }
       });
 
-      // Large 12.50mm Hardware QRCODE on Right Half (25x25 Alphanumeric ECC M, 0.50mm solid modules + >=1.25mm quiet zone)
+      // Open 21x21 Version 1 Hardware QRCODE on Right Half (5x5 dot squares = 0.625mm @ 203 DPI -> ~13.1mm physical size)
       if (incQr) {
         const totalTagHDots = Math.round(hMm * dpm);
-        const qrQuietDots = Math.max(4, Math.round(1.1 * dpm));
+        const qrQuietDots = Math.max(4, Math.round(0.85 * dpm));
         const capFontPt = tsplFontPt;
         const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
-        const huidGapDots = Math.max(6, Math.round(1.0 * dpm));
+        const huidGapDots = Math.max(5, Math.round(0.9 * dpm));
         const huidReserveDots = huidGlyphThick + huidGapDots;
         const qrAvailH = Math.max(40, totalTagHDots - (qrQuietDots * 2));
         const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrQuietDots), qrAvailH);
 
-        // Concise Alphanumeric string -> 25x25 Version 2 ECC M: larger 0.50mm modules (cellSize=4 @ 203 DPI -> 12.50mm!)
+        // Concise HUID/TAGNO/PURITY/WEIGHT string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, easiest for TSC printer!)
         const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
-        let modCount = 25;
+        let modCount = 21;
+        let selectedMask = null;
         if (typeof qrcode === 'function') {
           try {
-            modCount = Math.max(21, createTagQrMatrix(qrStr).getModuleCount());
+            const qrProbe = createTagQrMatrix(qrStr);
+            modCount = Math.max(21, qrProbe.getModuleCount());
+            if (qrProbe._selectedMask !== undefined) selectedMask = qrProbe._selectedMask;
           } catch (eM) {}
         }
-        const cellSize = Math.max(2, Math.min(dpm === 12 ? 6 : 4, Math.floor(qrBoxDots / modCount)));
+        const cellSize = Math.max(2, Math.min(dpm === 12 ? 7 : 5, Math.floor(qrBoxDots / modCount)));
         const approxQrSize = cellSize * modCount;
         const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - qrQuietDots);
         const qrY = Math.max(qrQuietDots, Math.floor((totalTagHDots - approxQrSize) / 2));

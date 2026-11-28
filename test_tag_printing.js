@@ -189,8 +189,9 @@ assert(!defaultDoc.includes('ARTICLE:'), 'ARTICLE: text label must be removed fr
 assert(!defaultDoc.includes('HUID NUMBER:'), 'HUID NUMBER and its number must be removed from left details');
 assert(defaultDoc.includes('font-size:8.00pt'), 'WITH Net Weight tag must use 8.00pt font size');
 assert(defaultDoc.includes('font-weight:400') && !defaultDoc.includes('font-weight:800') && !defaultDoc.includes('font-weight:900'), 'Tag text must NOT be bold (font-weight:400)');
-assert(!defaultDoc.includes('<img src="data:image/png'), 'Website print document must use pure native vector HTML+SVG rather than downscaled PNG');
-assert(defaultDoc.includes('width="12.5mm"') || defaultDoc.includes('12.5mm'), 'QR SVG must snap cleanly to exact 12.50mm (4 dots/mod @ 203 DPI)');
+assert(!defaultDoc.includes('class="print-tag tag-split-mode" style="width:50mm; height:15mm; max-width:50mm; max-height:15mm; margin:0; padding:0;'), 'Left details text must stay pure native vector HTML rather than whole-tag bitmap');
+assert(defaultDoc.includes('viewBox="0 0 21 21"'), 'Simpler QR pattern must encode into clean Version 1 (21x21) matrix');
+assert(defaultDoc.includes('13.125mm') || defaultDoc.includes('12.5mm'), 'QR code size must stay locked around 12.5-13.125mm (5 dots/mod @ 203 DPI)');
 assert(defaultDoc.includes('justify-content:flex-end'), 'QR code container must align to right side with minimal margin');
 assert(defaultDoc.includes('writing-mode:vertical-rl'), 'HUID must render vertically before the QR code');
 assert(!defaultDoc.includes('SCAN QR'), 'SCAN QR should be removed from right half');
@@ -202,6 +203,7 @@ const grossOnlyDoc = window.buildTagPrintDocument(false);
 assert(grossOnlyDoc.includes('GROSS WEIGHT:'), 'Missing GROSS WEIGHT in Gross Only mode');
 assert(!grossOnlyDoc.includes('NET WEIGHT:'), 'NET WEIGHT must not appear in Gross Weight Only mode');
 assert(grossOnlyDoc.includes('font-size:8.00pt'), 'WITHOUT Net Weight tag must set all text font size to 8.00pt');
+assert(grossOnlyDoc.includes('viewBox="0 0 21 21"') && grossOnlyDoc.includes('13.125mm'), 'WITHOUT Net Weight must keep fixed-size ~13.125mm 21x21 open QR pattern');
 mockElements['tag-weight-both'].checked = true;
 mockElements['tag-weight-gross-only'].checked = false;
 // Test Without Tag No mode
@@ -324,7 +326,7 @@ assert(tsplWithTag.includes('DENSITY 8\r\n'), 'TSPL must use crisp balanced DENS
 assert(tsplWithTag.includes('CLS\r\n'), 'TSPL missing CLS command');
 assert(tsplWithTag.includes('TEXT '), 'TSPL missing TEXT command');
 assert(tsplWithTag.includes('QRCODE '), 'TSPL missing hardware QRCODE command');
-assert(/QRCODE \d+,\d+,[LM],[456],A,0,/.test(tsplWithTag), 'TSPL 25x25 Version 2 QR must print at large cellSize >= 4 (12.50mm) for easy camera scan');
+assert(/QRCODE \d+,\d+,[LM],[4567],A,0,/.test(tsplWithTag), 'TSPL 21x21 Version 1 QR must print at large cellSize >= 5 @ 203 DPI / 7 @ 300 DPI');
 assert(tsplWithTag.includes('"0",270,'), 'TSPL HUID must be rotated 270 deg vertically before QR code');
 assert(tsplWithTag.includes('Gold  Q'), 'TSPL WITH tag mode must include Date  Metal  Q... on same line');
 assert(tsplWithTag.includes('PRINT 1,1\r\n'), 'TSPL missing PRINT 1,1 command');
