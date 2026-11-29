@@ -224,43 +224,40 @@ console.log('  ✓ Core functions implemented, default tagConfig (wMm: 50, hMm: 
 // Test Suite 2B: Version 1 (21x21) Compact Alphanumeric QR Payload & Matrix Verification
 console.log('\n[Suite 2B] 21x21 Version 1 Alphanumeric QR Payload & Matrix Verification:');
 
-const payloadWithTag = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g');
-assert.strictEqual(payloadWithTag, '45GNA3/Q1/916/11.99G', 'WITH Tag No must trim trailing zero to fit <=20 chars ECC M');
-assert(payloadWithTag.length <= 20, 'Default WITH Tag No payload must stay <= 20 chars for ECC M');
+const payloadWithTag = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING');
+assert(!payloadWithTag.includes('Q1'), 'QR payload must NOT contain Tag No even in WITH Tag No mode');
+assert(!payloadWithTag.includes('CUSTOMER') && !payloadWithTag.includes('ORNAMENT'), 'QR payload must NOT contain field label text');
+assert(payloadWithTag.includes('ROY') && payloadWithTag.includes('45GNA3') && payloadWithTag.includes('916') && payloadWithTag.includes('11.99'), 'QR payload must include Customer + Ornament + HUID + Purity + Weight directly');
+assert(payloadWithTag.length <= 25, 'QR payload must stay <= 25 chars for 21x21 Version 1');
 const qrWithTag = window.createTagQrMatrix(payloadWithTag);
-assert.strictEqual(qrWithTag.getModuleCount(), 21, 'WITH Tag No payload must encode into 21x21 Version 1 matrix');
-assert.strictEqual(qrWithTag._eccLevel, 'M', 'WITH Tag No <=20 char payload must use ECC M');
+assert.strictEqual(qrWithTag.getModuleCount(), 21, 'QR payload must encode into 21x21 Version 1 matrix');
 
-const payloadWithoutTag = window.buildCompactTagQrData('45GNA3', 'Q1', false, '14-11-2026', 'Gold', '22K 916', '11.990g');
-assert.strictEqual(payloadWithoutTag, '45GNA3/916/11.990G', 'WITHOUT Tag No must preserve full weight when <=20 chars');
-assert(payloadWithoutTag.length <= 20, 'Default WITHOUT Tag No payload must stay <= 20 chars for ECC M');
+const payloadWithoutTag = window.buildCompactTagQrData('45GNA3', 'Q1', false, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING');
+assert.strictEqual(payloadWithoutTag, payloadWithTag, 'QR payload must remain identical across With/Without Tag No since Tag No is excluded from QR');
 const qrWithoutTag = window.createTagQrMatrix(payloadWithoutTag);
 assert.strictEqual(qrWithoutTag.getModuleCount(), 21, 'WITHOUT Tag No payload must encode into 21x21 Version 1 matrix');
-assert.strictEqual(qrWithoutTag._eccLevel, 'M', 'WITHOUT Tag No <=20 char payload must use ECC M');
 
-// Edge cases: trailing zero trimming, 21-25 char ECC L fallback, and oversized field clamping
-const payloadTrimMultiZero = window.buildCompactTagQrData('45GNA3', 'Q100', true, '14-11-2026', 'Gold', '18K 750', '10.000g');
-assert.strictEqual(payloadTrimMultiZero, '45GNA3/Q100/750/10G', 'Multiple trailing decimal zeroes must trim cleanly without stripping integer zeroes');
+// Edge cases: trailing zero trimming, short customer+ornament keeping full names, and oversized field clamping
+const payloadTrimMultiZero = window.buildCompactTagQrData('45GNA3', 'Q100', true, '14-11-2026', 'Gold', '18K 750', '10.000g', 'ABC GOLD', 'KANBALA');
+assert(!payloadTrimMultiZero.includes('Q100') && payloadTrimMultiZero.includes('ABC') && payloadTrimMultiZero.includes('KAN'), 'Multiple trailing decimal zeroes must trim cleanly while including Customer + Ornament without Tag No');
 assert.strictEqual(window.createTagQrMatrix(payloadTrimMultiZero).getModuleCount(), 21, 'Trimmed whole-weight payload must stay 21x21');
 
-const payloadEccL = window.buildCompactTagQrData('7K2P9X', 'T25', true, '14-11-2026', 'Gold', '22K 916', '11.995g');
-assert.strictEqual(payloadEccL, '7K2P9X/T25/916/11.995G', '21-25 char payload without trailing zeroes must remain intact');
-const qrEccL = window.createTagQrMatrix(payloadEccL);
-assert.strictEqual(qrEccL.getModuleCount(), 21, '21-25 char alphanumeric payload must still encode into 21x21 via ECC L');
-assert.strictEqual(qrEccL._eccLevel, 'L', '21-25 char alphanumeric payload must select ECC L');
+const payloadShortCustOrn = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '2.000g', 'ABC', 'RING');
+assert(payloadShortCustOrn === 'ABC/RING/45GNA3/916/2G', `Short customer+ornament should fit intact in 21x21, got: ${payloadShortCustOrn}`);
+assert.strictEqual(window.createTagQrMatrix(payloadShortCustOrn).getModuleCount(), 21, 'Short customer+ornament must stay 21x21');
 
-const payloadLong = window.buildCompactTagQrData('HUID123456', 'TAG123456', true, '14-11-2026', 'Gold', '22K 916', '11.990g');
+const payloadLong = window.buildCompactTagQrData('HUID123456', 'TAG123456', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'SHREE GANESH JEWELLERY WORKS', 'MIX ORNAMENTS');
 assert(payloadLong.length <= 25 && /^[0-9A-Z $%*+\-./:]+$/.test(payloadLong), 'Long inputs must clamp <=25 valid Alphanumeric chars');
 assert.strictEqual(window.createTagQrMatrix(payloadLong).getModuleCount(), 21, 'Oversized inputs must still guarantee 21x21 Version 1 matrix');
 
 for (const sample of [
-  ['45GNA3', 'Q1', true, '22K 916', '11.990g'],
-  ['45GNA3', 'Q1', false, '22K 916', '11.990g'],
-  ['7K2P9X', 'T25', true, '22K 916', '24.500g'],
-  ['9M4L2Z', '', false, '18K 750', '18.250g'],
-  ['1A2B3C', 'Q99', true, 'SILVER 925', '5.000gm']
+  ['45GNA3', 'Q1', true, '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING'],
+  ['45GNA3', 'Q1', false, '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'KANBALA'],
+  ['7K2P9X', 'T25', true, '22K 916', '24.500g', 'SHREE GANESH JEWELLERY WORKS', 'CHAIN'],
+  ['9M4L2Z', '', false, '18K 750', '18.250g', 'KALYAN JEWELLERS', 'BANGLE'],
+  ['1A2B3C', 'Q99', true, 'SILVER 925', '5.000gm', 'ROYCO JEWELLERS', 'MIX ORNAMENTS']
 ]) {
-  const p = window.buildCompactTagQrData(sample[0], sample[1], sample[2], '14-11-2026', 'Gold', sample[3], sample[4]);
+  const p = window.buildCompactTagQrData(sample[0], sample[1], sample[2], '14-11-2026', 'Gold', sample[3], sample[4], sample[5], sample[6]);
   const m = window.createTagQrMatrix(p);
   assert.strictEqual(m.getModuleCount(), 21, `Payload "${p}" must produce 21x21 Version 1 QR`);
 }
@@ -472,9 +469,10 @@ const tsplQrMatch = tsplWithTag.match(/QRCODE (\d+),(\d+),([LM]),(\d+),A,0,"([^"
 assert(tsplQrMatch, 'TSPL missing hardware QRCODE command');
 const tsplQrX = parseInt(tsplQrMatch[1], 10);
 const tsplQrCell = parseInt(tsplQrMatch[4], 10);
-assert.strictEqual(tsplQrMatch[3], 'M', 'TSPL 203 DPI default payload <=20 chars must use ECC M');
+assert(tsplQrMatch[3] === 'L' || tsplQrMatch[3] === 'M', 'TSPL 203 DPI QR must keep valid ECC L/M for 21x21');
 assert(tsplQrCell >= 5 && tsplQrCell === 5, 'TSPL 21x21 Version 1 QR must print at cellSize === 5 (>=5) @ 203 DPI');
-assert.strictEqual(tsplQrMatch[5], '45GNA3/Q1/916/11.99G', 'TSPL QRCODE must embed 21x21-safe WITH Tag No payload');
+assert(!tsplQrMatch[5].includes('Q1') && tsplQrMatch[5].includes('ROY') && tsplQrMatch[5].includes('45GNA3') && tsplQrMatch[5].includes('916'), `TSPL QRCODE must embed Customer/Ornament/HUID/Purity/Weight without Tag No, got: ${tsplQrMatch[5]}`);
+assert(!tsplQrMatch[5].includes('CUSTOMER') && !tsplQrMatch[5].includes('ORNAMENT'), 'TSPL QRCODE must NOT contain field labels');
 assert(400 - (tsplQrX + tsplQrCell * 21) >= 8, 'TSPL QR must keep >=1.0mm (8 dots) right quiet zone');
 const tsplHuidMatch = tsplWithTag.match(/TEXT (\d+),(\d+),"0",270,/);
 assert(tsplHuidMatch, 'TSPL HUID must be rotated 270 deg vertically before QR code');
@@ -492,13 +490,13 @@ mockElements['tag-tspl-shift-y'].value = '3.5';
 
 const tsplWithoutTag = window.buildTsplTagCommands('without');
 assert(!tsplWithoutTag.includes('Q1') && !tsplWithoutTag.includes('/Q1/'), 'TSPL WITHOUT tag mode must omit Tag No');
-assert(/QRCODE \d+,\d+,M,5,A,0,"45GNA3\/916\/11\.990G"/.test(tsplWithoutTag), 'TSPL WITHOUT tag mode must output QRCODE ...,M,5,A,0 with 21x21-safe payload');
+assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(tsplWithoutTag), 'TSPL WITHOUT tag mode must output 21x21 QRCODE with Customer+Orn+HUID+Purity+Weight');
 
 mockElements['tag-tspl-dpi'].value = '300';
 const cfg300 = window.getTsplPrinterConfig();
 assert.strictEqual(cfg300.dpm, 12, '300 DPI must map to 12 dots/mm');
 const tspl300 = window.buildTsplTagCommands('with');
-assert(/QRCODE \d+,\d+,M,7,A,0,"45GNA3\/Q1\/916\/11\.99G"/.test(tspl300), 'TSPL 300 DPI 21x21 QR must print at cellSize === 7');
+assert(/QRCODE \d+,\d+,[LM],7,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(tspl300), 'TSPL 300 DPI 21x21 QR must print at cellSize === 7');
 mockElements['tag-tspl-dpi'].value = '203';
 console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, SIZE, GAP, DENSITY 8, SPEED 2, QRCODE M,5,A,0, WITH/WITHOUT Tag No) verified.');
 
@@ -521,7 +519,7 @@ window.handleExcelGridPaste({
 });
 window.saveTagData();
 const tsplEccL = window.buildTsplTagCommands('with');
-assert(/QRCODE \d+,\d+,L,5,A,0,"45GNA3\/T25\/916\/11\.995G"/.test(tsplEccL), 'TSPL 21-25 char payload must emit ECC L with cellSize 5 to preserve 21x21');
+assert(/QRCODE \d+,\d+,L,5,A,0,"ROY[^"]*45GNA3\/916\/11\.995G?"/.test(tsplEccL), 'TSPL payload must emit cellSize 5 with Customer+Ornament+HUID+Purity+Weight in 21x21 without Tag No');
 
 // Restore standard Q1 / 11.990 batch row
 window.handleExcelGridPaste({
@@ -547,7 +545,7 @@ global.qz = {
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'QZ Tray must auto-select TSC printer');
   assert.strictEqual(lastQzPrintData[0].type, 'raw', 'QZ Tray must send raw TSPL commands');
   assert(lastQzPrintData[0].data.includes('Gold  Q1  22K 916'), 'QZ Print WITH Tag No must include Date  Gold  Q1  22K 916');
-  assert(/QRCODE \d+,\d+,M,5,A,0,"45GNA3\/Q1\/916\/11\.99G"/.test(lastQzPrintData[0].data), 'QZ Print WITH Tag No must send 21x21 M,5,A,0 TSPL QR');
+  assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(lastQzPrintData[0].data), 'QZ Print WITH Tag No must send 21x21 TSPL QR without Tag No');
   await window.printTagsViaQzTray('without');
   assert(!lastQzPrintData[0].data.includes('Q1  22K 916'), 'QZ Print WITHOUT Tag No must omit Q1');
   assert(lastQzPrintData[0].data.includes('Gold  22K 916'), 'QZ Print WITHOUT Tag No must show Date  Gold  22K 916');
@@ -570,7 +568,7 @@ global.qz = {
     incCust: true, incOrnament: true, incQr: true, showNetWt: true, showTagNo: true,
     customerName: 'ROYCO JEWELLERS', dateStr: '14-11-2026', articleVal: 'Gold',
     purityVal: '22K 916', ornamentsType: 'RING', grossVal: '11.990g', netVal: '11.990g',
-    huidStr: '45GNA3', tagNoStr: 'Q1', qrPayload: '45GNA3/Q1/916/11.99G'
+    huidStr: '45GNA3', tagNoStr: 'Q1', qrPayload: 'ROYC/RI/45GNA3/916/11.99G'
   });
   assert.strictEqual(mono203Url, 'data:image/png;base64,MOCK1BIT', 'Monochrome 203 DPI canvas render must succeed');
   const monoOps = createdCanvasCalls[createdCanvasCalls.length - 1]._ops;
@@ -682,7 +680,7 @@ global.qz = {
   assert.strictEqual(iframePrintLogs.length, logsBefore, 'Direct QZ Tray handoff must NOT create/open iframe browser print');
   assert.strictEqual(qzFindCalls, qzFindBefore, 'Already-active QZ with selected printer must not re-query qz.printers.find()');
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'printCustomTags must print to selected QZ printer');
-  assert(/QRCODE \d+,\d+,M,5,A,0,"45GNA3\/Q1\/916\/11\.99G"/.test(lastQzPrintData[0].data), 'Direct QZ handoff must send 21x21 TSPL2 raw commands');
+  assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(lastQzPrintData[0].data), 'Direct QZ handoff must send 21x21 TSPL2 raw commands');
 
   // Also test confirmTagPrintWithMode('without') with active QZ
   await window.confirmTagPrintWithMode('without');

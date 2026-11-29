@@ -1794,46 +1794,74 @@
     return fallbackQr;
   }
 
-  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal) {
+  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName = '', ornamentsType = '') {
     const cleanField = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z $%*+\-./:]/g, ' ').replace(/\s+/g, ' ').trim();
-    // HUID/TAG/PURITY/WEIGHT <= 20 chars encodes into clean 21x21 Version 1 ECC M (5x5 dot open squares @ 203 DPI)
+    // Raw values only (no Tag No, no labels): CUSTOMER/ORNAMENT/HUID/PURITY/WEIGHT fitted cleanly inside 21x21 Version 1 (<=25 Alphanumeric chars)
     const h = cleanField(huidStr);
-    const t = showTagNo && tagNoStr ? cleanField(tagNoStr) : '';
     const pRaw = cleanField(purityVal);
     const pStripped = pRaw.replace(/^(?:\d+\s*K|SILVER|GOLD)\s*/i, '').replace(/\s+/g, '');
     const p = pStripped || pRaw.replace(/\s+/g, '');
     const wClean = cleanField(grossVal).replace(/\s+/g, '');
-    const wWithG = wClean
+    const wFull = wClean
       ? (/^\d+(?:\.\d+)?$/.test(wClean) ? `${wClean}G` : wClean.replace(/(GMS?|GM)$/i, 'G'))
       : '';
+    const wNoZero = wFull
+      ? wFull.replace(/(\.\d*?[1-9])0+(G?)$/, '$1$2').replace(/\.0+(G?)$/, '$1')
+      : '';
+    const wCompact = wNoZero.replace(/G$/i, '');
 
-    const buildPayload = (tagPart, purityPart, weightPart) =>
-      [h, tagPart, purityPart, weightPart].filter(Boolean).join('/');
+    const rawCust = String(customerName || '').replace(/\([^)]*\)/g, ' ');
+    const custWords = cleanField(rawCust).split(' ').filter(Boolean);
+    const custCoreWords = custWords.filter(w => !/^(JEWELLERS?|JEWELERS?|JEWELLERY|JEWELRY|WORKS|PVT|LTD|LIMITED|PRIVATE|ENTERPRISES|SONS|AND|BROTHERS|BROS)$/.test(w));
+    const custCore = (custCoreWords.length ? custCoreWords : custWords).join('') || cleanField(rawCust).replace(/\s+/g, '');
 
-    let result = buildPayload(t, p, wWithG);
-    if (result.length > 20 && wWithG) {
-      let wTrimmed = wWithG;
-      // Trim extra trailing decimal zeroes only if >20 chars so ECC M stays in 21x21 Version 1
-      while (result.length > 20 && /\.\d*0G?$/.test(wTrimmed)) {
-        wTrimmed = wTrimmed.replace(/0(G?)$/, '$1').replace(/\.0?(G?)$/, '$1');
-        result = buildPayload(t, p, wTrimmed);
+    const rawOrn = cleanField(ornamentsType).replace(/^MIX\s+/, 'MIX');
+    const ornCore = rawOrn.replace(/\s+/g, '');
+
+    const compose = (cStr, oStr, wStr) => [cStr, oStr, h, p, wStr].filter(Boolean).join('/');
+
+    // 1) Try full core Customer/Ornament + weight with G (fits 21x21 ECC M <=20 or ECC L <=25 when short)
+    let fullTry = compose(custCore, ornCore, wFull);
+    if (fullTry.length <= 25) return fullTry;
+    fullTry = compose(custCore, ornCore, wNoZero);
+    if (fullTry.length <= 25) return fullTry;
+    fullTry = compose(custCore, ornCore, wCompact);
+    if (fullTry.length <= 25) return fullTry;
+
+    // 2) Dynamically share remaining budget inside 25-char 21x21 ceiling between Customer Name & Ornament directly (no labels)
+    for (const wCand of [wNoZero, wCompact]) {
+      const tailParts = [h, p, wCand].filter(Boolean);
+      const tailLen = tailParts.join('/').length;
+      const slashOverhead = (custCore ? 1 : 0) + (ornCore ? 1 : 0) + (tailParts.length ? 1 : 0) - 1;
+      const rem = 25 - tailLen - Math.max(0, slashOverhead);
+      if (custCore && ornCore && rem >= 4) {
+        let ornLen = Math.min(ornCore.length, Math.max(2, Math.floor(rem * 0.42)));
+        let custLen = Math.min(custCore.length, Math.max(2, rem - ornLen));
+        const spare = rem - custLen - ornLen;
+        if (spare > 0) {
+          const addCust = Math.min(spare, custCore.length - custLen);
+          custLen += addCust;
+          ornLen = Math.min(ornCore.length, ornLen + (spare - addCust));
+        }
+        const fit = compose(custCore.slice(0, custLen), ornCore.slice(0, ornLen), wCand);
+        if (fit.length <= 25) return fit;
+      } else if (custCore && !ornCore && rem >= 2) {
+        const fit = compose(custCore.slice(0, rem), '', wCand);
+        if (fit.length <= 25) return fit;
+      } else if (!custCore && ornCore && rem >= 2) {
+        const fit = compose('', ornCore.slice(0, rem), wCand);
+        if (fit.length <= 25) return fit;
       }
     }
-    if (!result) return '45GNA3/Q1';
-    if (result.length <= 25) return result;
 
-    // Fallback for unusually long Tag/HUID values (>25 chars exceeds Version 1 ECC L)
-    const wTrimmedMax = wWithG
-      ? wWithG.replace(/(\.\d*?[1-9])0+(G?)$/, '$1$2').replace(/\.0+(G?)$/, '$1')
-      : '';
-    const wNoUnit = wTrimmedMax.replace(/G$/i, '');
-    const withoutG = buildPayload(t, p, wNoUnit);
-    if (withoutG.length <= 25) return withoutG;
-    const withoutPurity = buildPayload(t, '', wNoUnit);
+    // 3) Emergency clamp for unusually long HUIDs so QR strictly stays 21x21
+    const cMin = custCore ? custCore.slice(0, 3) : '';
+    const oMin = ornCore ? ornCore.slice(0, 2) : '';
+    const minimal = [cMin, oMin, h, p, wCompact].filter(Boolean).join('/');
+    if (minimal.length <= 25) return minimal;
+    const withoutPurity = [cMin, oMin, h, wCompact].filter(Boolean).join('/');
     if (withoutPurity.length <= 25) return withoutPurity;
-    const huidAndWeight = buildPayload('', '', wNoUnit);
-    if (huidAndWeight.length <= 25) return huidAndWeight;
-    return result.slice(0, 25);
+    return [cMin, oMin, h].filter(Boolean).join('/').slice(0, 25) || '45GNA3';
   }
 
   function renderCrispQrPngDataUrl(qr, cellPx, quietPx = 0) {
@@ -3137,8 +3165,8 @@
 
     const cleanArticle = articleVal.replace(purityVal, '').trim() || 'Gold';
 
-    // Concise Alphanumeric QR payload matching printed output (21x21 Version 1 open grid)
-    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal);
+    // Concise Alphanumeric QR payload matching printed output (Customer/Ornament/HUID/Purity/Weight, 21x21 Version 1)
+    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal, custName, ornamentVal);
 
     if (layout === 'split') {
       miniPreview.style.display = 'flex';
@@ -3344,8 +3372,8 @@
       const boxNoStr = row.boxNo || defaultBox;
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
 
-      // Concise uppercase Alphanumeric QR Code payload -> open 21x21 Version 1 grid (0.625mm integer 203 DPI modules)
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
+      // Concise uppercase Alphanumeric QR Code payload -> Customer/Ornament/HUID/Purity/Weight (21x21 Version 1)
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
 
       if (layout === 'split') {
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
@@ -3824,8 +3852,8 @@
       const netVal = (row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
       const huidStr = row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'));
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
-      // Concise Alphanumeric QR Code payload -> open 21x21 Version 1 grid (0.625mm integer 203 DPI modules)
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
+      // Concise Alphanumeric QR Code payload -> Customer/Ornament/HUID/Purity/Weight (21x21 Version 1)
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
 
       return {
         wMm, hMm, padTopMm, padLeftMm, padBotMm, gapMm, fontScaleFactor, layout,
@@ -4324,8 +4352,8 @@
         const qrAvailH = Math.max(40, totalTagHDots - (qrVertQuietDots * 2));
         const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrRightQuietDots), qrAvailH);
 
-        // Concise HUID/TAG/PURITY/WEIGHT string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, easiest for TSC printer!)
-        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
+        // Concise Customer/Ornament/HUID/Purity/Weight string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, no Tag No, no field labels)
+        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
         let modCount = 21;
         let qrEcc = 'M';
         if (typeof qrcode === 'function') {
