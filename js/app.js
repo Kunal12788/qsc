@@ -1770,8 +1770,10 @@
   function createTagQrMatrix(text) {
     const cleanText = String(text || '45GNA3/Q1').trim();
     const isAlnum = /^[0-9A-Z $%*+\-./:]+$/.test(cleanText);
+    // Multi-line labeled payloads (>25 chars) select ECC L directly so module density stays minimal & cellSize remains large (>=2 dots @ 203 DPI)
+    const eccOrder = cleanText.length > 25 ? ['L', 'M'] : ['M', 'L'];
     let firstValid = null;
-    for (const ecc of ['M', 'L']) {
+    for (const ecc of eccOrder) {
       try {
         const qr = qrcode(0, ecc);
         if (isAlnum) {
@@ -1782,8 +1784,8 @@
         qr.make(scoreThermalQrMask);
         qr._eccLevel = ecc;
         if (!firstValid) firstValid = qr;
-        // Prefer simplest open Version 1 (21x21, no alignment box) over denser Version 2 (25x25)
-        if (qr.getModuleCount() <= 21) return qr;
+        if (cleanText.length <= 25 && qr.getModuleCount() <= 21) return qr;
+        if (cleanText.length > 25) return qr;
       } catch (eTry) {}
     }
     if (firstValid) return firstValid;
@@ -1794,74 +1796,28 @@
     return fallbackQr;
   }
 
-  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName = '', ornamentsType = '') {
-    const cleanField = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z $%*+\-./:]/g, ' ').replace(/\s+/g, ' ').trim();
-    // Raw values only (no Tag No, no labels): CUSTOMER/ORNAMENT/HUID/PURITY/WEIGHT fitted cleanly inside 21x21 Version 1 (<=25 Alphanumeric chars)
-    const h = cleanField(huidStr);
-    const pRaw = cleanField(purityVal);
-    const pStripped = pRaw.replace(/^(?:\d+\s*K|SILVER|GOLD)\s*/i, '').replace(/\s+/g, '');
-    const p = pStripped || pRaw.replace(/\s+/g, '');
-    const wClean = cleanField(grossVal).replace(/\s+/g, '');
-    const wFull = wClean
-      ? (/^\d+(?:\.\d+)?$/.test(wClean) ? `${wClean}G` : wClean.replace(/(GMS?|GM)$/i, 'G'))
-      : '';
-    const wNoZero = wFull
-      ? wFull.replace(/(\.\d*?[1-9])0+(G?)$/, '$1$2').replace(/\.0+(G?)$/, '$1')
-      : '';
-    const wCompact = wNoZero.replace(/G$/i, '');
+  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName = '', ornamentsType = '', netVal = '', showNetWt = false) {
+    const cleanText = (v, fallback = '') => {
+      const s = String(v !== undefined && v !== null ? v : fallback).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return s || fallback;
+    };
+    const jeweller = cleanText(customerName, 'ROYCO JEWELLERS (CHINSURAH)').toUpperCase();
+    const article = cleanText(articleVal, 'GOLD').toUpperCase();
+    const purity = cleanText(purityVal, '22K 916').toUpperCase();
+    const ornament = cleanText(ornamentsType, 'MIX ORNAMENTS').toUpperCase();
+    const grossText = cleanText(grossVal, '11.990g');
+    const netText = cleanText(netVal, grossText);
+    const huid = cleanText(huidStr, '45GNA3').toUpperCase();
 
-    const rawCust = String(customerName || '').replace(/\([^)]*\)/g, ' ');
-    const custWords = cleanField(rawCust).split(' ').filter(Boolean);
-    const custCoreWords = custWords.filter(w => !/^(JEWELLERS?|JEWELERS?|JEWELLERY|JEWELRY|WORKS|PVT|LTD|LIMITED|PRIVATE|ENTERPRISES|SONS|AND|BROTHERS|BROS)$/.test(w));
-    const custCore = (custCoreWords.length ? custCoreWords : custWords).join('') || cleanField(rawCust).replace(/\s+/g, '');
+    const line1 = `JEWELLERS : ${jeweller}`;
+    const line2 = `ARTICLE : ${article}  PURITY : ${purity}`;
+    const line3 = `ORNAMENT : ${ornament}`;
+    const line4 = (showNetWt && netText)
+      ? `GROSS WEIGHT : ${grossText}  NET WEIGHT : ${netText}`
+      : `GROSS WEIGHT : ${grossText}`;
+    const line5 = `HUID CODE : ${huid}`;
 
-    const rawOrn = cleanField(ornamentsType).replace(/^MIX\s+/, 'MIX');
-    const ornCore = rawOrn.replace(/\s+/g, '');
-
-    const compose = (cStr, oStr, wStr) => [cStr, oStr, h, p, wStr].filter(Boolean).join('/');
-
-    // 1) Try full core Customer/Ornament + weight with G (fits 21x21 ECC M <=20 or ECC L <=25 when short)
-    let fullTry = compose(custCore, ornCore, wFull);
-    if (fullTry.length <= 25) return fullTry;
-    fullTry = compose(custCore, ornCore, wNoZero);
-    if (fullTry.length <= 25) return fullTry;
-    fullTry = compose(custCore, ornCore, wCompact);
-    if (fullTry.length <= 25) return fullTry;
-
-    // 2) Dynamically share remaining budget inside 25-char 21x21 ceiling between Customer Name & Ornament directly (no labels)
-    for (const wCand of [wNoZero, wCompact]) {
-      const tailParts = [h, p, wCand].filter(Boolean);
-      const tailLen = tailParts.join('/').length;
-      const slashOverhead = (custCore ? 1 : 0) + (ornCore ? 1 : 0) + (tailParts.length ? 1 : 0) - 1;
-      const rem = 25 - tailLen - Math.max(0, slashOverhead);
-      if (custCore && ornCore && rem >= 4) {
-        let ornLen = Math.min(ornCore.length, Math.max(2, Math.floor(rem * 0.42)));
-        let custLen = Math.min(custCore.length, Math.max(2, rem - ornLen));
-        const spare = rem - custLen - ornLen;
-        if (spare > 0) {
-          const addCust = Math.min(spare, custCore.length - custLen);
-          custLen += addCust;
-          ornLen = Math.min(ornCore.length, ornLen + (spare - addCust));
-        }
-        const fit = compose(custCore.slice(0, custLen), ornCore.slice(0, ornLen), wCand);
-        if (fit.length <= 25) return fit;
-      } else if (custCore && !ornCore && rem >= 2) {
-        const fit = compose(custCore.slice(0, rem), '', wCand);
-        if (fit.length <= 25) return fit;
-      } else if (!custCore && ornCore && rem >= 2) {
-        const fit = compose('', ornCore.slice(0, rem), wCand);
-        if (fit.length <= 25) return fit;
-      }
-    }
-
-    // 3) Emergency clamp for unusually long HUIDs so QR strictly stays 21x21
-    const cMin = custCore ? custCore.slice(0, 3) : '';
-    const oMin = ornCore ? ornCore.slice(0, 2) : '';
-    const minimal = [cMin, oMin, h, p, wCompact].filter(Boolean).join('/');
-    if (minimal.length <= 25) return minimal;
-    const withoutPurity = [cMin, oMin, h, wCompact].filter(Boolean).join('/');
-    if (withoutPurity.length <= 25) return withoutPurity;
-    return [cMin, oMin, h].filter(Boolean).join('/').slice(0, 25) || '45GNA3';
+    return [line1, line2, line3, line4, line5].join('\n');
   }
 
   function renderCrispQrPngDataUrl(qr, cellPx, quietPx = 0) {
@@ -3165,8 +3121,8 @@
 
     const cleanArticle = articleVal.replace(purityVal, '').trim() || 'Gold';
 
-    // Concise Alphanumeric QR payload matching printed output (Customer/Ornament/HUID/Purity/Weight, 21x21 Version 1)
-    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal, custName, ornamentVal);
+    // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
+    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal, custName, ornamentVal, netVal, showNetWtPreview);
 
     if (layout === 'split') {
       miniPreview.style.display = 'flex';
@@ -3217,10 +3173,10 @@
             </div>
           ` : ''}
 
-          <!-- Right Half (${tailPct}% / 25-50mm): Vertical HUID Before Larger Full-Height QR -->
-          <div style="width: ${tailPct}%; max-width: ${tailPct}%; height: 100%; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 3px; padding: 1px 1px 1px 2px; ${hasBridge ? '' : 'border-left: 1px dashed #cbd5e1;'} background: #ffffff; overflow: hidden;">
+          <!-- Right Half (${tailPct}% / 25-50mm): Enlarged Vertical HUID + Increased Gap Before QR -->
+          <div style="width: ${tailPct}%; max-width: ${tailPct}%; height: 100%; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 7px; padding: 1px 1px 1px 2px; ${hasBridge ? '' : 'border-left: 1px dashed #cbd5e1;'} background: #ffffff; overflow: hidden;">
             ${optQr ? `
-              <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Arial Narrow', Arial, Helvetica, sans-serif; font-size: ${previewDataPx}px; font-weight: 400; letter-spacing: 0.3px; line-height: 1; text-align: center; white-space: nowrap;">
+              <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: Arial, Helvetica, sans-serif; font-size: ${(parseFloat(previewDataPx) * 1.32).toFixed(1)}px; font-weight: 400; letter-spacing: 0.3px; line-height: 1; text-align: center; white-space: nowrap;">
                 ${escapeHtmlStr(huidVal)}
               </span>
               <div style="display: flex; align-items: center; justify-content: center; overflow: hidden; width: ${previewQrDim}px; height: ${previewQrDim}px; flex-shrink: 0;">
@@ -3255,10 +3211,10 @@
           ` : ''}
         </div>
 
-        <!-- Right Half (49% / 25-50mm): Vertical HUID Before Larger Full-Height QR on Right Side -->
-        <div style="width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden;">
+        <!-- Right Half (49% / 25-50mm): Enlarged Vertical HUID + Increased Gap Before QR -->
+        <div style="width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; overflow: hidden;">
           ${optQr ? `
-            <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Arial Narrow', Arial, Helvetica, sans-serif; font-size: ${previewDataPx}px; font-weight: 400; letter-spacing: 0.3px; line-height: 1; text-align: center; white-space: nowrap;">
+            <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: Arial, Helvetica, sans-serif; font-size: ${(parseFloat(previewDataPx) * 1.32).toFixed(1)}px; font-weight: 400; letter-spacing: 0.3px; line-height: 1; text-align: center; white-space: nowrap;">
               ${escapeHtmlStr(huidVal)}
             </span>
             <div style="display: flex; align-items: center; justify-content: center; overflow: hidden; width: ${previewQrDim}px; height: ${previewQrDim}px; flex-shrink: 0;">
@@ -3372,8 +3328,8 @@
       const boxNoStr = row.boxNo || defaultBox;
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
 
-      // Concise uppercase Alphanumeric QR Code payload -> Customer/Ornament/HUID/Purity/Weight (21x21 Version 1)
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
+      // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
 
       if (layout === 'split') {
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
@@ -3404,25 +3360,24 @@
           return `<div${clsAttr} style="white-space:nowrap; overflow:hidden; font-size:${dataPt}pt; font-weight:400; ${tightCss} color:#000000;">${htmlText}</div>`;
         };
 
-        // Uniform 8 pt non-bold TrueType typography across BOTH With & Without Net Weight
+        // Left text stays 8.00 pt non-bold; Vertical HUID size ONLY increased (~10.56 pt) with wider separation before QR
         const baseDataPt = (usableH <= 11.0)
           ? Math.min(8.0, (usableH / 11.0) * 6.5)
           : Math.min(8.0, (usableH / 14.0) * 8.0);
         const dataPt = (baseDataPt * fontScaleFactor).toFixed(2);
-        const qrFooterPt = dataPt;
+        const qrFooterPt = (Math.min(11.2, parseFloat(dataPt) * 1.32)).toFixed(2);
 
-        // Render 21x21 Version 1 QR locked to exact 203 DPI thermal printhead dot multiple (0.125mm/dot -> 5 dots/mod = 13.125mm)
-        // Always output pure crisp vector SVG (never <img src="data:image/png"> which Chrome GDI print can halftone)
+        // Snap QR cleanly to exact 203 DPI thermal printhead integer dot multiples while keeping generous space for enlarged vertical HUID + gap
         let qrVisualHtml = '';
         if (incQr) {
-          let modCountHtml = 21;
+          let modCountHtml = 41;
           if (typeof qrcode === 'function') {
             try {
               const qrObj = createTagQrMatrix(qrPayload);
               modCountHtml = qrObj.getModuleCount();
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, tailWMm - 4.0));
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, tailWMm - 6.8));
           const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * 0.125)));
           const exactMatrixMm = Number((dots203PerMod * modCountHtml * 0.125).toFixed(3));
           qrVisualHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
@@ -3450,10 +3405,10 @@
                 <div class="tag-bridge" style="width:${bridgeWMm}mm; max-width:${bridgeWMm}mm; height:100%; box-sizing:border-box; flex-shrink:0;"></div>
               ` : ''}
 
-              <!-- RIGHT HALF (${tailWMm}mm / 25-50mm): NATIVE VERTICAL HUID + INTEGER-DOT 13.125mm VECTOR QR -->
+              <!-- RIGHT HALF (${tailWMm}mm / 25-50mm): LARGER VERTICAL HUID + INCREASED GAP BEFORE VECTOR QR -->
               ${incQr ? `
-                <div class="tag-tail" style="width:${tailWMm}mm; max-width:${tailWMm}mm; min-width:0; height:100%; box-sizing:border-box; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:1.1mm; padding-left:0.2mm; padding-right:0.45mm; overflow:hidden; color:#000000; background:#ffffff;">
-                  <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap; color:#000000;">
+                <div class="tag-tail" style="width:${tailWMm}mm; max-width:${tailWMm}mm; min-width:0; height:100%; box-sizing:border-box; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:2.2mm; padding-left:0.2mm; padding-right:0.45mm; overflow:hidden; color:#000000; background:#ffffff;">
+                  <div class="tag-huid-vert" style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.25px; line-height:1; text-align:center; white-space:nowrap; color:#000000;">
                     ${escapeHtmlStr(huidStr)}
                   </div>
                   <div class="tag-qr-quiet-box" style="display:flex; align-items:center; justify-content:center; padding:0.4mm; flex-shrink:0; background:#ffffff;">
@@ -3473,18 +3428,18 @@
           : Math.min(8.0, (usableH / 12.0) * 8.0);
         const dataPt = (baseDataPt * fontScaleFactor).toFixed(2);
         const compactMetaPt = dataPt;
-        const qrFooterPt = dataPt;
+        const qrFooterPt = (Math.min(11.2, parseFloat(dataPt) * 1.32)).toFixed(2);
 
         let qrCompactHtml = '';
         if (incQr) {
-          let modCountCompact = 21;
+          let modCountCompact = 41;
           if (typeof qrcode === 'function') {
             try {
               const qrObjC = createTagQrMatrix(qrPayload);
               modCountCompact = qrObjC.getModuleCount();
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.5, (usableW * 0.49) - 3.6));
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.5, (usableW * 0.49) - 5.6));
           const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountCompact * 0.125)));
           const exactMatrixMm = Number((dots203PerMod * modCountCompact * 0.125).toFixed(3));
           qrCompactHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
@@ -3505,10 +3460,10 @@
               ` : ''}
             </div>
 
-            <!-- Right Half: 49% (25-50mm): Vertical HUID Before Integer-Dot QR Code -->
+            <!-- Right Half: 49% (25-50mm): Enlarged Vertical HUID + Increased Gap Before Integer-Dot QR Code -->
             ${incQr ? `
-              <div style="width:100%; max-width:100%; min-width:0; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:0.8mm; height:100%; box-sizing:border-box; overflow:hidden; padding-right:0.4mm; background:#ffffff;">
-                <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap;">
+              <div style="width:100%; max-width:100%; min-width:0; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:1.8mm; height:100%; box-sizing:border-box; overflow:hidden; padding-right:0.4mm; background:#ffffff;">
+                <div class="tag-huid-vert" style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.25px; line-height:1; text-align:center; white-space:nowrap;">
                   ${escapeHtmlStr(huidStr)}
                 </div>
                 <div class="tag-qr-quiet-box" style="display:flex; align-items:center; justify-content:center; padding:0.4mm; flex-shrink:0; background:#ffffff;">
@@ -3753,8 +3708,9 @@
         try {
           const qr = createTagQrMatrix(String(opts.qrPayload || opts.huidStr || 'TAG'));
           const modCount = qr.getModuleCount();
-          const huidVertPx = dataPx;
-          const huidReserveW = huidVertPx + Math.max(6, Math.round(1.0 * dpm));
+          const huidVertPx = Math.round(dataPx * 1.32);
+          const huidGapPx = Math.max(12, Math.round(2.2 * dpm));
+          const huidReserveW = huidVertPx + huidGapPx;
           const quietModules = 2; // ISO quiet zone = 2 full modules on each side
           const totalGridMods = modCount + (quietModules * 2);
           const availHForTotal = Math.max(24, hDots - Math.max(2, Math.round(0.3 * dpm)));
@@ -3778,13 +3734,13 @@
             }
           }
 
-          // Vertical regular (non-bold) HUID cleanly outside the white quiet zone before QR code
+          // Vertical enlarged regular (non-bold) HUID with wider spacing before QR code
           ctx.save();
           ctx.font = `400 ${huidVertPx}px Arial, Helvetica, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
           const huidCenterY = qrY + Math.floor(qrMatrixPx / 2);
-          const huidX = Math.max(tailX + huidVertPx, qrX - quietPx - Math.max(2, Math.round(0.4 * dpm)));
+          const huidX = Math.max(tailX + huidVertPx, qrX - quietPx - huidGapPx);
           ctx.translate(huidX, huidCenterY);
           ctx.rotate(-Math.PI / 2);
           ctx.fillText(String(opts.huidStr || ''), 0, 0, qrMatrixPx);
@@ -3852,8 +3808,8 @@
       const netVal = (row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
       const huidStr = row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'));
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
-      // Concise Alphanumeric QR Code payload -> Customer/Ornament/HUID/Purity/Weight (21x21 Version 1)
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
+      // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
 
       return {
         wMm, hMm, padTopMm, padLeftMm, padBotMm, gapMm, fontScaleFactor, layout,
@@ -4025,11 +3981,11 @@
         if (opt.incQr) {
           const qr = createTagQrMatrix(opt.qrPayload);
           const mods = qr.getModuleCount();
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, (usableW * 0.5) - 4.0));
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, (usableW * 0.5) - 6.8));
           const dots203PerMod = Math.max(2, Math.floor(availQrMm / (mods * 0.125)));
           const modMm = dots203PerMod * 0.125;
           const qrDimMm = mods * modMm;
-          const quietMm = Math.max(0.9, (hMm - qrDimMm) / 2);
+          const quietMm = Math.max(0.75, (hMm - qrDimMm) / 2);
           const qrXMm = wMm - Math.max(opt.padLeftMm, 0.5) - qrDimMm - 0.44;
           const qrYMm = Math.max(0.5, (hMm - qrDimMm) / 2);
 
@@ -4050,9 +4006,10 @@
               }
             }
           }
-          doc.setFontSize(fontPt);
-          const huidXMm = Math.max(headWMm + opt.padLeftMm + 2.5, qrXMm - 1.2);
-          doc.text(String(opt.huidStr || ''), huidXMm, qrYMm + (qrDimMm / 2) + 3.5, { angle: 90 });
+          const huidFontPt = Number(Math.min(11.2, fontPt * 1.32).toFixed(2));
+          doc.setFontSize(huidFontPt);
+          const huidXMm = Math.max(headWMm + opt.padLeftMm + 3.2, qrXMm - 2.6);
+          doc.text(String(opt.huidStr || ''), huidXMm, qrYMm + (qrDimMm / 2) + 3.8, { angle: 90 });
         }
         renderedCount++;
       } else {
@@ -4340,22 +4297,22 @@
         }
       });
 
-      // Open 21x21 Version 1 Hardware QRCODE on Right Half (5x5 dot squares = 0.625mm @ 203 DPI -> 13.125mm physical size)
+      // Hardware QRCODE on Right Half with enlarged vertical HUID (Font 10-11pt) and wider 2.2mm clear space before QR
       if (incQr) {
         const totalTagHDots = Math.round(hMm * dpm);
-        const qrVertQuietDots = Math.max(4, Math.round(0.85 * dpm));
-        const qrRightQuietDots = Math.max(8, Math.round(1.0 * dpm));
-        const capFontPt = tsplFontPt;
+        const qrVertQuietDots = Math.max(4, Math.round(0.65 * dpm));
+        const qrRightQuietDots = Math.max(6, Math.round(0.75 * dpm));
+        const capFontPt = Math.min(11, Math.max(tsplFontPt + 2, 10));
         const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
-        const huidGapDots = Math.max(8, Math.round(1.0 * dpm));
+        const huidGapDots = Math.max(16, Math.round(2.2 * dpm));
         const huidReserveDots = huidGlyphThick + huidGapDots;
         const qrAvailH = Math.max(40, totalTagHDots - (qrVertQuietDots * 2));
         const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrRightQuietDots), qrAvailH);
 
-        // Concise Customer/Ornament/HUID/Purity/Weight string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, no Tag No, no field labels)
-        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType);
-        let modCount = 21;
-        let qrEcc = 'M';
+        // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
+        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
+        let modCount = 41;
+        let qrEcc = 'L';
         if (typeof qrcode === 'function') {
           try {
             const qrProbe = createTagQrMatrix(qrStr);
@@ -4370,10 +4327,10 @@
 
         lines.push(`QRCODE ${qrX},${qrY},${qrEcc},${cellSize},A,0,"${escapeTsplString(qrStr)}"`);
 
-        // Vertical HUID immediately BEFORE (to the left of) the >=1.0mm QR quiet zone (270 deg = bottom-to-top)
+        // Larger vertical HUID (only HUID size increased) with extra 2.2mm clear spacing before QR code (270 deg = bottom-to-top)
         const estHuidLen = Math.round(huidStr.length * capFontPt * charDotsPerPt);
         const capX = Math.max(tailX, qrX - huidGlyphThick - huidGapDots);
-        const capY = Math.min(totalTagHDots - 1, Math.round(qrY + (approxQrSize + estHuidLen) / 2));
+        const capY = Math.min(totalTagHDots - 1, Math.max(estHuidLen + 2, Math.round(qrY + (approxQrSize + estHuidLen) / 2)));
         lines.push(`TEXT ${capX},${capY},"0",270,${capFontPt},${capFontPt},"${escapeTsplString(huidStr)}"`);
       }
 

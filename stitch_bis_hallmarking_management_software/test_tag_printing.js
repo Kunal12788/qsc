@@ -221,50 +221,39 @@ assert(typeof window.openTagPrintTab === 'function', 'Missing window.openTagPrin
 assert(window.tagConfig && window.tagConfig.wMm === 50 && window.tagConfig.hMm === 15, 'tagConfig wMm: 50, hMm: 15 default verified');
 console.log('  ✓ Core functions implemented, default tagConfig (wMm: 50, hMm: 15, layout: split) and properly exported to window.');
 
-// Test Suite 2B: Version 1 (21x21) Compact Alphanumeric QR Payload & Matrix Verification
-console.log('\n[Suite 2B] 21x21 Version 1 Alphanumeric QR Payload & Matrix Verification:');
+// Test Suite 2B: Multi-Line Labeled Scan QR Payload + Enlarged HUID / Spacing Verification
+console.log('\n[Suite 2B] Multi-Line Scan Format QR Payload & Matrix Verification:');
 
-const payloadWithTag = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING');
-assert(!payloadWithTag.includes('Q1'), 'QR payload must NOT contain Tag No even in WITH Tag No mode');
-assert(!payloadWithTag.includes('CUSTOMER') && !payloadWithTag.includes('ORNAMENT'), 'QR payload must NOT contain field label text');
-assert(payloadWithTag.includes('ROY') && payloadWithTag.includes('45GNA3') && payloadWithTag.includes('916') && payloadWithTag.includes('11.99'), 'QR payload must include Customer + Ornament + HUID + Purity + Weight directly');
-assert(payloadWithTag.length <= 25, 'QR payload must stay <= 25 chars for 21x21 Version 1');
-const qrWithTag = window.createTagQrMatrix(payloadWithTag);
-assert.strictEqual(qrWithTag.getModuleCount(), 21, 'QR payload must encode into 21x21 Version 1 matrix');
+const payloadWithNw = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING', '11.990g', true);
+const linesWithNw = payloadWithNw.split('\n');
+assert.strictEqual(linesWithNw.length, 5, 'Scanned QR must contain exactly 5 formatted lines');
+assert.strictEqual(linesWithNw[0], 'JEWELLERS : ROYCO JEWELLERS (CHINSURAH)');
+assert.strictEqual(linesWithNw[1], 'ARTICLE : GOLD  PURITY : 22K 916');
+assert.strictEqual(linesWithNw[2], 'ORNAMENT : RING');
+assert.strictEqual(linesWithNw[3], 'GROSS WEIGHT : 11.990g  NET WEIGHT : 11.990g');
+assert.strictEqual(linesWithNw[4], 'HUID CODE : 45GNA3');
+assert(!payloadWithNw.includes('Q1'), 'QR payload must NOT contain Tag No');
+const qrWithNw = window.createTagQrMatrix(payloadWithNw);
+assert.strictEqual(qrWithNw._eccLevel, 'L', 'Long multiline QR must select ECC L so modules stay at >=2 dots @ 203 DPI');
+assert(qrWithNw.getModuleCount() <= 49, `WITH Net Weight 5-line QR must stay <= 49x49 modules, got ${qrWithNw.getModuleCount()}`);
 
-const payloadWithoutTag = window.buildCompactTagQrData('45GNA3', 'Q1', false, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING');
-assert.strictEqual(payloadWithoutTag, payloadWithTag, 'QR payload must remain identical across With/Without Tag No since Tag No is excluded from QR');
-const qrWithoutTag = window.createTagQrMatrix(payloadWithoutTag);
-assert.strictEqual(qrWithoutTag.getModuleCount(), 21, 'WITHOUT Tag No payload must encode into 21x21 Version 1 matrix');
+const payloadWithoutNw = window.buildCompactTagQrData('45GNA3', 'Q1', false, '14-11-2026', 'Silver', '22K 925', '1.920g', 'ROYCO JEWELLERS (CHINSURAH)', 'KANBALA', '1.920g', false);
+const linesWithoutNw = payloadWithoutNw.split('\n');
+assert.strictEqual(linesWithoutNw.length, 5, 'WITHOUT Net Weight QR must keep exact 5 lines');
+assert.strictEqual(linesWithoutNw[0], 'JEWELLERS : ROYCO JEWELLERS (CHINSURAH)');
+assert.strictEqual(linesWithoutNw[1], 'ARTICLE : SILVER  PURITY : 22K 925');
+assert.strictEqual(linesWithoutNw[2], 'ORNAMENT : KANBALA');
+assert.strictEqual(linesWithoutNw[3], 'GROSS WEIGHT : 1.920g');
+assert.strictEqual(linesWithoutNw[4], 'HUID CODE : 45GNA3');
+const qrWithoutNw = window.createTagQrMatrix(payloadWithoutNw);
+assert.strictEqual(qrWithoutNw._eccLevel, 'L');
+assert(qrWithoutNw.getModuleCount() <= 45, `WITHOUT Net Weight 5-line QR must stay <= 45x45, got ${qrWithoutNw.getModuleCount()}`);
 
-// Edge cases: trailing zero trimming, short customer+ornament keeping full names, and oversized field clamping
-const payloadTrimMultiZero = window.buildCompactTagQrData('45GNA3', 'Q100', true, '14-11-2026', 'Gold', '18K 750', '10.000g', 'ABC GOLD', 'KANBALA');
-assert(!payloadTrimMultiZero.includes('Q100') && payloadTrimMultiZero.includes('ABC') && payloadTrimMultiZero.includes('KAN'), 'Multiple trailing decimal zeroes must trim cleanly while including Customer + Ornament without Tag No');
-assert.strictEqual(window.createTagQrMatrix(payloadTrimMultiZero).getModuleCount(), 21, 'Trimmed whole-weight payload must stay 21x21');
-
-const payloadShortCustOrn = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '2.000g', 'ABC', 'RING');
-assert(payloadShortCustOrn === 'ABC/RING/45GNA3/916/2G', `Short customer+ornament should fit intact in 21x21, got: ${payloadShortCustOrn}`);
-assert.strictEqual(window.createTagQrMatrix(payloadShortCustOrn).getModuleCount(), 21, 'Short customer+ornament must stay 21x21');
-
-const payloadLong = window.buildCompactTagQrData('HUID123456', 'TAG123456', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'SHREE GANESH JEWELLERY WORKS', 'MIX ORNAMENTS');
-assert(payloadLong.length <= 25 && /^[0-9A-Z $%*+\-./:]+$/.test(payloadLong), 'Long inputs must clamp <=25 valid Alphanumeric chars');
-assert.strictEqual(window.createTagQrMatrix(payloadLong).getModuleCount(), 21, 'Oversized inputs must still guarantee 21x21 Version 1 matrix');
-
-for (const sample of [
-  ['45GNA3', 'Q1', true, '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING'],
-  ['45GNA3', 'Q1', false, '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'KANBALA'],
-  ['7K2P9X', 'T25', true, '22K 916', '24.500g', 'SHREE GANESH JEWELLERY WORKS', 'CHAIN'],
-  ['9M4L2Z', '', false, '18K 750', '18.250g', 'KALYAN JEWELLERS', 'BANGLE'],
-  ['1A2B3C', 'Q99', true, 'SILVER 925', '5.000gm', 'ROYCO JEWELLERS', 'MIX ORNAMENTS']
-]) {
-  const p = window.buildCompactTagQrData(sample[0], sample[1], sample[2], '14-11-2026', 'Gold', sample[3], sample[4], sample[5], sample[6]);
-  const m = window.createTagQrMatrix(p);
-  assert.strictEqual(m.getModuleCount(), 21, `Payload "${p}" must produce 21x21 Version 1 QR`);
-}
-
-const sampleSvg = window.generateQrCodeSvg(payloadWithTag, 100, { quietMods: 0, mmSize: 13.125 });
-assert(sampleSvg.includes('viewBox="0 0 21 21"') && sampleSvg.includes('width="13.125mm" height="13.125mm"'), 'generateQrCodeSvg must emit 21x21 vector SVG snapped to 13.125mm');
-console.log('  ✓ Compact Alphanumeric payload & 21x21 Version 1 matrix verified for With/Without Tag No & edge cases.');
+const sampleMods = qrWithNw.getModuleCount();
+const snappedMm = Number((Math.floor(12.25 / (sampleMods * 0.125)) * sampleMods * 0.125).toFixed(3));
+const sampleSvg = window.generateQrCodeSvg(payloadWithNw, 100, { quietMods: 0, mmSize: snappedMm });
+assert(sampleSvg.includes(`viewBox="0 0 ${sampleMods} ${sampleMods}"`) && sampleSvg.includes(`width="${snappedMm}mm" height="${snappedMm}mm"`), 'generateQrCodeSvg must emit exact integer-dot snapped SVG for 5-line payload');
+console.log('  ✓ 5-line JEWELLERS / ARTICLE+PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE QR format verified.');
 
 // Test Suite 3: Print Document Geometry & Output Verification
 console.log('\n[Suite 3] Print Document Geometry & Tag Layout Rendering:');
@@ -304,15 +293,16 @@ assert(defaultDoc.includes('font-weight:400') && !defaultDoc.includes('font-weig
 assert(!/(?<![a-z-])transform\s*:/i.test(defaultDoc), 'Vector HTML print must contain ZERO CSS transform: rules on text');
 assert(!defaultDoc.includes('<img src="data:image/png') && !defaultDoc.includes('data:image/png'), 'Vector HTML print must contain ZERO PNG <img> tags');
 assert(!defaultDoc.includes('class="print-tag tag-split-mode" style="width:50mm; height:15mm; max-width:50mm; max-height:15mm; margin:0; padding:0;'), 'Left details text must stay pure native vector HTML rather than whole-tag bitmap');
-assert(defaultDoc.includes('viewBox="0 0 21 21"'), 'Simpler QR pattern must encode into clean Version 1 (21x21) matrix');
-assert(defaultDoc.includes('width="13.125mm" height="13.125mm"'), 'QR code size must snap to exact 13.125mm (5 dots/mod @ 203 DPI)');
+assert(/viewBox="0 0 \d+ \d+"/.test(defaultDoc) && /width="\d+(\.\d+)?mm" height="\d+(\.\d+)?mm"/.test(defaultDoc), 'QR SVG must be integer-dot snapped vector SVG');
+assert(defaultDoc.includes('gap:2.2mm'), 'Space between vertical HUID and QR code must be increased to 2.2mm');
+assert(defaultDoc.includes('class="tag-huid-vert"') && defaultDoc.includes('font-size:10.56pt'), 'Vertical HUID size ONLY must be increased to 10.56pt while left text remains 8.00pt');
 assert(defaultDoc.includes('justify-content:flex-end'), 'QR code container must align to right side with minimal margin');
 assert(defaultDoc.includes('writing-mode:vertical-rl'), 'HUID must render vertically before the QR code');
 assert(!defaultDoc.includes('SCAN QR'), 'SCAN QR should be removed from right half');
 
 const newTabDoc = window.buildTagPrintDocument(true);
 const newTabTagsSection = newTabDoc.slice(newTabDoc.indexOf('<div class="preview-wrapper">'));
-assert(newTabDoc.includes('viewBox="0 0 21 21"') && newTabDoc.includes('width="13.125mm" height="13.125mm"'), 'New tab preview must also emit 13.125mm 21x21 SVG QR');
+assert(/viewBox="0 0 \d+ \d+"/.test(newTabDoc) && newTabDoc.includes('font-size:10.56pt'), 'New tab preview must emit snapped SVG QR and enlarged vertical HUID');
 assert(!newTabDoc.includes('<img src="data:image/png') && !/(?<![a-z-])transform\s*:/i.test(newTabDoc) && !/text-transform\s*:/i.test(newTabTagsSection), 'New tab preview must have zero PNG QR images and zero CSS transform: on tag elements');
 
 // Test Gross Weight Only mode
@@ -321,9 +311,9 @@ mockElements['tag-weight-gross-only'].checked = true;
 const grossOnlyDoc = window.buildTagPrintDocument(false);
 assert(grossOnlyDoc.includes('GROSS WEIGHT:'), 'Missing GROSS WEIGHT in Gross Only mode');
 assert(!grossOnlyDoc.includes('NET WEIGHT:'), 'NET WEIGHT must not appear in Gross Weight Only mode');
-assert(grossOnlyDoc.includes('font-size:8.00pt'), 'WITHOUT Net Weight tag must set all text font size to 8.00pt');
+assert(grossOnlyDoc.includes('font-size:8.00pt'), 'WITHOUT Net Weight tag must set left text font size to 8.00pt');
 assert(grossOnlyDoc.includes('font-weight:400') && !/(?<![a-z-])transform\s*:/i.test(grossOnlyDoc), 'WITHOUT Net Weight must keep font-weight:400 and zero CSS transform:');
-assert(grossOnlyDoc.includes('viewBox="0 0 21 21"') && grossOnlyDoc.includes('width="13.125mm" height="13.125mm"'), 'WITHOUT Net Weight must keep exact 13.125mm 21x21 open QR pattern');
+assert(grossOnlyDoc.includes('font-size:10.56pt') && grossOnlyDoc.includes('gap:2.2mm'), 'WITHOUT Net Weight must keep enlarged HUID and 2.2mm HUID-QR spacing');
 assert(!grossOnlyDoc.includes('<img src="data:image/png'), 'WITHOUT Net Weight must contain zero PNG <img> tags');
 mockElements['tag-weight-both'].checked = true;
 mockElements['tag-weight-gross-only'].checked = false;
@@ -334,7 +324,7 @@ const withoutTagDoc = window.buildTagPrintDocument(false);
 assert(!withoutTagDoc.includes('TAG NO'), 'TAG NO must not appear in Without Tag No mode');
 assert(!withoutTagDoc.includes('ARTICLE:'), 'ARTICLE: label must not appear');
 assert(withoutTagDoc.includes('22K 916'), 'Purity 22K 916 must appear cleanly in Without Tag No mode');
-assert(withoutTagDoc.includes('viewBox="0 0 21 21"') && withoutTagDoc.includes('width="13.125mm" height="13.125mm"'), 'Without Tag No must keep exact 13.125mm 21x21 SVG QR');
+assert(withoutTagDoc.includes('font-size:10.56pt') && withoutTagDoc.includes('gap:2.2mm'), 'Without Tag No must keep enlarged HUID and 2.2mm gap');
 assert(withoutTagDoc.includes('font-size:8.00pt') && withoutTagDoc.includes('font-weight:400') && !/(?<![a-z-])transform\s*:/i.test(withoutTagDoc) && !withoutTagDoc.includes('<img src="data:image/png'), 'Without Tag No must keep pure 8.00pt non-bold vector HTML');
 mockElements['tag-no-with'].checked = true;
 mockElements['tag-no-without'].checked = false;
@@ -400,15 +390,15 @@ assert.strictEqual(mockElements['tag-print-layout'].value, 'compact');
 const compactDoc = window.buildTagPrintDocument(false);
 assert(compactDoc.includes('size: 50mm 12mm'), 'Missing @page 50mm 12mm');
 assert(compactDoc.includes('tag-compact-mode'), 'Missing tag-compact-mode container');
-assert(compactDoc.includes('viewBox="0 0 21 21"'), '50x12mm compact mode must emit 21x21 SVG QR');
+assert(/viewBox="0 0 \d+ \d+"/.test(compactDoc) && compactDoc.includes('font-size:8.50pt'), '50x12mm compact mode must emit snapped SVG QR and enlarged vertical HUID (8.50pt)');
 assert(compactDoc.includes('font-weight:400') && !/transform\s*:/i.test(compactDoc) && !compactDoc.includes('<img src="data:image/png'), '50x12mm compact mode must stay pure vector HTML with zero CSS transform: and zero PNG');
 
 window.onTagPresetChanged('50-15');
 mockElements['tag-print-layout'].value = 'compact';
 const compact5015Doc = window.buildTagPrintDocument(false);
-assert(compact5015Doc.includes('tag-compact-mode') && compact5015Doc.includes('viewBox="0 0 21 21"'), '50x15mm compact mode must emit 21x21 SVG QR');
-assert(compact5015Doc.includes('width="13.125mm" height="13.125mm"'), '50x15mm compact mode must snap QR to 13.125mm');
-assert(compact5015Doc.includes('font-size:8.00pt') && compact5015Doc.includes('font-weight:400'), '50x15mm compact mode must use 8.00pt font-weight:400');
+assert(compact5015Doc.includes('tag-compact-mode') && /viewBox="0 0 \d+ \d+"/.test(compact5015Doc), '50x15mm compact mode must emit vector SVG QR');
+assert(compact5015Doc.includes('gap:1.8mm') && compact5015Doc.includes('font-size:10.56pt'), '50x15mm compact mode must increase HUID gap and HUID size');
+assert(compact5015Doc.includes('font-size:8.00pt') && compact5015Doc.includes('font-weight:400'), '50x15mm compact mode must use 8.00pt font-weight:400 left text');
 assert(!/transform\s*:/i.test(compact5015Doc) && !compact5015Doc.includes('<img src="data:image/png'), '50x15mm compact mode must contain zero CSS transform: and zero PNG <img>');
 mockElements['tag-print-layout'].value = 'split';
 console.log('  ✓ 50×12mm & 50×15mm Compact tag vector geometry verified.');
@@ -469,14 +459,13 @@ const tsplQrMatch = tsplWithTag.match(/QRCODE (\d+),(\d+),([LM]),(\d+),A,0,"([^"
 assert(tsplQrMatch, 'TSPL missing hardware QRCODE command');
 const tsplQrX = parseInt(tsplQrMatch[1], 10);
 const tsplQrCell = parseInt(tsplQrMatch[4], 10);
-assert(tsplQrMatch[3] === 'L' || tsplQrMatch[3] === 'M', 'TSPL 203 DPI QR must keep valid ECC L/M for 21x21');
-assert(tsplQrCell >= 5 && tsplQrCell === 5, 'TSPL 21x21 Version 1 QR must print at cellSize === 5 (>=5) @ 203 DPI');
-assert(!tsplQrMatch[5].includes('Q1') && tsplQrMatch[5].includes('ROY') && tsplQrMatch[5].includes('45GNA3') && tsplQrMatch[5].includes('916'), `TSPL QRCODE must embed Customer/Ornament/HUID/Purity/Weight without Tag No, got: ${tsplQrMatch[5]}`);
-assert(!tsplQrMatch[5].includes('CUSTOMER') && !tsplQrMatch[5].includes('ORNAMENT'), 'TSPL QRCODE must NOT contain field labels');
-assert(400 - (tsplQrX + tsplQrCell * 21) >= 8, 'TSPL QR must keep >=1.0mm (8 dots) right quiet zone');
-const tsplHuidMatch = tsplWithTag.match(/TEXT (\d+),(\d+),"0",270,/);
+assert.strictEqual(tsplQrMatch[3], 'L', 'TSPL 5-line labeled QR must use ECC L to stay >=2 dots @ 203 DPI');
+assert(tsplQrCell >= 2, 'TSPL 5-line QR must print cleanly at cellSize >= 2 @ 203 DPI');
+assert(!tsplQrMatch[5].includes('Q1') && tsplQrMatch[5].includes('JEWELLERS :') && tsplQrMatch[5].includes('ARTICLE : GOLD') && tsplQrMatch[5].includes('PURITY : 22K 916') && tsplQrMatch[5].includes('ORNAMENT :') && tsplQrMatch[5].includes('GROSS WEIGHT :') && tsplQrMatch[5].includes('NET WEIGHT :') && tsplQrMatch[5].includes('HUID CODE : 45GNA3'), `TSPL QRCODE must embed exact 5-line fields, got: ${tsplQrMatch[5]}`);
+const tsplHuidMatch = tsplWithTag.match(/TEXT (\d+),(\d+),"0",270,(\d+),(\d+),/);
 assert(tsplHuidMatch, 'TSPL HUID must be rotated 270 deg vertically before QR code');
-assert(tsplQrX - parseInt(tsplHuidMatch[1], 10) >= 8, 'TSPL vertical HUID must keep >=1.0mm quiet zone before QR code');
+assert(parseInt(tsplHuidMatch[3], 10) >= 10, 'TSPL vertical HUID size ONLY must increase (>=10pt vs 8pt left details)');
+assert(tsplQrX - parseInt(tsplHuidMatch[1], 10) >= 16, 'TSPL vertical HUID must keep increased spacing (>=2.0mm) before QR code');
 assert(tsplWithTag.includes('Gold  Q'), 'TSPL WITH tag mode must include Date  Metal  Q... on same line');
 assert(tsplWithTag.includes('PRINT 1,1\r\n'), 'TSPL missing PRINT 1,1 command');
 
@@ -490,15 +479,15 @@ mockElements['tag-tspl-shift-y'].value = '3.5';
 
 const tsplWithoutTag = window.buildTsplTagCommands('without');
 assert(!tsplWithoutTag.includes('Q1') && !tsplWithoutTag.includes('/Q1/'), 'TSPL WITHOUT tag mode must omit Tag No');
-assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(tsplWithoutTag), 'TSPL WITHOUT tag mode must output 21x21 QRCODE with Customer+Orn+HUID+Purity+Weight');
+assert(/QRCODE \d+,\d+,L,\d+,A,0,"JEWELLERS : ROYCO/.test(tsplWithoutTag) && tsplWithoutTag.includes('HUID CODE : 45GNA3'), 'TSPL WITHOUT tag mode must output labeled 5-line QRCODE');
 
 mockElements['tag-tspl-dpi'].value = '300';
 const cfg300 = window.getTsplPrinterConfig();
 assert.strictEqual(cfg300.dpm, 12, '300 DPI must map to 12 dots/mm');
 const tspl300 = window.buildTsplTagCommands('with');
-assert(/QRCODE \d+,\d+,[LM],7,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(tspl300), 'TSPL 300 DPI 21x21 QR must print at cellSize === 7');
+assert(/QRCODE \d+,\d+,L,[234],A,0,"JEWELLERS : ROYCO/.test(tspl300), 'TSPL 300 DPI multiline QR must print at crisp cellSize >= 2');
 mockElements['tag-tspl-dpi'].value = '203';
-console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, SIZE, GAP, DENSITY 8, SPEED 2, QRCODE M,5,A,0, WITH/WITHOUT Tag No) verified.');
+console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, 5-line QR, enlarged 10pt HUID + spacing) verified.');
 
 // Case 7: QZ Tray Integration (Auto-discover TSC Printer & Print TSPL2 Raw Commands)
 window.initTagGenerationView();
@@ -510,16 +499,8 @@ window.handleExcelGridPaste({
 });
 window.saveTagData();
 
-// Verify 21-25 char payload selects ECC L in TSPL2 so 21x21 Version 1 is preserved
-window.handleExcelGridPaste({
-  clipboardData: {
-    getData: () => 'S No.\tItem Category\tNo Of Unit\tHUID\tTag Id\tWeight of Article(Gms)\n1\tRING\t1\t45GNA3\tT25\t11.995'
-  },
-  preventDefault() {}
-});
-window.saveTagData();
 const tsplEccL = window.buildTsplTagCommands('with');
-assert(/QRCODE \d+,\d+,L,5,A,0,"ROY[^"]*45GNA3\/916\/11\.995G?"/.test(tsplEccL), 'TSPL payload must emit cellSize 5 with Customer+Ornament+HUID+Purity+Weight in 21x21 without Tag No');
+assert(tsplEccL.includes('JEWELLERS : ROYCO') && tsplEccL.includes('ORNAMENT : RING') && tsplEccL.includes('HUID CODE : 45GNA3'), 'TSPL payload must include Jewellers, Article+Purity, Ornament, Weight & HUID');
 
 // Restore standard Q1 / 11.990 batch row
 window.handleExcelGridPaste({
@@ -545,14 +526,14 @@ global.qz = {
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'QZ Tray must auto-select TSC printer');
   assert.strictEqual(lastQzPrintData[0].type, 'raw', 'QZ Tray must send raw TSPL commands');
   assert(lastQzPrintData[0].data.includes('Gold  Q1  22K 916'), 'QZ Print WITH Tag No must include Date  Gold  Q1  22K 916');
-  assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(lastQzPrintData[0].data), 'QZ Print WITH Tag No must send 21x21 TSPL QR without Tag No');
+  assert(lastQzPrintData[0].data.includes('JEWELLERS : ROYCO') && lastQzPrintData[0].data.includes('HUID CODE : 45GNA3'), 'QZ Print WITH Tag No must send 5-line TSPL QR');
   await window.printTagsViaQzTray('without');
   assert(!lastQzPrintData[0].data.includes('Q1  22K 916'), 'QZ Print WITHOUT Tag No must omit Q1');
   assert(lastQzPrintData[0].data.includes('Gold  22K 916'), 'QZ Print WITHOUT Tag No must show Date  Gold  22K 916');
   mockElements['tag-weight-both'].checked = false;
   mockElements['tag-weight-gross-only'].checked = true;
   await window.printTagsViaQzTray('without');
-  assert(lastQzPrintData[0].data.includes(',8,"45GNA3"') && lastQzPrintData[0].data.includes(',8,"ORN:RING"'), 'QZ Print WITHOUT Net Weight must use uniform 8pt Font 0 size');
+  assert(lastQzPrintData[0].data.includes(',8,"ORN:RING"') && !lastQzPrintData[0].data.includes('NET WEIGHT :'), 'QZ Print WITHOUT Net Weight must keep 8pt Font 0 and omit NET WEIGHT from QR');
   mockElements['tag-weight-both'].checked = true;
   mockElements['tag-weight-gross-only'].checked = false;
   console.log('  ✓ QZ Tray integration (TSC printer discovery & TSPL2 raw printing WITH/WITHOUT Tag No) verified.');
@@ -562,21 +543,23 @@ global.qz = {
   assert(typeof window.exportTagPdf1200Dpi === 'function', 'Missing window.exportTagPdf1200Dpi');
   assert(typeof window.renderMonochromeThermalTagDataUrl === 'function', 'Missing window.renderMonochromeThermalTagDataUrl');
 
-  // Verify renderMonochromeThermalTagDataUrl 21x21 integer cellPx & >=2 module white quiet zone & 400 font weight
+  // Verify renderMonochromeThermalTagDataUrl integer cellPx & >=2 module white quiet zone & 400 font weight
+  const monoSampleQr = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS', 'RING', '11.990g', true);
+  const monoMods = window.createTagQrMatrix(monoSampleQr).getModuleCount();
   const mono203Url = window.renderMonochromeThermalTagDataUrl({
     wMm: 50, hMm: 15, dpi: 203, padTopMm: 0.5, padLeftMm: 0.5, padBotMm: 0.5, gapMm: 0,
     incCust: true, incOrnament: true, incQr: true, showNetWt: true, showTagNo: true,
     customerName: 'ROYCO JEWELLERS', dateStr: '14-11-2026', articleVal: 'Gold',
     purityVal: '22K 916', ornamentsType: 'RING', grossVal: '11.990g', netVal: '11.990g',
-    huidStr: '45GNA3', tagNoStr: 'Q1', qrPayload: 'ROYC/RI/45GNA3/916/11.99G'
+    huidStr: '45GNA3', tagNoStr: 'Q1', qrPayload: monoSampleQr
   });
   assert.strictEqual(mono203Url, 'data:image/png;base64,MOCK1BIT', 'Monochrome 203 DPI canvas render must succeed');
   const monoOps = createdCanvasCalls[createdCanvasCalls.length - 1]._ops;
   assert(monoOps.fillTexts.length >= 5 && monoOps.fillTexts.every(t => t.font.startsWith('400 ')), 'Monochrome tag canvas must use font-weight 400');
   const quietRect203 = monoOps.fillRects.find(r => r.fillStyle === '#ffffff' && r.w > 0 && r.w === r.h && r.w < monoOps.width);
-  assert(quietRect203 && quietRect203.w % 25 === 0, 'Monochrome 21x21 QR must draw square white quiet-zone box of exact (21 + 2*2) * integer cellPx');
-  const expectedCellPx = quietRect203.w / 25;
-  assert(expectedCellPx >= 4 && Number.isInteger(expectedCellPx), 'Monochrome 203 DPI QR cellPx must be integer >= 4');
+  assert(quietRect203 && quietRect203.w % (monoMods + 4) === 0, 'Monochrome QR must draw square white quiet-zone box of exact (mods + 2*2) * integer cellPx');
+  const expectedCellPx = quietRect203.w / (monoMods + 4);
+  assert(expectedCellPx >= 2 && Number.isInteger(expectedCellPx), 'Monochrome 203 DPI QR cellPx must be integer >= 2');
 
   let pdfSavedName = '';
   let pdfAddedPages = 0;
@@ -620,12 +603,12 @@ global.qz = {
   };
   window.exportTagPdf1200Dpi('with');
   assert(pdfFonts.some(([n, w]) => n === 'helvetica' && w === 'normal'), 'Vector PDF must use non-bold helvetica normal font');
-  assert(pdfFontSizes.includes(8), 'Vector PDF must use 8pt text on 50x15mm tags');
-  const qrModuleRects = pdfRects.filter(r => typeof r.h === 'number' && Math.abs(r.h - 0.625) < 0.001);
-  assert(qrModuleRects.length > 0, 'Vector PDF 21x21 QR must snap modules to 0.625mm (5 dots @ 203 DPI -> 13.125mm)');
-  const whiteQuietBox = pdfRects.find(r => typeof r.w === 'number' && r.w > 14.8 && r.w < 16 && r.h === 15);
-  assert(whiteQuietBox, 'Vector PDF must render explicit white quiet-zone box >=0.9mm around 13.125mm QR');
-  console.log('  ✓ 1200 DPI Tag Image, Monochrome 1-bit Canvas & Exact-mm 21x21 Vector PDF export verified.');
+  assert(pdfFontSizes.includes(8) && pdfFontSizes.includes(10.56), 'Vector PDF must use 8pt left details and enlarged 10.56pt HUID');
+  const qrModuleRects = pdfRects.filter(r => typeof r.h === 'number' && r.h >= 0.24 && r.h <= 0.7 && r.h !== 15);
+  assert(qrModuleRects.length > 0, 'Vector PDF QR must snap modules to integer 203 DPI dots (>=0.25mm)');
+  const whiteQuietBox = pdfRects.find(r => typeof r.w === 'number' && r.w > 11 && r.w < 16 && r.h === 15);
+  assert(whiteQuietBox, 'Vector PDF must render explicit white quiet-zone box around QR');
+  console.log('  ✓ 1200 DPI Tag Image, Monochrome 1-bit Canvas & Exact-mm Vector PDF export verified.');
 
   // Case 9: printCustomTags() Direct QZ Tray vs Iframe Print Routing
   let qzRouteCalls = 0;
@@ -642,7 +625,7 @@ global.qz = {
   window.printCustomTags();
   assert.strictEqual(qzRouteCalls, 0, 'printCustomTags must NOT route to QZ Tray when qz is undefined');
   assert.strictEqual(iframePrintLogs.length, logsBefore + 1, 'printCustomTags must fall back to iframe print when qz is undefined');
-  assert(iframePrintLogs[logsBefore].writtenHtml.includes('viewBox="0 0 21 21"') && iframePrintLogs[logsBefore].writtenHtml.includes('13.125mm'), 'Iframe fallback must receive 13.125mm 21x21 SVG HTML');
+  assert(iframePrintLogs[logsBefore].writtenHtml.includes('gap:2.2mm') && iframePrintLogs[logsBefore].writtenHtml.includes('font-size:10.56pt'), 'Iframe fallback must render enlarged HUID and 2.2mm gap');
 
   // 9B: When qz.websocket.isActive() === false (even with TSC TE244 selected) -> must fall back to iframe print
   global.qz = savedQz;
@@ -680,7 +663,7 @@ global.qz = {
   assert.strictEqual(iframePrintLogs.length, logsBefore, 'Direct QZ Tray handoff must NOT create/open iframe browser print');
   assert.strictEqual(qzFindCalls, qzFindBefore, 'Already-active QZ with selected printer must not re-query qz.printers.find()');
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'printCustomTags must print to selected QZ printer');
-  assert(/QRCODE \d+,\d+,[LM],5,A,0,"ROY[^"]*45GNA3\/916\/11\.99\d*G?"/.test(lastQzPrintData[0].data), 'Direct QZ handoff must send 21x21 TSPL2 raw commands');
+  assert(lastQzPrintData[0].data.includes('JEWELLERS : ROYCO') && lastQzPrintData[0].data.includes('HUID CODE : 45GNA3'), 'Direct QZ handoff must send 5-line TSPL2 raw commands');
 
   // Also test confirmTagPrintWithMode('without') with active QZ
   await window.confirmTagPrintWithMode('without');
