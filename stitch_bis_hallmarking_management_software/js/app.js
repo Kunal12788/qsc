@@ -1780,6 +1780,7 @@
           qr.addData(cleanText);
         }
         qr.make(scoreThermalQrMask);
+        qr._eccLevel = ecc;
         if (!firstValid) firstValid = qr;
         // Prefer simplest open Version 1 (21x21, no alignment box) over denser Version 2 (25x25)
         if (qr.getModuleCount() <= 21) return qr;
@@ -1789,20 +1790,50 @@
     const fallbackQr = qrcode(0, 'L');
     fallbackQr.addData(cleanText);
     fallbackQr.make(scoreThermalQrMask);
+    fallbackQr._eccLevel = 'L';
     return fallbackQr;
   }
 
   function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal) {
     const cleanField = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z $%*+\-./:]/g, ' ').replace(/\s+/g, ' ').trim();
-    // HUID/TAGNO/PURITY/WEIGHT <= 20 chars encodes into clean 21x21 Version 1 ECC M (5x5 dot open squares @ 203 DPI)
+    // HUID/TAG/PURITY/WEIGHT <= 20 chars encodes into clean 21x21 Version 1 ECC M (5x5 dot open squares @ 203 DPI)
     const h = cleanField(huidStr);
     const t = showTagNo && tagNoStr ? cleanField(tagNoStr) : '';
-    const p = cleanField(purityVal).replace(/^22K\s*/i, '').replace(/\s+/g, '');
-    const wRaw = cleanField(grossVal);
-    const wNoUnit = wRaw.replace(/G$/i, '');
-    const full = [h, ...(t ? [t] : []), p, wNoUnit].filter(Boolean).join('/');
-    if (full.length <= 25) return full;
-    return [h, ...(t ? [t] : []), wNoUnit].filter(Boolean).join('/');
+    const pRaw = cleanField(purityVal);
+    const pStripped = pRaw.replace(/^(?:\d+\s*K|SILVER|GOLD)\s*/i, '').replace(/\s+/g, '');
+    const p = pStripped || pRaw.replace(/\s+/g, '');
+    const wClean = cleanField(grossVal).replace(/\s+/g, '');
+    const wWithG = wClean
+      ? (/^\d+(?:\.\d+)?$/.test(wClean) ? `${wClean}G` : wClean.replace(/(GMS?|GM)$/i, 'G'))
+      : '';
+
+    const buildPayload = (tagPart, purityPart, weightPart) =>
+      [h, tagPart, purityPart, weightPart].filter(Boolean).join('/');
+
+    let result = buildPayload(t, p, wWithG);
+    if (result.length > 20 && wWithG) {
+      let wTrimmed = wWithG;
+      // Trim extra trailing decimal zeroes only if >20 chars so ECC M stays in 21x21 Version 1
+      while (result.length > 20 && /\.\d*0G?$/.test(wTrimmed)) {
+        wTrimmed = wTrimmed.replace(/0(G?)$/, '$1').replace(/\.0?(G?)$/, '$1');
+        result = buildPayload(t, p, wTrimmed);
+      }
+    }
+    if (!result) return '45GNA3/Q1';
+    if (result.length <= 25) return result;
+
+    // Fallback for unusually long Tag/HUID values (>25 chars exceeds Version 1 ECC L)
+    const wTrimmedMax = wWithG
+      ? wWithG.replace(/(\.\d*?[1-9])0+(G?)$/, '$1$2').replace(/\.0+(G?)$/, '$1')
+      : '';
+    const wNoUnit = wTrimmedMax.replace(/G$/i, '');
+    const withoutG = buildPayload(t, p, wNoUnit);
+    if (withoutG.length <= 25) return withoutG;
+    const withoutPurity = buildPayload(t, '', wNoUnit);
+    if (withoutPurity.length <= 25) return withoutPurity;
+    const huidAndWeight = buildPayload('', '', wNoUnit);
+    if (huidAndWeight.length <= 25) return huidAndWeight;
+    return result.slice(0, 25);
   }
 
   function renderCrispQrPngDataUrl(qr, cellPx, quietPx = 0) {
@@ -1867,19 +1898,17 @@
         console.error('qrcode-generator error:', err);
       }
     }
-    // Pure vector SVG 2D QR fallback
+    // Pure vector SVG 2D QR fallback (21x21 Version 1)
     return `
-      <svg width="${size}" height="${size}" viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;max-height:100%;display:block;">
-        <rect width="25" height="25" fill="#fff"/>
-        <rect x="1" y="1" width="7" height="7" fill="#000"/><rect x="2" y="2" width="5" height="5" fill="#fff"/><rect x="3" y="3" width="3" height="3" fill="#000"/>
-        <rect x="17" y="1" width="7" height="7" fill="#000"/><rect x="18" y="2" width="5" height="5" fill="#fff"/><rect x="19" y="3" width="3" height="3" fill="#000"/>
-        <rect x="1" y="17" width="7" height="7" fill="#000"/><rect x="2" y="18" width="5" height="5" fill="#fff"/><rect x="3" y="19" width="3" height="3" fill="#000"/>
-        <rect x="9" y="3" width="1" height="1" fill="#000"/><rect x="11" y="3" width="1" height="1" fill="#000"/><rect x="13" y="3" width="1" height="1" fill="#000"/><rect x="15" y="3" width="1" height="1" fill="#000"/>
-        <rect x="3" y="9" width="1" height="1" fill="#000"/><rect x="3" y="11" width="1" height="1" fill="#000"/><rect x="3" y="13" width="1" height="1" fill="#000"/><rect x="3" y="15" width="1" height="1" fill="#000"/>
-        <rect x="16" y="16" width="5" height="5" fill="#000"/><rect x="17" y="17" width="3" height="3" fill="#fff"/><rect x="18" y="18" width="1" height="1" fill="#000"/>
-        <rect x="9" y="9" width="2" height="1" fill="#000"/><rect x="12" y="9" width="1" height="2" fill="#000"/>
-        <rect x="10" y="12" width="2" height="2" fill="#000"/><rect x="14" y="11" width="1" height="2" fill="#000"/>
-        <rect x="9" y="17" width="2" height="1" fill="#000"/><rect x="12" y="18" width="1" height="2" fill="#000"/>
+      <svg width="${size}" height="${size}" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;max-height:100%;display:block;shape-rendering:crispEdges;background:#ffffff;">
+        <rect width="21" height="21" fill="#ffffff"/>
+        <rect x="0" y="0" width="7" height="7" fill="#000000"/><rect x="1" y="1" width="5" height="5" fill="#ffffff"/><rect x="2" y="2" width="3" height="3" fill="#000000"/>
+        <rect x="14" y="0" width="7" height="7" fill="#000000"/><rect x="15" y="1" width="5" height="5" fill="#ffffff"/><rect x="16" y="2" width="3" height="3" fill="#000000"/>
+        <rect x="0" y="14" width="7" height="7" fill="#000000"/><rect x="1" y="15" width="5" height="5" fill="#ffffff"/><rect x="2" y="16" width="3" height="3" fill="#000000"/>
+        <rect x="8" y="6" width="1" height="1" fill="#000000"/><rect x="10" y="6" width="1" height="1" fill="#000000"/><rect x="12" y="6" width="1" height="1" fill="#000000"/>
+        <rect x="6" y="8" width="1" height="1" fill="#000000"/><rect x="6" y="10" width="1" height="1" fill="#000000"/><rect x="6" y="12" width="1" height="1" fill="#000000"/>
+        <rect x="9" y="9" width="2" height="1" fill="#000000"/><rect x="12" y="9" width="1" height="2" fill="#000000"/>
+        <rect x="10" y="12" width="2" height="2" fill="#000000"/><rect x="14" y="11" width="2" height="2" fill="#000000"/>
       </svg>
     `;
   }
@@ -3108,7 +3137,7 @@
 
     const cleanArticle = articleVal.replace(purityVal, '').trim() || 'Gold';
 
-    // Concise Alphanumeric QR payload matching printed output (25x25 ECC M open grid)
+    // Concise Alphanumeric QR payload matching printed output (21x21 Version 1 open grid)
     const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal);
 
     if (layout === 'split') {
@@ -3315,7 +3344,7 @@
       const boxNoStr = row.boxNo || defaultBox;
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
 
-      // Concise uppercase Alphanumeric QR Code payload -> large 25x25 Version 2 ECC M grid (0.500mm integer dot modules)
+      // Concise uppercase Alphanumeric QR Code payload -> open 21x21 Version 1 grid (0.625mm integer 203 DPI modules)
       const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
 
       if (layout === 'split') {
@@ -3354,28 +3383,21 @@
         const dataPt = (baseDataPt * fontScaleFactor).toFixed(2);
         const qrFooterPt = dataPt;
 
-        // Render 21x21 Version 1 QR locked to exact thermal printhead dot multiple (~12.5-13.1mm physical size)
-        // Use 1:1 binary PNG on direct browser print (eliminates Chrome 96-DPI fractional anti-aliasing grains!) while keeping SVG for New Tab preview
-        const activeDpm = typeof getTsplPrinterConfig === 'function' ? getTsplPrinterConfig().dpm : 8;
-        const deviceDotMm = 1 / activeDpm;
+        // Render 21x21 Version 1 QR locked to exact 203 DPI thermal printhead dot multiple (0.125mm/dot -> 5 dots/mod = 13.125mm)
+        // Always output pure crisp vector SVG (never <img src="data:image/png"> which Chrome GDI print can halftone)
         let qrVisualHtml = '';
         if (incQr) {
-          let qrObj = null;
           let modCountHtml = 21;
           if (typeof qrcode === 'function') {
             try {
-              qrObj = createTagQrMatrix(qrPayload);
+              const qrObj = createTagQrMatrix(qrPayload);
               modCountHtml = qrObj.getModuleCount();
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(hMm - 1.7, tailWMm - 4.0));
-          const dotsPerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * deviceDotMm)));
-          const exactMatrixMm = Number((dotsPerMod * modCountHtml * deviceDotMm).toFixed(3));
-          const exactPx = dotsPerMod * modCountHtml;
-          const qrPng = (!forNewTab && qrObj) ? renderCrispQrPngDataUrl(qrObj, dotsPerMod, 0) : null;
-          qrVisualHtml = qrPng
-            ? `<img src="${qrPng}" width="${exactPx}" height="${exactPx}" alt="QR" style="width:${exactMatrixMm}mm;height:${exactMatrixMm}mm;display:block;image-rendering:pixelated;-ms-interpolation-mode:nearest-neighbor;" />`
-            : generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, tailWMm - 4.0));
+          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * 0.125)));
+          const exactMatrixMm = Number((dots203PerMod * modCountHtml * 0.125).toFixed(3));
+          qrVisualHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
         }
 
         return `
@@ -3400,13 +3422,13 @@
                 <div class="tag-bridge" style="width:${bridgeWMm}mm; max-width:${bridgeWMm}mm; height:100%; box-sizing:border-box; flex-shrink:0;"></div>
               ` : ''}
 
-              <!-- RIGHT HALF (${tailWMm}mm / 25-50mm): NATIVE VERTICAL HUID + INTEGER-DOT 12.50mm ZERO-NOISE QR -->
+              <!-- RIGHT HALF (${tailWMm}mm / 25-50mm): NATIVE VERTICAL HUID + INTEGER-DOT 13.125mm VECTOR QR -->
               ${incQr ? `
-                <div class="tag-tail" style="width:${tailWMm}mm; max-width:${tailWMm}mm; min-width:0; height:100%; box-sizing:border-box; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:1.1mm; padding-left:0.2mm; padding-right:0.6mm; overflow:hidden; color:#000000; background:#ffffff;">
+                <div class="tag-tail" style="width:${tailWMm}mm; max-width:${tailWMm}mm; min-width:0; height:100%; box-sizing:border-box; display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:1.1mm; padding-left:0.2mm; padding-right:0.45mm; overflow:hidden; color:#000000; background:#ffffff;">
                   <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap; color:#000000;">
                     ${escapeHtmlStr(huidStr)}
                   </div>
-                  <div style="display:flex; align-items:center; justify-content:center; padding:0.35mm; flex-shrink:0; background:#ffffff;">
+                  <div class="tag-qr-quiet-box" style="display:flex; align-items:center; justify-content:center; padding:0.4mm; flex-shrink:0; background:#ffffff;">
                     ${qrVisualHtml}
                   </div>
                 </div>
@@ -3425,26 +3447,19 @@
         const compactMetaPt = dataPt;
         const qrFooterPt = dataPt;
 
-        const activeDpmC = typeof getTsplPrinterConfig === 'function' ? getTsplPrinterConfig().dpm : 8;
-        const deviceDotMmC = 1 / activeDpmC;
         let qrCompactHtml = '';
         if (incQr) {
-          let qrObjC = null;
           let modCountCompact = 21;
           if (typeof qrcode === 'function') {
             try {
-              qrObjC = createTagQrMatrix(qrPayload);
+              const qrObjC = createTagQrMatrix(qrPayload);
               modCountCompact = qrObjC.getModuleCount();
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(hMm - 1.5, (usableW * 0.49) - 3.6));
-          const dotsPerModC = Math.max(2, Math.floor(availQrMm / (modCountCompact * deviceDotMmC)));
-          const exactMatrixMm = Number((dotsPerModC * modCountCompact * deviceDotMmC).toFixed(3));
-          const exactPxC = dotsPerModC * modCountCompact;
-          const qrPngC = (!forNewTab && qrObjC) ? renderCrispQrPngDataUrl(qrObjC, dotsPerModC, 0) : null;
-          qrCompactHtml = qrPngC
-            ? `<img src="${qrPngC}" width="${exactPxC}" height="${exactPxC}" alt="QR" style="width:${exactMatrixMm}mm;height:${exactMatrixMm}mm;display:block;image-rendering:pixelated;-ms-interpolation-mode:nearest-neighbor;" />`
-            : generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.5, (usableW * 0.49) - 3.6));
+          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountCompact * 0.125)));
+          const exactMatrixMm = Number((dots203PerMod * modCountCompact * 0.125).toFixed(3));
+          qrCompactHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
         }
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
 
@@ -3453,7 +3468,7 @@
             
             <!-- Left Half: 50% (0-25mm) Non-Bold 8pt -->
             <div style="width:100%; max-width:100%; min-width:0; display:flex; flex-direction:column; justify-content:space-between; height:100%; box-sizing:border-box; overflow:hidden; padding-right:0.35mm; font-size:${dataPt}pt; font-weight:400; line-height:1.0; text-align:left;">
-              ${incCust ? `<div class="tag-customer-header" style="font-size:${dataPt}pt; font-weight:400; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;">${escapeHtmlStr(customerName)}</div>` : ''}
+              ${incCust ? `<div class="tag-customer-header" style="font-size:${dataPt}pt; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;">${escapeHtmlStr(customerName).toUpperCase()}</div>` : ''}
               ${(incCust || incOrnament) ? `<div style="white-space:nowrap; overflow:hidden; font-family:Arial,Helvetica,sans-serif; font-size:${compactMetaPt}pt; letter-spacing:-0.35px; font-weight:400;">${[escapeHtmlStr(dateStr), escapeHtmlStr(articleVal), ...(showTagNo ? [escapeHtmlStr(tagNoStr)] : []), escapeHtmlStr(purityVal)].filter(Boolean).join('&nbsp; ')}</div>` : ''}
               ${incOrnament ? `
                 <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400;">GW: ${escapeHtmlStr(grossVal)}</div>
@@ -3468,7 +3483,7 @@
                 <div style="writing-mode:vertical-rl; font-family:Arial,Helvetica,sans-serif; font-size:${qrFooterPt}pt; font-weight:400; letter-spacing:0.2px; line-height:1; text-align:center; white-space:nowrap;">
                   ${escapeHtmlStr(huidStr)}
                 </div>
-                <div style="display:flex; align-items:center; justify-content:center; padding:0.35mm; flex-shrink:0; background:#ffffff;">
+                <div class="tag-qr-quiet-box" style="display:flex; align-items:center; justify-content:center; padding:0.4mm; flex-shrink:0; background:#ffffff;">
                   ${qrCompactHtml}
                 </div>
               </div>
@@ -3809,7 +3824,7 @@
       const netVal = (row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
       const huidStr = row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'));
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
-      // Concise Alphanumeric QR Code payload -> large 25x25 Version 2 ECC M grid
+      // Concise Alphanumeric QR Code payload -> open 21x21 Version 1 grid (0.625mm integer 203 DPI modules)
       const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
 
       return {
@@ -3982,23 +3997,34 @@
         if (opt.incQr) {
           const qr = createTagQrMatrix(opt.qrPayload);
           const mods = qr.getModuleCount();
-          const availQrMm = Math.max(6.0, Math.min(hMm - 2.0, (usableW * 0.5) - 4.0));
-          const dotsPerMod = Math.max(2, Math.floor(availQrMm / (mods * 0.125)));
-          const modMm = dotsPerMod * 0.125;
+          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, (usableW * 0.5) - 4.0));
+          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (mods * 0.125)));
+          const modMm = dots203PerMod * 0.125;
           const qrDimMm = mods * modMm;
-          const qrXMm = wMm - opt.padLeftMm - qrDimMm - 0.75;
-          const qrYMm = Math.max(0.75, (hMm - qrDimMm) / 2);
+          const quietMm = Math.max(0.9, (hMm - qrDimMm) / 2);
+          const qrXMm = wMm - Math.max(opt.padLeftMm, 0.5) - qrDimMm - 0.44;
+          const qrYMm = Math.max(0.5, (hMm - qrDimMm) / 2);
+
+          // White quiet-zone background behind QR matrix
+          doc.setFillColor(255, 255, 255);
+          doc.rect(qrXMm - quietMm, Math.max(0, qrYMm - quietMm), qrDimMm + (quietMm * 2), Math.min(hMm, qrDimMm + (quietMm * 2)), 'F');
 
           doc.setFillColor(0, 0, 0);
           for (let r = 0; r < mods; r++) {
-            for (let c = 0; c < mods; c++) {
+            let c = 0;
+            while (c < mods) {
               if (qr.isDark(r, c)) {
-                doc.rect(qrXMm + c * modMm, qrYMm + r * modMm, modMm, modMm, 'F');
+                const startC = c;
+                while (c < mods && qr.isDark(r, c)) c++;
+                doc.rect(qrXMm + startC * modMm, qrYMm + r * modMm, (c - startC) * modMm, modMm, 'F');
+              } else {
+                c++;
               }
             }
           }
           doc.setFontSize(fontPt);
-          doc.text(String(opt.huidStr || ''), qrXMm - 1.2, qrYMm + (qrDimMm / 2) + 3.5, { angle: 90 });
+          const huidXMm = Math.max(headWMm + opt.padLeftMm + 2.5, qrXMm - 1.2);
+          doc.text(String(opt.huidStr || ''), huidXMm, qrYMm + (qrDimMm / 2) + 3.5, { angle: 90 });
         }
         renderedCount++;
       } else {
@@ -4286,36 +4312,37 @@
         }
       });
 
-      // Open 21x21 Version 1 Hardware QRCODE on Right Half (5x5 dot squares = 0.625mm @ 203 DPI -> ~13.1mm physical size)
+      // Open 21x21 Version 1 Hardware QRCODE on Right Half (5x5 dot squares = 0.625mm @ 203 DPI -> 13.125mm physical size)
       if (incQr) {
         const totalTagHDots = Math.round(hMm * dpm);
-        const qrQuietDots = Math.max(4, Math.round(0.85 * dpm));
+        const qrVertQuietDots = Math.max(4, Math.round(0.85 * dpm));
+        const qrRightQuietDots = Math.max(8, Math.round(1.0 * dpm));
         const capFontPt = tsplFontPt;
         const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
-        const huidGapDots = Math.max(5, Math.round(0.9 * dpm));
+        const huidGapDots = Math.max(8, Math.round(1.0 * dpm));
         const huidReserveDots = huidGlyphThick + huidGapDots;
-        const qrAvailH = Math.max(40, totalTagHDots - (qrQuietDots * 2));
-        const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrQuietDots), qrAvailH);
+        const qrAvailH = Math.max(40, totalTagHDots - (qrVertQuietDots * 2));
+        const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrRightQuietDots), qrAvailH);
 
-        // Concise HUID/TAGNO/PURITY/WEIGHT string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, easiest for TSC printer!)
+        // Concise HUID/TAG/PURITY/WEIGHT string -> 21x21 Version 1 (5x5 dot squares @ 203 DPI, easiest for TSC printer!)
         const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal);
         let modCount = 21;
-        let selectedMask = null;
+        let qrEcc = 'M';
         if (typeof qrcode === 'function') {
           try {
             const qrProbe = createTagQrMatrix(qrStr);
             modCount = Math.max(21, qrProbe.getModuleCount());
-            if (qrProbe._selectedMask !== undefined) selectedMask = qrProbe._selectedMask;
+            if (qrProbe._eccLevel) qrEcc = qrProbe._eccLevel;
           } catch (eM) {}
         }
-        const cellSize = Math.max(2, Math.min(dpm === 12 ? 7 : 5, Math.floor(qrBoxDots / modCount)));
+        const cellSize = Math.max(2, Math.min(dpm === 12 ? 8 : 5, Math.floor(qrBoxDots / modCount)));
         const approxQrSize = cellSize * modCount;
-        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - qrQuietDots);
-        const qrY = Math.max(qrQuietDots, Math.floor((totalTagHDots - approxQrSize) / 2));
+        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - qrRightQuietDots);
+        const qrY = Math.max(qrVertQuietDots, Math.floor((totalTagHDots - approxQrSize) / 2));
 
-        lines.push(`QRCODE ${qrX},${qrY},M,${cellSize},A,0,"${escapeTsplString(qrStr)}"`);
+        lines.push(`QRCODE ${qrX},${qrY},${qrEcc},${cellSize},A,0,"${escapeTsplString(qrStr)}"`);
 
-        // Vertical HUID immediately BEFORE (to the left of) the QR quiet zone (270 deg = bottom-to-top)
+        // Vertical HUID immediately BEFORE (to the left of) the >=1.0mm QR quiet zone (270 deg = bottom-to-top)
         const estHuidLen = Math.round(huidStr.length * capFontPt * charDotsPerPt);
         const capX = Math.max(tailX, qrX - huidGlyphThick - huidGapDots);
         const capY = Math.min(totalTagHDots - 1, Math.round(qrY + (approxQrSize + estHuidLen) / 2));
@@ -4447,12 +4474,20 @@
       updateTagMiniPreview();
     }
 
-    const connected = await connectQzTray(false);
-    if (!connected) return;
-
     const modalSel = document.getElementById('modal-qz-printer-select');
     const mainSel = document.getElementById('tag-qz-printer-select');
-    const printerName = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
+    let printerName = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
+    const alreadyActive = typeof qz !== 'undefined' && qz && qz.websocket && typeof qz.websocket.isActive === 'function' && qz.websocket.isActive();
+
+    if (!alreadyActive || !printerName) {
+      const connected = await connectQzTray(false);
+      if (!connected) return;
+      printerName = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
+    } else {
+      initQzTraySecurity();
+      updateQzUiStatus(true, 'QZ CONNECTED');
+    }
+
     if (!printerName) {
       showToast('PLEASE SELECT YOUR TSC PRINTER FROM THE QZ TRAY DROPDOWN.', 'warning');
       return;
@@ -4616,10 +4651,10 @@
     }
     closeTagPrintOptionsModal();
     updateTagMiniPreview();
-    printCustomTags();
+    return printCustomTags(tagNoMode);
   }
 
-  function printCustomTags() {
+  function printCustomTags(tagNoModeOverride = null) {
     if (!activeTagBatch) {
       showToast('NO ACTIVE BATCH SELECTED FOR PRINTING.', 'warning');
       return;
@@ -4639,6 +4674,21 @@
         showToast('NO TAG DATA AVAILABLE TO PRINT. PLEASE PASTE OR ENTER DATA FIRST.', 'warning');
         return;
       }
+    }
+
+    // Zero-grain direct QZ Tray handoff when QZ websocket is active and a printer is selected
+    const modalSel = document.getElementById('modal-qz-printer-select');
+    const mainSel = document.getElementById('tag-qz-printer-select');
+    const selectedPrinter = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
+    const isQzActive = typeof qz !== 'undefined' && qz && qz.websocket && typeof qz.websocket.isActive === 'function' && qz.websocket.isActive();
+    if (isQzActive && selectedPrinter) {
+      const resolvedMode = (typeof tagNoModeOverride === 'string' && tagNoModeOverride)
+        ? tagNoModeOverride
+        : (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
+      const qzPrintFn = (typeof window !== 'undefined' && typeof window.printTagsViaQzTray === 'function')
+        ? window.printTagsViaQzTray
+        : printTagsViaQzTray;
+      return qzPrintFn(resolvedMode);
     }
 
     let printFrame = document.getElementById('tag-print-frame');
@@ -4662,16 +4712,16 @@
 
     const triggerPrint = () => {
       try {
-        if (printFrame && printFrame.contentWindow) {
-          printFrame.contentWindow.focus();
+        if (printFrame && printFrame.contentWindow && typeof printFrame.contentWindow.print === 'function') {
+          if (typeof printFrame.contentWindow.focus === 'function') printFrame.contentWindow.focus();
           printFrame.contentWindow.print();
-        } else {
+        } else if (typeof window !== 'undefined' && typeof window.print === 'function') {
           window.print();
         }
       } catch (err) {
         console.error('Print tags error:', err);
         try {
-          window.print();
+          if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
         } catch (e2) {
           showToast('Print dialog failed to open. Check printer settings.', 'error');
         }
@@ -16137,6 +16187,9 @@
   window.onTagPresetChanged = onTagPresetChanged;
   window.onTagDimensionInput = onTagDimensionInput;
   window.onTagUnitChanged = onTagUnitChanged;
+  window.buildCompactTagQrData = buildCompactTagQrData;
+  window.createTagQrMatrix = createTagQrMatrix;
+  window.generateQrCodeSvg = generateQrCodeSvg;
   window.updateTagMiniPreview = updateTagMiniPreview;
   window.saveTagData = saveTagData;
   window.buildTagPrintDocument = buildTagPrintDocument;
