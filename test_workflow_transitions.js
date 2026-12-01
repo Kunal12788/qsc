@@ -1,0 +1,515 @@
+/**
+ * test_workflow_transitions.js
+ * Verifies the 7-stage SSR workflow state machine, 10-role backend authorization,
+ * idempotency-key deduplication, duplicate prevention, and Stage 5 billing math.
+ */
+
+const assert = require('assert');
+const crypto = require('crypto');
+
+const {
+  WORKFLOW_STATUSES,
+  VALID_TRANSITIONS,
+  REQUIRED_PREREQUISITE_FIELD,
+  validateTransition,
+  checkIdempotency,
+  createWorkflowInMain,
+  transitionWorkflow
+} = require('./api/_lib/workflow-engine');
+
+const authLib = require('./api/_lib/auth');
+const clientsLib = require('./api/_lib/supabase-clients');
+
+// ---------------------------------------------------------------------------
+// In-memory mock Supabase client supporting auth.getUser + from().select/insert/update/upsert
+// ---------------------------------------------------------------------------
+function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = [], bills = [], outbox = [], events = [] } = {}) {
+  const db = {
+    user_profiles: [...profiles],
+    ssr_workflows: [...workflows],
+    bills: [...bills],
+    ssr_sync_outbox: [...outbox],
+    ssr_workflow_events: [...events],
+    intake_batches: []
+  };
+
+  function matchFilters(row, filters) {
+    return filters.every((f) => {
+      if (f.type === 'eq') return row[f.col] === f.val;
+      if (f.type === 'in') return Array.isArray(f.vals) && f.vals.includes(row[f.col]);
+      return true;
+    });
+  }
+
+  return {
+    _db: db,
+    auth: {
+      async getUser(token) {
+        const user = usersByToken[token];
+        if (!user) return { data: { user: null }, error: { message: 'Invalid token' } };
+        return { data: { user }, error: null };
+      }
+    },
+    from(table) {
+      if (!db[table]) db[table] = [];
+      const state = {
+        op: 'select',
+        filters: [],
+        payload: null,
+        singleMode: null,
+        onConflict: null
+      };
+      const builder = {
+        select() {
+          return builder;
+        },
+        insert(rows) {
+          state.op = 'insert';
+          state.payload = Array.isArray(rows) ? rows : [rows];
+          return builder;
+        },
+        update(values) {
+          state.op = 'update';
+          state.payload = values;
+          return builder;
+        },
+        upsert(rows, opts = {}) {
+          state.op = 'upsert';
+          state.payload = Array.isArray(rows) ? rows : [rows];
+          state.onConflict = opts.onConflict || 'id';
+          return builder;
+        },
+        eq(col, val) {
+          state.filters.push({ type: 'eq', col, val });
+          return builder;
+        },
+        in(col, vals) {
+          state.filters.push({ type: 'in', col, vals });
+          return builder;
+        },
+        order() {
+          return builder;
+        },
+        limit() {
+          return builder;
+        },
+        single() {
+          state.singleMode = 'single';
+          return builder._exec();
+        },
+        maybeSingle() {
+          state.singleMode = 'maybeSingle';
+          return builder._exec();
+        },
+        then(resolve, reject) {
+          return builder._exec().then(resolve, reject);
+        },
+        async _exec() {
+          const rows = db[table];
+          if (state.op === 'select') {
+            const matched = rows.filter((r) => matchFilters(r, state.filters));
+            if (state.singleMode === 'single') {
+              if (matched.length === 0) return { data: null, error: { message: 'Not found' } };
+              return { data: { ...matched[0] }, error: null };
+            }
+            if (state.singleMode === 'maybeSingle') {
+              return { data: matched[0] ? { ...matched[0] } : null, error: null };
+            }
+            return { data: matched.map((r) => ({ ...r })), error: null };
+          }
+          if (state.op === 'insert') {
+            const inserted = state.payload.map((r) => {
+              const copy = { id: r.id || crypto.randomUUID(), ...r };
+              rows.push(copy);
+              return { ...copy };
+            });
+            return {
+              data: state.singleMode ? inserted[0] : inserted,
+              error: null
+            };
+          }
+          if (state.op === 'update') {
+            const updated = [];
+            for (let i = 0; i < rows.length; i++) {
+              if (matchFilters(rows[i], state.filters)) {
+                rows[i] = { ...rows[i], ...state.payload };
+                updated.push({ ...rows[i] });
+              }
+            }
+            if (state.singleMode === 'single' && updated.length === 0) {
+              return { data: null, error: { message: 'No row updated' } };
+            }
+            return {
+              data: state.singleMode ? (updated[0] || null) : updated,
+              error: null
+            };
+          }
+          if (state.op === 'upsert') {
+            const conflictKey = state.onConflict || 'id';
+            const results = [];
+            for (const item of state.payload) {
+              const idx = rows.findIndex((r) => r[conflictKey] && r[conflictKey] === item[conflictKey]);
+              if (idx >= 0) {
+                rows[idx] = { ...rows[idx], ...item };
+                results.push({ ...rows[idx] });
+              } else {
+                const copy = { id: item.id || crypto.randomUUID(), ...item };
+                rows.push(copy);
+                results.push({ ...copy });
+              }
+            }
+            return {
+              data: state.singleMode ? (results[0] || null) : results,
+              error: null
+            };
+          }
+          return { data: null, error: null };
+        }
+      };
+      return builder;
+    }
+  };
+}
+
+function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} } = {}) {
+  const req = {
+    method,
+    headers,
+    body,
+    query,
+    socket: { remoteAddress: '127.0.0.1' }
+  };
+  const res = {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(obj) {
+      this.body = obj;
+      return this;
+    },
+    end(val) {
+      this.body = val;
+      return this;
+    }
+  };
+  return { req, res };
+}
+
+(async () => {
+  console.log('=== RUNNING WORKFLOW TRANSITIONS & AUTH TEST SUITE ===');
+
+  // -------------------------------------------------------------------------
+  // 1. Strict 7-stage transition map & rejection of stage-skipping
+  // -------------------------------------------------------------------------
+  assert.deepStrictEqual(WORKFLOW_STATUSES, [
+    'PENDING_CENTER_IMAGE',
+    'IMAGE_VERIFIED',
+    'BATCH_CREATED',
+    'TAG_GENERATED',
+    'BILL_GENERATED',
+    'PENDING_DELIVERY',
+    'DELIVERY_VERIFIED',
+    'COMPLETED'
+  ]);
+
+  const orderedChain = [
+    ['PENDING_CENTER_IMAGE', 'IMAGE_VERIFIED', 'assay_receive_record_id', 'ar-1'],
+    ['IMAGE_VERIFIED', 'BATCH_CREATED', 'center_image_record_id', 'ci-1'],
+    ['BATCH_CREATED', 'TAG_GENERATED', 'receive_batch_id', 'JOB-001'],
+    ['TAG_GENERATED', 'BILL_GENERATED', 'tag_record_id', 'TAG-001'],
+    ['BILL_GENERATED', 'PENDING_DELIVERY', 'bill_id', 'BILL-001'],
+    ['PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'bill_id', 'BILL-001'],
+    ['DELIVERY_VERIFIED', 'COMPLETED', 'delivery_record_id', 'DEL-001']
+  ];
+
+  // Verify every valid transition succeeds with prerequisite and every skip/backward fails
+  for (let i = 0; i < orderedChain.length; i++) {
+    const [fromStatus, toStatus, reqField, reqVal] = orderedChain[i];
+    assert.strictEqual(VALID_TRANSITIONS[fromStatus], toStatus);
+    assert.strictEqual(REQUIRED_PREREQUISITE_FIELD[toStatus], reqField);
+
+    // Missing prerequisite must fail
+    const missingPrereq = validateTransition({ workflow_status: fromStatus }, toStatus);
+    assert.strictEqual(missingPrereq.valid, false, `Should reject ${toStatus} without ${reqField}`);
+
+    // Valid with prerequisite
+    const ok = validateTransition({ workflow_status: fromStatus, [reqField]: reqVal }, toStatus);
+    assert.strictEqual(ok.valid, true, `Should allow ${fromStatus} -> ${toStatus}`);
+
+    // Stage skipping & backward transitions must fail
+    for (const candidate of WORKFLOW_STATUSES) {
+      if (candidate === toStatus) continue;
+      const skip = validateTransition({ workflow_status: fromStatus, [reqField]: reqVal }, candidate);
+      assert.strictEqual(skip.valid, false, `Should reject invalid transition ${fromStatus} -> ${candidate}`);
+    }
+  }
+
+  // Terminal state COMPLETED cannot transition anywhere
+  for (const candidate of WORKFLOW_STATUSES) {
+    const res = validateTransition({ workflow_status: 'COMPLETED', delivery_record_id: 'DEL-001' }, candidate);
+    assert.strictEqual(res.valid, false, `COMPLETED must not transition to ${candidate}`);
+  }
+
+  // Full end-to-end transitionWorkflow execution through all 7 stages
+  const mainClient = createInMemorySupabase();
+  const wfId = crypto.randomUUID();
+  const created = await createWorkflowInMain(mainClient, {
+    workflowId: wfId,
+    customerId: 'CUST-1',
+    customerName: 'TEST JEWELLERS',
+    assayReceiveRecordId: 'AR-1',
+    idempotencyKey: 'idem-create-1',
+    performedBy: 'assay@ssr.test'
+  });
+  assert.strictEqual(created.ok, true);
+  assert.strictEqual(created.workflow.workflow_status, 'PENDING_CENTER_IMAGE');
+
+  const stageSteps = [
+    { target: 'IMAGE_VERIFIED', project: 'center_image', rec: 'CI-1', event: 'CENTER_IMAGE_VERIFIED', updates: { center_image_record_id: 'CI-1' } },
+    { target: 'BATCH_CREATED', project: 'main', rec: 'JOB-1', event: 'BATCH_CREATED', updates: { receive_batch_id: 'JOB-1' } },
+    { target: 'TAG_GENERATED', project: 'main', rec: 'TAG-1', event: 'TAG_GENERATED', updates: { tag_record_id: 'TAG-1' } },
+    { target: 'BILL_GENERATED', project: 'main', rec: 'BILL-1', event: 'BILL_GENERATED', updates: { bill_id: 'BILL-1' } },
+    { target: 'PENDING_DELIVERY', project: 'main', rec: 'BILL-1', event: 'PENDING_DELIVERY_READY', updates: {} },
+    { target: 'DELIVERY_VERIFIED', project: 'delivery', rec: 'DEL-1', event: 'DELIVERY_VERIFIED', updates: { delivery_record_id: 'DEL-1' } },
+    { target: 'COMPLETED', project: 'delivery_assay', rec: 'DA-1', event: 'DELIVERY_ASSAY_COMPLETED', updates: { delivery_assay_record_id: 'DA-1' }, markCompleted: true }
+  ];
+
+  for (let idx = 0; idx < stageSteps.length; idx++) {
+    const s = stageSteps[idx];
+    const tr = await transitionWorkflow(mainClient, {
+      workflowId: wfId,
+      targetStatus: s.target,
+      sourceProject: s.project,
+      sourceRecordId: s.rec,
+      eventType: s.event,
+      idempotencyKey: `idem-step-${idx}`,
+      performedBy: 'tester@ssr.test',
+      workflowUpdates: s.updates,
+      markCompleted: Boolean(s.markCompleted)
+    });
+    assert.strictEqual(tr.ok, true, `Transition to ${s.target} failed: ${tr.error}`);
+    assert.strictEqual(tr.workflow.workflow_status, s.target);
+  }
+  assert.ok(mainClient._db.ssr_workflows[0].completed_at, 'completed_at must be set on COMPLETED');
+  assert.strictEqual(mainClient._db.ssr_workflow_events.length, 8, '1 creation + 7 transitions = 8 audit events');
+  console.log('  ✓ Strict 7-stage transition map and stage-skipping rejection verified.');
+
+  // -------------------------------------------------------------------------
+  // 2. Role-based backend authorization for all 10 roles
+  // -------------------------------------------------------------------------
+  assert.strictEqual(authLib.ALL_ROLES.length, 10, 'ALL_ROLES must contain 10 roles');
+
+  const expectedMatrix = {
+    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
+    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
+    'ASSAY CENTER RECEIVE': ['assay-receive', 'signed-url'],
+    'CENTER IMAGE': ['center-image', 'signed-url'],
+    'RECEIVE BATCH': ['receive-batch', 'signed-url'],
+    'TAG GENERATION': ['tag-generation', 'signed-url'],
+    'BILL GENERATION': ['bill-generation', 'signed-url'],
+    'PAYMENT': ['bill-generation', 'signed-url'],
+    'DELIVERY': ['delivery', 'signed-url'],
+    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'signed-url']
+  };
+
+  const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);
+  for (const role of authLib.ALL_ROLES) {
+    const allowedOps = expectedMatrix[role];
+    assert.ok(allowedOps, `Missing expected matrix for role ${role}`);
+    for (const op of allOperations) {
+      const expected = allowedOps.includes(op);
+      assert.strictEqual(
+        authLib.hasRolePermission(role, op),
+        expected,
+        `Role ${role} on ${op} expected ${expected}`
+      );
+    }
+  }
+  assert.strictEqual(authLib.hasRolePermission('UNKNOWN_ROLE', 'assay-receive'), false);
+
+  // Test authenticateAndAuthorize HTTP responses (401 without token, 403 on wrong role, 200 ok on valid role)
+  const usersByToken = {};
+  const profiles = [];
+  authLib.ALL_ROLES.forEach((role, i) => {
+    const uid = `user-${i}`;
+    const token = `token-${i}`;
+    usersByToken[token] = { id: uid, email: `${uid}@ssr.test`, user_metadata: { role } };
+    profiles.push({ id: uid, email: `${uid}@ssr.test`, full_name: role, role });
+  });
+
+  const authMockClient = createInMemorySupabase({ usersByToken, profiles });
+  const origGetProjectClient = clientsLib.getProjectClient;
+  clientsLib.getProjectClient = (key) => {
+    if (key === 'main') return { configured: true, project: 'main', url: 'https://mock.supabase.co', client: authMockClient };
+    return origGetProjectClient(key);
+  };
+
+  // Re-require auth so we exercise authenticateAndAuthorize with patched getProjectClient
+  delete require.cache[require.resolve('./api/_lib/auth')];
+  const patchedAuth = require('./api/_lib/auth');
+
+  // Unauthenticated -> 401
+  {
+    const { req, res } = createMockReqRes({ method: 'GET' });
+    const out = await patchedAuth.authenticateAndAuthorize(req, res, 'assay-receive');
+    assert.strictEqual(out.ok, false);
+    assert.strictEqual(res.statusCode, 401);
+  }
+
+  // Every one of the 10 roles verified via authenticateAndAuthorize
+  for (let i = 0; i < authLib.ALL_ROLES.length; i++) {
+    const role = authLib.ALL_ROLES[i];
+    const token = `token-${i}`;
+    const allowedOps = expectedMatrix[role];
+    for (const op of ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'admin-monitor']) {
+      const { req, res } = createMockReqRes({
+        method: 'GET',
+        headers: { authorization: `Bearer ${token}` }
+      });
+      const out = await patchedAuth.authenticateAndAuthorize(req, res, op);
+      if (allowedOps.includes(op)) {
+        assert.strictEqual(out.ok, true, `${role} should be authorized for ${op}`);
+        assert.strictEqual(out.role, role);
+      } else {
+        assert.strictEqual(out.ok, false, `${role} should be forbidden for ${op}`);
+        assert.strictEqual(res.statusCode, 403);
+      }
+    }
+  }
+  console.log('  ✓ Role-based backend authorization verified for all 10 roles.');
+
+  // -------------------------------------------------------------------------
+  // 3. Idempotency-key deduplication & Stage 5 billing calculation
+  // -------------------------------------------------------------------------
+  delete require.cache[require.resolve('./api/stages/bill-generation')];
+  const billHandler = require('./api/stages/bill-generation');
+
+  const wfBillId = crypto.randomUUID();
+  authMockClient._db.ssr_workflows.push({
+    id: wfBillId,
+    customer_id: 'CUST-BILL',
+    customer_name: 'GOLD PALACE',
+    assay_receive_record_id: 'AR-B1',
+    center_image_record_id: 'CI-B1',
+    receive_batch_id: 'JOB-BILL-1',
+    tag_record_id: 'TAG-B1',
+    bill_id: null,
+    workflow_status: 'TAG_GENERATED',
+    current_stage: 'BILL_GENERATION'
+  });
+
+  const billRoleIdx = authLib.ALL_ROLES.indexOf('BILL GENERATION');
+  const billToken = `token-${billRoleIdx}`;
+  const idemBillKey = 'idem-bill-001';
+
+  // First POST: passed=13, rate=75 => gross=975, cgst=87.75, sgst=87.75, total=1150.5
+  {
+    const { req, res } = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${billToken}` },
+      body: {
+        workflowId: wfBillId,
+        billNo: 'SSR-BILL-1001',
+        passed: 13,
+        rate: 75,
+        idempotencyKey: idemBillKey
+      }
+    });
+    await billHandler(req, res);
+    assert.strictEqual(res.statusCode, 201, `Bill POST failed: ${JSON.stringify(res.body)}`);
+    assert.strictEqual(res.body.ok, true);
+    assert.strictEqual(res.body.workflow.workflow_status, 'PENDING_DELIVERY');
+    assert.strictEqual(res.body.bill.subtotal, 975);
+    assert.strictEqual(res.body.bill.cgst, 87.75);
+    assert.strictEqual(res.body.bill.sgst, 87.75);
+    assert.strictEqual(res.body.bill.total_amount, 1150.5);
+  }
+
+  // Second POST with same idempotencyKey -> deduplicated (200 duplicate: true), no extra bill
+  {
+    const idemCheck = await checkIdempotency(authMockClient, idemBillKey);
+    assert.strictEqual(idemCheck.exists, true);
+    assert.strictEqual(idemCheck.duplicate, true);
+    const { req, res } = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${billToken}` },
+      body: {
+        workflowId: wfBillId,
+        billNo: 'SSR-BILL-1001',
+        passed: 13,
+        rate: 75,
+        idempotencyKey: idemBillKey
+      }
+    });
+    await billHandler(req, res);
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.body.duplicate, true);
+    assert.strictEqual(authMockClient._db.bills.length, 1);
+  }
+
+  // New idempotencyKey on already-billed workflow -> 409 duplicate prevention
+  {
+    const { req, res } = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${billToken}` },
+      body: {
+        workflowId: wfBillId,
+        billNo: 'SSR-BILL-1002',
+        passed: 13,
+        rate: 75,
+        idempotencyKey: 'idem-bill-different'
+      }
+    });
+    await billHandler(req, res);
+    assert.strictEqual(res.statusCode, 409);
+  }
+
+  // Fractional rounding check: passed=3, rate=75.5 => gross=226.5, cgst=Math.round(226.5*9)/100=20.39
+  const wfBillId2 = crypto.randomUUID();
+  authMockClient._db.ssr_workflows.push({
+    id: wfBillId2,
+    customer_id: 'CUST-BILL-2',
+    customer_name: 'SILVER CRAFT',
+    assay_receive_record_id: 'AR-B2',
+    center_image_record_id: 'CI-B2',
+    receive_batch_id: 'JOB-BILL-2',
+    tag_record_id: 'TAG-B2',
+    bill_id: null,
+    workflow_status: 'TAG_GENERATED',
+    current_stage: 'BILL_GENERATION'
+  });
+  {
+    const { req, res } = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${billToken}` },
+      body: {
+        workflowId: wfBillId2,
+        billNo: 'SSR-BILL-1003',
+        passed: 3,
+        rate: 75.5,
+        idempotencyKey: 'idem-bill-frac'
+      }
+    });
+    await billHandler(req, res);
+    assert.strictEqual(res.statusCode, 201);
+    assert.strictEqual(res.body.bill.subtotal, 226.5);
+    assert.strictEqual(res.body.bill.cgst, 20.39);
+    assert.strictEqual(res.body.bill.sgst, 20.39);
+    assert.strictEqual(res.body.bill.total_amount, 267.28);
+  }
+  console.log('  ✓ Idempotency-key deduplication, duplicate prevention, and Stage 5 billing math verified.');
+
+  // Restore
+  clientsLib.getProjectClient = origGetProjectClient;
+  console.log('\n=== ALL WORKFLOW TRANSITIONS & AUTH TESTS PASSED! ===');
+})().catch((err) => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});

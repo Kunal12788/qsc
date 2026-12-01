@@ -1,0 +1,228 @@
+// api/_lib/auth.js
+// Central authentication, role-based authorization, rate limiting, and input validation helpers.
+
+const { getProjectClient } = require('./supabase-clients');
+
+const ALL_ROLES = [
+  'SUPER ADMIN',
+  'ADMIN',
+  'ASSAY CENTER RECEIVE',
+  'CENTER IMAGE',
+  'RECEIVE BATCH',
+  'TAG GENERATION',
+  'BILL GENERATION',
+  'PAYMENT',
+  'DELIVERY',
+  'DELIVERY (ASSAY CENTER)'
+];
+
+const STAGE_PERMISSIONS = {
+  'assay-receive': ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE'],
+  'center-image': ['SUPER ADMIN', 'ADMIN', 'CENTER IMAGE'],
+  'receive-batch': ['SUPER ADMIN', 'ADMIN', 'RECEIVE BATCH'],
+  'tag-generation': ['SUPER ADMIN', 'ADMIN', 'TAG GENERATION'],
+  'bill-generation': ['SUPER ADMIN', 'ADMIN', 'BILL GENERATION', 'PAYMENT'],
+  'delivery': ['SUPER ADMIN', 'ADMIN', 'DELIVERY'],
+  'delivery-assay': ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)'],
+  'signed-url': ALL_ROLES,
+  'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
+  'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']
+};
+
+// Simple in-memory rate-limiter (per serverless instance / local server)
+const rateLimitStore = new Map();
+
+function getClientIp(req) {
+  const fwd = req.headers && (req.headers['x-forwarded-for'] || req.headers['x-real-ip']);
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function checkRateLimit(key, { windowMs = 60000, maxRequests = 120 } = {}) {
+  const now = Date.now();
+  let entry = rateLimitStore.get(key);
+  if (!entry || now >= entry.resetAt) {
+    entry = { count: 0, resetAt: now + windowMs };
+    rateLimitStore.set(key, entry);
+  }
+  entry.count += 1;
+
+  // Periodic cleanup to avoid unbounded growth
+  if (rateLimitStore.size > 5000) {
+    for (const [k, v] of rateLimitStore.entries()) {
+      if (now >= v.resetAt) rateLimitStore.delete(k);
+    }
+  }
+
+  return {
+    allowed: entry.count <= maxRequests,
+    remaining: Math.max(0, maxRequests - entry.count),
+    resetAt: entry.resetAt
+  };
+}
+
+function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', methods);
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key');
+  res.setHeader('Content-Type', 'application/json; charset=UTF-8');
+}
+
+function isValidUuid(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.trim());
+}
+
+function sanitizeString(value, maxLen = 500) {
+  if (value === null || value === undefined) return '';
+  return String(value).trim().slice(0, maxLen);
+}
+
+function requireFields(obj, fields) {
+  const missing = [];
+  for (const field of fields) {
+    const val = obj ? obj[field] : undefined;
+    if (val === undefined || val === null || (typeof val === 'string' && val.trim() === '')) {
+      missing.push(field);
+    }
+  }
+  return missing;
+}
+
+function parsePositiveNumber(value, fallback = null) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return n;
+}
+
+function parseNonNegativeNumber(value, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return n;
+}
+
+function extractBearerToken(req) {
+  const authHeader = req.headers && (req.headers.authorization || req.headers.Authorization);
+  if (typeof authHeader !== 'string') return '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+function normalizeRole(role) {
+  return typeof role === 'string' ? role.trim().toUpperCase() : '';
+}
+
+function hasRolePermission(role, operationKey) {
+  const normalized = normalizeRole(role);
+  if (!ALL_ROLES.includes(normalized)) return false;
+  const allowed = STAGE_PERMISSIONS[operationKey];
+  if (!allowed) return false;
+  return allowed.includes(normalized);
+}
+
+async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
+  const rateMax = options.maxRequests || 120;
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`${operationKey}:${ip}`, { windowMs: 60000, maxRequests: rateMax });
+  if (!rl.allowed) {
+    res.status(429).json({
+      error: 'Too many requests. Please wait before retrying.',
+      code: 'RATE_LIMITED',
+      resetAt: new Date(rl.resetAt).toISOString()
+    });
+    return { ok: false };
+  }
+
+  const mainConn = getProjectClient('main');
+  if (!mainConn.configured || !mainConn.client) {
+    res.status(503).json({
+      error: 'Main Supabase is not configured on the server.',
+      code: 'SUPABASE_NOT_CONFIGURED'
+    });
+    return { ok: false };
+  }
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({
+      error: 'Authentication required. Provide Authorization: Bearer <token>.',
+      code: 'UNAUTHORIZED'
+    });
+    return { ok: false };
+  }
+
+  const { data: userData, error: authErr } = await mainConn.client.auth.getUser(token);
+  if (authErr || !userData || !userData.user) {
+    res.status(401).json({
+      error: 'Invalid or expired authentication token.',
+      code: 'INVALID_TOKEN'
+    });
+    return { ok: false };
+  }
+
+  const user = userData.user;
+  let profile = null;
+
+  const { data: byId, error: profErr } = await mainConn.client
+    .from('user_profiles')
+    .select('id, email, full_name, role, badge_number, phone')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!profErr && byId) {
+    profile = byId;
+  } else if (user.email) {
+    const { data: byEmail } = await mainConn.client
+      .from('user_profiles')
+      .select('id, email, full_name, role, badge_number, phone')
+      .eq('email', user.email)
+      .maybeSingle();
+    if (byEmail) profile = byEmail;
+  }
+
+  const resolvedRole = normalizeRole(
+    (profile && profile.role) || (user.user_metadata && user.user_metadata.role) || ''
+  );
+
+  if (!resolvedRole || !ALL_ROLES.includes(resolvedRole)) {
+    res.status(403).json({
+      error: 'User profile has no valid laboratory role assigned.',
+      code: 'ROLE_MISSING'
+    });
+    return { ok: false };
+  }
+
+  if (operationKey && !hasRolePermission(resolvedRole, operationKey)) {
+    res.status(403).json({
+      error: `Role "${resolvedRole}" is not authorized for "${operationKey}".`,
+      code: 'FORBIDDEN'
+    });
+    return { ok: false };
+  }
+
+  return {
+    ok: true,
+    user,
+    profile: profile || { id: user.id, email: user.email, role: resolvedRole, full_name: user.email },
+    role: resolvedRole,
+    mainClient: mainConn.client
+  };
+}
+
+module.exports = {
+  ALL_ROLES,
+  STAGE_PERMISSIONS,
+  checkRateLimit,
+  setCorsHeaders,
+  isValidUuid,
+  sanitizeString,
+  requireFields,
+  parsePositiveNumber,
+  parseNonNegativeNumber,
+  extractBearerToken,
+  normalizeRole,
+  hasRolePermission,
+  authenticateAndAuthorize
+};

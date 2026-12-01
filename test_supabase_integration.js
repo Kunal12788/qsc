@@ -295,8 +295,19 @@ console.log('  ✓ Custom Supabase Client successfully initialized and connected
 console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
 
 (async () => {
-  // 1. Verify LAB_ROLES and visual configurations
-  assert.deepStrictEqual(LabSupabase.LAB_ROLES, ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'PAYMENT'], 'FAIL: LAB_ROLES mismatch');
+  // 1. Verify LAB_ROLES and visual configurations (4 legacy + 6 operational roles)
+  assert.deepStrictEqual(LabSupabase.LAB_ROLES, [
+    'SUPER ADMIN',
+    'ADMIN',
+    'ASSAY CENTER RECEIVE',
+    'CENTER IMAGE',
+    'RECEIVE BATCH',
+    'TAG GENERATION',
+    'BILL GENERATION',
+    'DELIVERY',
+    'DELIVERY (ASSAY CENTER)',
+    'PAYMENT'
+  ], 'FAIL: LAB_ROLES mismatch');
   assert.strictEqual(LabSupabase.ROLE_CONFIGS['SUPER ADMIN'].bg, 'bg-amber-500', 'FAIL: SUPER ADMIN bg mismatch');
   assert.strictEqual(LabSupabase.ROLE_CONFIGS['ADMIN'].bg, 'bg-blue-600', 'FAIL: ADMIN bg mismatch');
   assert.strictEqual(LabSupabase.ROLE_CONFIGS['ASSAY CENTER RECEIVE'].bg, 'bg-emerald-600', 'FAIL: ASSAY CENTER RECEIVE bg mismatch');
@@ -335,12 +346,12 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   const superAdminCfg = window.applyRolePermissions('SUPER ADMIN');
   assert.strictEqual(window.isRoutePermittedForRole('settings', 'SUPER ADMIN'), true);
   assert.strictEqual(window.isRoutePermittedForRole('bill-generation', 'SUPER ADMIN'), true);
-  assert.strictEqual(superAdminCfg.visibleNav.length, 9, 'FAIL: SUPER ADMIN must see all 9 navigation items');
+  assert.strictEqual(superAdminCfg.visibleNav.length, 10, 'FAIL: SUPER ADMIN must see all 10 navigation items');
 
   const adminCfg = window.applyRolePermissions('ADMIN');
   assert.strictEqual(window.isRoutePermittedForRole('settings', 'ADMIN'), true);
   assert.strictEqual(window.isRoutePermittedForRole('delivery-assay', 'ADMIN'), true);
-  assert.strictEqual(adminCfg.visibleNav.length, 9, 'FAIL: ADMIN must see all 9 navigation items');
+  assert.strictEqual(adminCfg.visibleNav.length, 10, 'FAIL: ADMIN must see all 10 navigation items');
 
   const assayCfg = window.applyRolePermissions('ASSAY CENTER RECEIVE');
   assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', 'ASSAY CENTER RECEIVE'), true);
@@ -612,8 +623,10 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   const configApiExists = fs.existsSync('./api/config.js');
   assert.strictEqual(configApiExists, true, 'FAIL: api/config.js must exist for Vercel deployment');
   const configApiCode = fs.readFileSync('./api/config.js', 'utf8');
-  assert.strictEqual(configApiCode.includes('process.env.SUPABASE_URL'), true, 'FAIL: api/config.js must read SUPABASE_URL from environment');
-  assert.strictEqual(configApiCode.includes('process.env.SUPABASE_ANON_KEY'), true, 'FAIL: api/config.js must read SUPABASE_ANON_KEY from environment');
+  const clientsLibCode = fs.readFileSync('./api/_lib/supabase-clients.js', 'utf8');
+  assert.strictEqual(configApiCode.includes('getProjectConfig'), true, 'FAIL: api/config.js must use getProjectConfig');
+  assert.strictEqual(clientsLibCode.includes('SUPABASE_URL'), true, 'FAIL: supabase-clients.js must support SUPABASE_URL from environment');
+  assert.strictEqual(clientsLibCode.includes('SUPABASE_ANON_KEY'), true, 'FAIL: supabase-clients.js must support SUPABASE_ANON_KEY from environment');
 
   // Verify serverless route execution
   const vercelApiHandler = require('./api/config.js');

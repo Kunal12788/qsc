@@ -1,0 +1,823 @@
+# SSR APPLICATION — MASTER SUPABASE MULTI-PROJECT INTEGRATION & COMPLETE WORKFLOW IMPLEMENTATION
+
+## 1. PROJECT OBJECTIVE
+
+We are upgrading the existing SSR application to implement a complete, interconnected, seven-stage jewellery assay, batch processing, billing and delivery workflow.
+
+This is a major architectural modification.
+
+**IMPORTANT: Do not create a new application. Modify and extend the existing SSR application.**
+
+Before making any changes:
+- Inspect the complete existing source code and project architecture.
+- Understand the existing frontend, backend, database schema, authentication, user roles and permissions.
+- Identify all existing screens, components, APIs and workflows.
+- Preserve all existing functionality unless a specific change is required for this implementation.
+- Do not redesign unrelated screens.
+- Do not remove existing features.
+- Do not overwrite existing customer records or historical transactions.
+- Create safe database migrations rather than destructive schema replacements.
+
+## 2. SUPABASE ARCHITECTURE
+
+We will use FIVE INDEPENDENT SUPABASE PROJECTS.
+
+1. Main Supabase — Central database.
+2. Supabase 01 — ASSAY CENTER RECEIVE.
+3. Supabase 02 — CENTER IMAGE.
+4. Supabase 03 — DELIVERY.
+5. Supabase 04 — DELIVERY (ASSAY CENTER).
+
+Each Supabase project has its own:
+- Project URL.
+- Anon/publishable key.
+- Service-role/secret credentials.
+- PostgreSQL database.
+- Storage buckets.
+- Database tables and access policies.
+
+### A. MAIN SUPABASE
+
+Main Supabase is the central authority for the application.
+
+It will store:
+
+- Main application user and role information, or securely reference the existing central authentication system.
+- Central customer/workflow references.
+- Receive Batch records.
+- Tag Generation records.
+- Bill Generation records.
+- Central workflow status.
+- Cross-project record references.
+- Workflow audit logs.
+- Synchronization events and processing status.
+
+### B. SUPABASE 01 — ASSAY CENTER RECEIVE
+
+This project exclusively handles the ASSAY CENTER RECEIVE feature.
+
+Store:
+- Customer name.
+- Customer identification/reference number.
+- Date and time.
+- Customer contact details, where applicable.
+- Article/jewellery details.
+- Images captured by the user.
+- Image storage paths.
+- Employee/user ID.
+- Record creation timestamp.
+- Submission timestamp.
+- Record status.
+- Main workflow ID/reference.
+
+All images must be uploaded to the storage bucket of Supabase 01.
+
+### C. SUPABASE 02 — CENTER IMAGE
+
+This project exclusively handles the CENTER IMAGE feature.
+
+Store:
+- Customer reference.
+- Original Assay Center Receive record reference.
+- Retrieved customer information where needed for the local workflow.
+- Image verification information.
+- Selected/verified image references.
+- Verification status.
+- Verified by user ID.
+- Verification timestamp.
+- Submission timestamp.
+- Main workflow ID/reference.
+
+Images originating from ASSAY CENTER RECEIVE should remain stored in Supabase 01 unless a separate image-copying requirement is explicitly approved.
+
+CENTER IMAGE should securely retrieve and display those images without unnecessarily duplicating the files.
+
+### D. SUPABASE 03 — DELIVERY
+
+This project exclusively handles the DELIVERY feature.
+
+Store:
+- Customer reference.
+- Original bill reference.
+- Main workflow ID.
+- Delivery verification details.
+- Relevant jewellery/article references.
+- Delivery images, if captured.
+- Verification status.
+- Verified by user ID.
+- Submission timestamp.
+- Date and time.
+
+### E. SUPABASE 04 — DELIVERY (ASSAY CENTER)
+
+This project exclusively handles the DELIVERY (ASSAY CENTER) feature.
+
+Store:
+- Customer reference.
+- Main workflow ID.
+- Original bill reference.
+- Previous delivery verification reference.
+- Final verification details.
+- Relevant image references.
+- Final verification status.
+- Verified by user ID.
+- Submission timestamp.
+- Completion timestamp.
+
+## 3. CENTRAL DATABASE AND CROSS-PROJECT INTEGRATION
+
+All five Supabase projects must communicate through a secure central backend integration layer.
+
+Recommended architecture:
+
+Existing SSR frontend → Secure backend/API → Main Supabase + Four operational Supabase projects.
+
+IMPORTANT:
+- Do not expose service-role keys in frontend code.
+- Do not place secret credentials in public environment variables.
+- Do not allow browsers to access other projects using unrestricted privileged credentials.
+- Use secure server-side API calls.
+- Apply authentication and authorization checks to every operation.
+- Use Row Level Security wherever appropriate.
+- Validate the user's role and feature permissions on the backend.
+
+Create separate server-side Supabase clients for all five projects.
+
+Use environment variables with placeholders:
+
+MAIN_SUPABASE_URL=
+MAIN_SUPABASE_SECRET_KEY=
+
+ASSAY_RECEIVE_SUPABASE_URL=
+ASSAY_RECEIVE_SUPABASE_SECRET_KEY=
+
+CENTER_IMAGE_SUPABASE_URL=
+CENTER_IMAGE_SUPABASE_SECRET_KEY=
+
+DELIVERY_SUPABASE_URL=
+DELIVERY_SUPABASE_SECRET_KEY=
+
+DELIVERY_ASSAY_SUPABASE_URL=
+DELIVERY_ASSAY_SUPABASE_SECRET_KEY=
+
+Use the correct key type supported by the existing Supabase SDK and deployment environment.
+
+Do not hardcode actual credentials.
+
+If the application uses Vercel, configure the secret variables through Vercel's environment-variable settings.
+
+Never expose secret keys through frontend bundles, browser network responses, logs or error messages.
+
+## 4. COMPLETE SEVEN-STAGE BUSINESS WORKFLOW
+
+Implement the following workflow exactly.
+
+### STAGE 1 — ASSAY CENTER RECEIVE
+
+Database: SUPABASE 01.
+
+Purpose: Receive customer jewellery and capture initial customer/article information.
+
+User actions:
+
+1. Open ASSAY CENTER RECEIVE.
+2. Enter customer name.
+3. Enter the date.
+4. Enter all existing required customer and jewellery information.
+5. Capture photographs using the existing camera functionality.
+6. Allow the user to preview captured photographs.
+7. Save the record.
+8. Submit the record.
+
+On successful submission:
+
+- Save all operational information in Supabase 01.
+- Upload images to Supabase 01 Storage.
+- Generate a unique record ID.
+- Generate or associate a globally unique workflow ID.
+- Notify the central workflow backend.
+- Create/update the corresponding central workflow reference in Main Supabase.
+- Set workflow status to PENDING_CENTER_IMAGE.
+
+The customer must now appear in CENTER IMAGE.
+
+Do not make the customer available in RECEIVE BATCH yet.
+
+### STAGE 2 — CENTER IMAGE
+
+Database: SUPABASE 02.
+
+Purpose: Verify images submitted by ASSAY CENTER RECEIVE.
+
+User actions:
+
+1. Open CENTER IMAGE.
+2. Fetch customers whose ASSAY CENTER RECEIVE records have been successfully submitted.
+3. Display customer names in a list.
+4. Display relevant customer details.
+5. Open the customer's record.
+6. Display the original captured images from Supabase 01.
+7. Allow the user to click/select the image for verification.
+8. Allow the user to review the selected image.
+9. Submit image verification.
+
+On successful submission:
+
+- Save the verification record in Supabase 02.
+- Store the original image references.
+- Store the selected image reference.
+- Record the employee ID and timestamp.
+- Update the central workflow status in Main Supabase to IMAGE_VERIFIED.
+- Make the corresponding customer available in RECEIVE BATCH.
+
+IMPORTANT VISIBILITY RULE:
+
+Only customers whose CENTER IMAGE verification has been successfully submitted may appear in RECEIVE BATCH.
+
+A customer who has merely been opened, viewed or selected in CENTER IMAGE must not become available in RECEIVE BATCH.
+
+Only successful submission counts as verification.
+
+### STAGE 3 — RECEIVE BATCH
+
+Database: MAIN SUPABASE.
+
+Purpose: Process verified customers and create their receive batches.
+
+User actions:
+
+1. Open RECEIVE BATCH.
+2. Fetch customers whose central workflow status is IMAGE_VERIFIED.
+3. Display only eligible customers.
+4. Allow the user to open and view customer details.
+5. Allow the user to enter all existing receive-batch information.
+6. Save the receive-batch record.
+
+Requirements:
+
+- Store receive-batch information exclusively in Main Supabase.
+- Associate each batch with the correct customer and workflow ID.
+- Preserve the original customer and image references.
+- Prevent duplicate batch creation.
+- Record the user who created the batch.
+- Record creation and submission timestamps.
+
+After successful batch creation, make the record eligible for TAG GENERATION.
+
+### STAGE 4 — TAG GENERATION
+
+Database: MAIN SUPABASE.
+
+Purpose: Generate jewellery tags using the existing SSR tag-generation functionality.
+
+Requirements:
+
+- Use the existing tag-generation screen and business logic.
+- Fetch the relevant receive-batch information.
+- Generate tags using the existing article and jewellery information.
+- Maintain the existing printer and tag dimensions.
+- Preserve existing QR-code, barcode and printing functionality.
+- Save generated tag information in Main Supabase.
+- Associate each generated tag with its corresponding batch and article.
+- Prevent accidental duplicate tag records.
+
+Do not change existing TSC TE244 printing configuration, QZ Tray integration, tag coordinates or dimensions unless specifically required.
+
+After successful tag generation, make the record eligible for BILL GENERATION.
+
+### STAGE 5 — BILL GENERATION
+
+Database: MAIN SUPABASE.
+
+Purpose: Generate and submit the customer's bill.
+
+Requirements:
+
+- Use the existing SSR bill-generation functionality.
+- Fetch the correct customer and batch information.
+- Include the relevant article and tag information.
+- Preserve existing billing calculations, GST calculations and other financial logic.
+- Save the bill in Main Supabase.
+- Generate a unique bill reference.
+- Associate the bill with the correct customer, workflow and receive batch.
+- Record the employee ID and submission timestamp.
+
+Only after successful bill submission should the customer become available in DELIVERY.
+
+Update central workflow status to PENDING_DELIVERY.
+
+### STAGE 6 — DELIVERY
+
+Database: SUPABASE 03.
+
+Purpose: Perform the first delivery verification.
+
+User actions:
+
+1. Open DELIVERY.
+2. Fetch records whose bills have been successfully submitted in Main Supabase.
+3. Display eligible customer names.
+4. Display relevant customer and bill details.
+5. Allow the user to open the record.
+6. Verify the relevant information and jewellery.
+7. Submit delivery verification.
+
+On successful submission:
+
+- Store operational delivery verification information in Supabase 03.
+- Reference the original bill and workflow ID.
+- Record the verifying employee ID.
+- Record the timestamp.
+- Update Main Supabase central workflow status to DELIVERY_VERIFIED.
+- Make the customer available in DELIVERY (ASSAY CENTER).
+
+A customer must not appear in the final delivery stage until DELIVERY has successfully submitted its verification.
+
+### STAGE 7 — DELIVERY (ASSAY CENTER)
+
+Database: SUPABASE 04.
+
+Purpose: Perform the final verification and complete the workflow.
+
+User actions:
+
+1. Open DELIVERY (ASSAY CENTER).
+2. Fetch records successfully submitted by DELIVERY.
+3. Display customer details.
+4. Display relevant bill and delivery information.
+5. Allow the user to open the record.
+6. Perform final verification.
+7. Submit the final confirmation.
+
+On successful submission:
+
+- Store final verification information in Supabase 04.
+- Reference the original workflow, customer and bill.
+- Record the final verifying employee ID.
+- Record the final verification timestamp.
+- Update Main Supabase central workflow status to COMPLETED.
+- Record the workflow completion timestamp.
+
+The entire workflow is now complete.
+
+Do not allow an unverified or incomplete record to be marked COMPLETED.
+
+## 5. CENTRAL WORKFLOW STATUS MANAGEMENT
+
+Create a central workflow table in Main Supabase.
+
+Suggested table name:
+
+ssr_workflows
+
+Suggested fields:
+
+- id: UUID primary key.
+- customer_id: UUID or stable customer reference.
+- customer_name: Text.
+- assay_receive_record_id: UUID.
+- center_image_record_id: UUID.
+- receive_batch_id: UUID.
+- delivery_record_id: UUID.
+- delivery_assay_record_id: UUID.
+- bill_id: UUID.
+- current_stage: Text.
+- workflow_status: Text.
+- created_at: Timestamp.
+- updated_at: Timestamp.
+- completed_at: Timestamp, nullable.
+
+Maintain the correct cross-project references.
+
+Use UUIDs or globally unique identifiers to prevent ID collisions between independent databases.
+
+Create a workflow event/audit table:
+
+ssr_workflow_events
+
+Suggested fields:
+
+- id.
+- workflow_id.
+- event_type.
+- source_project.
+- source_record_id.
+- previous_status.
+- new_status.
+- performed_by.
+- event_timestamp.
+- metadata.
+
+Maintain a complete history of each workflow transition.
+
+Never overwrite historical verification events.
+
+## 6. STRICT WORKFLOW TRANSITION RULES
+
+Implement server-side validation for all transitions.
+
+The permitted transitions are:
+
+PENDING_CENTER_IMAGE → IMAGE_VERIFIED
+
+IMAGE_VERIFIED → BATCH_CREATED
+
+BATCH_CREATED → TAG_GENERATED
+
+TAG_GENERATED → BILL_GENERATED
+
+BILL_GENERATED → PENDING_DELIVERY
+
+PENDING_DELIVERY → DELIVERY_VERIFIED
+
+DELIVERY_VERIFIED → COMPLETED
+
+Additional requirements:
+
+- A transition must only happen after successful completion of the previous stage.
+- A frontend status update alone must never authorize a transition.
+- Validate all previous-stage records on the backend.
+- Reject invalid status changes.
+- Prevent users from skipping stages.
+- Prevent unauthorized users from submitting another stage.
+- Prevent duplicate submissions.
+- Maintain audit history.
+- Support controlled corrections and authorized reopening if the existing business process requires it.
+- Never silently erase an existing submission.
+
+## 7. AUTOMATIC DATA FETCHING
+
+All seven stages must be interconnected.
+
+When a record is submitted successfully:
+
+1. Save the operational record in its designated database.
+2. Confirm that the save operation succeeded.
+3. Synchronize the corresponding central workflow event.
+4. Update the central workflow status.
+5. Make the record available in the next eligible feature.
+6. Refresh or update the receiving feature's data without requiring unnecessary manual intervention.
+
+Use secure backend APIs.
+
+Implement a reliable synchronization system using:
+
+- Idempotency keys.
+- Retry mechanisms.
+- Event/outbox processing.
+- Processing status.
+- Failure logging.
+- Duplicate-event detection.
+- Synchronization timestamps.
+
+IMPORTANT:
+
+Five independent Supabase databases do not share one atomic transaction. Therefore, implement reliable eventual consistency rather than assuming that all five databases can commit simultaneously.
+
+If an operational record is successfully saved but synchronization to Main Supabase fails:
+
+- Do not silently discard the original record.
+- Keep the synchronization event pending.
+- Retry safely.
+- Do not create duplicate records.
+- Show an appropriate synchronization status to authorized administrators.
+
+## 8. IMAGE STORAGE AND IMAGE ACCESS
+
+Images must be stored in their respective Supabase projects.
+
+Rules:
+
+1. ASSAY CENTER RECEIVE images → Supabase 01 Storage.
+2. CENTER IMAGE verification records → Supabase 02 Database.
+3. DELIVERY images, if captured → Supabase 03 Storage.
+4. DELIVERY (ASSAY CENTER) images, if captured → Supabase 04 Storage.
+
+Use private storage buckets.
+
+Image access must use:
+- Authenticated access.
+- Secure signed URLs with limited validity, or authorized backend image delivery.
+- Storage policies.
+- Permission checks.
+
+Do not make customer photographs publicly accessible.
+
+Avoid unnecessary image duplication.
+
+Store image storage paths and references in the respective databases.
+
+Ensure that users in authorized downstream features can view images from their original storage project without exposing secret credentials.
+
+## 9. USER ROLES AND PERMISSIONS
+
+This implementation must work across ALL EXISTING USER ROLES.
+
+Do not create a separate authentication system for every Supabase project.
+
+Use the existing SSR authentication and user-management system as the central identity authority, unless the existing architecture requires a carefully planned migration.
+
+Every user must have:
+- Unique user ID.
+- Existing assigned role.
+- Existing permissions.
+- Feature-level access.
+- Appropriate read/write/submit permissions.
+
+Permissions must be enforced on the backend, not merely by hiding buttons in the frontend.
+
+Examples:
+
+ASSAY CENTER RECEIVE users:
+- Can access ASSAY CENTER RECEIVE if authorized.
+- Can create and submit receive records.
+- Cannot approve CENTER IMAGE records unless separately authorized.
+
+CENTER IMAGE users:
+- Can access submitted ASSAY CENTER RECEIVE records.
+- Can inspect images.
+- Can submit image verification.
+- Cannot create receive batches unless separately authorized.
+
+RECEIVE BATCH users:
+- Can access only verified customer records.
+- Can create receive batches.
+- Cannot bypass image verification.
+
+TAG GENERATION users:
+- Can generate tags for eligible batches.
+
+BILL GENERATION users:
+- Can generate and submit bills for eligible records.
+
+DELIVERY users:
+- Can access only eligible submitted bills.
+- Can verify and submit delivery records.
+
+DELIVERY (ASSAY CENTER) users:
+- Can access only delivery-verified records.
+- Can perform final verification.
+
+Admins and Super Admins:
+- Must retain their existing permissions.
+- Must be able to monitor the entire workflow according to their assigned access.
+- Must be able to investigate failed synchronization.
+- Must not be granted unrestricted access merely because they have an administrative label; apply the existing permission model.
+
+Do not accidentally remove existing role permissions or administrative functionality.
+
+## 10. USER INTERFACE REQUIREMENTS
+
+Preserve the existing SSR application design and visual language.
+
+Do not redesign the entire application.
+
+All existing feature screens should retain their current layout, components and functionality unless integration requires a targeted change.
+
+Implement the following:
+
+- Automatic pending-customer lists.
+- Customer search.
+- Date filters.
+- Workflow status indicators.
+- Customer detail views.
+- Image preview and verification.
+- Submission confirmation.
+- Loading indicators.
+- Empty states.
+- Error messages.
+- Synchronization indicators.
+- Duplicate-submission prevention.
+
+Use clear statuses:
+
+- Pending.
+- Under Verification.
+- Verified.
+- Processing.
+- Submitted.
+- Synchronization Pending.
+- Synchronization Failed.
+- Completed.
+
+Make it easy for authorized administrators to identify where a particular customer is in the seven-stage workflow.
+
+Do not show customers in downstream pending lists until their previous stage has successfully submitted.
+
+## 11. CENTRAL ADMINISTRATIVE WORKFLOW MONITOR
+
+Create or extend an administrative monitoring screen.
+
+It should show:
+
+- Total customers received.
+- Pending Center Image verification.
+- Image-verified customers.
+- Receive batches created.
+- Tags generated.
+- Bills generated.
+- Pending delivery.
+- Delivery verified.
+- Pending final verification.
+- Completed workflows.
+- Synchronization failures.
+
+Provide a customer-level workflow tracking view.
+
+When an administrator opens a customer, display the entire seven-stage timeline, including:
+
+- Stage name.
+- Current status.
+- Responsible employee.
+- Submission timestamp.
+- Verification timestamp.
+- Related record reference.
+- Any synchronization error.
+
+Only show information permitted by the administrator's role.
+
+## 12. DATABASE SECURITY AND RELIABILITY
+
+Implement:
+
+- Row Level Security.
+- Secure backend API authorization.
+- Private Storage buckets.
+- Input validation.
+- SQL constraints.
+- Appropriate indexes.
+- Foreign-reference validation at the application layer.
+- Unique constraints.
+- Audit logging.
+- Rate limiting for sensitive operations.
+- Safe error handling.
+- Database migration scripts.
+
+Never expose:
+- Service-role keys.
+- Secret API keys.
+- Private database connection strings.
+- Internal privileged credentials.
+
+Do not rely on customer names as unique identifiers.
+
+Use stable customer IDs and workflow IDs.
+
+Prevent accidental cross-customer image association.
+
+Ensure that all image references belong to the correct workflow and customer.
+
+## 13. FAILURE HANDLING AND RECOVERY
+
+Implement recovery for:
+
+- Internet disconnection.
+- Supabase project downtime.
+- Storage upload failure.
+- API timeout.
+- Failed synchronization.
+- Duplicate submission.
+- Partial workflow completion.
+- Invalid status transitions.
+- Expired signed image URLs.
+- Unauthorized access.
+
+The application must clearly distinguish between:
+
+1. Record successfully saved.
+2. Record saved but synchronization pending.
+3. Record synchronization failed.
+4. Record fully synchronized and available in the next stage.
+
+Do not display a successful submission message when the required save operation has failed.
+
+Provide an authorized retry mechanism for pending synchronization events.
+
+## 14. IMPLEMENTATION PHASES
+
+Execute the development in the following order.
+
+PHASE 1 — EXISTING APPLICATION AUDIT
+
+- Inspect the existing application.
+- Identify all seven workflow features.
+- Identify existing roles and permissions.
+- Identify current Supabase configuration.
+- Identify existing tables and storage buckets.
+- Identify existing APIs and server-side architecture.
+- Prepare an integration impact assessment.
+
+PHASE 2 — DATABASE ARCHITECTURE
+
+- Prepare the five-project database structure.
+- Create the central workflow tables.
+- Create event and audit tables.
+- Define operational record schemas.
+- Define cross-project identifiers.
+- Prepare safe migrations.
+
+PHASE 3 — SECURE BACKEND INTEGRATION
+
+- Configure five separate Supabase clients.
+- Implement secure backend communication.
+- Implement authentication and authorization.
+- Implement workflow validation.
+- Implement event synchronization.
+- Implement retries and idempotency.
+
+PHASE 4 — FEATURE INTEGRATION
+
+Integrate the seven features in their exact business sequence:
+
+1. ASSAY CENTER RECEIVE.
+2. CENTER IMAGE.
+3. RECEIVE BATCH.
+4. TAG GENERATION.
+5. BILL GENERATION.
+6. DELIVERY.
+7. DELIVERY (ASSAY CENTER).
+
+PHASE 5 — USER ROLE INTEGRATION
+
+- Verify all existing roles.
+- Apply feature-level permissions.
+- Apply server-side authorization.
+- Ensure that all user roles see only eligible records.
+
+PHASE 6 — TESTING
+
+Test the complete workflow using sample customers.
+
+Test:
+- Successful end-to-end workflow.
+- Multiple customers simultaneously.
+- Multiple employees working on the same customer.
+- Unauthorized access.
+- Duplicate submissions.
+- Failed image uploads.
+- Network disconnection.
+- Database downtime.
+- Synchronization recovery.
+- Invalid workflow transitions.
+- Final completion.
+
+PHASE 7 — DEPLOYMENT
+
+- Configure all five Supabase project credentials.
+- Apply database migrations.
+- Configure storage buckets and policies.
+- Configure Vercel environment variables.
+- Deploy backend integration.
+- Run end-to-end tests.
+- Verify production logs.
+- Confirm that all existing SSR functionality remains operational.
+
+## 15. STRICT DEVELOPMENT INSTRUCTIONS
+
+1. Do not rebuild the existing SSR application from scratch.
+2. Do not change unrelated application UI.
+3. Do not remove existing tables or historical records.
+4. Do not replace the existing authentication system without approval.
+5. Do not merge all five databases into one database.
+6. Do not store all operational images in Main Supabase.
+7. Do not expose privileged credentials.
+8. Do not allow downstream stages to access unverified records.
+9. Do not allow users to skip workflow stages.
+10. Do not create duplicate customers, batches, tags or bills.
+11. Do not change existing jewellery calculations or billing logic without approval.
+12. Do not modify existing printer coordinates or QZ Tray settings unnecessarily.
+13. Do not assume that a successful API request means a successful database transaction.
+14. Do not declare implementation complete without end-to-end testing.
+
+If an existing implementation conflicts with this specification, inspect the existing logic, explain the conflict and implement the safest compatible solution.
+
+If actual Supabase project credentials are not yet available, build the integration architecture with clearly named environment-variable placeholders. Do not invent credentials.
+
+## 16. FINAL ACCEPTANCE CRITERIA
+
+The project will be considered successfully implemented only when all the following conditions are satisfied:
+
+- All five Supabase projects are connected securely.
+- All four operational features store their data in their respective projects.
+- All operational images are stored in the correct storage projects.
+- Main Supabase stores central workflow, receive-batch, tag and bill information.
+- ASSAY CENTER RECEIVE successfully feeds CENTER IMAGE.
+- CENTER IMAGE verification successfully unlocks RECEIVE BATCH.
+- RECEIVE BATCH successfully feeds TAG GENERATION.
+- TAG GENERATION successfully feeds BILL GENERATION.
+- BILL GENERATION successfully feeds DELIVERY.
+- DELIVERY verification successfully feeds DELIVERY (ASSAY CENTER).
+- Final verification successfully marks the workflow COMPLETED.
+- All existing user roles work correctly.
+- Unauthorized users cannot bypass the workflow.
+- Synchronization failures can be recovered safely.
+- Existing SSR functionality continues to work.
+- No existing historical data is lost.
+
+**FINAL OBJECTIVE:**
+
+Build one unified SSR application with five interconnected Supabase projects, four independent operational data-storage systems, one central workflow management system and a strictly controlled seven-stage jewellery processing and delivery workflow.
+
+The entire application must behave as ONE connected business management system, even though its data is distributed across five independent Supabase projects.
+
+Implement this architecture carefully, securely and incrementally. Prioritize data integrity, security, workflow accuracy and preservation of existing functionality over development speed.

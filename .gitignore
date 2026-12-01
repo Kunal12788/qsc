@@ -12,3 +12,9 @@ npm-debug.log*
 # Antigravity & local tools
 .gemini/
 scratch/
+
+# Environment variables & local credentials
+.env
+.env.local
+.env.*.local
+supabaseidandpassword.txt

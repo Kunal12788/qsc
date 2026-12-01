@@ -16,6 +16,12 @@
     'SUPER ADMIN',
     'ADMIN',
     'ASSAY CENTER RECEIVE',
+    'CENTER IMAGE',
+    'RECEIVE BATCH',
+    'TAG GENERATION',
+    'BILL GENERATION',
+    'DELIVERY',
+    'DELIVERY (ASSAY CENTER)',
     'PAYMENT'
   ];
 
@@ -28,7 +34,7 @@
       accentColor: '#fed488',
       label: 'SUPER ADMIN',
       workstationTitle: 'MASTER LABORATORY CONTROL TERMINAL • SUPER ADMIN MODE',
-      workstationSubtitle: 'Unrestricted master control across all 6 operational steps, dashboard analytics, records, and system settings.',
+      workstationSubtitle: 'Unrestricted master control across all 7 operational steps, dashboard analytics, records, and system settings.',
       allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
       visibleNav: ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
@@ -40,7 +46,7 @@
       accentColor: '#60a5fa',
       label: 'ADMIN',
       workstationTitle: 'OPERATIONS MANAGEMENT TERMINAL • ADMIN MODE',
-      workstationSubtitle: 'Operations Manager control across all 6 operational steps, analytical dashboard, and audit records.',
+      workstationSubtitle: 'Operations Manager control across all 7 operational steps, analytical dashboard, and audit records.',
       allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
       visibleNav: ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
@@ -56,6 +62,78 @@
       allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information', 'sign-in'],
       visibleNav: ['dashboard', 'assay_center_receive', 'receive'],
       defaultRoute: 'assay_center_receive'
+    },
+    'CENTER IMAGE': {
+      bg: 'bg-teal-600',
+      text: 'text-teal-400',
+      badgeClass: 'bg-teal-100 text-teal-900 border-teal-300',
+      accentColor: '#2dd4bf',
+      label: 'CENTER IMAGE',
+      workstationTitle: 'CENTER IMAGE VERIFICATION TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'Dedicated image verification terminal for inspecting Assay Center Receive captures and approving custody records.',
+      allowedRoutes: ['dashboard', 'center_image_receive', 'center-image-receive', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'center_image_receive'],
+      defaultRoute: 'center_image_receive'
+    },
+    'RECEIVE BATCH': {
+      bg: 'bg-cyan-600',
+      text: 'text-cyan-400',
+      badgeClass: 'bg-cyan-100 text-cyan-900 border-cyan-300',
+      accentColor: '#22d3ee',
+      label: 'RECEIVE BATCH',
+      workstationTitle: 'RECEIVE BATCH REGISTRATION TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'Batch intake terminal for creating receive batches from verified Center Image customer records.',
+      allowedRoutes: ['dashboard', 'receive', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'receive'],
+      defaultRoute: 'receive'
+    },
+    'TAG GENERATION': {
+      bg: 'bg-indigo-600',
+      text: 'text-indigo-400',
+      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+      accentColor: '#818cf8',
+      label: 'TAG GENERATION',
+      workstationTitle: 'LASER & BARCODE TAG GENERATION TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'Dedicated tag generation terminal for printing QR/barcode jewellery tags for created receive batches.',
+      allowedRoutes: ['dashboard', 'tag-generation', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'tag-generation'],
+      defaultRoute: 'tag-generation'
+    },
+    'BILL GENERATION': {
+      bg: 'bg-violet-600',
+      text: 'text-violet-400',
+      badgeClass: 'bg-violet-100 text-violet-900 border-violet-300',
+      accentColor: '#a78bfa',
+      label: 'BILL GENERATION',
+      workstationTitle: 'BILLING & INVOICING TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'Dedicated billing terminal for generating GST-compliant hallmarking invoices for tagged batches.',
+      allowedRoutes: ['dashboard', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'bill-generation', 'records-history'],
+      defaultRoute: 'bill-generation'
+    },
+    'DELIVERY': {
+      bg: 'bg-orange-600',
+      text: 'text-orange-400',
+      badgeClass: 'bg-orange-100 text-orange-900 border-orange-300',
+      accentColor: '#fb923c',
+      label: 'DELIVERY',
+      workstationTitle: 'DELIVERY VERIFICATION TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'First-stage delivery verification terminal for billed batches and recipient custody validation.',
+      allowedRoutes: ['dashboard', 'delivery', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'delivery'],
+      defaultRoute: 'delivery'
+    },
+    'DELIVERY (ASSAY CENTER)': {
+      bg: 'bg-rose-600',
+      text: 'text-rose-400',
+      badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
+      accentColor: '#fb7185',
+      label: 'DELIVERY (ASSAY CENTER)',
+      workstationTitle: 'FINAL ASSAY CENTER DELIVERY TERMINAL • OPERATOR MODE',
+      workstationSubtitle: 'Final delivery verification and workflow completion terminal at the Assay Center.',
+      allowedRoutes: ['dashboard', 'delivery-assay', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'delivery-assay'],
+      defaultRoute: 'delivery-assay'
     },
     'PAYMENT': {
       bg: 'bg-purple-600',
@@ -112,6 +190,14 @@
     lastSyncTime: storage.get('supabase_last_sync_time', null),
     client: null,
     currentUser: null,
+    accessToken: null,
+    projectStatus: {
+      main: false,
+      assayReceive: false,
+      centerImage: false,
+      delivery: false,
+      deliveryAssay: false
+    },
     currentRole: (function () {
       const saved = storage.get('supabase_active_role', 'SUPER ADMIN');
       return LAB_ROLES.includes(saved) ? saved : 'SUPER ADMIN';
@@ -230,7 +316,7 @@
       if (state.client.auth && typeof state.client.auth.getSession === 'function') {
         state.client.auth.getSession().then(({ data, error }) => {
           if (!error && data && data.session && data.session.user) {
-            applyUserSession(data.session.user);
+            applyUserSession(data.session.user, data.session);
           }
         }).catch(() => {});
       }
@@ -259,10 +345,11 @@
   // Handle Supabase Auth state transitions
   function handleAuthStateChange(event, session) {
     if (session && session.user) {
-      applyUserSession(session.user);
+      applyUserSession(session.user, session);
       notifyListeners('auth_change', { event, user: session.user, session });
     } else if (event === 'SIGNED_OUT') {
       state.currentUser = null;
+      state.accessToken = null;
       storage.remove('ssr_authenticated');
       storage.remove('ssr_active_user');
       notifyListeners('auth_change', { event, user: null, session: null });
@@ -270,8 +357,11 @@
   }
 
   // Populate active user metadata and role
-  function applyUserSession(user) {
+  function applyUserSession(user, session) {
     if (!user) return;
+    if (session && session.access_token) {
+      state.accessToken = session.access_token;
+    }
     const metadata = user.user_metadata || {};
     let role = metadata.role || state.currentRole || 'SUPER ADMIN';
     if (!LAB_ROLES.includes(role)) role = 'SUPER ADMIN';
@@ -404,8 +494,14 @@
         }
 
         if (data && data.user) {
-          applyUserSession(data.user);
-          return { success: true, user: state.currentUser, mode: 'cloud' };
+          applyUserSession(data.user, data.session);
+          return {
+            success: true,
+            user: state.currentUser,
+            accessToken: state.accessToken,
+            session: data.session || null,
+            mode: 'cloud'
+          };
         }
       } catch (cloudErr) {
         // If credentials failed on cloud, throw unless we are in offline fallback mode
@@ -427,6 +523,7 @@
       role: defaultRole
     };
 
+    state.accessToken = null;
     applyUserSession({
       id: fallbackUser.id,
       email: fallbackUser.email,
@@ -436,7 +533,7 @@
       }
     });
 
-    return { success: true, user: state.currentUser, mode: 'local_fallback' };
+    return { success: true, user: state.currentUser, accessToken: null, mode: 'local_fallback' };
   }
 
   // Register New Laboratory Operator
@@ -471,7 +568,7 @@
         if (error) throw error;
 
         if (data && data.user) {
-          applyUserSession(data.user);
+          applyUserSession(data.user, data.session);
           // Sync profile to user_profiles table if connected
           if (state.client.from) {
             try {
@@ -550,6 +647,7 @@
     }
 
     state.currentUser = null;
+    state.accessToken = null;
     storage.remove('ssr_authenticated');
     storage.remove('ssr_active_user');
     notifyListeners('signed_out', {});
@@ -557,10 +655,15 @@
     return { success: true };
   }
 
-  // Switch or Override Laboratory Role
+  // Switch or Override Laboratory Role (Strictly restricted to explicit local demo / unconfigured mode)
   async function switchRole(newRole) {
     if (!LAB_ROLES.includes(newRole)) {
       throw new Error(`Invalid laboratory role: ${newRole}. Allowed: ${LAB_ROLES.join(', ')}`);
+    }
+
+    // Security guard: prevent frontend role switching from bypassing backend authorization in production
+    if (isConfigured() || state.accessToken) {
+      throw new Error('Role switching is disabled in production/authenticated mode. Sign in with an authorized account.');
     }
 
     state.currentRole = newRole;
@@ -570,7 +673,7 @@
       state.currentUser.role = newRole;
     }
 
-    // If connected to Supabase and authenticated, update user metadata
+    // In local/test mode with a custom mock client, keep mock metadata in sync
     if (state.client && state.client.auth && typeof state.client.auth.updateUser === 'function') {
       try {
         await state.client.auth.updateUser({
@@ -1224,6 +1327,12 @@
       'SUPER ADMIN': 'SUPER ADMIN • Lab Superintendent',
       'ADMIN': 'ADMIN • Operations Manager',
       'ASSAY CENTER RECEIVE': 'ASSAY CENTER RECEIVE • Intake Operator',
+      'CENTER IMAGE': 'CENTER IMAGE • Image Verification Operator',
+      'RECEIVE BATCH': 'RECEIVE BATCH • Batch Intake Operator',
+      'TAG GENERATION': 'TAG GENERATION • Tagging Operator',
+      'BILL GENERATION': 'BILL GENERATION • Billing Operator',
+      'DELIVERY': 'DELIVERY • Delivery Verification Operator',
+      'DELIVERY (ASSAY CENTER)': 'DELIVERY (ASSAY CENTER) • Final Verification Operator',
       'PAYMENT': 'PAYMENT • Cashier & Accounts'
     };
     const roleDisplay = roleTitles[role] || `${role} • Lab Staff`;
@@ -1278,18 +1387,287 @@
         const res = await fetch('/api/config');
         if (res.ok) {
           const cfg = await res.json();
-          if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
-            const hasChanged = state.url !== cfg.supabaseUrl || state.anonKey !== cfg.supabaseAnonKey;
-            state.url = cfg.supabaseUrl;
-            state.anonKey = cfg.supabaseAnonKey;
+          const resolvedUrl = cfg.mainSupabaseUrl || cfg.supabaseUrl || '';
+          const resolvedKey = cfg.mainSupabaseAnonKey || cfg.supabaseAnonKey || '';
+          if (cfg.projects && typeof cfg.projects === 'object') {
+            state.projectStatus = Object.assign({}, state.projectStatus, cfg.projects);
+          } else if (resolvedUrl && resolvedKey) {
+            state.projectStatus.main = true;
+          }
+          if (resolvedUrl && resolvedKey) {
+            const hasChanged = state.url !== resolvedUrl || state.anonKey !== resolvedKey;
+            state.url = resolvedUrl;
+            state.anonKey = resolvedKey;
             // Kept strictly in runtime memory, never written to localStorage
             if (hasChanged || !state.client) {
               init();
             }
           }
+          return cfg;
         }
       }
     } catch (e) {}
+    return null;
+  }
+
+  // ==========================================================================
+  // SECURE MULTI-PROJECT WORKFLOW API CLIENT (/api/*)
+  // ==========================================================================
+
+  // Generate UUID v4 idempotency key (or prefixed key) to prevent duplicate stage submissions
+  function generateIdempotencyKey(prefix) {
+    let uuid = '';
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        uuid = crypto.randomUUID();
+      } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      }
+    } catch (e) {}
+    if (!uuid) {
+      uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+      });
+    }
+    return prefix ? `${prefix}-${uuid}` : uuid;
+  }
+
+  // Resolve current Supabase JWT access token (refreshing from client session if needed)
+  async function resolveAccessToken() {
+    if (state.accessToken) return state.accessToken;
+    if (state.client && state.client.auth && typeof state.client.auth.getSession === 'function') {
+      try {
+        const { data, error } = await state.client.auth.getSession();
+        if (!error && data && data.session && data.session.access_token) {
+          state.accessToken = data.session.access_token;
+          return state.accessToken;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  // Get current session info
+  async function getSession() {
+    if (state.client && state.client.auth && typeof state.client.auth.getSession === 'function') {
+      try {
+        const res = await state.client.auth.getSession();
+        if (res && res.data && res.data.session && res.data.session.access_token) {
+          state.accessToken = res.data.session.access_token;
+        }
+        return res;
+      } catch (err) {
+        return { data: { session: null }, error: err };
+      }
+    }
+    return {
+      data: {
+        session: state.currentUser ? { user: state.currentUser, access_token: state.accessToken } : null
+      },
+      error: null
+    };
+  }
+
+  // Internal authenticated fetch wrapper for /api/* backend endpoints
+  async function apiRequest(method, endpoint, body, options = {}) {
+    if (typeof fetch !== 'function') {
+      return { success: false, offline: true, error: 'Fetch API unavailable in this environment.' };
+    }
+
+    const token = await resolveAccessToken();
+    const headers = Object.assign({}, options.headers || {});
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    let requestBody = body;
+    if (body && typeof body === 'object' && !(typeof FormData !== 'undefined' && body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
+      const payloadCopy = Object.assign({}, body);
+      if (options.requireIdempotency && !payloadCopy.idempotency_key) {
+        payloadCopy.idempotency_key = generateIdempotencyKey(options.idempotencyPrefix || '');
+      }
+      requestBody = JSON.stringify(payloadCopy);
+    }
+
+    try {
+      const res = await fetch(endpoint, {
+        method: method,
+        headers: headers,
+        body: method === 'GET' || method === 'HEAD' ? undefined : requestBody
+      });
+
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (parseErr) {
+        data = null;
+      }
+
+      if (!res.ok) {
+        return {
+          success: false,
+          status: res.status,
+          error: (data && (data.error || data.message)) || `Request failed with HTTP ${res.status}`,
+          data: data
+        };
+      }
+
+      if (data && typeof data === 'object') {
+        return Object.assign({ success: data.success !== undefined ? data.success : true }, data);
+      }
+      return { success: true, data: data };
+    } catch (err) {
+      return {
+        success: false,
+        offline: true,
+        error: err && err.message ? err.message : 'Network request failed'
+      };
+    }
+  }
+
+  // Query GET /api/config and track which of the 5 Supabase projects are configured
+  async function getProjectStatus() {
+    const res = await apiRequest('GET', '/api/config');
+    if (res && res.success) {
+      if (res.projects && typeof res.projects === 'object') {
+        state.projectStatus = Object.assign({}, state.projectStatus, res.projects);
+      } else {
+        state.projectStatus.main = Boolean(res.configured || (res.mainSupabaseUrl && res.mainSupabaseAnonKey) || (res.supabaseUrl && res.supabaseAnonKey));
+      }
+      return {
+        success: true,
+        configured: Boolean(res.configured),
+        projects: Object.assign({}, state.projectStatus),
+        mainSupabaseUrl: res.mainSupabaseUrl || res.supabaseUrl || '',
+        mainSupabaseAnonKey: res.mainSupabaseAnonKey || res.supabaseAnonKey || ''
+      };
+    }
+    return {
+      success: false,
+      configured: isConfigured(),
+      projects: Object.assign({}, state.projectStatus),
+      error: res ? res.error : 'Unable to fetch /api/config'
+    };
+  }
+
+  // Stage 1: ASSAY CENTER RECEIVE (Supabase 01 + Main Workflow Creation)
+  async function submitAssayReceive(payload) {
+    return apiRequest('POST', '/api/stages/assay-receive', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'assay-receive'
+    });
+  }
+
+  // Stage 2: CENTER IMAGE (Supabase 02)
+  async function fetchCenterImageQueue() {
+    return apiRequest('GET', '/api/stages/center-image');
+  }
+
+  async function submitCenterImageVerification(payload) {
+    return apiRequest('POST', '/api/stages/center-image', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'center-image'
+    });
+  }
+
+  // Stage 3: RECEIVE BATCH (Main Supabase)
+  async function fetchReceiveBatchQueue() {
+    return apiRequest('GET', '/api/stages/receive-batch');
+  }
+
+  async function submitReceiveBatch(payload) {
+    return apiRequest('POST', '/api/stages/receive-batch', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'receive-batch'
+    });
+  }
+
+  // Stage 4: TAG GENERATION (Main Supabase)
+  async function fetchTagGenerationQueue() {
+    return apiRequest('GET', '/api/stages/tag-generation');
+  }
+
+  async function submitTagGeneration(payload) {
+    return apiRequest('POST', '/api/stages/tag-generation', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'tag-generation'
+    });
+  }
+
+  // Stage 5: BILL GENERATION (Main Supabase)
+  async function fetchBillGenerationQueue() {
+    return apiRequest('GET', '/api/stages/bill-generation');
+  }
+
+  async function submitBillGeneration(payload) {
+    return apiRequest('POST', '/api/stages/bill-generation', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'bill-generation'
+    });
+  }
+
+  // Stage 6: DELIVERY (Supabase 03)
+  async function fetchDeliveryQueue() {
+    return apiRequest('GET', '/api/stages/delivery');
+  }
+
+  async function submitDeliveryVerification(payload) {
+    return apiRequest('POST', '/api/stages/delivery', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'delivery'
+    });
+  }
+
+  // Stage 7: DELIVERY (ASSAY CENTER) (Supabase 04)
+  async function fetchDeliveryAssayQueue() {
+    return apiRequest('GET', '/api/stages/delivery-assay');
+  }
+
+  async function submitDeliveryAssayVerification(payload) {
+    return apiRequest('POST', '/api/stages/delivery-assay', payload || {}, {
+      requireIdempotency: true,
+      idempotencyPrefix: 'delivery-assay'
+    });
+  }
+
+  // Secure Signed Image URL Retrieval (cross-project without exposing secret keys)
+  async function getSignedImageUrl(project, path, workflowId) {
+    return apiRequest('POST', '/api/images/signed-url', {
+      project: project,
+      path: path,
+      workflowId: workflowId
+    });
+  }
+
+  // Central Administrative Workflow Monitor & Outbox Retry
+  async function fetchWorkflowMonitor(params) {
+    let url = '/api/admin/workflows';
+    if (params && typeof params === 'object') {
+      const qs = new URLSearchParams();
+      Object.keys(params).forEach(k => {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          qs.set(k, String(params[k]));
+        }
+      });
+      const str = qs.toString();
+      if (str) url += `?${str}`;
+    }
+    return apiRequest('GET', url);
+  }
+
+  async function retrySyncOutbox(outboxId) {
+    return apiRequest('POST', '/api/admin/workflows', {
+      action: 'retry',
+      outboxId: outboxId
+    });
   }
 
   // Auto-initialize if running in browser
@@ -1317,8 +1695,29 @@
     signUp,
     signOut,
     switchRole,
+    getSession,
+    getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,
     getCurrentRole: () => state.currentRole,
+    getRole: () => state.currentRole,
+    getProjectStatus,
+    generateIdempotencyKey,
+    submitAssayReceive,
+    fetchCenterImageQueue,
+    submitCenterImageVerification,
+    fetchReceiveBatchQueue,
+    submitReceiveBatch,
+    fetchTagGenerationQueue,
+    submitTagGeneration,
+    fetchBillGenerationQueue,
+    submitBillGeneration,
+    fetchDeliveryQueue,
+    submitDeliveryVerification,
+    fetchDeliveryAssayQueue,
+    submitDeliveryAssayVerification,
+    getSignedImageUrl,
+    fetchWorkflowMonitor,
+    retrySyncOutbox,
     uploadJewelleryPhoto,
     syncCustomer,
     syncBatch,

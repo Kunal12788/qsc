@@ -1,0 +1,177 @@
+// api/stages/tag-generation.js
+// Stage 4: TAG GENERATION
+// Database: Main Supabase (ssr_tags + ssr_workflows transition BATCH_CREATED -> TAG_GENERATED)
+
+const crypto = require('crypto');
+const {
+  setCorsHeaders,
+  authenticateAndAuthorize,
+  requireFields,
+  sanitizeString,
+  parseNonNegativeNumber,
+  isValidUuid
+} = require('../_lib/auth');
+const {
+  generateIdempotencyKey,
+  checkIdempotency,
+  transitionWorkflow
+} = require('../_lib/workflow-engine');
+
+module.exports = async (req, res) => {
+  setCorsHeaders(res, 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const auth = await authenticateAndAuthorize(req, res, 'tag-generation');
+  if (!auth.ok) return;
+
+  if (req.method === 'GET') {
+    const { data: workflows, error } = await auth.mainClient
+      .from('ssr_workflows')
+      .select('*')
+      .eq('workflow_status', 'BATCH_CREATED')
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      return res.status(502).json({ error: error.message || 'Failed to fetch Tag Generation queue.' });
+    }
+
+    const items = workflows || [];
+    const dockets = items.map((w) => w.receive_batch_id).filter(Boolean);
+    let batchMap = {};
+    if (dockets.length > 0) {
+      const { data: batches } = await auth.mainClient
+        .from('intake_batches')
+        .select('*')
+        .in('job_docket', dockets);
+      if (Array.isArray(batches)) {
+        for (const b of batches) batchMap[b.job_docket] = b;
+      }
+    }
+
+    const queue = items.map((wf) => ({
+      workflow: wf,
+      batch: batchMap[wf.receive_batch_id] || null
+    }));
+
+    return res.status(200).json({ queue });
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const body = req.body || {};
+  const missing = requireFields(body, ['workflowId', 'tagCodes']);
+  if (missing.length > 0) {
+    return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
+  }
+  if (!isValidUuid(body.workflowId)) {
+    return res.status(400).json({ error: 'Invalid workflowId UUID.' });
+  }
+  if (!Array.isArray(body.tagCodes) || body.tagCodes.length === 0) {
+    return res.status(400).json({ error: 'tagCodes must be a non-empty array.' });
+  }
+
+  const idempotencyKey = sanitizeString(
+    body.idempotencyKey || body.idempotency_key || req.headers['x-idempotency-key'],
+    128
+  ) || generateIdempotencyKey('tag-gen');
+
+  const dup = await checkIdempotency(auth.mainClient, idempotencyKey);
+  if (dup.duplicate) {
+    return res.status(200).json({
+      ok: true,
+      duplicate: true,
+      syncStatus: 'synced',
+      workflowId: body.workflowId,
+      message: 'Tag generation already processed.'
+    });
+  }
+
+  const { data: wf, error: wfErr } = await auth.mainClient
+    .from('ssr_workflows')
+    .select('*')
+    .eq('id', body.workflowId)
+    .maybeSingle();
+
+  if (wfErr) return res.status(502).json({ error: wfErr.message });
+  if (!wf) return res.status(404).json({ error: 'Workflow not found.' });
+  if (wf.workflow_status !== 'BATCH_CREATED') {
+    return res.status(409).json({
+      error: `Cannot generate tags: workflow is "${wf.workflow_status}", expected "BATCH_CREATED".`
+    });
+  }
+  if (!wf.receive_batch_id) {
+    return res.status(409).json({ error: 'Receive batch is required before tag generation.' });
+  }
+  if (wf.tag_record_id) {
+    return res.status(409).json({ error: 'Duplicate tag record prevented: tags already generated for this workflow.' });
+  }
+
+  const { data: existingTag } = await auth.mainClient
+    .from('ssr_tags')
+    .select('id')
+    .eq('workflow_id', wf.id)
+    .maybeSingle();
+
+  if (existingTag) {
+    return res.status(409).json({ error: 'Duplicate tag record prevented: ssr_tags entry already exists.' });
+  }
+
+  const tagId = crypto.randomUUID();
+  const tagRow = {
+    id: tagId,
+    workflow_id: wf.id,
+    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 100),
+    tag_codes: body.tagCodes,
+    tag_count: Math.floor(parseNonNegativeNumber(body.tagCount, body.tagCodes.length)) || body.tagCodes.length,
+    printer_config: body.printerConfig && typeof body.printerConfig === 'object' ? body.printerConfig : {},
+    generated_by: auth.profile.email || auth.user.id,
+    generated_at: new Date().toISOString(),
+    idempotency_key: idempotencyKey
+  };
+
+  const { data: savedTags, error: insertErr } = await auth.mainClient
+    .from('ssr_tags')
+    .insert(tagRow)
+    .select()
+    .single();
+
+  if (insertErr) {
+    return res.status(502).json({ error: insertErr.message || 'Failed to save generated tags.' });
+  }
+
+  const transRes = await transitionWorkflow(auth.mainClient, {
+    workflowId: wf.id,
+    targetStatus: 'TAG_GENERATED',
+    sourceProject: 'main',
+    sourceRecordId: savedTags.id,
+    eventType: 'TAGS_GENERATED',
+    idempotencyKey,
+    performedBy: auth.profile.email || auth.user.id,
+    workflowUpdates: {
+      tag_record_id: savedTags.id
+    },
+    metadata: {
+      jobDocket: savedTags.job_docket,
+      tagCount: savedTags.tag_count
+    }
+  });
+
+  if (!transRes.ok) {
+    return res.status(transRes.statusCode || 409).json({
+      ok: false,
+      syncStatus: transRes.syncStatus,
+      tags: savedTags,
+      error: transRes.error
+    });
+  }
+
+  return res.status(201).json({
+    ok: true,
+    syncStatus: 'synced',
+    workflowId: wf.id,
+    tags: savedTags,
+    workflow: transRes.workflow
+  });
+};

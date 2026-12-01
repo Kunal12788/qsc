@@ -1,22 +1,31 @@
 // api/config.js
-// Vercel Serverless API Route to expose Supabase public credentials from Vercel Environment Variables
+// Vercel Serverless API Route to expose public Main Supabase config & 5-project readiness flags.
+// NEVER exposes service-role / secret keys.
+
+const { getProjectConfig, getAllProjectStatus } = require('./_lib/supabase-clients');
+const { setCorsHeaders } = require('./_lib/auth');
 
 module.exports = (req, res) => {
-  // Set CORS and JSON headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Content-Type', 'application/json');
+  setCorsHeaders(res, 'GET, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const mainCfg = getProjectConfig('main');
+  const projects = getAllProjectStatus();
 
   return res.status(200).json({
-    supabaseUrl: supabaseUrl.trim(),
-    supabaseAnonKey: supabaseAnonKey.trim(),
-    configured: Boolean(supabaseUrl && supabaseAnonKey)
+    mainSupabaseUrl: mainCfg.url,
+    mainSupabaseAnonKey: mainCfg.anonKey,
+    // Preserve legacy field names for backward compatibility with existing frontend callers
+    supabaseUrl: mainCfg.url,
+    supabaseAnonKey: mainCfg.anonKey,
+    configured: Boolean(mainCfg.url && mainCfg.anonKey),
+    projects
   });
 };

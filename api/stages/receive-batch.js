@@ -1,0 +1,175 @@
+// api/stages/receive-batch.js
+// Stage 3: RECEIVE BATCH
+// Database: Main Supabase (intake_batches + ssr_workflows transition IMAGE_VERIFIED -> BATCH_CREATED)
+
+const {
+  setCorsHeaders,
+  authenticateAndAuthorize,
+  requireFields,
+  sanitizeString,
+  parsePositiveNumber,
+  parseNonNegativeNumber,
+  isValidUuid
+} = require('../_lib/auth');
+const {
+  generateIdempotencyKey,
+  checkIdempotency,
+  transitionWorkflow
+} = require('../_lib/workflow-engine');
+
+module.exports = async (req, res) => {
+  setCorsHeaders(res, 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const auth = await authenticateAndAuthorize(req, res, 'receive-batch');
+  if (!auth.ok) return;
+
+  if (req.method === 'GET') {
+    const { data: workflows, error } = await auth.mainClient
+      .from('ssr_workflows')
+      .select('*')
+      .eq('workflow_status', 'IMAGE_VERIFIED')
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      return res.status(502).json({ error: error.message || 'Failed to fetch eligible Receive Batch customers.' });
+    }
+    return res.status(200).json({ queue: workflows || [] });
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const body = req.body || {};
+  const missing = requireFields(body, ['workflowId', 'jobDocket']);
+  if (missing.length > 0) {
+    return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
+  }
+  if (!isValidUuid(body.workflowId)) {
+    return res.status(400).json({ error: 'Invalid workflowId UUID.' });
+  }
+
+  const idempotencyKey = sanitizeString(
+    body.idempotencyKey || body.idempotency_key || req.headers['x-idempotency-key'],
+    128
+  ) || generateIdempotencyKey('receive-batch');
+
+  const dup = await checkIdempotency(auth.mainClient, idempotencyKey);
+  if (dup.duplicate) {
+    return res.status(200).json({
+      ok: true,
+      duplicate: true,
+      syncStatus: 'synced',
+      workflowId: body.workflowId,
+      message: 'Receive Batch creation already processed.'
+    });
+  }
+
+  const { data: wf, error: wfErr } = await auth.mainClient
+    .from('ssr_workflows')
+    .select('*')
+    .eq('id', body.workflowId)
+    .maybeSingle();
+
+  if (wfErr) return res.status(502).json({ error: wfErr.message });
+  if (!wf) return res.status(404).json({ error: 'Workflow not found.' });
+  if (wf.workflow_status !== 'IMAGE_VERIFIED') {
+    return res.status(409).json({
+      error: `Cannot create receive batch: workflow is "${wf.workflow_status}", expected "IMAGE_VERIFIED".`
+    });
+  }
+  if (!wf.center_image_record_id) {
+    return res.status(409).json({ error: 'Center Image verification record is required before Receive Batch.' });
+  }
+  if (wf.receive_batch_id) {
+    return res.status(409).json({ error: `Duplicate batch prevented: workflow already linked to batch "${wf.receive_batch_id}".` });
+  }
+
+  const jobDocket = sanitizeString(body.jobDocket || body.job_docket, 100);
+  const { data: existingBatch } = await auth.mainClient
+    .from('intake_batches')
+    .select('job_docket, workflow_id')
+    .eq('job_docket', jobDocket)
+    .maybeSingle();
+
+  if (existingBatch) {
+    return res.status(409).json({
+      error: `Duplicate batch prevented: job_docket "${jobDocket}" already exists.`
+    });
+  }
+
+  const now = new Date().toISOString();
+  const batchRow = {
+    job_docket: jobDocket,
+    receipt_no: sanitizeString(body.receiptNo || body.receipt_no, 100) || null,
+    customer: wf.customer_name,
+    customer_address: sanitizeString(body.customerAddress, 400) || null,
+    bis: sanitizeString(body.bis, 100) || null,
+    customer_gst: sanitizeString(body.customerGst, 50) || null,
+    customer_state_code: sanitizeString(body.customerStateCode, 20) || null,
+    req_no: sanitizeString(body.reqNo, 100) || null,
+    metal: sanitizeString(body.metal, 30) || 'Gold',
+    article_type: sanitizeString(body.articleType, 200) || null,
+    product_breakdown: sanitizeString(body.productBreakdown, 500) || null,
+    pcs: Math.floor(parsePositiveNumber(body.pcs, 1)),
+    purity: sanitizeString(body.purity, 30) || '22K 916',
+    rate: parseNonNegativeNumber(body.rate, 75),
+    stream: sanitizeString(body.stream, 50) || null,
+    tray: sanitizeString(body.tray, 50) || null,
+    net_wt: parseNonNegativeNumber(body.netWt, 0),
+    gross_wt: parseNonNegativeNumber(body.grossWt, 0),
+    depositor: sanitizeString(body.depositor, 150) || null,
+    receiver: auth.profile.full_name || auth.profile.email || auth.user.id,
+    date: sanitizeString(body.date, 30) || now.slice(0, 10),
+    time: sanitizeString(body.time, 30) || now.slice(11, 19),
+    status: 'RECEIVED',
+    workflow_id: wf.id,
+    idempotency_key: idempotencyKey
+  };
+
+  const { data: savedBatch, error: insertErr } = await auth.mainClient
+    .from('intake_batches')
+    .insert(batchRow)
+    .select()
+    .single();
+
+  if (insertErr) {
+    return res.status(502).json({ error: insertErr.message || 'Failed to save intake batch.' });
+  }
+
+  const transRes = await transitionWorkflow(auth.mainClient, {
+    workflowId: wf.id,
+    targetStatus: 'BATCH_CREATED',
+    sourceProject: 'main',
+    sourceRecordId: savedBatch.job_docket,
+    eventType: 'RECEIVE_BATCH_CREATED',
+    idempotencyKey,
+    performedBy: auth.profile.email || auth.user.id,
+    workflowUpdates: {
+      receive_batch_id: savedBatch.job_docket
+    },
+    metadata: {
+      jobDocket: savedBatch.job_docket,
+      pcs: savedBatch.pcs,
+      metal: savedBatch.metal
+    }
+  });
+
+  if (!transRes.ok) {
+    return res.status(transRes.statusCode || 409).json({
+      ok: false,
+      syncStatus: transRes.syncStatus,
+      batch: savedBatch,
+      error: transRes.error
+    });
+  }
+
+  return res.status(201).json({
+    ok: true,
+    syncStatus: 'synced',
+    workflowId: wf.id,
+    batch: savedBatch,
+    workflow: transRes.workflow
+  });
+};

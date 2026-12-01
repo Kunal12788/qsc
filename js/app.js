@@ -594,16 +594,20 @@
     const returnLabel = document.getElementById('restricted-return-label');
     if (roleNameEl) roleNameEl.textContent = activeRole;
 
-    if (activeRole === 'ASSAY CENTER RECEIVE') {
-      if (returnBtn) returnBtn.setAttribute('onclick', "navigateTo('assay_center_receive')");
-      if (returnLabel) returnLabel.textContent = 'Return to Assay Center Receive';
-    } else if (activeRole === 'PAYMENT') {
-      if (returnBtn) returnBtn.setAttribute('onclick', "navigateTo('bill-generation')");
-      if (returnLabel) returnLabel.textContent = 'Return to Bill Generation';
-    } else {
-      if (returnBtn) returnBtn.setAttribute('onclick', "navigateTo('dashboard')");
-      if (returnLabel) returnLabel.textContent = 'Return to Dashboard';
-    }
+    const cfg = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[activeRole]) || null;
+    const defaultRoute = (cfg && cfg.defaultRoute) ? cfg.defaultRoute : 'dashboard';
+    const routeLabels = {
+      'assay_center_receive': 'Return to Assay Center Receive',
+      'center_image_receive': 'Return to Center Image',
+      'receive': 'Return to Receive Batch',
+      'tag-generation': 'Return to Tag Generation',
+      'bill-generation': 'Return to Bill Generation',
+      'delivery': 'Return to Delivery',
+      'delivery-assay': 'Return to Delivery (Assay Center)',
+      'dashboard': 'Return to Dashboard'
+    };
+    if (returnBtn) returnBtn.setAttribute('onclick', `navigateTo('${defaultRoute}')`);
+    if (returnLabel) returnLabel.textContent = routeLabels[defaultRoute] || 'Return to Dashboard';
   }
 
   function navigateTo(route, options = {}) {
@@ -1961,7 +1965,16 @@
       clearBtn.style.display = query ? 'block' : 'none';
     }
 
-    const batches = state.intakeBatches || [];
+    const batches = (state.intakeBatches || []).filter(b =>
+      b.receiveBatchDone === true ||
+      b.workflowStatus === 'BATCH_CREATED' ||
+      b.workflowStatus === 'TAG_GENERATED' ||
+      b.workflowStatus === 'BILL_GENERATED' ||
+      b.workflowStatus === 'PENDING_DELIVERY' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      (!b.workflowStatus && !b.assayCenterReceiveStatus)
+    );
     const totalCount = batches.length;
     const pendingCount = batches.filter(b => b.tagStatus !== 'DONE').length;
     const doneCount = batches.filter(b => b.tagStatus === 'DONE').length;
@@ -3249,12 +3262,41 @@
     activeTagBatch.tagData = rows;
     activeTagBatch.excelData = excelSheetData;
     activeTagBatch.tagStatus = 'DONE';
+    activeTagBatch.workflowStatus = 'TAG_GENERATED';
+    activeTagBatch.status = 'Processing';
+
+    // Persist Stage 4 (TAG_GENERATED) to Main Supabase when configured
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitTagGeneration === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+      if (shouldCallBackend && activeTagBatch.workflowId) {
+        activeTagBatch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitTagGeneration({
+          workflowId: activeTagBatch.workflowId,
+          jobDocket: activeTagBatch.jobDocket,
+          tagData: rows,
+          tagDimensions: activeTagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' }
+        }).then(res => {
+          if (res && res.success) {
+            if (res.recordId) activeTagBatch.tagRecordId = res.recordId;
+            activeTagBatch.syncStatus = 'Processing';
+          } else {
+            activeTagBatch.syncStatus = 'Synchronization Failed';
+            showToast(`TAG GENERATION SYNC FAILED FOR ${activeTagBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          activeTagBatch.syncStatus = 'Synchronization Failed';
+        });
+      }
+    }
 
     syncTagPrintButtonState();
     renderTagStatusQueue();
     updateTagMiniPreview();
+    if (typeof renderBillQueue === 'function') renderBillQueue();
 
-    showToast('SUCCESS: ' + rows.length + ' TAGS SUBMITTED & READY TO PRINT.', 'success');
+    showToast('SUCCESS: ' + rows.length + ' TAGS SUBMITTED & READY FOR BILL GENERATION.', 'success');
   }
 
   // --- COMPREHENSIVE TAG PRINT DOCUMENT BUILDER ---
@@ -4911,7 +4953,13 @@
     const transitEl = document.getElementById('deliv-stat-transit');
     const deliveredEl = document.getElementById('deliv-stat-delivered');
 
-    const batches = state.intakeBatches || [];
+    const batches = (state.intakeBatches || []).filter(b =>
+      b.billPrinted === true ||
+      b.workflowStatus === 'PENDING_DELIVERY' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      b.status === 'Delivered'
+    );
     const readyBatches = batches.filter(b => b.status !== 'Delivered');
     const transitCount = (state.deliveryLedger || []).filter(d => d.status === 'OUT FOR TRANSIT').length;
     const deliveredCount = (state.deliveryLedger || []).filter(d => d.status === 'DELIVERED').length;
@@ -4939,7 +4987,13 @@
       }
     });
 
-    const batches = state.intakeBatches || [];
+    const batches = (state.intakeBatches || []).filter(b =>
+      b.billPrinted === true ||
+      b.workflowStatus === 'PENDING_DELIVERY' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      b.status === 'Delivered'
+    );
     const q = (deliverySearchQuery || '').trim().toUpperCase();
 
     const filtered = batches.filter(b => {
@@ -5033,7 +5087,13 @@
       else clearBtn.classList.add('hidden');
     }
 
-    const batches = state.intakeBatches || [];
+    const batches = (state.intakeBatches || []).filter(b =>
+      b.billPrinted === true ||
+      b.workflowStatus === 'PENDING_DELIVERY' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      b.status === 'Delivered'
+    );
     const matched = batches.filter(b => {
       if (!q) return true;
       return (
@@ -6093,13 +6153,52 @@
     };
 
     activeDeliveryBatch.status = 'Delivered';
+    activeDeliveryBatch.workflowStatus = 'DELIVERY_VERIFIED';
+    activeDeliveryBatch.deliveryStatus = 'DELIVERY_VERIFIED';
     activeDeliveryBatch.gatePassNo = newGp;
     activeDeliveryBatch.deliveryTime = nowStr;
     activeDeliveryBatch.articlePhoto = activeDeliveryPhoto;
 
     state.deliveryLedger.unshift(newRecord);
 
-    // Auto-sync gatepass delivery to Supabase Cloud
+    // Persist Stage 6 (PENDING_DELIVERY -> DELIVERY_VERIFIED) to Supabase 03 + Main Supabase when configured
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitDeliveryVerification === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean((projStatus && (projStatus.main || projStatus.delivery)) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+      if (shouldCallBackend && activeDeliveryBatch.workflowId) {
+        const deliveryImages = (newRecord.articlePhotos && newRecord.articlePhotos.length > 0)
+          ? newRecord.articlePhotos.map((p, idx) => ({ dataUrl: p, pieceIndex: idx + 1 }))
+          : (activeDeliveryPhoto ? [{ dataUrl: activeDeliveryPhoto, pieceIndex: 1 }] : []);
+        activeDeliveryBatch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitDeliveryVerification({
+          workflowId: activeDeliveryBatch.workflowId,
+          billId: activeDeliveryBatch.billId || null,
+          customerId: activeDeliveryBatch.customerId || '',
+          customerName: activeDeliveryBatch.customer || '',
+          gatePassNo: newGp,
+          collectorName: collector,
+          collectorId: collectorId,
+          releasedBy: releasedBy,
+          sealNo: sealNo,
+          images: deliveryImages
+        }).then(res => {
+          if (res && res.success) {
+            if (res.recordId) activeDeliveryBatch.deliveryRecordId = res.recordId;
+            activeDeliveryBatch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
+              ? 'Synchronization Pending'
+              : 'Verified';
+          } else {
+            activeDeliveryBatch.syncStatus = 'Synchronization Failed';
+            showToast(`DELIVERY SYNC FAILED FOR ${activeDeliveryBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          activeDeliveryBatch.syncStatus = 'Synchronization Failed';
+        });
+      }
+    }
+
+    // Auto-sync gatepass delivery to legacy Supabase Cloud if enabled
     if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
       window.LabSupabase.syncDelivery({
         jobDocket: activeDeliveryBatch.jobDocket,
@@ -6120,6 +6219,7 @@
     updateDeliveryStats();
     renderDeliveryQueue();
     renderDeliveryGallery();
+    if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
 
     showToast(`DELIVERY COMPLETED FOR ${activeDeliveryBatch.customer} (GATE PASS: ${newGp}).`, 'success');
 
@@ -6788,7 +6888,14 @@
     const container = document.getElementById('deliv-assay-queue-container');
     if (!container || !state.intakeBatches) return;
 
-    let list = [...state.intakeBatches];
+    // Strict Stage 7 gate: only DELIVERY_VERIFIED (or already COMPLETED / Delivered) batches
+    let list = state.intakeBatches.filter(b =>
+      b.deliveryStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      b.status === 'Delivered' ||
+      b.deliveryAssayStatus === 'COMPLETED'
+    );
 
     // Filter by tab: ALL, PENDING, COMPLETED
     if (deliveryAssayFilter === 'PENDING') {
@@ -8020,8 +8127,44 @@
     // Mark as COMPLETED
     batch.deliveryAssayStatus = 'COMPLETED';
     batch.deliveryStatus = 'DELIVERED';
-    batch.status = 'Dispatched';
+    batch.workflowStatus = 'COMPLETED';
+    batch.status = 'Completed';
     batch.deliveryCompletedAt = new Date().toLocaleString();
+
+    // Persist Stage 7 (DELIVERY_VERIFIED -> COMPLETED) to Supabase 04 + Main Supabase when configured
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitDeliveryAssayVerification === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean((projStatus && (projStatus.main || projStatus.deliveryAssay)) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+      if (shouldCallBackend && batch.workflowId) {
+        const finalImages = (batch.visualCustody || [])
+          .filter(p => p.stageD && p.stageD.photoUrl)
+          .map(p => ({ dataUrl: p.stageD.photoUrl, pieceIndex: p.pieceIndex }));
+        batch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitDeliveryAssayVerification({
+          workflowId: batch.workflowId,
+          deliveryRecordId: batch.deliveryRecordId || null,
+          customerId: batch.customerId || '',
+          customerName: batch.customer || '',
+          totalPieces: total,
+          verifiedPieces: verified,
+          gatePassNo: batch.gatePassNo || `GP-${batch.jobDocket}`,
+          images: finalImages
+        }).then(res => {
+          if (res && res.success) {
+            if (res.recordId) batch.deliveryAssayRecordId = res.recordId;
+            batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
+              ? 'Synchronization Pending'
+              : 'Completed';
+          } else {
+            batch.syncStatus = 'Synchronization Failed';
+            showToast(`FINAL DELIVERY ASSAY SYNC FAILED FOR ${batch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          batch.syncStatus = 'Synchronization Failed';
+        });
+      }
+    }
 
     // Update details card status badge
     const elStatus = document.getElementById('deliv-assay-detail-status');
@@ -8876,41 +9019,93 @@
   function executeSaveReceiveEntry() {
     if (!activeDraftBatch) return;
 
-    // Attach billing, tag generation, and piece disposition metadata so batch automatically queues across modules
+    // Attach billing, tag generation, and piece disposition metadata so batch progresses cleanly
     const totalPcs = activeDraftBatch.pcs || 0;
     const nextSeq = 4193 + (state.intakeBatches ? state.intakeBatches.length : 0);
-    activeDraftBatch.billNo = 'BILL-2024-' + String(nextSeq).padStart(5, '0');
+    activeDraftBatch.billNo = activeDraftBatch.billNo || ('BILL-2024-' + String(nextSeq).padStart(5, '0'));
     activeDraftBatch.billPrinted = false; // Newly submitted batch is NOT printed yet
-    activeDraftBatch.disposition = {
+    activeDraftBatch.disposition = activeDraftBatch.disposition || {
       rejected: 0,
       destroyed: 0,
       nonFeasible: 0,
       irrucd: 0,
       passed: totalPcs
     };
-    activeDraftBatch.tagStatus = 'PENDING';
-    activeDraftBatch.tagData = [];
-    activeDraftBatch.tagDimensions = { width: 84, height: 12, unit: 'mm', preset: 'rattail-84', layout: 'split' };
-    activeDraftBatch.articlePhoto = null;
-    activeDraftBatch.deliveryStatus = 'READY';
+    activeDraftBatch.tagStatus = activeDraftBatch.tagStatus || 'PENDING';
+    activeDraftBatch.tagData = activeDraftBatch.tagData || [];
+    activeDraftBatch.tagDimensions = activeDraftBatch.tagDimensions || { width: 84, height: 12, unit: 'mm', preset: 'rattail-84', layout: 'split' };
+    activeDraftBatch.articlePhoto = activeDraftBatch.articlePhoto || null;
+    activeDraftBatch.deliveryStatus = 'PENDING';
     activeDraftBatch.receiveBatchDone = true;
+    activeDraftBatch.workflowStatus = 'BATCH_CREATED';
+    activeDraftBatch.status = 'Processing';
 
+    let targetBatch = activeDraftBatch;
     if (activeReceiveSourceDocket) {
-      const srcBatch = (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket);
-      if (srcBatch) {
-        srcBatch.receiveBatchDone = true;
+      const srcIdx = (state.intakeBatches || []).findIndex(b => b.jobDocket === activeReceiveSourceDocket);
+      if (srcIdx !== -1) {
+        const srcBatch = state.intakeBatches[srcIdx];
+        // Update existing batch in place instead of creating a duplicate entry
+        Object.assign(srcBatch, activeDraftBatch, {
+          workflowId: srcBatch.workflowId || activeDraftBatch.workflowId,
+          customerId: srcBatch.customerId || activeDraftBatch.customerId,
+          assayReceiveRecordId: srcBatch.assayReceiveRecordId || activeDraftBatch.assayReceiveRecordId,
+          centerImageRecordId: srcBatch.centerImageRecordId || activeDraftBatch.centerImageRecordId,
+          visualCustody: (srcBatch.visualCustody && srcBatch.visualCustody.length > 0) ? srcBatch.visualCustody : activeDraftBatch.visualCustody,
+          receiveBatchDone: true,
+          workflowStatus: 'BATCH_CREATED',
+          status: 'Processing',
+          deliveryStatus: 'PENDING'
+        });
+        targetBatch = srcBatch;
+      } else {
+        state.intakeBatches.unshift(activeDraftBatch);
       }
       activeReceiveSourceDocket = null;
+    } else {
+      state.intakeBatches.unshift(activeDraftBatch);
     }
 
-    ensureBatchVisualCustody(activeDraftBatch);
+    ensureBatchVisualCustody(targetBatch);
 
-    state.intakeBatches.unshift(activeDraftBatch);
+    // Persist Stage 3 (BATCH_CREATED) to Main Supabase when configured
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitReceiveBatch === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+      if (shouldCallBackend && targetBatch.workflowId) {
+        targetBatch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitReceiveBatch({
+          workflowId: targetBatch.workflowId,
+          jobDocket: targetBatch.jobDocket,
+          receiptNo: targetBatch.receiptNo,
+          reqNo: targetBatch.reqNo,
+          customerName: targetBatch.customer,
+          customerBis: targetBatch.bis,
+          metal: targetBatch.metal,
+          purity: targetBatch.purity,
+          pcs: targetBatch.pcs,
+          grossWt: targetBatch.grossWt,
+          netWt: targetBatch.netWt,
+          tray: targetBatch.tray
+        }).then(res => {
+          if (res && res.success) {
+            targetBatch.syncStatus = 'Processing';
+          } else {
+            targetBatch.syncStatus = 'Synchronization Failed';
+            showToast(`RECEIVE BATCH SYNC FAILED FOR ${targetBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          targetBatch.syncStatus = 'Synchronization Failed';
+        });
+      }
+    }
+
     renderIntakeBatchesTable();
-    showToast(`BATCH ${activeDraftBatch.jobDocket} CONFIRMED & QUEUED TO BILL GENERATION (BILL #${activeDraftBatch.billNo}).`, 'success');
+    showToast(`BATCH ${targetBatch.jobDocket} CONFIRMED & QUEUED TO TAG GENERATION.`, 'success');
 
-    // Automatically make this new intake batch the active batch in Bill Generation
-    activeBillingBatch = activeDraftBatch;
+    // Automatically update downstream queues
+    activeBillingBatch = targetBatch;
     if (typeof renderBillQueue === 'function') {
       renderBillQueue();
     }
@@ -10804,10 +10999,19 @@
     const missingBadge = document.getElementById('bill-missing-dt-count');
     if (!container) return;
 
-    if (!state.intakeBatches || state.intakeBatches.length === 0) {
+    const eligibleBatches = (state.intakeBatches || []).filter(b =>
+      b.tagStatus === 'DONE' ||
+      b.workflowStatus === 'TAG_GENERATED' ||
+      b.workflowStatus === 'BILL_GENERATED' ||
+      b.workflowStatus === 'PENDING_DELIVERY' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED'
+    );
+
+    if (eligibleBatches.length === 0) {
       container.innerHTML = `
         <div class="col-span-full py-6 text-center text-xs text-on-surface-variant font-medium bg-surface-container-low/40 rounded-lg border border-dashed border-surface-container">
-          No intake batches registered yet. Receive a batch in the "Receive Batch" module to auto-generate bills.
+          No tag-generated batches ready for billing yet. Complete Tag Generation first.
         </div>
       `;
       if (countBadge) countBadge.textContent = '0 Batches';
@@ -10816,12 +11020,12 @@
     }
 
     // Update missing Date/Time count
-    const missingCount = state.intakeBatches.filter(b => !b.billDateTime).length;
+    const missingCount = eligibleBatches.filter(b => !b.billDateTime).length;
     if (missingBadge) {
       missingBadge.textContent = String(missingCount);
     }
 
-    const filteredBatches = state.intakeBatches.filter(b => {
+    const filteredBatches = eligibleBatches.filter(b => {
       // 1. Date/Time Status Filter
       const hasDt = !!b.billDateTime;
       if (billDateTimeFilter === 'saved' && !hasDt) return false;
@@ -11733,12 +11937,66 @@
   function syncInvoicePreviewHeader() {}
   function finalizeCurrentBill() {
     if (activeBillingBatch) {
+      const passed = activeBillingBatch.disposition?.passed !== undefined
+        ? activeBillingBatch.disposition.passed
+        : (activeBillingBatch.pcs || 0);
+      const rate = parseFloat(activeBillingBatch.rate) || 75.00;
+      const gross = passed * rate;
+      const cgst = Math.round(gross * 9) / 100;
+      const sgst = Math.round(gross * 9) / 100;
+      const net = gross + cgst + sgst;
+
       activeBillingBatch.billPrinted = true;
+      activeBillingBatch.workflowStatus = 'PENDING_DELIVERY';
+      activeBillingBatch.deliveryStatus = 'READY';
+      activeBillingBatch.status = 'Submitted';
       updatePrintStatusUI(true);
       renderBillQueue();
+      if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
       showToast(`Tax Invoice ${activeBillingBatch.billNo} successfully recorded and finalized in BIS Audit Ledger.`, 'success');
 
-      // Auto-sync invoice to Supabase Cloud
+      // Persist Stage 5 (TAG_GENERATED -> BILL_GENERATED -> PENDING_DELIVERY) via Backend API when configured
+      if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitBillGeneration === 'function') {
+        const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+        const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+        if (shouldCallBackend && activeBillingBatch.workflowId) {
+          activeBillingBatch.syncStatus = 'Synchronization Pending';
+          window.LabSupabase.submitBillGeneration({
+            workflowId: activeBillingBatch.workflowId,
+            billNo: activeBillingBatch.billNo,
+            jobDocket: activeBillingBatch.jobDocket,
+            customerName: activeBillingBatch.customer,
+            customerBis: activeBillingBatch.bis,
+            customerGst: activeBillingBatch.customerGst,
+            metal: activeBillingBatch.metal,
+            pcs: activeBillingBatch.pcs,
+            passedPieces: passed,
+            grossWeight: activeBillingBatch.grossWt,
+            netWeight: activeBillingBatch.netWt,
+            ratePerPiece: rate,
+            subtotal: gross,
+            cgst: cgst,
+            sgst: sgst,
+            totalAmount: net,
+            status: 'PAID',
+            date: activeBillingBatch.billDate || activeBillingBatch.date,
+            time: activeBillingBatch.billTime || activeBillingBatch.time
+          }).then(res => {
+            if (res && res.success) {
+              if (res.billId) activeBillingBatch.billId = res.billId;
+              activeBillingBatch.syncStatus = 'Submitted';
+            } else {
+              activeBillingBatch.syncStatus = 'Synchronization Failed';
+              showToast(`BILL SYNC FAILED FOR ${activeBillingBatch.billNo}: ${(res && res.error) || 'Backend error'}`, 'error');
+            }
+            if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+          }).catch(() => {
+            activeBillingBatch.syncStatus = 'Synchronization Failed';
+          });
+        }
+      }
+
+      // Auto-sync invoice to legacy Supabase Cloud if enabled
       if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
         window.LabSupabase.syncBill({
           billNo: activeBillingBatch.billNo,
@@ -11750,11 +12008,11 @@
           pcs: activeBillingBatch.pcs,
           grossWeight: activeBillingBatch.grossWt,
           netWeight: activeBillingBatch.netWt,
-          ratePerPiece: activeBillingBatch.rate,
-          subtotal: (activeBillingBatch.pcs || 0) * (activeBillingBatch.rate || 0),
-          cgst: ((activeBillingBatch.pcs || 0) * (activeBillingBatch.rate || 0)) * 0.09,
-          sgst: ((activeBillingBatch.pcs || 0) * (activeBillingBatch.rate || 0)) * 0.09,
-          totalAmount: ((activeBillingBatch.pcs || 0) * (activeBillingBatch.rate || 0)) * 1.18,
+          ratePerPiece: rate,
+          subtotal: gross,
+          cgst: cgst,
+          sgst: sgst,
+          totalAmount: net,
           status: 'PAID',
           date: activeBillingBatch.billDate || activeBillingBatch.date,
           time: activeBillingBatch.billTime || activeBillingBatch.time
@@ -12669,6 +12927,25 @@
   }
 
   // --- INITIALIZATION ---
+  function updateSupabaseModeIndicator(isConfigured, projects) {
+    const pill = document.getElementById('supabase-status-pill');
+    const dot = document.getElementById('supabase-status-dot');
+    const label = document.getElementById('supabase-status-label');
+    if (!pill || !label) return;
+    if (!isConfigured) {
+      pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
+      pill.title = 'Main & operational Supabase URLs/keys are placeholders. Running in local demo mode.';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+      label.textContent = 'Supabase Placeholders Pending';
+    } else {
+      const allFive = projects && projects.main && projects.assayReceive && projects.centerImage && projects.delivery && projects.deliveryAssay;
+      pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
+      pill.title = allFive ? 'All 5 Supabase projects connected' : 'Main Supabase connected (some operational projects pending)';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      label.textContent = allFive ? '5-Project Sync Active' : 'Main Supabase Active';
+    }
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
     // 0. Initial Role Permissions & Workstation Setup
     if (typeof applyRolePermissions === 'function') {
@@ -12676,14 +12953,65 @@
       applyRolePermissions(initRole);
     }
 
-    // 1. Initial Routing
+    // 1. Initial Routing (supports all 10 roles)
     let initialRoute = getRouteFromHash();
     const currRole = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN';
+    const currCfg = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[currRole]) || null;
     if (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/dashboard') {
-      if (currRole === 'ASSAY CENTER RECEIVE') initialRoute = 'assay_center_receive';
-      else if (currRole === 'PAYMENT') initialRoute = 'bill-generation';
+      if (currCfg && currCfg.defaultRoute) {
+        initialRoute = currCfg.defaultRoute;
+      }
     }
     navigateTo(initialRoute);
+
+    // 1b. Async Startup Auth & 5-Project Readiness Check
+    (async function checkStartupAuthAndProjects() {
+      if (!window.LabSupabase) return;
+      try {
+        const statusRes = typeof window.LabSupabase.getProjectStatus === 'function'
+          ? await window.LabSupabase.getProjectStatus()
+          : { configured: window.LabSupabase.isConfigured && window.LabSupabase.isConfigured(), projects: {} };
+        const mainConfigured = Boolean(
+          (statusRes && statusRes.projects && statusRes.projects.main) ||
+          (statusRes && statusRes.configured) ||
+          (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())
+        );
+
+        const sessionRes = typeof window.LabSupabase.getSession === 'function'
+          ? await window.LabSupabase.getSession()
+          : { session: null };
+        const hasSession = Boolean(
+          (sessionRes && sessionRes.session) ||
+          (window.LabSupabase.getAccessToken && window.LabSupabase.getAccessToken())
+        );
+
+        updateSupabaseModeIndicator(mainConfigured, statusRes && statusRes.projects);
+
+        if (mainConfigured && !hasSession) {
+          window.location.href = 'login.html';
+          return;
+        }
+
+        // Re-apply role permissions after session role hydration
+        const hydratedRole = window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : currRole;
+        if (typeof applyRolePermissions === 'function') {
+          applyRolePermissions(hydratedRole);
+        }
+        const hydratedCfg = window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[hydratedRole];
+        if (hydratedCfg && hydratedCfg.defaultRoute && (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/dashboard')) {
+          navigateTo(hydratedCfg.defaultRoute);
+        }
+        if (typeof renderAdminWorkflowMonitor === 'function') {
+          renderAdminWorkflowMonitor();
+        }
+      } catch (err) {
+        updateSupabaseModeIndicator(false, {});
+      }
+    })();
+
+    if (typeof renderAdminWorkflowMonitor === 'function') {
+      renderAdminWorkflowMonitor();
+    }
 
     // 2. Browser Back / Forward Handling
     window.addEventListener('popstate', () => {
@@ -14266,6 +14594,46 @@
     document.body.style.overflow = '';
   }
 
+  function generateStableUuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function getWorkflowStatusBadgeHtml(statusOrBatch) {
+    const raw = typeof statusOrBatch === 'string'
+      ? statusOrBatch
+      : (statusOrBatch && (statusOrBatch.syncStatus === 'Synchronization Failed' || statusOrBatch.syncStatus === 'Synchronization Pending'
+        ? statusOrBatch.syncStatus
+        : (statusOrBatch.workflowStatus || statusOrBatch.status || 'Pending')));
+    const map = {
+      'PENDING_CENTER_IMAGE': { label: 'Submitted', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
+      'UNDER_VERIFICATION': { label: 'Under Verification', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+      'IMAGE_VERIFIED': { label: 'Verified', cls: 'bg-teal-100 text-teal-900 border-teal-300' },
+      'BATCH_CREATED': { label: 'Processing', cls: 'bg-cyan-100 text-cyan-900 border-cyan-300' },
+      'TAG_GENERATED': { label: 'Processing', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+      'BILL_GENERATED': { label: 'Submitted', cls: 'bg-violet-100 text-violet-900 border-violet-300' },
+      'PENDING_DELIVERY': { label: 'Pending', cls: 'bg-orange-100 text-orange-900 border-orange-300' },
+      'DELIVERY_VERIFIED': { label: 'Verified', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+      'COMPLETED': { label: 'Completed', cls: 'bg-emerald-200 text-emerald-950 border-emerald-400' },
+      'Synchronization Pending': { label: 'Synchronization Pending', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+      'Synchronization Failed': { label: 'Synchronization Failed', cls: 'bg-rose-100 text-rose-900 border-rose-300' },
+      'Pending': { label: 'Pending', cls: 'bg-slate-100 text-slate-800 border-slate-300' },
+      'Under Verification': { label: 'Under Verification', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+      'Verified': { label: 'Verified', cls: 'bg-teal-100 text-teal-900 border-teal-300' },
+      'Processing': { label: 'Processing', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+      'Submitted': { label: 'Submitted', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
+      'Completed': { label: 'Completed', cls: 'bg-emerald-200 text-emerald-950 border-emerald-400' }
+    };
+    const info = map[raw] || { label: raw || 'Pending', cls: 'bg-slate-100 text-slate-800 border-slate-300' };
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${info.cls}">${escapeHtmlStr(info.label)}</span>`;
+  }
+
   function confirmAndSubmitAssayRecvIntake() {
     const dateVal = (document.getElementById('assay-recv-form-date')?.value || '').trim();
     const customerVal = (document.getElementById('assay-recv-form-customer')?.value || '').trim();
@@ -14289,15 +14657,24 @@
     }
     const reqNo = String(119810000 + Math.floor(1000 + Math.random() * 9000));
 
-    // Register customer if new
-    if (Array.isArray(state.customers) && !state.customers.some(c => c.name && c.name.toLowerCase() === customerVal.toLowerCase())) {
-      state.customers.unshift({
+    // Register customer if new with stable UUID/ID and persist via LabSupabase.syncCustomer()
+    if (!Array.isArray(state.customers)) state.customers = [];
+    let custRecord = state.customers.find(c => c.name && c.name.toLowerCase() === customerVal.toLowerCase());
+    if (!custRecord) {
+      custRecord = {
+        id: generateStableUuid(),
         name: customerVal,
         bis: '',
         gst: '',
         address: '',
         contact: ''
-      });
+      };
+      state.customers.unshift(custRecord);
+      if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.syncCustomer === 'function') {
+        try { window.LabSupabase.syncCustomer(custRecord); } catch (e) {}
+      }
+    } else if (!custRecord.id) {
+      custRecord.id = generateStableUuid();
     }
 
     // Build expanded per-piece article type list from breakdown rows
@@ -14331,7 +14708,14 @@
       });
     }
 
+    const workflowId = generateStableUuid();
+    const idempotencyKey = (window.LabSupabase && typeof window.LabSupabase.generateIdempotencyKey === 'function')
+      ? window.LabSupabase.generateIdempotencyKey('assay-receive')
+      : generateStableUuid();
+
     const newBatch = {
+      workflowId: workflowId,
+      customerId: custRecord.id,
       jobDocket: jobDocket,
       receiptNo: 'REC-' + reqNo.slice(-5),
       customer: customerVal,
@@ -14347,13 +14731,15 @@
       productBreakdown: ',' + articles.map(a => `${a.type.toUpperCase()}-${a.pieces}`).join(','),
       articleTypes: articles,
       receiver: 'Sarah Jenkins',
-      status: 'Stage 1 Intake Completed',
+      status: 'Submitted',
+      workflowStatus: 'PENDING_CENTER_IMAGE',
+      syncStatus: 'Submitted',
       assayCenterReceiveStatus: 'COMPLETED',
       centerImageReceiveStatus: 'PENDING',
       receiveBatchDone: false,
       tagStatus: 'PENDING',
       tagData: [],
-      deliveryStatus: 'READY',
+      deliveryStatus: 'PENDING',
       visualCustody: visualCustody
     };
 
@@ -14361,9 +14747,60 @@
     state.intakeBatches.unshift(newBatch);
     activeAssayCenterReceiveBatch = newBatch;
 
-    // Supabase sync if connected
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.syncBatch === 'function') {
-      try { window.LabSupabase.syncBatch(newBatch); } catch (e) {}
+    // Submit Stage 1 to Supabase 01 + Main Supabase when configured
+    const capturedImages = (assayRecvDraftPhotos || [])
+      .map((d, idx) => d && d.photoUrl ? { dataUrl: d.photoUrl, pieceIndex: idx + 1, fileName: `${jobDocket}-P${String(idx + 1).padStart(2, '0')}.jpg` } : null)
+      .filter(Boolean);
+
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitAssayReceive === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean(
+        (projStatus && (projStatus.main || projStatus.assayReceive)) ||
+        (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())
+      );
+      if (shouldCallBackend) {
+        newBatch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitAssayReceive({
+          workflowId: workflowId,
+          idempotency_key: idempotencyKey,
+          customerId: custRecord.id,
+          customerName: customerVal,
+          customerPhone: custRecord.contact || '',
+          customerBis: custRecord.bis || '',
+          customerGst: custRecord.gst || '',
+          customerAddress: custRecord.address || '',
+          receiveDate: dateVal,
+          receiveTime: timeFormatted,
+          articleDetails: articles,
+          metal: metalVal,
+          totalPcs: totalPieces,
+          grossWt: weightVal,
+          netWt: weightVal,
+          images: capturedImages,
+          action: 'SUBMIT'
+        }).then(res => {
+          if (res && res.success) {
+            if (res.workflowId) newBatch.workflowId = res.workflowId;
+            if (res.recordId) newBatch.assayReceiveRecordId = res.recordId;
+            if (Array.isArray(res.imagePaths)) newBatch.assayReceiveImagePaths = res.imagePaths;
+            if (res.syncStatus === 'saved_sync_pending' || res.syncPending) {
+              newBatch.syncStatus = 'Synchronization Pending';
+              showToast(`INTAKE SAVED LOCALLY IN SUPABASE 01, SYNC PENDING FOR ${jobDocket}.`, 'warning');
+            } else {
+              newBatch.syncStatus = 'Submitted';
+              showToast(`STAGE 1 SYNCED TO SUPABASE 01 & MAIN WORKFLOW: ${jobDocket}`, 'success');
+            }
+          } else {
+            newBatch.syncStatus = 'Synchronization Failed';
+            showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAssayCenterReceiveQueue === 'function') renderAssayCenterReceiveQueue();
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          newBatch.syncStatus = 'Synchronization Failed';
+          showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: Network error`, 'error');
+        });
+      }
     }
 
     closeAssayRecvConfirmationPage();
@@ -14912,15 +15349,90 @@
     handleCenterImageReceiveSearch('');
   }
 
+  let centerImageRemoteSynced = false;
+  function syncCenterImageQueueFromBackend() {
+    if (centerImageRemoteSynced || !window.LabSupabase || typeof window.LabSupabase.fetchCenterImageQueue !== 'function') return;
+    const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+    const isBackend = Boolean((projStatus && (projStatus.main || projStatus.centerImage)) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
+    if (!isBackend) return;
+    centerImageRemoteSynced = true;
+    window.LabSupabase.fetchCenterImageQueue().then(async (res) => {
+      if (!res || !res.success || !Array.isArray(res.queue)) return;
+      for (const item of res.queue) {
+        const wf = item.workflow || item;
+        const assayRec = item.assayReceive || {};
+        const wfId = wf.id || wf.workflow_id;
+        let existing = (state.intakeBatches || []).find(b => (wfId && b.workflowId === wfId) || (assayRec.job_docket && b.jobDocket === assayRec.job_docket));
+        if (!existing) {
+          existing = {
+            workflowId: wfId,
+            assayReceiveRecordId: wf.assay_receive_record_id || assayRec.id,
+            customerId: wf.customer_id || assayRec.customer_id,
+            jobDocket: wf.receive_batch_id || assayRec.job_docket || `WF-${String(wfId || '').slice(0, 8).toUpperCase()}`,
+            customer: wf.customer_name || assayRec.customer_name || 'Unknown Jeweller',
+            reqNo: assayRec.req_no || '',
+            metal: assayRec.metal || 'Gold',
+            purity: assayRec.purity || '22K 916',
+            pcs: assayRec.total_pcs || 1,
+            grossWt: Number(assayRec.gross_wt || 0),
+            netWt: Number(assayRec.net_wt || 0),
+            date: assayRec.receive_date || '',
+            time: assayRec.receive_time || '',
+            workflowStatus: wf.workflow_status || 'PENDING_CENTER_IMAGE',
+            assayCenterReceiveStatus: 'COMPLETED',
+            centerImageReceiveStatus: wf.workflow_status === 'IMAGE_VERIFIED' ? 'COMPLETED' : 'PENDING',
+            receiveBatchDone: false,
+            tagStatus: 'PENDING',
+            deliveryStatus: 'PENDING',
+            visualCustody: []
+          };
+          state.intakeBatches.unshift(existing);
+        }
+        // Resolve private Supabase 01 image paths via signed URL API
+        const paths = Array.isArray(assayRec.image_paths) ? assayRec.image_paths : [];
+        if (paths.length > 0 && typeof window.LabSupabase.getSignedImageUrl === 'function') {
+          ensureBatchVisualCustody(existing);
+          for (let i = 0; i < paths.length; i++) {
+            const p = paths[i];
+            if (!p) continue;
+            const slot = existing.visualCustody[i];
+            if (slot && (!slot.stageA || !slot.stageA.photoUrl)) {
+              try {
+                const signed = await window.LabSupabase.getSignedImageUrl('assayReceive', p, wfId);
+                if (signed && signed.success && signed.signedUrl) {
+                  slot.stageA = Object.assign({}, slot.stageA || {}, {
+                    photoUrl: signed.signedUrl,
+                    storagePath: p,
+                    captured: true
+                  });
+                }
+              } catch (e) {}
+            }
+          }
+        }
+      }
+      renderCenterImageReceiveQueue(true);
+    }).catch(() => {});
+  }
+
   function renderCenterImageReceiveQueue(preserveSelection = false) {
     const container = document.getElementById('center-img-queue-container');
     if (!container || !state.intakeBatches) return;
 
-    let list = [...state.intakeBatches];
+    syncCenterImageQueueFromBackend();
+
+    // Only show records submitted by Stage 1 (PENDING_CENTER_IMAGE) or already verified in Center Image
+    let list = state.intakeBatches.filter(b =>
+      b.workflowStatus === 'PENDING_CENTER_IMAGE' ||
+      b.assayCenterReceiveStatus === 'COMPLETED' ||
+      b.centerImageReceiveStatus === 'COMPLETED' ||
+      b.workflowStatus === 'IMAGE_VERIFIED'
+    );
+
     if (centerImageReceiveFilter === 'PENDING') {
-      list = list.filter(b => b.centerImageReceiveStatus !== 'COMPLETED');
+      list = list.filter(b => b.centerImageReceiveStatus !== 'COMPLETED' && b.workflowStatus !== 'IMAGE_VERIFIED');
     } else if (centerImageReceiveFilter === 'COMPLETED') {
-      list = list.filter(b => b.centerImageReceiveStatus === 'COMPLETED');
+      list = list.filter(b => b.centerImageReceiveStatus === 'COMPLETED' || b.workflowStatus === 'IMAGE_VERIFIED');
     }
 
     if (centerImageReceiveSearchQuery) {
@@ -15639,8 +16151,47 @@
     if (!activeCenterImageReceiveBatch) return;
     const batch = activeCenterImageReceiveBatch;
     batch.centerImageReceiveStatus = 'COMPLETED';
+    batch.workflowStatus = 'IMAGE_VERIFIED';
+    batch.status = 'Verified';
     if (typeof batch.receiveBatchDone !== 'boolean') {
       batch.receiveBatchDone = false;
+    }
+
+    // Persist IMAGE_VERIFIED to Supabase 02 + Main Supabase when configured
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitCenterImageVerification === 'function') {
+      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+      const shouldCallBackend = Boolean(
+        (projStatus && (projStatus.main || projStatus.centerImage)) ||
+        (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())
+      );
+      if (shouldCallBackend && batch.workflowId) {
+        const verifiedRefs = (batch.visualCustody || [])
+          .filter(p => p.stageA && p.stageA.captured)
+          .map(p => p.stageA.storagePath || p.tagCode);
+        batch.syncStatus = 'Synchronization Pending';
+        window.LabSupabase.submitCenterImageVerification({
+          workflowId: batch.workflowId,
+          assayReceiveRecordId: batch.assayReceiveRecordId || null,
+          customerId: batch.customerId || '',
+          customerName: batch.customer || '',
+          verifiedImageRefs: verifiedRefs,
+          verificationStatus: 'VERIFIED',
+          notes: `Verified ${verifiedRefs.length}/${batch.pcs || 0} pieces`
+        }).then(res => {
+          if (res && res.success) {
+            if (res.recordId) batch.centerImageRecordId = res.recordId;
+            batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
+              ? 'Synchronization Pending'
+              : 'Verified';
+          } else {
+            batch.syncStatus = 'Synchronization Failed';
+            showToast(`CENTER IMAGE SYNC FAILED FOR ${batch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+          }
+          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+        }).catch(() => {
+          batch.syncStatus = 'Synchronization Failed';
+        });
+      }
     }
 
     updateCenterImageReceiveStats();
@@ -15661,7 +16212,8 @@
   let activeReceiveSourceDocket = null;
 
   function isBatchReadyForReceivePending(b) {
-    return b && b.centerImageReceiveStatus === 'COMPLETED' && !b.receiveBatchDone;
+    if (!b || b.receiveBatchDone) return false;
+    return b.centerImageReceiveStatus === 'COMPLETED' || b.workflowStatus === 'IMAGE_VERIFIED';
   }
 
   function isBatchReceiveDone(b) {
@@ -16653,6 +17205,209 @@
     navigateTo('sign-in');
   }
 
+  // --- CENTRAL ADMINISTRATIVE WORKFLOW MONITOR (7-STAGE CROSS-PROJECT TRACKING) ---
+  function getBatchStageLabel(b) {
+    const wf = b.workflowStatus || '';
+    if (wf === 'COMPLETED' || b.deliveryAssayStatus === 'COMPLETED') return '7. Delivery (Assay Center)';
+    if (wf === 'DELIVERY_VERIFIED' || b.deliveryStatus === 'DELIVERY_VERIFIED' || b.status === 'Delivered') return '6. Delivery';
+    if (wf === 'PENDING_DELIVERY' || b.billPrinted === true) return '5. Bill Generation';
+    if (wf === 'TAG_GENERATED' || b.tagStatus === 'DONE') return '4. Tag Generation';
+    if (wf === 'BATCH_CREATED' || b.receiveBatchDone === true) return '3. Receive Batch';
+    if (wf === 'IMAGE_VERIFIED' || b.centerImageReceiveStatus === 'COMPLETED') return '2. Center Image';
+    return '1. Assay Center Receive';
+  }
+
+  function renderAdminWorkflowMonitor(forceRemote = false) {
+    const tbody = document.getElementById('admin-wf-table-body');
+    if (!tbody) return;
+
+    const query = (document.getElementById('admin-wf-search')?.value || '').trim().toLowerCase();
+    const batches = state.intakeBatches || [];
+
+    const projStatus = window.LabSupabase && window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+    const isBackend = Boolean(window.LabSupabase && typeof window.LabSupabase.fetchWorkflowMonitor === 'function' &&
+      ((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())));
+
+    if (isBackend && (forceRemote || !tbody.dataset.remoteLoaded)) {
+      tbody.dataset.remoteLoaded = '1';
+      window.LabSupabase.fetchWorkflowMonitor({ search: query }).then(res => {
+        if (res && res.success) {
+          applyAdminMonitorData(res.counts || {}, res.workflows || [], res.syncFailures || []);
+        }
+      }).catch(() => {});
+    }
+
+    // Compute local counts & rows immediately for instant/placeholder-mode responsiveness
+    const counts = {
+      totalReceived: batches.length,
+      pendingCenterImage: batches.filter(b => (b.workflowStatus || 'PENDING_CENTER_IMAGE') === 'PENDING_CENTER_IMAGE' && b.centerImageReceiveStatus !== 'COMPLETED').length,
+      imageVerified: batches.filter(b => b.workflowStatus === 'IMAGE_VERIFIED' || (b.centerImageReceiveStatus === 'COMPLETED' && !b.receiveBatchDone)).length,
+      batchesCreated: batches.filter(b => b.workflowStatus === 'BATCH_CREATED' || (b.receiveBatchDone && b.tagStatus !== 'DONE')).length,
+      tagsGenerated: batches.filter(b => b.workflowStatus === 'TAG_GENERATED' || (b.tagStatus === 'DONE' && !b.billPrinted)).length,
+      billsGenerated: batches.filter(b => b.billPrinted === true || b.workflowStatus === 'BILL_GENERATED' || b.workflowStatus === 'PENDING_DELIVERY').length,
+      pendingDelivery: batches.filter(b => b.workflowStatus === 'PENDING_DELIVERY' || (b.billPrinted === true && b.status !== 'Delivered' && b.deliveryStatus !== 'DELIVERY_VERIFIED' && b.deliveryAssayStatus !== 'COMPLETED')).length,
+      deliveryVerified: batches.filter(b => b.workflowStatus === 'DELIVERY_VERIFIED' || b.deliveryStatus === 'DELIVERY_VERIFIED' || (b.status === 'Delivered' && b.deliveryAssayStatus !== 'COMPLETED')).length,
+      completed: batches.filter(b => b.workflowStatus === 'COMPLETED' || b.deliveryAssayStatus === 'COMPLETED').length,
+      syncFailures: batches.filter(b => b.syncStatus === 'Synchronization Failed' || b.syncStatus === 'Synchronization Pending').length
+    };
+
+    const filtered = batches.filter(b => {
+      if (!query) return true;
+      return (b.customer || '').toLowerCase().includes(query) ||
+             (b.jobDocket || '').toLowerCase().includes(query) ||
+             (b.workflowId || '').toLowerCase().includes(query);
+    });
+
+    applyAdminMonitorData(counts, filtered, []);
+  }
+
+  function applyAdminMonitorData(counts, rows, outboxFailures) {
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
+    setTxt('wf-cnt-total', counts.totalReceived ?? counts.total ?? 0);
+    setTxt('wf-cnt-pending-img', counts.pendingCenterImage ?? 0);
+    setTxt('wf-cnt-img-verified', counts.imageVerified ?? 0);
+    setTxt('wf-cnt-batches', counts.batchesCreated ?? 0);
+    setTxt('wf-cnt-tags', counts.tagsGenerated ?? 0);
+    setTxt('wf-cnt-bills', counts.billsGenerated ?? 0);
+    setTxt('wf-cnt-pending-deliv', counts.pendingDelivery ?? 0);
+    setTxt('wf-cnt-deliv-verified', counts.deliveryVerified ?? 0);
+    setTxt('wf-cnt-completed', counts.completed ?? 0);
+    setTxt('wf-cnt-sync-fail', counts.syncFailures ?? (Array.isArray(outboxFailures) ? outboxFailures.length : 0));
+
+    const tbody = document.getElementById('admin-wf-table-body');
+    if (tbody) {
+      if (!rows || rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">No workflow records found.</td></tr>';
+      } else {
+        tbody.innerHTML = rows.slice(0, 25).map(r => {
+          const idRef = r.id || r.workflowId || r.jobDocket || '';
+          const cust = r.customer_name || r.customer || 'Unknown';
+          const docket = r.receive_batch_id || r.jobDocket || idRef;
+          const stageLabel = r.workflow_status ? r.workflow_status.replace(/_/g, ' ') : getBatchStageLabel(r);
+          const badgeHtml = getWorkflowStatusBadgeHtml(r.workflow_status ? r.workflow_status : r);
+          return `
+            <tr class="hover:bg-surface-container-low/60">
+              <td class="py-2 px-2 font-semibold text-on-surface">${escapeHtmlStr(cust)}</td>
+              <td class="py-2 px-2 font-mono text-[11px] text-slate-600">${escapeHtmlStr(docket)}</td>
+              <td class="py-2 px-2 text-[11px] font-medium text-slate-700">${escapeHtmlStr(stageLabel)}</td>
+              <td class="py-2 px-2">${badgeHtml}</td>
+              <td class="py-2 px-2 text-right">
+                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="px-2.5 py-1 rounded-md bg-surface-container-low hover:bg-primary-container hover:text-secondary-fixed text-[11px] font-bold border border-surface-container transition-colors cursor-pointer">
+                  7-Stage Timeline
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    const outboxWrap = document.getElementById('admin-wf-outbox-container');
+    const outboxList = document.getElementById('admin-wf-outbox-list');
+    if (outboxWrap && outboxList) {
+      if (Array.isArray(outboxFailures) && outboxFailures.length > 0) {
+        outboxWrap.classList.remove('hidden');
+        outboxList.innerHTML = outboxFailures.map(item => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-rose-50 border border-rose-200 text-xs">
+            <div class="min-w-0">
+              <span class="font-bold text-rose-900">${escapeHtmlStr(item.source_project || 'sync')}</span>
+              <span class="font-mono text-[10px] text-rose-700 ml-1">${escapeHtmlStr(item.workflow_id || '')}</span>
+              <div class="text-[11px] text-rose-800 truncate">${escapeHtmlStr(item.last_error || item.status || 'Sync error')}</div>
+            </div>
+            <button type="button" onclick="handleRetrySyncOutbox('${escapeHtmlStr(item.id)}')" class="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold shrink-0 cursor-pointer">
+              Retry Sync
+            </button>
+          </div>
+        `).join('');
+      } else {
+        outboxWrap.classList.add('hidden');
+        outboxList.innerHTML = '';
+      }
+    }
+  }
+
+  function buildLocalSevenStageTimeline(batch) {
+    return [
+      { stage: 1, name: 'ASSAY CENTER RECEIVE', status: batch.assayCenterReceiveStatus === 'COMPLETED' ? 'Submitted' : 'Pending', employee: batch.receiver || 'Operator', timestamp: batch.time || batch.date || null, recordRef: batch.assayReceiveRecordId || batch.jobDocket, syncError: batch.syncStatus === 'Synchronization Failed' ? 'Sync failed' : null },
+      { stage: 2, name: 'CENTER IMAGE', status: batch.centerImageReceiveStatus === 'COMPLETED' ? 'Verified' : (batch.workflowStatus === 'PENDING_CENTER_IMAGE' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.centerImageRecordId || null, syncError: null },
+      { stage: 3, name: 'RECEIVE BATCH', status: batch.receiveBatchDone ? 'Created' : (batch.workflowStatus === 'IMAGE_VERIFIED' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.jobDocket || null, syncError: null },
+      { stage: 4, name: 'TAG GENERATION', status: batch.tagStatus === 'DONE' ? 'Generated' : (batch.workflowStatus === 'BATCH_CREATED' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.tagRecordId || null, syncError: null },
+      { stage: 5, name: 'BILL GENERATION', status: batch.billPrinted ? 'Submitted' : (batch.workflowStatus === 'TAG_GENERATED' ? 'Pending' : 'Waiting'), employee: null, timestamp: batch.billDateTime || null, recordRef: batch.billId || batch.billNo || null, syncError: null },
+      { stage: 6, name: 'DELIVERY', status: (batch.deliveryStatus === 'DELIVERY_VERIFIED' || batch.status === 'Delivered') ? 'Verified' : (batch.workflowStatus === 'PENDING_DELIVERY' ? 'Pending' : 'Waiting'), employee: null, timestamp: batch.deliveryTime || null, recordRef: batch.deliveryRecordId || batch.gatePassNo || null, syncError: null },
+      { stage: 7, name: 'DELIVERY (ASSAY CENTER)', status: (batch.deliveryAssayStatus === 'COMPLETED' || batch.workflowStatus === 'COMPLETED') ? 'Completed' : (batch.workflowStatus === 'DELIVERY_VERIFIED' ? 'Pending' : 'Waiting'), employee: null, timestamp: batch.deliveryCompletedAt || null, recordRef: batch.deliveryAssayRecordId || null, syncError: null }
+    ];
+  }
+
+  function openWorkflowTimelineModal(idOrDocket) {
+    const modal = document.getElementById('workflowTimelineModal');
+    const titleEl = document.getElementById('wf-timeline-title');
+    const subEl = document.getElementById('wf-timeline-subtitle');
+    const bodyEl = document.getElementById('wf-timeline-body');
+    if (!modal || !bodyEl) return;
+
+    modal.classList.remove('hidden');
+    const localBatch = (state.intakeBatches || []).find(b => b.workflowId === idOrDocket || b.jobDocket === idOrDocket);
+    if (titleEl) titleEl.textContent = `7-Stage Timeline: ${(localBatch && localBatch.customer) || idOrDocket}`;
+    if (subEl) subEl.textContent = `Reference: ${idOrDocket}`;
+
+    const renderStages = (stages) => {
+      bodyEl.innerHTML = stages.map(s => `
+        <div class="p-3 rounded-xl border border-surface-container bg-surface-container-low/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-primary-container text-secondary-fixed text-[10px] font-bold flex items-center justify-center">${s.stage}</span>
+              <span class="font-bold text-xs text-on-surface">${escapeHtmlStr(s.name)}</span>
+              ${getWorkflowStatusBadgeHtml(s.status)}
+            </div>
+            <div class="text-[11px] text-slate-500 mt-1 font-mono">
+              Ref: ${escapeHtmlStr(s.recordRef || '—')} • Emp: ${escapeHtmlStr(s.employee || '—')} • Time: ${escapeHtmlStr(s.timestamp || '—')}
+            </div>
+            ${s.syncError ? `<div class="text-[11px] text-rose-700 font-semibold mt-1">Sync Error: ${escapeHtmlStr(s.syncError)}</div>` : ''}
+          </div>
+        </div>
+      `).join('');
+    };
+
+    if (localBatch) {
+      renderStages(buildLocalSevenStageTimeline(localBatch));
+    } else {
+      bodyEl.innerHTML = '<div class="text-xs text-slate-500 py-4 text-center">Loading 7-stage timeline...</div>';
+    }
+
+    const projStatus = window.LabSupabase && window.LabSupabase.state && window.LabSupabase.state.projectStatus;
+    const isBackend = Boolean(window.LabSupabase && typeof window.LabSupabase.fetchWorkflowMonitor === 'function' &&
+      ((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())));
+    if (isBackend && /^[0-9a-f-]{36}$/i.test(String(idOrDocket || ''))) {
+      window.LabSupabase.fetchWorkflowMonitor({ workflowId: idOrDocket }).then(res => {
+        if (res && res.success && Array.isArray(res.timeline)) {
+          renderStages(res.timeline);
+        }
+      }).catch(() => {});
+    }
+  }
+
+  function closeWorkflowTimelineModal() {
+    const modal = document.getElementById('workflowTimelineModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function handleRetrySyncOutbox(outboxId) {
+    if (!window.LabSupabase || typeof window.LabSupabase.retrySyncOutbox !== 'function') return;
+    showToast('Retrying synchronization outbox item...', 'info');
+    const res = await window.LabSupabase.retrySyncOutbox(outboxId);
+    if (res && res.success) {
+      showToast('Synchronization retry succeeded.', 'success');
+      renderAdminWorkflowMonitor(true);
+    } else {
+      showToast(`Retry failed: ${(res && res.error) || 'Unknown error'}`, 'error');
+    }
+  }
+
+  window.renderAdminWorkflowMonitor = renderAdminWorkflowMonitor;
+  window.openWorkflowTimelineModal = openWorkflowTimelineModal;
+  window.closeWorkflowTimelineModal = closeWorkflowTimelineModal;
+  window.handleRetrySyncOutbox = handleRetrySyncOutbox;
+
   function applyRolePermissions(roleName) {
     const role = roleName || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN');
     const roleConfig = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[role]) || {
@@ -16684,28 +17439,33 @@
     const bIconBox = document.getElementById('workstation-banner-icon');
 
     if (banner) {
-      if (role === 'ASSAY CENTER RECEIVE') {
+      if (role !== 'SUPER ADMIN' && role !== 'ADMIN' && roleConfig && roleConfig.workstationTitle) {
+        const isAssay = role === 'ASSAY CENTER RECEIVE';
+        const isPayment = role === 'PAYMENT' || role === 'BILL GENERATION';
+        const iconMap = {
+          'ASSAY CENTER RECEIVE': 'photo_camera_front',
+          'CENTER IMAGE': 'image_search',
+          'RECEIVE BATCH': 'inventory_2',
+          'TAG GENERATION': 'qr_code_2',
+          'BILL GENERATION': 'receipt_long',
+          'DELIVERY': 'local_shipping',
+          'DELIVERY (ASSAY CENTER)': 'verified_user',
+          'PAYMENT': 'receipt_long'
+        };
         banner.classList.remove('hidden');
-        banner.className = 'flex mb-4 rounded-xl border border-emerald-300 bg-emerald-50/90 text-emerald-950 p-3.5 transition-all shadow-xs';
-        if (bTitle) bTitle.textContent = 'INTAKE & PIECE PHOTOGRAPHY TERMINAL • OPERATOR MODE';
-        if (bSubtitle) bSubtitle.textContent = 'Specialized intake terminal for batch registration, optical macro photography, and custody baseline initialization.';
+        banner.className = isAssay
+          ? 'flex mb-4 rounded-xl border border-emerald-300 bg-emerald-50/90 text-emerald-950 p-3.5 transition-all shadow-xs'
+          : isPayment
+            ? 'flex mb-4 rounded-xl border border-purple-300 bg-purple-50/90 text-purple-950 p-3.5 transition-all shadow-xs'
+            : 'flex mb-4 rounded-xl border border-blue-300 bg-blue-50/90 text-slate-950 p-3.5 transition-all shadow-xs';
+        if (bTitle) bTitle.textContent = roleConfig.workstationTitle;
+        if (bSubtitle) bSubtitle.textContent = roleConfig.workstationSubtitle || '';
         if (bBadge) {
-          bBadge.textContent = 'INTAKE WORKSTATION';
-          bBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-200 text-emerald-900';
+          bBadge.textContent = `${roleConfig.label || role} WORKSTATION`;
+          bBadge.className = `px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${roleConfig.badgeClass || 'bg-slate-200 text-slate-900'}`;
         }
-        if (bIconGlyph) bIconGlyph.textContent = 'photo_camera_front';
-        if (bIconBox) bIconBox.className = 'w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs';
-      } else if (role === 'PAYMENT') {
-        banner.classList.remove('hidden');
-        banner.className = 'flex mb-4 rounded-xl border border-purple-300 bg-purple-50/90 text-purple-950 p-3.5 transition-all shadow-xs';
-        if (bTitle) bTitle.textContent = 'BILLING & STATUTORY SETTLEMENT TERMINAL • CASHIER & ACCOUNTS MODE';
-        if (bSubtitle) bSubtitle.textContent = 'Dedicated accounts terminal for hallmarking invoicing, GST compliance, receipt settlement, and billing ledger.';
-        if (bBadge) {
-          bBadge.textContent = 'ACCOUNTS WORKSTATION';
-          bBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-200 text-purple-900';
-        }
-        if (bIconGlyph) bIconGlyph.textContent = 'receipt_long';
-        if (bIconBox) bIconBox.className = 'w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs';
+        if (bIconGlyph) bIconGlyph.textContent = iconMap[role] || 'badge';
+        if (bIconBox) bIconBox.className = `w-10 h-10 rounded-xl ${roleConfig.bg || 'bg-slate-700'} text-white flex items-center justify-center shrink-0 shadow-xs`;
       } else {
         banner.classList.add('hidden');
       }

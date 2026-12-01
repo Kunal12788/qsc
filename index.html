@@ -667,7 +667,114 @@
                 </div>
               </div>
             </div>
+
+            <!-- CENTRAL ADMINISTRATIVE WORKFLOW MONITOR (7-STAGE CROSS-PROJECT TRACKING) -->
+            <div id="admin-workflow-monitor-panel" class="mt-6 bg-surface-container-lowest rounded-2xl border border-surface-container shadow-xs p-5 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-3">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[20px]">monitoring</span>
+                  </div>
+                  <div>
+                    <h3 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Central Administrative Workflow Monitor</h3>
+                    <p class="text-[11px] text-on-surface-variant">7-Stage Cross-Project Custody, Status &amp; Sync Outbox Telemetry</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input id="admin-wf-search" type="text" oninput="renderAdminWorkflowMonitor()" placeholder="Search customer / docket..." class="h-8 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="h-8 px-3 rounded-lg bg-primary-container text-secondary-fixed text-xs font-bold flex items-center gap-1 hover:bg-slate-800 transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]">refresh</span>
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 10 Stage & Sync Counts -->
+              <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 text-center">
+                <div class="p-2.5 rounded-xl bg-surface-container-low border border-surface-container">
+                  <div class="text-[10px] font-bold text-slate-500 uppercase">Total Received</div>
+                  <div id="wf-cnt-total" class="text-lg font-black text-slate-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+                  <div class="text-[10px] font-bold text-sky-800 uppercase">Pending Img</div>
+                  <div id="wf-cnt-pending-img" class="text-lg font-black text-sky-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200">
+                  <div class="text-[10px] font-bold text-teal-800 uppercase">Img Verified</div>
+                  <div id="wf-cnt-img-verified" class="text-lg font-black text-teal-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200">
+                  <div class="text-[10px] font-bold text-cyan-800 uppercase">Batches</div>
+                  <div id="wf-cnt-batches" class="text-lg font-black text-cyan-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
+                  <div class="text-[10px] font-bold text-indigo-800 uppercase">Tags Gen</div>
+                  <div id="wf-cnt-tags" class="text-lg font-black text-indigo-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-violet-50 border border-violet-200">
+                  <div class="text-[10px] font-bold text-violet-800 uppercase">Bills Gen</div>
+                  <div id="wf-cnt-bills" class="text-lg font-black text-violet-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-orange-50 border border-orange-200">
+                  <div class="text-[10px] font-bold text-orange-800 uppercase">Pending Deliv</div>
+                  <div id="wf-cnt-pending-deliv" class="text-lg font-black text-orange-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                  <div class="text-[10px] font-bold text-amber-800 uppercase">Deliv Verif</div>
+                  <div id="wf-cnt-deliv-verified" class="text-lg font-black text-amber-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div class="text-[10px] font-bold text-emerald-800 uppercase">Completed</div>
+                  <div id="wf-cnt-completed" class="text-lg font-black text-emerald-900 font-mono mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+                  <div class="text-[10px] font-bold text-rose-800 uppercase">Sync Failures</div>
+                  <div id="wf-cnt-sync-fail" class="text-lg font-black text-rose-900 font-mono mt-0.5">0</div>
+                </div>
+              </div>
+
+              <!-- Workflow Rows -->
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-surface-container text-[10px] uppercase tracking-wider text-slate-500">
+                      <th class="py-2 px-2">Customer</th>
+                      <th class="py-2 px-2">Docket / Ref</th>
+                      <th class="py-2 px-2">Current Stage</th>
+                      <th class="py-2 px-2">Status</th>
+                      <th class="py-2 px-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-wf-table-body" class="divide-y divide-surface-container/60"></tbody>
+                </table>
+              </div>
+
+              <!-- Outbox Sync Failures Section -->
+              <div id="admin-wf-outbox-container" class="hidden pt-2 border-t border-surface-container">
+                <div class="text-[11px] font-bold uppercase text-rose-800 mb-2 flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[15px]">sync_problem</span>
+                  <span>Pending / Failed Cross-Project Sync Outbox</span>
+                </div>
+                <div id="admin-wf-outbox-list" class="space-y-1.5"></div>
+              </div>
+            </div>
         </section>
+
+        <!-- CUSTOMER 7-STAGE WORKFLOW TIMELINE MODAL -->
+        <div id="workflowTimelineModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div class="bg-surface-container-lowest rounded-2xl border border-surface-container shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-surface-container flex items-center justify-between bg-surface-container-low">
+              <div>
+                <h3 id="wf-timeline-title" class="font-headline font-bold text-sm text-on-surface uppercase">7-Stage Customer Workflow Timeline</h3>
+                <p id="wf-timeline-subtitle" class="text-[11px] text-on-surface-variant font-mono"></p>
+              </div>
+              <button type="button" onclick="closeWorkflowTimelineModal()" class="p-1.5 rounded-lg hover:bg-surface-container text-slate-500 cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div id="wf-timeline-body" class="p-5 overflow-y-auto space-y-3"></div>
+          </div>
+        </div>
 
 
         <!-- ========================================== -->
@@ -6439,11 +6546,17 @@
       <!-- Laboratory Role Switcher -->
       <div class="p-4 border-b border-surface-container bg-surface-container-lowest">
         <label class="block text-xs font-bold text-on-surface uppercase tracking-wider mb-2">Switch Active Laboratory Role:</label>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button type="button" onclick="handleRoleSwitch('SUPER ADMIN')" class="role-switch-btn px-2.5 py-2 rounded-lg border border-outline/30 hover:border-amber-500 text-xs font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">SUPER ADMIN</button>
-          <button type="button" onclick="handleRoleSwitch('ADMIN')" class="role-switch-btn px-2.5 py-2 rounded-lg border border-outline/30 hover:border-blue-500 text-xs font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">ADMIN</button>
-          <button type="button" onclick="handleRoleSwitch('ASSAY CENTER RECEIVE')" class="role-switch-btn px-2.5 py-2 rounded-lg border border-outline/30 hover:border-emerald-500 text-xs font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">ASSAY CENTER RECEIVE</button>
-          <button type="button" onclick="handleRoleSwitch('PAYMENT')" class="role-switch-btn px-2.5 py-2 rounded-lg border border-outline/30 hover:border-purple-500 text-xs font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">PAYMENT</button>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <button type="button" onclick="handleRoleSwitch('SUPER ADMIN')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-amber-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">SUPER ADMIN</button>
+          <button type="button" onclick="handleRoleSwitch('ADMIN')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-blue-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">ADMIN</button>
+          <button type="button" onclick="handleRoleSwitch('ASSAY CENTER RECEIVE')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-emerald-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">ASSAY CENTER RECEIVE</button>
+          <button type="button" onclick="handleRoleSwitch('CENTER IMAGE')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-teal-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">CENTER IMAGE</button>
+          <button type="button" onclick="handleRoleSwitch('RECEIVE BATCH')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-cyan-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">RECEIVE BATCH</button>
+          <button type="button" onclick="handleRoleSwitch('TAG GENERATION')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-indigo-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">TAG GENERATION</button>
+          <button type="button" onclick="handleRoleSwitch('BILL GENERATION')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-violet-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">BILL GENERATION</button>
+          <button type="button" onclick="handleRoleSwitch('DELIVERY')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-orange-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">DELIVERY</button>
+          <button type="button" onclick="handleRoleSwitch('DELIVERY (ASSAY CENTER)')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-rose-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">DELIVERY (ASSAY CENTER)</button>
+          <button type="button" onclick="handleRoleSwitch('PAYMENT')" class="role-switch-btn px-2 py-2 rounded-lg border border-outline/30 hover:border-purple-500 text-[11px] font-bold text-slate-800 bg-surface-container-low text-center transition-all cursor-pointer">PAYMENT</button>
         </div>
       </div>
 

@@ -70,3 +70,4 @@ Simply open `index.html` in any modern web browser:
   npx serve
   ```
   Then navigate to `http://localhost:8080`.
+i am using qz tray feature so implement that into the application
