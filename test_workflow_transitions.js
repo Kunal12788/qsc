@@ -307,16 +307,16 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   assert.strictEqual(authLib.ALL_ROLES.length, 10, 'ALL_ROLES must contain 10 roles');
 
   const expectedMatrix = {
-    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
-    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
-    'ASSAY CENTER RECEIVE': ['assay-receive', 'signed-url'],
-    'CENTER IMAGE': ['center-image', 'signed-url'],
-    'RECEIVE BATCH': ['receive-batch', 'signed-url'],
-    'TAG GENERATION': ['tag-generation', 'signed-url'],
-    'BILL GENERATION': ['bill-generation', 'signed-url'],
-    'PAYMENT': ['bill-generation', 'signed-url'],
-    'DELIVERY': ['delivery', 'signed-url'],
-    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'signed-url']
+    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
+    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
+    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url'],
+    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url'],
+    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url'],
+    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url'],
+    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url'],
+    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url'],
+    'DELIVERY': ['delivery', 'bootstrap', 'signed-url'],
+    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url']
   };
 
   const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);

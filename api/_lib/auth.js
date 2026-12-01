@@ -24,6 +24,7 @@ const STAGE_PERMISSIONS = {
   'bill-generation': ['SUPER ADMIN', 'ADMIN', 'BILL GENERATION', 'PAYMENT'],
   'delivery': ['SUPER ADMIN', 'ADMIN', 'DELIVERY'],
   'delivery-assay': ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)'],
+  'bootstrap': ALL_ROLES,
   'signed-url': ALL_ROLES,
   'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
   'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']

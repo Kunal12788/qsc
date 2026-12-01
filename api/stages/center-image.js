@@ -55,10 +55,33 @@ module.exports = async (req, res) => {
       }
     }
 
-    const queue = items.map((wf) => ({
-      workflow: wf,
-      assayReceiveRecord: receiveByWorkflow[wf.id] || null
-    }));
+    const queue = await Promise.all(
+      items.map(async (wf) => {
+        const rec = receiveByWorkflow[wf.id] || null;
+        let signedImageUrls = [];
+        if (op01.ok && rec && Array.isArray(rec.image_paths) && rec.image_paths.length > 0) {
+          signedImageUrls = await Promise.all(
+            rec.image_paths.map(async (p) => {
+              if (!p) return null;
+              try {
+                const { data: sData, error: sErr } = await op01.client.storage
+                  .from('assay-receive-images')
+                  .createSignedUrl(p, 3600);
+                return { path: p, signedUrl: !sErr && sData ? sData.signedUrl : null };
+              } catch (_) {
+                return { path: p, signedUrl: null };
+              }
+            })
+          );
+          signedImageUrls = signedImageUrls.filter(Boolean);
+        }
+        return {
+          workflow: wf,
+          assayReceiveRecord: rec,
+          signedImageUrls
+        };
+      })
+    );
 
     return res.status(200).json({ queue });
   }

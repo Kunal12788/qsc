@@ -650,6 +650,13 @@
     state.accessToken = null;
     storage.remove('ssr_authenticated');
     storage.remove('ssr_active_user');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach(k => {
+          if (k && k.startsWith('ssr_live_cloud_cache_')) localStorage.removeItem(k);
+        });
+      }
+    } catch (_) {}
     notifyListeners('signed_out', {});
     updateUIElements();
     return { success: true };
@@ -1085,43 +1092,37 @@
     notifyListeners('pull_start', {});
 
     try {
-      // 1. Fetch Customers
-      const { data: customers, error: cErr } = await state.client.from('customers').select('*');
-      if (cErr) throw cErr;
-
-      // 2. Fetch Intake Batches
-      const { data: batches, error: bErr } = await state.client.from('intake_batches').select('*');
-      if (bErr) throw bErr;
-
-      // 3. Fetch Custody Records
-      const { data: custodyRecords, error: pErr } = await state.client.from('piece_custody_records').select('*');
-      if (pErr) console.warn('Piece custody pull notice:', pErr.message);
-
-      // 4. Fetch Bills
-      const { data: bills, error: billErr } = await state.client.from('bills').select('*');
-      if (billErr) console.warn('Bills pull notice:', billErr.message);
-
-      // 5. Fetch Delivery Records
-      let deliveryRecords = [];
-      try {
-        const { data: deliveries, error: delivErr } = await state.client.from('delivery_records').select('*');
-        if (!delivErr && Array.isArray(deliveries)) {
-          deliveryRecords = deliveries;
-        } else if (delivErr) {
-          console.warn('Delivery records pull notice:', delivErr.message);
+      // Fetch all 6 tables in parallel for fast cloud hydration
+      const safeSelect = async (table, limitRows) => {
+        try {
+          let q = state.client.from(table).select('*');
+          if (limitRows && typeof q.limit === 'function') q = q.limit(limitRows);
+          return await q;
+        } catch (err) {
+          return { data: null, error: err };
         }
-      } catch (e) {
-        console.warn('Delivery records pull exception:', e);
-      }
+      };
 
-      // 6. Fetch Lab Settings
-      let fetchedSettings = null;
-      try {
-        const { data: settingsRows, error: sErr } = await state.client.from('lab_settings').select('*').limit(1);
-        if (!sErr && Array.isArray(settingsRows) && settingsRows.length > 0) {
-          fetchedSettings = settingsRows[0];
-        }
-      } catch (e) {}
+      const [cRes, bRes, pRes, billRes, delivRes, sRes] = await Promise.all([
+        safeSelect('customers'),
+        safeSelect('intake_batches'),
+        safeSelect('piece_custody_records'),
+        safeSelect('bills'),
+        safeSelect('delivery_records'),
+        safeSelect('lab_settings', 1)
+      ]);
+
+      if (cRes && cRes.error) throw cRes.error;
+      if (bRes && bRes.error) throw bRes.error;
+      const customers = (cRes && cRes.data) || [];
+      const batches = (bRes && bRes.data) || [];
+      const custodyRecords = (pRes && !pRes.error && pRes.data) ? pRes.data : [];
+      if (pRes && pRes.error) console.warn('Piece custody pull notice:', pRes.error.message);
+      const bills = (billRes && !billRes.error && billRes.data) ? billRes.data : [];
+      if (billRes && billRes.error) console.warn('Bills pull notice:', billRes.error.message);
+      const deliveryRecords = (delivRes && !delivRes.error && Array.isArray(delivRes.data)) ? delivRes.data : [];
+      if (delivRes && delivRes.error) console.warn('Delivery records pull notice:', delivRes.error.message);
+      const fetchedSettings = (sRes && !sRes.error && Array.isArray(sRes.data) && sRes.data.length > 0) ? sRes.data[0] : null;
 
       // Re-map column names to app camelCase conventions
       const mappedCustomers = (customers || []).map(c => ({
@@ -1377,37 +1378,50 @@
   }
 
   // Attempt to load Vercel Environment Variables via /api/config
-  async function loadVercelEnvConfig() {
-    try {
-      // Proactively purge any sensitive credentials from localStorage
-      storage.remove('supabase_url');
-      storage.remove('supabase_anon_key');
+  let configLoadPromise = null;
+  let cachedVercelConfig = null;
 
-      if (typeof fetch === 'function' && typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
-        const res = await fetch('/api/config');
-        if (res.ok) {
-          const cfg = await res.json();
-          const resolvedUrl = cfg.mainSupabaseUrl || cfg.supabaseUrl || '';
-          const resolvedKey = cfg.mainSupabaseAnonKey || cfg.supabaseAnonKey || '';
-          if (cfg.projects && typeof cfg.projects === 'object') {
-            state.projectStatus = Object.assign({}, state.projectStatus, cfg.projects);
-          } else if (resolvedUrl && resolvedKey) {
-            state.projectStatus.main = true;
-          }
-          if (resolvedUrl && resolvedKey) {
-            const hasChanged = state.url !== resolvedUrl || state.anonKey !== resolvedKey;
-            state.url = resolvedUrl;
-            state.anonKey = resolvedKey;
-            // Kept strictly in runtime memory, never written to localStorage
-            if (hasChanged || !state.client) {
-              init();
+  async function loadVercelEnvConfig(forceRefresh = false) {
+    if (!forceRefresh && cachedVercelConfig) return cachedVercelConfig;
+    if (!forceRefresh && configLoadPromise) return configLoadPromise;
+
+    configLoadPromise = (async () => {
+      try {
+        // Proactively purge any sensitive credentials from localStorage
+        storage.remove('supabase_url');
+        storage.remove('supabase_anon_key');
+
+        if (typeof fetch === 'function' && typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+          const res = await fetch('/api/config');
+          if (res.ok) {
+            const cfg = await res.json();
+            cachedVercelConfig = cfg;
+            const resolvedUrl = cfg.mainSupabaseUrl || cfg.supabaseUrl || '';
+            const resolvedKey = cfg.mainSupabaseAnonKey || cfg.supabaseAnonKey || '';
+            if (cfg.projects && typeof cfg.projects === 'object') {
+              state.projectStatus = Object.assign({}, state.projectStatus, cfg.projects);
+            } else if (resolvedUrl && resolvedKey) {
+              state.projectStatus.main = true;
             }
+            if (resolvedUrl && resolvedKey) {
+              const hasChanged = state.url !== resolvedUrl || state.anonKey !== resolvedKey;
+              state.url = resolvedUrl;
+              state.anonKey = resolvedKey;
+              // Kept strictly in runtime memory, never written to localStorage
+              if (hasChanged || !state.client) {
+                init();
+              }
+            }
+            return cfg;
           }
-          return cfg;
         }
+      } catch (e) {}
+      finally {
+        configLoadPromise = null;
       }
-    } catch (e) {}
-    return null;
+      return null;
+    })();
+    return configLoadPromise;
   }
 
   // ==========================================================================
@@ -1543,9 +1557,12 @@
     }
   }
 
-  // Query GET /api/config and track which of the 5 Supabase projects are configured
-  async function getProjectStatus() {
-    const res = await apiRequest('GET', '/api/config');
+  // Query GET /api/config (reusing cached config unless forceRefresh=true)
+  async function getProjectStatus(forceRefresh = false) {
+    const cfg = (!forceRefresh && cachedVercelConfig)
+      ? cachedVercelConfig
+      : await (forceRefresh ? loadVercelEnvConfig(true) : (configLoadPromise || apiRequest('GET', '/api/config')));
+    const res = cfg && cfg.success !== undefined ? cfg : (cfg ? Object.assign({ success: true }, cfg) : null);
     if (res && res.success) {
       if (res.projects && typeof res.projects === 'object') {
         state.projectStatus = Object.assign({}, state.projectStatus, res.projects);
@@ -1566,6 +1583,11 @@
       projects: Object.assign({}, state.projectStatus),
       error: res ? res.error : 'Unable to fetch /api/config'
     };
+  }
+
+  // Fast single-round-trip bootstrap across all 5 Supabase projects
+  async function fetchBootstrapData() {
+    return apiRequest('GET', '/api/stages/bootstrap');
   }
 
   // Stage 1: ASSAY CENTER RECEIVE (Supabase 01 + Main Workflow Creation)
@@ -1719,6 +1741,7 @@
     getCurrentRole: () => state.currentRole,
     getRole: () => state.currentRole,
     getProjectStatus,
+    fetchBootstrapData,
     generateIdempotencyKey,
     fetchAssayReceiveRecords,
     submitAssayReceive,

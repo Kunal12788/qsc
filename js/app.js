@@ -301,6 +301,9 @@
     if (route === 'bill-generation') {
       initBillGenerationView();
     }
+    if (typeof scheduleBackgroundLiveSync === 'function') {
+      scheduleBackgroundLiveSync();
+    }
   }
 
   // --- MOBILE DRAWER & SIDEBAR TOGGLE ---
@@ -12467,6 +12470,10 @@
           return;
         }
 
+        // Instant render from user's last live cloud snapshot (<5ms) while fresh data fetches in background
+        const sessionUserId = (sessionObj && sessionObj.user && sessionObj.user.id) || 'anon';
+        restoreLiveCloudSnapshot(sessionUserId);
+
         // Re-apply role permissions after session role hydration
         const hydratedRole = window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : currRole;
         if (typeof applyRolePermissions === 'function') {
@@ -12480,172 +12487,365 @@
           renderAdminWorkflowMonitor();
         }
         if (typeof hydrateAppStateFromBackend === 'function') {
-          await hydrateAppStateFromBackend();
+          await hydrateAppStateFromBackend({ userId: sessionUserId });
         }
       } catch (err) {
         updateSupabaseModeIndicator(false, {});
       }
     })();
 
-    async function hydrateAppStateFromBackend() {
-      if (!window.LabSupabase) return;
+    let lastCloudSyncAt = 0;
+    let cloudSyncInFlight = null;
+
+    function getLiveCacheKey(userId) {
+      return `ssr_live_cloud_cache_${userId || 'anon'}`;
+    }
+
+    function restoreLiveCloudSnapshot(userId) {
       try {
-        // 1. Pull Main Supabase legacy/operational tables (customers, intakeBatches, bills, deliveries, settings)
-        if (typeof window.LabSupabase.pullAllData === 'function') {
-          const pullRes = await window.LabSupabase.pullAllData();
-          if (pullRes && pullRes.success && pullRes.data) {
-            if (Array.isArray(pullRes.data.customers) && pullRes.data.customers.length > 0) {
-              pullRes.data.customers.forEach(c => {
-                if (!state.customers.some(x => x.id === c.id || (x.name && c.name && x.name.toUpperCase() === c.name.toUpperCase()))) {
-                  state.customers.push(c);
-                }
-              });
-            }
-            if (Array.isArray(pullRes.data.intakeBatches) && pullRes.data.intakeBatches.length > 0) {
-              pullRes.data.intakeBatches.forEach(b => {
-                if (!state.intakeBatches.some(x => x.jobDocket === b.jobDocket || (b.workflowId && x.workflowId === b.workflowId))) {
-                  state.intakeBatches.push(b);
-                }
-              });
-            }
-          }
+        if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
+        const raw = localStorage.getItem(getLiveCacheKey(userId));
+        if (!raw) return;
+        const snap = JSON.parse(raw);
+        if (!snap || typeof snap !== 'object') return;
+        if (Array.isArray(snap.customers) && snap.customers.length > 0 && state.customers.length === 0) {
+          state.customers.push(...snap.customers);
         }
-
-        // 2. Hydrate from Central Workflows + Supabase 01 Assay Center Receive records
-        let wfList = [];
-        if (typeof window.LabSupabase.fetchWorkflowMonitor === 'function') {
-          const monRes = await window.LabSupabase.fetchWorkflowMonitor();
-          if (monRes && monRes.success && Array.isArray(monRes.workflows)) {
-            wfList = monRes.workflows;
-          }
+        if (Array.isArray(snap.intakeBatches) && snap.intakeBatches.length > 0 && state.intakeBatches.length === 0) {
+          state.intakeBatches.push(...snap.intakeBatches);
         }
+        refreshAllStageViewsAfterHydration();
+      } catch (_) {}
+    }
 
-        let assayRecords = [];
-        if (typeof window.LabSupabase.fetchAssayReceiveRecords === 'function') {
-          const arRes = await window.LabSupabase.fetchAssayReceiveRecords();
-          if (arRes && arRes.success && Array.isArray(arRes.records)) {
-            assayRecords = arRes.records;
+    function saveLiveCloudSnapshot(userId) {
+      try {
+        if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
+        const slimBatches = (state.intakeBatches || []).slice(0, 60).map(b => {
+          const copy = Object.assign({}, b);
+          if (Array.isArray(copy.visualCustody)) {
+            copy.visualCustody = copy.visualCustody.map(vc => ({
+              pieceIndex: vc.pieceIndex,
+              tagCode: vc.tagCode,
+              articleType: vc.articleType,
+              stageA: vc.stageA ? { photoUrl: vc.stageA.photoUrl, storagePath: vc.stageA.storagePath, captured: vc.stageA.captured } : undefined,
+              stageB: vc.stageB ? { photoUrl: vc.stageB.photoUrl, storagePath: vc.stageB.storagePath, captured: vc.stageB.captured, matchScore: vc.matchScore, status: vc.status } : undefined
+            }));
           }
-        }
+          return copy;
+        });
+        localStorage.setItem(getLiveCacheKey(userId), JSON.stringify({
+          savedAt: Date.now(),
+          customers: (state.customers || []).slice(0, 150),
+          intakeBatches: slimBatches
+        }));
+      } catch (_) {}
+    }
 
-        const wfById = new Map();
-        wfList.forEach(w => { if (w && w.id) wfById.set(w.id, w); });
+    function refreshAllStageViewsAfterHydration() {
+      const activeRoute = getRouteFromHash();
+      if (typeof updateAssayCenterReceiveStats === 'function') updateAssayCenterReceiveStats();
+      if (typeof populateAssayRecvCustomerDatalist === 'function') populateAssayRecvCustomerDatalist();
+      if (typeof updateCenterImageReceiveStats === 'function') updateCenterImageReceiveStats();
+      if (typeof renderCenterImageReceiveQueue === 'function') renderCenterImageReceiveQueue(true);
+      if (typeof renderReceiveBatchStatusPanel === 'function') renderReceiveBatchStatusPanel();
+      if (typeof renderTagStatusQueue === 'function') renderTagStatusQueue();
+      if (typeof renderBillQueue === 'function') renderBillQueue();
+      if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
+      if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
+      if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+      if (activeRoute === 'assay_center_receive') initAssayCenterReceiveView();
+      else if (activeRoute === 'center_image_receive') initCenterImageReceiveView();
+      else if (activeRoute === 'receive' && typeof renderReceiveBatchStatusPanel === 'function') renderReceiveBatchStatusPanel();
+      else if (activeRoute === 'tag-generation') initTagGenerationView();
+      else if (activeRoute === 'bill-generation') initBillGenerationView();
+      else if (activeRoute === 'delivery') initDeliveryView();
+      else if (activeRoute === 'delivery-assay') initDeliveryAssayView();
+    }
 
-        for (const rec of assayRecords) {
-          const wfId = rec.workflow_id;
-          const wf = wfById.get(wfId) || {};
-          const meta = (wf && wf.metadata) || {};
-          const paths = Array.isArray(rec.image_paths) ? rec.image_paths : [];
-          let derivedDocket = wf.receive_batch_id || meta.jobDocket || rec.job_docket || '';
-          if (!derivedDocket && paths.length > 0) {
-            const m = String(paths[0]).match(/(JOB-\d{4}-\d+)/i);
-            if (m) derivedDocket = m[1].toUpperCase();
+    function scheduleBackgroundLiveSync() {
+      const now = Date.now();
+      if (now - lastCloudSyncAt < 4000) return;
+      if (window.LabSupabase && window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()) {
+        hydrateAppStateFromBackend({ background: true });
+      }
+    }
+    window.scheduleBackgroundLiveSync = scheduleBackgroundLiveSync;
+
+    async function hydrateAppStateFromBackend(opts = {}) {
+      if (!window.LabSupabase) return;
+      if (cloudSyncInFlight) return cloudSyncInFlight;
+
+      cloudSyncInFlight = (async () => {
+        try {
+          let boot = null;
+          if (typeof window.LabSupabase.fetchBootstrapData === 'function') {
+            boot = await window.LabSupabase.fetchBootstrapData();
           }
-          if (!derivedDocket) {
-            derivedDocket = `WF-${String(wfId || '').slice(0, 8).toUpperCase()}`;
-          }
 
-          let existing = state.intakeBatches.find(b =>
-            (wfId && b.workflowId === wfId) ||
-            (derivedDocket && b.jobDocket === derivedDocket)
-          );
+          let wfList = [];
+          let assayRecords = [];
+          let customersList = [];
+          let legacyBatches = [];
+          let signedMap = {};
+          let tagsList = [];
+          let billsList = [];
 
-          const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
-          const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-          const stage3Done = ['BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-          const stage4Done = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-          const stage5Done = ['BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-          const stage6Done = ['DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-          const stage7Done = wfStatus === 'COMPLETED';
-
-          if (!existing) {
-            existing = {
-              workflowId: wfId,
-              assayReceiveRecordId: rec.id,
-              customerId: rec.customer_id || wf.customer_id,
-              jobDocket: derivedDocket,
-              receiptNo: meta.receiptNo || '',
-              customer: rec.customer_name || wf.customer_name || 'Unknown Jeweller',
-              customerAddress: rec.customer_address || '',
-              bis: rec.customer_bis || '',
-              customerGst: rec.customer_gst || '',
-              reqNo: meta.reqNo || '',
-              metal: rec.metal || 'Gold',
-              purity: '22K 916',
-              articleType: Array.isArray(rec.article_details) && rec.article_details[0] ? (rec.article_details[0].type || 'Gold Article') : 'Gold Article',
-              productBreakdown: Array.isArray(rec.article_details) ? rec.article_details : [],
-              pcs: Number(rec.total_pcs || meta.totalPcs || paths.length || 1),
-              grossWt: Number(rec.gross_wt || meta.grossWt || 0),
-              netWt: Number(rec.net_wt || meta.netWt || 0),
-              date: rec.receive_date || '',
-              time: rec.receive_time || '',
-              workflowStatus: wfStatus,
-              syncStatus: rec.status === 'SYNCED' ? 'synced' : 'pending',
-              assayCenterReceiveStatus: rec.status === 'SUBMITTED' || rec.status === 'SYNCED' ? 'COMPLETED' : 'PENDING',
-              centerImageReceiveStatus: stage2Done ? 'COMPLETED' : 'PENDING',
-              receiveBatchDone: stage3Done,
-              tagStatus: stage4Done ? 'DONE' : 'PENDING',
-              billPrinted: stage5Done,
-              deliveryStatus: stage7Done ? 'DELIVERED' : (stage6Done ? 'DELIVERY_VERIFIED' : (stage5Done ? 'READY' : 'PENDING')),
-              deliveryAssayStatus: stage7Done ? 'COMPLETED' : 'PENDING',
-              status: stage7Done ? 'Dispatched' : (stage6Done ? 'Delivered' : 'RECEIVED'),
-              visualCustody: []
-            };
-            state.intakeBatches.unshift(existing);
+          if (boot && boot.ok) {
+            wfList = Array.isArray(boot.workflows) ? boot.workflows : [];
+            assayRecords = Array.isArray(boot.assayReceiveRecords) ? boot.assayReceiveRecords : [];
+            customersList = Array.isArray(boot.customers) ? boot.customers : [];
+            legacyBatches = Array.isArray(boot.intakeBatches) ? boot.intakeBatches : [];
+            tagsList = Array.isArray(boot.tags) ? boot.tags : [];
+            billsList = Array.isArray(boot.bills) ? boot.bills : [];
+            signedMap = boot.signedUrlsByWorkflow || {};
           } else {
-            existing.workflowId = existing.workflowId || wfId;
-            existing.workflowStatus = wfStatus;
+            // Parallel fallback when bootstrap isn't available
+            const [pullRes, monRes, arRes] = await Promise.all([
+              typeof window.LabSupabase.pullAllData === 'function' ? window.LabSupabase.pullAllData().catch(() => null) : Promise.resolve(null),
+              typeof window.LabSupabase.fetchWorkflowMonitor === 'function' ? window.LabSupabase.fetchWorkflowMonitor().catch(() => null) : Promise.resolve(null),
+              typeof window.LabSupabase.fetchAssayReceiveRecords === 'function' ? window.LabSupabase.fetchAssayReceiveRecords().catch(() => null) : Promise.resolve(null)
+            ]);
+            if (pullRes && pullRes.success && pullRes.data) {
+              customersList = pullRes.data.customers || [];
+              legacyBatches = pullRes.data.intakeBatches || [];
+            }
+            if (monRes && monRes.success && Array.isArray(monRes.workflows)) wfList = monRes.workflows;
+            if (arRes && arRes.success && Array.isArray(arRes.records)) assayRecords = arRes.records;
           }
 
-          if (existing.customer && !state.customers.some(c => (c.id && existing.customerId && c.id === existing.customerId) || (c.name && c.name.toUpperCase() === existing.customer.toUpperCase()))) {
-            state.customers.push({
-              id: existing.customerId || `CUST-${state.customers.length + 1}`,
-              name: existing.customer,
-              address: existing.customerAddress || '',
-              bis: existing.bis || '',
-              gst: existing.customerGst || ''
-            });
-          }
+          // Merge customers
+          customersList.forEach(c => {
+            const name = c.name || '';
+            if (!name) return;
+            if (!state.customers.some(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()))) {
+              state.customers.push({
+                id: c.id,
+                name,
+                code: c.code || '',
+                address: c.address || '',
+                area: c.area || '',
+                region: c.region || '',
+                mobile: c.mobile || '',
+                bis: c.bis || '',
+                gst: c.gst || '',
+                stateCode: c.state_code || c.stateCode || ''
+              });
+            }
+          });
 
-          // Resolve signed image URLs from Supabase 01 for Stage 1 / Stage 2 preview
-          if (paths.length > 0 && typeof window.LabSupabase.getSignedImageUrl === 'function') {
-            ensureBatchVisualCustody(existing);
-            for (let i = 0; i < paths.length; i++) {
-              const p = paths[i];
-              if (!p) continue;
-              const slot = existing.visualCustody[i];
-              if (slot && (!slot.stageA || !slot.stageA.photoUrl)) {
-                try {
-                  const signed = await window.LabSupabase.getSignedImageUrl('assayReceive', p, wfId);
-                  if (signed && signed.success && signed.signedUrl) {
-                    slot.stageA = Object.assign({}, slot.stageA || {}, {
-                      photoUrl: signed.signedUrl,
-                      storagePath: p,
-                      captured: true
-                    });
-                  }
-                } catch (e) {}
+          // Merge legacy/Main intake_batches
+          legacyBatches.forEach(b => {
+            const docket = b.job_docket || b.jobDocket;
+            if (!docket) return;
+            const existing = state.intakeBatches.find(x => x.jobDocket === docket || (b.workflow_id && x.workflowId === b.workflow_id));
+            if (!existing) {
+              state.intakeBatches.push(b.jobDocket ? b : {
+                workflowId: b.workflow_id || null,
+                jobDocket: docket,
+                receiptNo: b.receipt_no || '',
+                customer: b.customer || '',
+                customerAddress: b.customer_address || '',
+                bis: b.bis || '',
+                customerGst: b.customer_gst || '',
+                customerStateCode: b.customer_state_code || '',
+                reqNo: b.req_no || '',
+                metal: b.metal || 'Gold',
+                articleType: b.article_type || '',
+                productBreakdown: b.product_breakdown || [],
+                pcs: Number(b.pcs || 1),
+                purity: b.purity || '22K 916',
+                rate: Number(b.rate || 75),
+                stream: b.stream || '',
+                tray: b.tray || '',
+                netWt: Number(b.net_wt || 0),
+                grossWt: Number(b.gross_wt || 0),
+                depositor: b.depositor || '',
+                receiver: b.receiver || '',
+                date: b.date || '',
+                time: b.time || '',
+                status: b.status || 'RECEIVED',
+                billNo: b.bill_no || '',
+                visualCustody: b.visual_custody || []
+              });
+            }
+          });
+
+          const wfById = new Map();
+          wfList.forEach(w => { if (w && w.id) wfById.set(w.id, w); });
+          const tagsByWf = new Map();
+          tagsList.forEach(t => { if (t && t.workflow_id) tagsByWf.set(t.workflow_id, t); });
+          const billsByWf = new Map();
+          billsList.forEach(bl => { if (bl && bl.workflow_id) billsByWf.set(bl.workflow_id, bl); });
+
+          // Merge Supabase 01 Assay Receive records + workflows + pre-signed URLs
+          for (const rec of assayRecords) {
+            const wfId = rec.workflow_id;
+            const wf = wfById.get(wfId) || {};
+            const meta = (wf && wf.metadata) || {};
+            const paths = Array.isArray(rec.image_paths) ? rec.image_paths : [];
+            let derivedDocket = wf.receive_batch_id || meta.jobDocket || rec.job_docket || '';
+            if (!derivedDocket && paths.length > 0) {
+              const m = String(paths[0]).match(/(JOB-\d{4}-\d+)/i);
+              if (m) derivedDocket = m[1].toUpperCase();
+            }
+            if (!derivedDocket) {
+              derivedDocket = `WF-${String(wfId || '').slice(0, 8).toUpperCase()}`;
+            }
+
+            let existing = state.intakeBatches.find(b =>
+              (wfId && b.workflowId === wfId) ||
+              (derivedDocket && b.jobDocket === derivedDocket)
+            );
+
+            const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
+            const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+            const stage3Done = ['BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+            const stage4Done = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+            const stage5Done = ['BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+            const stage6Done = ['DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+            const stage7Done = wfStatus === 'COMPLETED';
+            const tagRec = tagsByWf.get(wfId);
+            const billRec = billsByWf.get(wfId);
+
+            if (!existing) {
+              existing = {
+                workflowId: wfId,
+                assayReceiveRecordId: rec.id,
+                centerImageRecordId: wf.center_image_record_id || null,
+                customerId: rec.customer_id || wf.customer_id,
+                jobDocket: derivedDocket,
+                receiptNo: meta.receiptNo || '',
+                customer: rec.customer_name || wf.customer_name || 'Unknown Jeweller',
+                customerAddress: rec.customer_address || '',
+                bis: rec.customer_bis || '',
+                customerGst: rec.customer_gst || '',
+                reqNo: meta.reqNo || '',
+                metal: rec.metal || 'Gold',
+                purity: '22K 916',
+                articleType: Array.isArray(rec.article_details) && rec.article_details[0] ? (rec.article_details[0].type || 'Gold Article') : 'Gold Article',
+                productBreakdown: Array.isArray(rec.article_details) ? rec.article_details : [],
+                pcs: Number(rec.total_pcs || meta.totalPcs || paths.length || 1),
+                grossWt: Number(rec.gross_wt || meta.grossWt || 0),
+                netWt: Number(rec.net_wt || meta.netWt || 0),
+                date: rec.receive_date || '',
+                time: rec.receive_time || '',
+                workflowStatus: wfStatus,
+                syncStatus: rec.status === 'SYNCED' ? 'synced' : 'pending',
+                assayCenterReceiveStatus: rec.status === 'SUBMITTED' || rec.status === 'SYNCED' ? 'COMPLETED' : 'PENDING',
+                centerImageReceiveStatus: stage2Done ? 'COMPLETED' : 'PENDING',
+                receiveBatchDone: stage3Done,
+                tagStatus: stage4Done ? 'DONE' : 'PENDING',
+                tagData: tagRec && Array.isArray(tagRec.tag_codes) ? tagRec.tag_codes : [],
+                billNo: billRec ? billRec.bill_no : '',
+                billPrinted: stage5Done,
+                deliveryStatus: stage7Done ? 'DELIVERED' : (stage6Done ? 'DELIVERY_VERIFIED' : (stage5Done ? 'READY' : 'PENDING')),
+                deliveryAssayStatus: stage7Done ? 'COMPLETED' : 'PENDING',
+                status: stage7Done ? 'Dispatched' : (stage6Done ? 'Delivered' : 'RECEIVED'),
+                visualCustody: []
+              };
+              state.intakeBatches.unshift(existing);
+            } else {
+              existing.workflowId = existing.workflowId || wfId;
+              existing.assayReceiveRecordId = existing.assayReceiveRecordId || rec.id;
+              existing.workflowStatus = wfStatus;
+              existing.centerImageReceiveStatus = stage2Done ? 'COMPLETED' : (existing.centerImageReceiveStatus || 'PENDING');
+              existing.receiveBatchDone = existing.receiveBatchDone || stage3Done;
+              if (stage4Done) existing.tagStatus = 'DONE';
+              if (stage5Done) existing.billPrinted = true;
+              if (stage7Done) {
+                existing.deliveryAssayStatus = 'COMPLETED';
+                existing.deliveryStatus = 'DELIVERED';
+              } else if (stage6Done) {
+                existing.deliveryStatus = 'DELIVERY_VERIFIED';
               }
             }
-          }
-        }
 
-        // 3. Re-render active view & stage queues with hydrated cloud data
-        const activeRoute = getRouteFromHash();
-        if (typeof updateAssayCenterReceiveStats === 'function') updateAssayCenterReceiveStats();
-        if (typeof populateAssayRecvCustomerDatalist === 'function') populateAssayRecvCustomerDatalist();
-        if (typeof updateCenterImageReceiveStats === 'function') updateCenterImageReceiveStats();
-        if (typeof renderCenterImageReceiveQueue === 'function') renderCenterImageReceiveQueue(true);
-        if (typeof renderReceiveBatchStatusPanel === 'function') renderReceiveBatchStatusPanel();
-        if (typeof renderTagStatusQueue === 'function') renderTagStatusQueue();
-        if (typeof renderBillQueue === 'function') renderBillQueue();
-        if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
-        if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
-        if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        if (activeRoute === 'assay_center_receive') initAssayCenterReceiveView();
-        else if (activeRoute === 'center_image_receive') initCenterImageReceiveView();
-        else if (activeRoute === 'delivery-assay') initDeliveryAssayView();
-      } catch (err) {}
+            if (existing.customer && !state.customers.some(c => (c.id && existing.customerId && c.id === existing.customerId) || (c.name && c.name.toUpperCase() === existing.customer.toUpperCase()))) {
+              state.customers.push({
+                id: existing.customerId || `CUST-${state.customers.length + 1}`,
+                name: existing.customer,
+                address: existing.customerAddress || '',
+                bis: existing.bis || '',
+                gst: existing.customerGst || ''
+              });
+            }
+
+            // Attach pre-signed URLs from bootstrap response (ZERO extra network calls!)
+            const wfSigned = signedMap[wfId] || {};
+            if (Array.isArray(wfSigned.stageA) && wfSigned.stageA.length > 0) {
+              ensureBatchVisualCustody(existing);
+              wfSigned.stageA.forEach((entry, idx) => {
+                const slot = existing.visualCustody[idx];
+                if (slot && entry && entry.signedUrl) {
+                  slot.stageA = Object.assign({}, slot.stageA || {}, {
+                    photoUrl: entry.signedUrl,
+                    storagePath: entry.path,
+                    captured: true
+                  });
+                }
+              });
+            }
+            if (Array.isArray(wfSigned.stageB) && wfSigned.stageB.length > 0) {
+              ensureBatchVisualCustody(existing);
+              wfSigned.stageB.forEach((entry, idx) => {
+                const slot = existing.visualCustody[idx];
+                if (slot && entry && entry.signedUrl) {
+                  slot.stageB = Object.assign({}, slot.stageB || {}, {
+                    photoUrl: entry.signedUrl,
+                    storagePath: entry.path,
+                    captured: true
+                  });
+                }
+              });
+            }
+          }
+
+          // Also ensure any workflow without an assayReceiveRecord (e.g. non-Stage1 roles) still appears
+          for (const wf of wfList) {
+            if (!wf || !wf.id) continue;
+            const exists = state.intakeBatches.some(b => b.workflowId === wf.id || (wf.receive_batch_id && b.jobDocket === wf.receive_batch_id));
+            if (!exists) {
+              const meta = wf.metadata || {};
+              const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
+              const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+              const stage3Done = ['BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+              const stage4Done = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+              const stage5Done = ['BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+              const stage6Done = ['DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
+              const stage7Done = wfStatus === 'COMPLETED';
+              state.intakeBatches.unshift({
+                workflowId: wf.id,
+                customerId: wf.customer_id,
+                jobDocket: wf.receive_batch_id || meta.jobDocket || `WF-${String(wf.id).slice(0, 8).toUpperCase()}`,
+                customer: wf.customer_name || 'Unknown Jeweller',
+                reqNo: meta.reqNo || '',
+                pcs: Number(meta.totalPcs || 1),
+                grossWt: Number(meta.grossWt || 0),
+                netWt: Number(meta.netWt || 0),
+                workflowStatus: wfStatus,
+                assayCenterReceiveStatus: 'COMPLETED',
+                centerImageReceiveStatus: stage2Done ? 'COMPLETED' : 'PENDING',
+                receiveBatchDone: stage3Done,
+                tagStatus: stage4Done ? 'DONE' : 'PENDING',
+                billPrinted: stage5Done,
+                deliveryStatus: stage7Done ? 'DELIVERED' : (stage6Done ? 'DELIVERY_VERIFIED' : (stage5Done ? 'READY' : 'PENDING')),
+                deliveryAssayStatus: stage7Done ? 'COMPLETED' : 'PENDING',
+                visualCustody: []
+              });
+            }
+          }
+
+          lastCloudSyncAt = Date.now();
+          const currentUser = window.LabSupabase.getCurrentUser ? window.LabSupabase.getCurrentUser() : null;
+          saveLiveCloudSnapshot(opts.userId || (currentUser && currentUser.id));
+          refreshAllStageViewsAfterHydration();
+        } catch (err) {
+        } finally {
+          cloudSyncInFlight = null;
+        }
+      })();
+      return cloudSyncInFlight;
     }
 
     if (typeof renderAdminWorkflowMonitor === 'function') {
@@ -14999,17 +15199,21 @@
     handleCenterImageReceiveSearch('');
   }
 
-  let centerImageRemoteSynced = false;
-  function syncCenterImageQueueFromBackend() {
-    if (centerImageRemoteSynced || !window.LabSupabase || typeof window.LabSupabase.fetchCenterImageQueue !== 'function') return;
+  let lastCenterImageSyncAt = 0;
+  let centerImageSyncInFlight = false;
+  function syncCenterImageQueueFromBackend(force = false) {
+    if (!window.LabSupabase || typeof window.LabSupabase.fetchCenterImageQueue !== 'function') return;
+    if (centerImageSyncInFlight) return;
+    if (!force && Date.now() - lastCenterImageSyncAt < 4000) return;
     const isBackend = Boolean(window.LabSupabase.isConfigured && window.LabSupabase.isConfigured());
     if (!isBackend) return;
-    centerImageRemoteSynced = true;
-    window.LabSupabase.fetchCenterImageQueue().then(async (res) => {
+    centerImageSyncInFlight = true;
+    lastCenterImageSyncAt = Date.now();
+    window.LabSupabase.fetchCenterImageQueue().then((res) => {
       if (!res || !res.success || !Array.isArray(res.queue)) return;
       for (const item of res.queue) {
         const wf = item.workflow || item;
-        const assayRec = item.assayReceive || {};
+        const assayRec = item.assayReceiveRecord || item.assayReceive || {};
         const meta = (wf && wf.metadata) || {};
         const paths = Array.isArray(assayRec.image_paths) ? assayRec.image_paths : [];
         let derivedDocket = wf.receive_batch_id || meta.jobDocket || assayRec.job_docket || '';
@@ -15047,26 +15251,20 @@
           };
           state.intakeBatches.unshift(existing);
         }
-        // Resolve private Supabase 01 image paths via signed URL API
-        if (paths.length > 0 && typeof window.LabSupabase.getSignedImageUrl === 'function') {
+        // Attach pre-signed URLs from server directly (zero extra browser round-trips!)
+        const preSigned = Array.isArray(item.signedImageUrls) ? item.signedImageUrls : [];
+        if (preSigned.length > 0) {
           ensureBatchVisualCustody(existing);
-          for (let i = 0; i < paths.length; i++) {
-            const p = paths[i];
-            if (!p) continue;
-            const slot = existing.visualCustody[i];
-            if (slot && (!slot.stageA || !slot.stageA.photoUrl)) {
-              try {
-                const signed = await window.LabSupabase.getSignedImageUrl('assayReceive', p, wfId);
-                if (signed && signed.success && signed.signedUrl) {
-                  slot.stageA = Object.assign({}, slot.stageA || {}, {
-                    photoUrl: signed.signedUrl,
-                    storagePath: p,
-                    captured: true
-                  });
-                }
-              } catch (e) {}
+          preSigned.forEach((entry, idx) => {
+            const slot = existing.visualCustody[idx];
+            if (slot && entry && entry.signedUrl) {
+              slot.stageA = Object.assign({}, slot.stageA || {}, {
+                photoUrl: entry.signedUrl,
+                storagePath: entry.path,
+                captured: true
+              });
             }
-          }
+          });
         }
       }
       if (typeof updateCenterImageReceiveStats === 'function') updateCenterImageReceiveStats();
@@ -15074,7 +15272,9 @@
       if (!activeCenterImageReceiveBatch && state.intakeBatches.length > 0 && typeof selectCenterImageReceiveBatch === 'function') {
         selectCenterImageReceiveBatch(state.intakeBatches[0].jobDocket);
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      centerImageSyncInFlight = false;
+    });
   }
 
   function renderCenterImageReceiveQueue(preserveSelection = false) {
