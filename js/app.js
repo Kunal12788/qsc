@@ -6237,7 +6237,12 @@
   }
 
   function initDeliveryAssayView() {
-    if (!state.intakeBatches || !state.intakeBatches.length) return;
+    if (!state.intakeBatches || !state.intakeBatches.length) {
+      activeDeliveryAssayBatch = null;
+      updateDeliveryAssayStats();
+      renderDeliveryAssayQueue();
+      return;
+    }
     state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
 
     // Initialize deliveryAssayStatus and assayVerifiedPieces across all batches
@@ -6277,10 +6282,17 @@
   }
 
   function updateDeliveryAssayStats() {
-    if (!state.intakeBatches) return;
-    const total = state.intakeBatches.length;
-    const pending = state.intakeBatches.filter(b => b.deliveryAssayStatus !== 'COMPLETED').length;
-    const completed = state.intakeBatches.filter(b => b.deliveryAssayStatus === 'COMPLETED').length;
+    const allBatches = Array.isArray(state.intakeBatches) ? state.intakeBatches : [];
+    const eligible = allBatches.filter(b =>
+      b.deliveryStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'DELIVERY_VERIFIED' ||
+      b.workflowStatus === 'COMPLETED' ||
+      b.status === 'Delivered' ||
+      b.deliveryAssayStatus === 'COMPLETED'
+    );
+    const total = eligible.length;
+    const pending = eligible.filter(b => b.deliveryAssayStatus !== 'COMPLETED').length;
+    const completed = eligible.filter(b => b.deliveryAssayStatus === 'COMPLETED').length;
 
     const elTotal = document.getElementById('deliv-assay-stat-total');
     const elPending = document.getElementById('deliv-assay-stat-pending');
@@ -14725,7 +14737,12 @@
   // -------------------------------------------------------------------------
 
   function initCenterImageReceiveView() {
-    if (!state.intakeBatches || !state.intakeBatches.length) return;
+    if (!state.intakeBatches || !state.intakeBatches.length) {
+      activeCenterImageReceiveBatch = null;
+      updateCenterImageReceiveStats();
+      renderCenterImageReceiveQueue();
+      return;
+    }
     state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
 
     if (!activeCenterImageReceiveBatch) {
@@ -14741,10 +14758,16 @@
   }
 
   function updateCenterImageReceiveStats() {
-    if (!state.intakeBatches) return;
-    const total = state.intakeBatches.length;
-    const pending = state.intakeBatches.filter(b => b.centerImageReceiveStatus !== 'COMPLETED').length;
-    const matched = state.intakeBatches.filter(b => b.centerImageReceiveStatus === 'COMPLETED').length;
+    const allBatches = Array.isArray(state.intakeBatches) ? state.intakeBatches : [];
+    const eligible = allBatches.filter(b =>
+      b.workflowStatus === 'PENDING_CENTER_IMAGE' ||
+      b.workflowStatus === 'IMAGE_VERIFIED' ||
+      b.assayCenterReceiveStatus === 'COMPLETED' ||
+      b.centerImageReceiveStatus === 'COMPLETED'
+    );
+    const total = eligible.length;
+    const pending = eligible.filter(b => b.centerImageReceiveStatus !== 'COMPLETED').length;
+    const matched = eligible.filter(b => b.centerImageReceiveStatus === 'COMPLETED').length;
 
     let overrides = 0;
     state.intakeBatches.forEach(b => {
