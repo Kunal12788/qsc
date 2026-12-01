@@ -12552,6 +12552,7 @@
       if (typeof renderTagStatusQueue === 'function') renderTagStatusQueue();
       if (typeof renderBillQueue === 'function') renderBillQueue();
       if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
+      if (typeof updateDeliveryAssayStats === 'function') updateDeliveryAssayStats();
       if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
       if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
       if (activeRoute === 'assay_center_receive') initAssayCenterReceiveView();
@@ -12599,6 +12600,67 @@
             tagsList = Array.isArray(boot.tags) ? boot.tags : [];
             billsList = Array.isArray(boot.bills) ? boot.bills : [];
             signedMap = boot.signedUrlsByWorkflow || {};
+
+            // Authoritative reconciliation: remove cached records that were deleted from Supabase
+            const cloudWfIds = new Set();
+            const cloudDockets = new Set();
+            wfList.forEach(w => {
+              if (w && w.id) cloudWfIds.add(w.id);
+              if (w && w.receive_batch_id) cloudDockets.add(w.receive_batch_id);
+              if (w && w.metadata && w.metadata.jobDocket) cloudDockets.add(w.metadata.jobDocket);
+            });
+            assayRecords.forEach(r => {
+              if (r && r.workflow_id) cloudWfIds.add(r.workflow_id);
+              const paths = Array.isArray(r && r.image_paths) ? r.image_paths : [];
+              if (paths.length > 0) {
+                const m = String(paths[0]).match(/(JOB-\d{4}-\d+)/i);
+                if (m) cloudDockets.add(m[1].toUpperCase());
+              }
+            });
+            legacyBatches.forEach(b => {
+              const d = b && (b.job_docket || b.jobDocket);
+              if (d) cloudDockets.add(d);
+              if (b && b.workflow_id) cloudWfIds.add(b.workflow_id);
+            });
+
+            const keptBatches = state.intakeBatches.filter(b => {
+              if (!b) return false;
+              if (b.syncStatus === 'Synchronization Pending') return true;
+              if (b.workflowId && cloudWfIds.has(b.workflowId)) return true;
+              if (b.jobDocket && cloudDockets.has(b.jobDocket)) return true;
+              return false;
+            });
+            state.intakeBatches.splice(0, state.intakeBatches.length, ...keptBatches);
+
+            const cloudCustIds = new Set();
+            const cloudCustNames = new Set();
+            customersList.forEach(c => {
+              if (c && c.id) cloudCustIds.add(c.id);
+              if (c && c.name) cloudCustNames.add(c.name.toUpperCase());
+            });
+            assayRecords.forEach(r => {
+              if (r && r.customer_id) cloudCustIds.add(r.customer_id);
+              if (r && r.customer_name) cloudCustNames.add(r.customer_name.toUpperCase());
+            });
+            wfList.forEach(w => {
+              if (w && w.customer_id) cloudCustIds.add(w.customer_id);
+              if (w && w.customer_name) cloudCustNames.add(w.customer_name.toUpperCase());
+            });
+            const keptCustomers = state.customers.filter(c => {
+              if (!c) return false;
+              if (c.id && cloudCustIds.has(c.id)) return true;
+              if (c.name && cloudCustNames.has(c.name.toUpperCase())) return true;
+              return state.intakeBatches.some(b => b.customer && c.name && b.customer.toUpperCase() === c.name.toUpperCase());
+            });
+            state.customers.splice(0, state.customers.length, ...keptCustomers);
+
+            // Reset stale active batch pointers if their batch was deleted in Supabase
+            const stillExists = (b) => b && state.intakeBatches.some(x => (b.workflowId && x.workflowId === b.workflowId) || (b.jobDocket && x.jobDocket === b.jobDocket));
+            if (typeof activeCenterImageReceiveBatch !== 'undefined' && activeCenterImageReceiveBatch && !stillExists(activeCenterImageReceiveBatch)) activeCenterImageReceiveBatch = null;
+            if (typeof activeTagBatch !== 'undefined' && activeTagBatch && !stillExists(activeTagBatch)) activeTagBatch = null;
+            if (typeof activeBillingBatch !== 'undefined' && activeBillingBatch && !stillExists(activeBillingBatch)) activeBillingBatch = null;
+            if (typeof activeDeliveryBatch !== 'undefined' && activeDeliveryBatch && !stillExists(activeDeliveryBatch)) activeDeliveryBatch = null;
+            if (typeof activeDeliveryAssayBatch !== 'undefined' && activeDeliveryAssayBatch && !stillExists(activeDeliveryAssayBatch)) activeDeliveryAssayBatch = null;
           } else {
             // Parallel fallback when bootstrap isn't available
             const [pullRes, monRes, arRes] = await Promise.all([
@@ -15103,6 +15165,24 @@
   function initCenterImageReceiveView() {
     if (!state.intakeBatches || !state.intakeBatches.length) {
       activeCenterImageReceiveBatch = null;
+      const custEl = document.getElementById('center-img-detail-customer');
+      const jobEl = document.getElementById('center-img-detail-job');
+      const reqEl = document.getElementById('center-img-detail-req');
+      const pcsEl = document.getElementById('center-img-detail-pcs');
+      const mpEl = document.getElementById('center-img-detail-metal-purity');
+      const grossEl = document.getElementById('center-img-detail-gross');
+      const netEl = document.getElementById('center-img-detail-net');
+      const galleryEl = document.getElementById('center-img-assay-gallery');
+      const countEl = document.getElementById('center-img-assay-gallery-count');
+      if (custEl) custEl.textContent = 'No Batch Selected';
+      if (jobEl) jobEl.textContent = '—';
+      if (reqEl) reqEl.textContent = '—';
+      if (pcsEl) pcsEl.textContent = '0 PCS';
+      if (mpEl) mpEl.textContent = '—';
+      if (grossEl) grossEl.textContent = '0.000 g';
+      if (netEl) netEl.textContent = '0.000 g';
+      if (galleryEl) galleryEl.innerHTML = '';
+      if (countEl) countEl.textContent = '0 photos';
       updateCenterImageReceiveStats();
       renderCenterImageReceiveQueue();
       return;
