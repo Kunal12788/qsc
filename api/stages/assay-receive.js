@@ -175,6 +175,8 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     metadata: {
+      jobDocket: sanitizeString(body.jobDocket || body.job_docket, 64) || undefined,
+      reqNo: sanitizeString(body.reqNo || body.req_no, 64) || undefined,
       totalPcs: operationalRow.total_pcs,
       grossWt: operationalRow.gross_wt,
       netWt: operationalRow.net_wt,

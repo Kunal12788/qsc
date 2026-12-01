@@ -1576,6 +1576,10 @@
     });
   }
 
+  async function fetchAssayReceiveRecords() {
+    return apiRequest('GET', '/api/stages/assay-receive');
+  }
+
   // Stage 2: CENTER IMAGE (Supabase 02)
   async function fetchCenterImageQueue() {
     return apiRequest('GET', '/api/stages/center-image');
@@ -1712,6 +1716,7 @@
     getRole: () => state.currentRole,
     getProjectStatus,
     generateIdempotencyKey,
+    fetchAssayReceiveRecords,
     submitAssayReceive,
     fetchCenterImageQueue,
     submitCenterImageVerification,
