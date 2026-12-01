@@ -1456,11 +1456,21 @@
 
   // Get current session info
   async function getSession() {
+    if (!state.client && typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+      try {
+        await loadVercelEnvConfig();
+      } catch (e) {}
+    }
     if (state.client && state.client.auth && typeof state.client.auth.getSession === 'function') {
       try {
         const res = await state.client.auth.getSession();
-        if (res && res.data && res.data.session && res.data.session.access_token) {
-          state.accessToken = res.data.session.access_token;
+        if (res && res.data && res.data.session) {
+          if (res.data.session.access_token) {
+            state.accessToken = res.data.session.access_token;
+          }
+          if (res.data.session.user && !state.currentUser) {
+            await applyUserSession(res.data.session.user, res.data.session);
+          }
         }
         return res;
       } catch (err) {

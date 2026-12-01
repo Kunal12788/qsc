@@ -12968,6 +12968,9 @@
     (async function checkStartupAuthAndProjects() {
       if (!window.LabSupabase) return;
       try {
+        if (typeof window.LabSupabase.loadVercelEnvConfig === 'function') {
+          await window.LabSupabase.loadVercelEnvConfig();
+        }
         const statusRes = typeof window.LabSupabase.getProjectStatus === 'function'
           ? await window.LabSupabase.getProjectStatus()
           : { configured: window.LabSupabase.isConfigured && window.LabSupabase.isConfigured(), projects: {} };
@@ -12979,9 +12982,10 @@
 
         const sessionRes = typeof window.LabSupabase.getSession === 'function'
           ? await window.LabSupabase.getSession()
-          : { session: null };
+          : { data: { session: null } };
+        const sessionObj = (sessionRes && sessionRes.data && sessionRes.data.session) || (sessionRes && sessionRes.session) || null;
         const hasSession = Boolean(
-          (sessionRes && sessionRes.session) ||
+          sessionObj ||
           (window.LabSupabase.getAccessToken && window.LabSupabase.getAccessToken())
         );
 
