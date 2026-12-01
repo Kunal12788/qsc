@@ -12714,7 +12714,10 @@
                 reqNo: b.req_no || '',
                 metal: b.metal || 'Gold',
                 articleType: b.article_type || '',
-                productBreakdown: b.product_breakdown || [],
+                articleDetails: Array.isArray(b.product_breakdown) ? b.product_breakdown : [],
+                productBreakdown: Array.isArray(b.product_breakdown)
+                  ? (b.product_breakdown.length ? ',' + b.product_breakdown.map(a => `${String(a.type || a.name || 'ITEM').toUpperCase()}-${a.pieces || a.pcs || 1}`).join(',') : '')
+                  : (b.product_breakdown || ''),
                 pcs: Number(b.pcs || 1),
                 purity: b.purity || '22K 916',
                 rate: Number(b.rate || 75),
@@ -12786,7 +12789,10 @@
                 metal: rec.metal || 'Gold',
                 purity: '22K 916',
                 articleType: Array.isArray(rec.article_details) && rec.article_details[0] ? (rec.article_details[0].type || 'Gold Article') : 'Gold Article',
-                productBreakdown: Array.isArray(rec.article_details) ? rec.article_details : [],
+                articleDetails: Array.isArray(rec.article_details) ? rec.article_details : [],
+                productBreakdown: Array.isArray(rec.article_details) && rec.article_details.length > 0
+                  ? ',' + rec.article_details.map(a => `${String(a.type || a.name || 'ITEM').toUpperCase()}-${a.pieces || a.pcs || 1}`).join(',')
+                  : '',
                 pcs: Number(rec.total_pcs || meta.totalPcs || paths.length || 1),
                 grossWt: Number(rec.gross_wt || meta.grossWt || 0),
                 netWt: Number(rec.net_wt || meta.netWt || 0),
@@ -13039,8 +13045,19 @@
 
   function getPieceArticleType(batch, pieceIdx) {
     if (!batch) return 'MIX ITEM';
-    const breakdown = batch.productBreakdown || '';
-    if (breakdown) {
+    const breakdown = batch.productBreakdown || batch.articleDetails || '';
+    if (Array.isArray(breakdown)) {
+      let running = 0;
+      for (const item of breakdown) {
+        if (!item) continue;
+        const type = String(item.type || item.name || 'MIX ITEM').trim().toUpperCase();
+        const c = parseInt(item.pieces != null ? item.pieces : item.pcs, 10) || 1;
+        if (pieceIdx > running && pieceIdx <= running + c) {
+          return type;
+        }
+        running += c;
+      }
+    } else if (typeof breakdown === 'string' && breakdown.trim()) {
       const parts = breakdown.split(',').map(s => s.trim()).filter(Boolean);
       let running = 0;
       for (const part of parts) {
