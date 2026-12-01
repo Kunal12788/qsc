@@ -345,6 +345,29 @@ function createFetchClient(baseUrl, secretKey) {
             : `${cleanBase}/storage/v1${signedPath.startsWith('/') ? '' : '/'}${signedPath}`;
           return { data: { signedUrl: fullUrl }, error: null };
         },
+        async createSignedUrls(objectPaths, expiresIn = 300) {
+          const cleanPaths = (Array.isArray(objectPaths) ? objectPaths : [])
+            .map(p => String(p || '').replace(/^\/+/, ''))
+            .filter(Boolean);
+          if (!cleanPaths.length) return { data: [], error: null };
+          const url = `${cleanBase}/storage/v1/object/sign/${encodeURIComponent(bucket)}`;
+          const headers = buildHeaders({ 'Content-Type': 'application/json' });
+          const res = await requestJson(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ expiresIn, paths: cleanPaths })
+          });
+          if (res.error) return { data: null, error: res.error };
+          const rows = Array.isArray(res.data) ? res.data : [];
+          const mapped = rows.map((row, idx) => {
+            const sp = row && (row.signedURL || row.signedUrl);
+            const full = sp
+              ? (sp.startsWith('http') ? sp : `${cleanBase}/storage/v1${sp.startsWith('/') ? '' : '/'}${sp}`)
+              : null;
+            return { path: (row && row.path) || cleanPaths[idx], signedUrl: full, error: row && row.error ? row.error : null };
+          });
+          return { data: mapped, error: null };
+        },
         async remove(paths) {
           const list = Array.isArray(paths) ? paths : [paths];
           const url = `${cleanBase}/storage/v1/object/${encodeURIComponent(bucket)}`;

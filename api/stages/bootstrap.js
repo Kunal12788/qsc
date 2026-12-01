@@ -18,11 +18,23 @@ async function safeQuery(promise) {
 
 async function signBucketPaths(client, bucket, paths, expiresIn = 3600) {
   if (!client || !Array.isArray(paths) || paths.length === 0) return [];
+  const storageBucket = client.storage.from(bucket);
+  if (typeof storageBucket.createSignedUrls === 'function') {
+    try {
+      const { data, error } = await storageBucket.createSignedUrls(paths, expiresIn);
+      if (!error && Array.isArray(data)) {
+        return data.map((row, idx) => ({
+          path: (row && row.path) || paths[idx],
+          signedUrl: row && row.signedUrl ? row.signedUrl : null
+        }));
+      }
+    } catch (_) {}
+  }
   const results = await Promise.all(
     paths.map(async (p) => {
       if (!p) return null;
       try {
-        const { data, error } = await client.storage.from(bucket).createSignedUrl(p, expiresIn);
+        const { data, error } = await storageBucket.createSignedUrl(p, expiresIn);
         if (!error && data && data.signedUrl) {
           return { path: p, signedUrl: data.signedUrl };
         }

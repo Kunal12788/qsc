@@ -60,20 +60,32 @@ module.exports = async (req, res) => {
         const rec = receiveByWorkflow[wf.id] || null;
         let signedImageUrls = [];
         if (op01.ok && rec && Array.isArray(rec.image_paths) && rec.image_paths.length > 0) {
-          signedImageUrls = await Promise.all(
-            rec.image_paths.map(async (p) => {
-              if (!p) return null;
-              try {
-                const { data: sData, error: sErr } = await op01.client.storage
-                  .from('assay-receive-images')
-                  .createSignedUrl(p, 3600);
-                return { path: p, signedUrl: !sErr && sData ? sData.signedUrl : null };
-              } catch (_) {
-                return { path: p, signedUrl: null };
+          const bucketApi = op01.client.storage.from('assay-receive-images');
+          if (typeof bucketApi.createSignedUrls === 'function') {
+            try {
+              const { data: batchData, error: batchErr } = await bucketApi.createSignedUrls(rec.image_paths, 3600);
+              if (!batchErr && Array.isArray(batchData)) {
+                signedImageUrls = batchData.map((r, idx) => ({
+                  path: (r && r.path) || rec.image_paths[idx],
+                  signedUrl: r && r.signedUrl ? r.signedUrl : null
+                }));
               }
-            })
-          );
-          signedImageUrls = signedImageUrls.filter(Boolean);
+            } catch (_) {}
+          }
+          if (!signedImageUrls.length) {
+            signedImageUrls = await Promise.all(
+              rec.image_paths.map(async (p) => {
+                if (!p) return null;
+                try {
+                  const { data: sData, error: sErr } = await bucketApi.createSignedUrl(p, 3600);
+                  return { path: p, signedUrl: !sErr && sData ? sData.signedUrl : null };
+                } catch (_) {
+                  return { path: p, signedUrl: null };
+                }
+              })
+            );
+            signedImageUrls = signedImageUrls.filter(Boolean);
+          }
         }
         return {
           workflow: wf,
