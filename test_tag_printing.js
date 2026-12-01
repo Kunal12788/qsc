@@ -208,6 +208,27 @@ global.window = {
 const qrcodeCode = fs.readFileSync(path.join(__dirname, 'js', 'qrcode.min.js'), 'utf8');
 eval(qrcodeCode);
 eval(jsContent);
+if (window.state && Array.isArray(window.state.intakeBatches) && window.state.intakeBatches.length === 0) {
+  window.state.intakeBatches.push({
+    jobDocket: 'JOB-2026-2369',
+    receiptNo: 'REC-11981',
+    customer: 'ROYCO JEWELLERS (CHINSURAH)',
+    bis: '5439472',
+    reqNo: '119813505',
+    metal: 'Gold',
+    articleType: 'Chain',
+    pcs: 1,
+    purity: '22K 916',
+    rate: 75.00,
+    netWt: 11.990,
+    grossWt: 11.990,
+    date: '14-11-2026',
+    receiveBatchDone: true,
+    workflowStatus: 'BATCH_CREATED',
+    status: 'Marked & Ready',
+    tagData: [{ pieceIndex: 1, tagCode: 'Q1', huid: '45GNA3', articleType: 'RING', grossWt: 11.990, netWt: 11.990 }]
+  });
+}
 
 assert(typeof window.onTagPresetChanged === 'function', 'Missing window.onTagPresetChanged');
 assert(typeof window.updateTagMiniPreview === 'function', 'Missing window.updateTagMiniPreview');

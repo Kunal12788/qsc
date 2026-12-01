@@ -123,12 +123,33 @@ global.document = {
 
 vm.runInThisContext(appJs);
 
+// Seed test fixture batch for date-filter tests (app.js starts clean without demo data)
+state.intakeBatches.push({
+  jobDocket: 'JOB-2026-2369',
+  receiptNo: 'REC-11981',
+  customer: 'ROYCO JEWELLERS (CHINSURAH)',
+  bis: '5439472',
+  reqNo: '119813505',
+  metal: 'Gold',
+  articleType: 'Chain',
+  pcs: 6,
+  purity: '22K 916',
+  rate: 75.00,
+  netWt: 89.170,
+  grossWt: 89.930,
+  date: '2026-11-14',
+  assayRecvDate: '2026-11-14',
+  assayRecvTimestamp: '2026-11-14T11:30:00.000Z',
+  time: '11:30 AM',
+  status: 'Marked & Ready'
+});
+
 // Initialize view
 window.initAssayCenterReceiveView();
 
 // 1. Bottom History & Date / From-Till Date Range Filter Test
 const initialTotal = state.intakeBatches.length;
-assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent, `${initialTotal} BATCHES`, 'FAIL: Initial total batches mismatch');
+assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent, `${initialTotal} ${initialTotal === 1 ? 'BATCH' : 'BATCHES'}`, 'FAIL: Initial total batches mismatch');
 
 window.handleAssayRecvDateFilter('2026-11-14');
 assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent, '1 BATCH', 'FAIL: Date filter 2026-11-14 should match 1 batch');
@@ -146,7 +167,7 @@ assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent.includes('
 
 window.setAssayRecvHistoryMode('single');
 window.clearAssayRecvDateFilter();
-assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent, `${initialTotal} BATCHES`, 'FAIL: Clearing date filter should restore total');
+assert.strictEqual(getOrCreateEl('assay-recv-stat-total').textContent, `${initialTotal} ${initialTotal === 1 ? 'BATCH' : 'BATCHES'}`, 'FAIL: Clearing date filter should restore total');
 console.log('  ✓ Bottom History, Single Date & From-Till Date Range filter verified.');
 
 // 2. Empty Default Article Row & Infinite Article Types Tally

@@ -336,6 +336,56 @@ const state = window.state;
 assert.strictEqual(typeof ensureBatchVisualCustody, 'function', 'FAIL: ensureBatchVisualCustody missing');
 assert.strictEqual(Array.isArray(state.intakeBatches), true, 'FAIL: state.intakeBatches missing');
 
+// Seed test fixture batches for custody chain tests (app.js starts clean without demo data)
+if (!state.intakeBatches.find(b => b.jobDocket === 'JOB-2024-8839')) {
+  state.intakeBatches.push({
+    jobDocket: 'JOB-2024-8839',
+    receiptNo: 'REC-8825',
+    customer: 'Senco Gold & Diamonds',
+    bis: 'BIS-WB-7712-F',
+    reqNo: 'REQ-8825-S',
+    metal: 'Silver',
+    articleType: 'Fine Mint Bars',
+    pcs: 5,
+    purity: '999 Fine',
+    rate: 75.00,
+    netWt: 5000.000,
+    grossWt: 5000.000,
+    status: 'Marked & Ready',
+    billNo: 'BILL-2024-04189',
+    deliveryStatus: 'READY',
+    tagData: []
+  });
+}
+if (!state.intakeBatches.find(b => b.jobDocket === 'JOB-2024-8838')) {
+  state.intakeBatches.push({
+    jobDocket: 'JOB-2024-8838',
+    receiptNo: 'REC-8820',
+    customer: 'Navrathan Jewellers Ltd',
+    bis: 'BIS-KA-5519',
+    reqNo: 'REQ-8820-N',
+    metal: 'Gold',
+    articleType: 'Temple Jewellery Sets',
+    pcs: 6,
+    purity: '22K 916',
+    rate: 75.00,
+    netWt: 598.400,
+    grossWt: 600.120,
+    status: 'Delivered',
+    billNo: 'BILL-2024-04185',
+    deliveryStatus: 'DELIVERED',
+    centerImageReceiveStatus: 'COMPLETED',
+    tagData: [
+      { pieceIndex: 1, tagCode: 'JOB-2024-8838-P01', huid: '3L7M2N', articleType: 'Temple Necklace', grossWt: 100.020, netWt: 99.730 },
+      { pieceIndex: 2, tagCode: 'JOB-2024-8838-P02', huid: '8P4Q9R', articleType: 'Temple Necklace', grossWt: 100.020, netWt: 99.730 },
+      { pieceIndex: 3, tagCode: 'JOB-2024-8838-P03', huid: '5S1T6U', articleType: 'Jhumka Pair', grossWt: 100.020, netWt: 99.730 },
+      { pieceIndex: 4, tagCode: 'JOB-2024-8838-P04', huid: '1V8W3X', articleType: 'Jhumka Pair', grossWt: 100.020, netWt: 99.730 },
+      { pieceIndex: 5, tagCode: 'JOB-2024-8838-P05', huid: '9Y5Z2A', articleType: 'Vanki Armlet', grossWt: 100.020, netWt: 99.740 },
+      { pieceIndex: 6, tagCode: 'JOB-2024-8838-P06', huid: '4B7C1D', articleType: 'Vanki Armlet', grossWt: 100.020, netWt: 99.740 }
+    ]
+  });
+}
+
 // Check Batch 6 (JOB-2024-8838, delivered sample batch)
 const batch6 = state.intakeBatches.find(b => b.jobDocket === 'JOB-2024-8838');
 assert.strictEqual(Boolean(batch6), true, 'FAIL: Batch 6 (JOB-2024-8838) not found in intakeBatches');
@@ -446,7 +496,7 @@ console.log('  ✓ Delivery (Stage 3) gallery provides 4-stage custody filmstrip
 console.log('\n[Suite 8] End-to-End Visual Custody Lifecycle (Stage A -> B -> C -> D):');
 
 // Test on fresh batch 2 (JOB-2024-8839)
-const batch2 = state.intakeBatches[1];
+const batch2 = state.intakeBatches.find(b => b.jobDocket === 'JOB-2024-8839') || state.intakeBatches[0];
 ensureBatchVisualCustody(batch2);
 
 // Stage A: User A captures baseline
@@ -680,6 +730,15 @@ const elementsMap = {
 
 const originalGetElementById = global.document.getElementById;
 global.document.getElementById = (id) => elementsMap[id] || (originalGetElementById ? originalGetElementById(id) : null);
+
+if (!global.state.customers.find(c => c.name === 'ROYCO JEWELLERS (CHINSURAH)')) {
+  global.state.customers.push({
+    id: 'CUST-100',
+    name: 'ROYCO JEWELLERS (CHINSURAH)',
+    bis: '5439472',
+    gst: '19AFKPR4571E1Z3'
+  });
+}
 
 // 3. Test open modal and datalist population
 global.window.openNewIntakeBatchModal();

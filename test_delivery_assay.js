@@ -371,6 +371,14 @@ assert.strictEqual(r3.pieceIndex, 2);
 console.log('  ✓ Scanned HUID tag matched to piece #2 via batch tagData.');
 
 // 4. Mismatch detection for tag belonging to another customer
+if (window.state && Array.isArray(window.state.intakeBatches) && !window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2024-9104')) {
+  window.state.intakeBatches.push({
+    jobDocket: 'JOB-2024-9104',
+    customer: 'Malabar Gold & Diamonds',
+    pcs: 1,
+    tagData: [{ pieceIndex: 1, tagCode: 'JOB-2024-9104-P01' }]
+  });
+}
 const r4 = window.validateAssayTag('JOB-2024-9104-P01', testActiveBatch);
 assert.strictEqual(r4.success, false);
 assert.strictEqual(r4.type, 'MISMATCH');
