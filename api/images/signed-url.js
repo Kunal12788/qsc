@@ -17,6 +17,11 @@ const PROJECT_BUCKETS = {
     bucket: 'assay-receive-images',
     allowedRoles: ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'CENTER IMAGE', 'RECEIVE BATCH', 'DELIVERY', 'DELIVERY (ASSAY CENTER)']
   },
+  centerImage: {
+    clientKey: 'centerImage',
+    bucket: 'center-image-captures',
+    allowedRoles: ['SUPER ADMIN', 'ADMIN', 'CENTER IMAGE', 'RECEIVE BATCH', 'DELIVERY', 'DELIVERY (ASSAY CENTER)']
+  },
   delivery: {
     clientKey: 'delivery',
     bucket: 'delivery-images',
@@ -32,6 +37,7 @@ const PROJECT_BUCKETS = {
 function resolveProjectSpec(raw) {
   const key = sanitizeString(raw, 40);
   if (key === 'assayReceive' || key === 'assay_receive' || key === '01') return PROJECT_BUCKETS.assayReceive;
+  if (key === 'centerImage' || key === 'center_image' || key === '02') return PROJECT_BUCKETS.centerImage;
   if (key === 'delivery' || key === '03') return PROJECT_BUCKETS.delivery;
   if (key === 'deliveryAssay' || key === 'delivery_assay' || key === '04') return PROJECT_BUCKETS.deliveryAssay;
   return null;

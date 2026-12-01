@@ -1592,6 +1592,10 @@
     });
   }
 
+  async function uploadCenterImageCapture(payload) {
+    return apiRequest('POST', '/api/stages/center-image', Object.assign({ action: 'UPLOAD_CAPTURE' }, payload || {}));
+  }
+
   // Stage 3: RECEIVE BATCH (Main Supabase)
   async function fetchReceiveBatchQueue() {
     return apiRequest('GET', '/api/stages/receive-batch');
@@ -1720,6 +1724,7 @@
     submitAssayReceive,
     fetchCenterImageQueue,
     submitCenterImageVerification,
+    uploadCenterImageCapture,
     fetchReceiveBatchQueue,
     submitReceiveBatch,
     fetchTagGenerationQueue,

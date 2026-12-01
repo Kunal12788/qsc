@@ -28,6 +28,7 @@ create table if not exists public.center_image_verifications (
     customer_details jsonb not null default '{}'::jsonb,
     original_image_refs jsonb not null default '[]'::jsonb,
     selected_image_ref text not null,
+    captured_image_paths jsonb not null default '[]'::jsonb,
     verification_notes text,
     verification_status text not null default 'VERIFIED'
         check (verification_status in ('PENDING', 'VERIFIED', 'REJECTED')),
@@ -73,3 +74,29 @@ create policy "Authenticated update center_image_verifications" on public.center
 grant usage on schema public to service_role, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
+
+alter table public.center_image_verifications
+    add column if not exists captured_image_paths jsonb not null default '[]'::jsonb;
+
+-- ============================================================================
+-- 3. PRIVATE STORAGE BUCKET & POLICIES (center-image-captures)
+-- ============================================================================
+
+insert into storage.buckets (id, name, public)
+values ('center-image-captures', 'center-image-captures', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists "Authenticated read center-image-captures" on storage.objects;
+create policy "Authenticated read center-image-captures" on storage.objects
+    for select to authenticated
+    using (bucket_id = 'center-image-captures');
+
+drop policy if exists "Authenticated upload center-image-captures" on storage.objects;
+create policy "Authenticated upload center-image-captures" on storage.objects
+    for insert to authenticated
+    with check (bucket_id = 'center-image-captures');
+
+drop policy if exists "Authenticated update center-image-captures" on storage.objects;
+create policy "Authenticated update center-image-captures" on storage.objects
+    for update to authenticated
+    using (bucket_id = 'center-image-captures');

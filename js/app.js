@@ -15534,17 +15534,8 @@
 
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-    // Supabase Storage Photo Upload Pipeline (Stage B Receipt)
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.uploadJewelleryPhoto === 'function') {
-      window.LabSupabase.uploadJewelleryPhoto(photoUrl, 'custody-photos', `${batch.jobDocket}/piece_${pieceIdx}_stage_b_${Date.now()}.jpg`).then(res => {
-        if (res && res.success && res.url) {
-          if (targetPiece.stageB) targetPiece.stageB.photoUrl = res.url;
-          if (window.LabSupabase.config && window.LabSupabase.config.autoSync) {
-            window.LabSupabase.syncBatch(batch);
-          }
-        }
-      }).catch(err => console.warn('Supabase Stage B photo upload background:', err));
-    }
+    // Supabase 02 Storage Photo Upload Pipeline (Stage B Receipt -> center-image-captures)
+    uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl);
 
     if (score >= 60) {
       targetPiece.stageB = {
@@ -15692,17 +15683,8 @@
 
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-      // Supabase Storage Photo Upload Pipeline (Stage B Receipt via File Upload)
-      if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.uploadJewelleryPhoto === 'function') {
-        window.LabSupabase.uploadJewelleryPhoto(photoUrl, 'custody-photos', `${batch.jobDocket}/piece_${pieceIdx}_stage_b_${Date.now()}.jpg`).then(res => {
-          if (res && res.success && res.url) {
-            if (targetPiece.stageB) targetPiece.stageB.photoUrl = res.url;
-            if (window.LabSupabase.config && window.LabSupabase.config.autoSync) {
-              window.LabSupabase.syncBatch(batch);
-            }
-          }
-        }).catch(err => console.warn('Supabase Stage B file upload background:', err));
-      }
+      // Supabase 02 Storage Photo Upload Pipeline (Stage B Receipt via File Upload -> center-image-captures)
+      uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl);
 
       if (score >= 60) {
         targetPiece.stageB = {
@@ -15809,6 +15791,23 @@
     showToast(`DEMO: ALL ${batch.pcs} PIECES VERIFIED & MATCHED ACROSS MULTI-ANGLE CAMERA VIEWS!`, 'success');
   }
 
+  function uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl) {
+    if (!batch || !targetPiece || !photoUrl || typeof window === 'undefined' || !window.LabSupabase) return;
+    if (batch.workflowId && typeof window.LabSupabase.uploadCenterImageCapture === 'function') {
+      window.LabSupabase.uploadCenterImageCapture({
+        workflowId: batch.workflowId,
+        customerId: batch.customerId || '',
+        fileName: `${batch.jobDocket || 'BATCH'}_piece_${targetPiece.pieceIndex}_stage_b.jpg`,
+        dataUrl: photoUrl
+      }).then(res => {
+        if (res && res.ok && res.path && targetPiece.stageB) {
+          targetPiece.stageB.storagePath = res.path;
+          if (res.signedUrl) targetPiece.stageB.photoUrl = res.signedUrl;
+        }
+      }).catch(err => console.warn('Supabase 02 Stage B capture upload:', err));
+    }
+  }
+
   function completeCenterImageReceiveSubmission() {
     if (!activeCenterImageReceiveBatch) return;
     const batch = activeCenterImageReceiveBatch;
@@ -15821,24 +15820,24 @@
 
     // Persist IMAGE_VERIFIED to Supabase 02 + Main Supabase when configured
     if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitCenterImageVerification === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean(
-        (projStatus && (projStatus.main || projStatus.centerImage)) ||
-        (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())
-      );
+      const shouldCallBackend = Boolean(window.LabSupabase.isConfigured && window.LabSupabase.isConfigured());
       if (shouldCallBackend && batch.workflowId) {
         const verifiedRefs = (batch.visualCustody || [])
           .filter(p => p.stageA && p.stageA.captured)
           .map(p => p.stageA.storagePath || p.tagCode);
+        const capturedPaths = (batch.visualCustody || [])
+          .filter(p => p.stageB && p.stageB.storagePath)
+          .map(p => p.stageB.storagePath);
         batch.syncStatus = 'Synchronization Pending';
         window.LabSupabase.submitCenterImageVerification({
           workflowId: batch.workflowId,
           assayReceiveRecordId: batch.assayReceiveRecordId || null,
           customerId: batch.customerId || '',
           customerName: batch.customer || '',
-          verifiedImageRefs: verifiedRefs,
-          verificationStatus: 'VERIFIED',
-          notes: `Verified ${verifiedRefs.length}/${batch.pcs || 0} pieces`
+          originalImageRefs: verifiedRefs,
+          selectedImageRef: verifiedRefs[0] || `${batch.jobDocket || 'BATCH'}-P01`,
+          capturedImagePaths: capturedPaths,
+          verificationNotes: `Verified ${verifiedRefs.length}/${batch.pcs || 0} pieces`
         }).then(res => {
           if (res && res.success) {
             if (res.recordId) batch.centerImageRecordId = res.recordId;

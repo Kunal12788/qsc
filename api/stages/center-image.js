@@ -16,7 +16,9 @@ const {
   checkIdempotency,
   transitionWorkflow
 } = require('../_lib/workflow-engine');
-const { ensureOperationalClient } = require('../_lib/stage-utils');
+const { ensureOperationalClient, uploadStageImages } = require('../_lib/stage-utils');
+
+const BUCKET = 'center-image-captures';
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
@@ -69,6 +71,35 @@ module.exports = async (req, res) => {
   if (!op02.ok) return;
 
   const body = req.body || {};
+
+  // Allow uploading Stage 2 workstation capture photos directly into Supabase 02 private bucket
+  if (sanitizeString(body.action, 30).toUpperCase() === 'UPLOAD_CAPTURE') {
+    if (!body.workflowId || !isValidUuid(body.workflowId)) {
+      return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    }
+    const imgs = Array.isArray(body.images) ? body.images : (body.dataUrl ? [{ dataUrl: body.dataUrl, fileName: body.fileName || 'stage_b.jpg' }] : []);
+    if (!imgs.length) {
+      return res.status(400).json({ error: 'No image data provided.' });
+    }
+    const customerId = sanitizeString(body.customerId, 100) || 'cust';
+    const uploadRes = await uploadStageImages(op02.client, BUCKET, body.workflowId, customerId, imgs);
+    if (uploadRes.failed.length > 0 && uploadRes.paths.length === 0) {
+      return res.status(502).json({ error: 'Failed to upload Center Image capture to Supabase 02 storage.', details: uploadRes.failed });
+    }
+    let signedUrl = null;
+    if (uploadRes.paths[0]) {
+      const { data: signedData } = await op02.client.storage.from(BUCKET).createSignedUrl(uploadRes.paths[0], 300);
+      signedUrl = signedData && signedData.signedUrl ? signedData.signedUrl : null;
+    }
+    return res.status(200).json({
+      ok: true,
+      bucket: BUCKET,
+      path: uploadRes.paths[0] || null,
+      paths: uploadRes.paths,
+      signedUrl
+    });
+  }
+
   const missing = requireFields(body, ['workflowId', 'selectedImageRef']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
@@ -115,6 +146,14 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Missing Stage 1 assay_receive_record_id prerequisite.' });
   }
 
+  let capturedImagePaths = Array.isArray(body.capturedImagePaths)
+    ? body.capturedImagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean)
+    : [];
+  if (Array.isArray(body.images) && body.images.length > 0) {
+    const uploadRes = await uploadStageImages(op02.client, BUCKET, wf.id, wf.customer_id, body.images);
+    capturedImagePaths = capturedImagePaths.concat(uploadRes.paths);
+  }
+
   const now = new Date().toISOString();
   const verificationId = crypto.randomUUID();
   const verifRow = {
@@ -127,6 +166,7 @@ module.exports = async (req, res) => {
     customer_details: body.customerDetails && typeof body.customerDetails === 'object' ? body.customerDetails : {},
     original_image_refs: Array.isArray(body.originalImageRefs) ? body.originalImageRefs : [],
     selected_image_ref: sanitizeString(body.selectedImageRef, 500),
+    captured_image_paths: capturedImagePaths,
     verification_notes: sanitizeString(body.verificationNotes, 1000),
     verification_status: 'VERIFIED',
     verified_by: auth.profile.email || auth.user.id,
