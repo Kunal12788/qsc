@@ -1,0 +1,71 @@
+{
+  "$schema": "https://design-tokens.org/schema.json",
+  "primitive": {
+    "color": {
+      "obsidian": {
+        "950": "#070B12",
+        "900": "#0B101B",
+        "800": "#141C2B",
+        "700": "#1E293B"
+      },
+      "alabaster": {
+        "50": "#FAF8F4",
+        "100": "#F4F0E8",
+        "200": "#EAE3D5",
+        "300": "#D9D0BE"
+      },
+      "gold": {
+        "200": "#FCEAB8",
+        "300": "#F3D382",
+        "400": "#D4A853",
+        "500": "#B68324",
+        "600": "#8E6314"
+      },
+      "emerald": {
+        "500": "#10B981",
+        "600": "#059669"
+      },
+      "crimson": {
+        "600": "#DC2626",
+        "700": "#B91C1C"
+      },
+      "neutral": {
+        "white": "#FFFFFF",
+        "ink": "#0F172A",
+        "slate600": "#475569",
+        "slate500": "#64748B"
+      }
+    }
+  },
+  "semantic": {
+    "surface": {
+      "canvas": "{primitive.color.alabaster.50}",
+      "subtle": "{primitive.color.alabaster.100}",
+      "card": "{primitive.color.neutral.white}",
+      "rail": "{primitive.color.obsidian.900}",
+      "railElevated": "{primitive.color.obsidian.800}"
+    },
+    "text": {
+      "primary": "{primitive.color.neutral.ink}",
+      "secondary": "{primitive.color.neutral.slate600}",
+      "muted": "{primitive.color.neutral.slate500}",
+      "onRail": "#F8FAFC",
+      "goldAccent": "{primitive.color.gold.500}",
+      "goldHighlight": "{primitive.color.gold.300}"
+    },
+    "border": {
+      "hairline": "{primitive.color.alabaster.200}",
+      "strong": "{primitive.color.alabaster.300}",
+      "gold": "{primitive.color.gold.400}"
+    }
+  },
+  "component": {
+    "card": {
+      "radius": "16px",
+      "shadow": "0 1px 2px rgba(11, 16, 27, 0.04), 0 8px 24px -12px rgba(11, 16, 27, 0.08)"
+    },
+    "button": {
+      "radius": "12px"
+    }
+  }
+}

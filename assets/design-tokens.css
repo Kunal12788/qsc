@@ -1,0 +1,50 @@
+/* SSR Bullion — 3-Layer Atelier Design Tokens (Primitive -> Semantic -> Component) */
+:root {
+  /* 1. Primitive Tokens */
+  --p-obsidian-950: #070b12;
+  --p-obsidian-900: #0b101b;
+  --p-obsidian-800: #141c2b;
+  --p-obsidian-700: #1e293b;
+
+  --p-alabaster-50: #faf8f4;
+  --p-alabaster-100: #f4f0e8;
+  --p-alabaster-200: #e8e1d3;
+  --p-alabaster-300: #d5ccb9;
+
+  --p-gold-200: #fceab8;
+  --p-gold-300: #f3d382;
+  --p-gold-400: #d4a853;
+  --p-gold-500: #b68324;
+  --p-gold-600: #8e6314;
+
+  --p-ink-900: #0f172a;
+  --p-ink-600: #475569;
+  --p-ink-500: #64748b;
+
+  /* 2. Semantic Tokens */
+  --bg-canvas: var(--p-alabaster-50);
+  --bg-subtle: var(--p-alabaster-100);
+  --bg-card: #ffffff;
+  --bg-rail: var(--p-obsidian-900);
+  --bg-rail-elevated: var(--p-obsidian-800);
+
+  --text-primary: var(--p-ink-900);
+  --text-secondary: var(--p-ink-600);
+  --text-muted: var(--p-ink-500);
+  --text-gold: var(--p-gold-500);
+  --text-gold-bright: var(--p-gold-300);
+
+  --border-hairline: var(--p-alabaster-200);
+  --border-strong: var(--p-alabaster-300);
+  --border-gold: rgba(212, 168, 83, 0.38);
+
+  --font-display: 'Sora', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* 3. Component Tokens */
+  --card-radius: 1rem;
+  --card-shadow: 0 1px 2px rgba(11, 16, 27, 0.04), 0 10px 28px -14px rgba(11, 16, 27, 0.09);
+  --card-shadow-hover: 0 4px 10px rgba(11, 16, 27, 0.06), 0 16px 36px -14px rgba(182, 131, 36, 0.16);
+  --ease-atelier: cubic-bezier(0.16, 1, 0.3, 1);
+}
