@@ -1,25 +1,16 @@
-/* SSR Bullion Management System - Modern Precious-Metals Atelier Stylesheet */
-@import url("../assets/design-tokens.css");
+/* SSR Bullion Management System - Custom Styles & Responsive Rules */
 
 /* Base font & smoothness */
 html {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
-}
-
-::selection {
-  background: rgba(212, 168, 83, 0.28);
-  color: #0b101b;
 }
 
 body {
   overflow-x: hidden;
-  background-color: #faf8f4;
-  background-image: radial-gradient(60% 40% at 85% 0%, rgba(212, 168, 83, 0.06), transparent 65%);
-  color: #0b101b;
-  caret-color: #b68324;
+  background-color: #f8f9ff;
+  color: #0b1c30;
 }
 
 /* ========================================================================= */
@@ -39,33 +30,23 @@ body.sign-in-mode {
   font-variant-numeric: tabular-nums;
 }
 
-/* Atelier Accessible Focus & Selection Polish */
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #b68324;
-  outline-offset: 2px;
-}
-
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f4f0e8;
+  background: #eff4ff;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d5ccb9;
+  background: #c5c6cd;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b68324;
+  background: #75777d;
 }
 
 /* Material Symbols Styling */
@@ -1184,88 +1165,5 @@ button[type="submit"]#btn-save-receive-entry.final-step-glow {
 .gallery-photo-card:hover .photo-actions-overlay {
   opacity: 1;
 }
-
-/* ========================================================================= */
-/* ATELIER CARD, SIDEBAR, & MOTION SYSTEM OVERRIDES                          */
-/* ========================================================================= */
-.atelier-card {
-  background-color: #ffffff;
-  border: 1px solid #e8e1d3;
-  border-radius: 1rem;
-  box-shadow: 0 1px 2px rgba(11, 16, 27, 0.04), 0 10px 28px -16px rgba(11, 16, 27, 0.12);
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease;
-}
-
-.atelier-card:hover {
-  border-color: #d5ccb9;
-  box-shadow: 0 4px 12px rgba(11, 16, 27, 0.05), 0 16px 34px -16px rgba(182, 131, 36, 0.16);
-}
-
-.atelier-obsidian-panel {
-  background: radial-gradient(70% 60% at 88% 12%, rgba(212, 168, 83, 0.18), transparent 68%),
-              linear-gradient(155deg, #070b12 0%, #0b101b 55%, #141c2b 100%);
-  border: 1px solid rgba(212, 168, 83, 0.28);
-  box-shadow: 0 24px 48px -20px rgba(7, 11, 18, 0.72), inset 0 1px 0 rgba(252, 234, 184, 0.12);
-}
-
-/* Refined Sidebar Nav Links */
-#desktop-nav-links a,
-#mobile-nav-links a {
-  border: 1px solid transparent;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
-}
-
-#desktop-nav-links a:hover,
-#mobile-nav-links a:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-  border-color: rgba(212, 168, 83, 0.16);
-}
-
-/* Active nav state enhanced when app.js adds bg-inverse-surface / text-on-primary */
-#desktop-nav-links a.bg-inverse-surface,
-#mobile-nav-links a.bg-inverse-surface {
-  background: linear-gradient(90deg, rgba(212, 168, 83, 0.18) 0%, rgba(212, 168, 83, 0.05) 100%) !important;
-  border-color: rgba(243, 211, 130, 0.34) !important;
-  color: #fceab8 !important;
-  box-shadow: inset 0 1px 0 rgba(252, 234, 184, 0.14);
-}
-
-/* Modernized Global Card Polish inside Operational Views */
-.page-view > .grid > div.bg-surface-container-lowest,
-.page-view .bg-surface-container-lowest.rounded-xl,
-.page-view .bg-surface-container-lowest.rounded-2xl {
-  border-color: #e8e1d3;
-  box-shadow: 0 1px 2px rgba(11, 16, 27, 0.03), 0 8px 22px -14px rgba(11, 16, 27, 0.09);
-}
-
-.page-view input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.excel-cell-input),
-.page-view select,
-.page-view textarea {
-  border-color: #d5ccb9;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
-}
-
-.page-view input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.excel-cell-input):focus,
-.page-view select:focus,
-.page-view textarea:focus {
-  border-color: #b68324;
-  box-shadow: 0 0 0 3px rgba(182, 131, 36, 0.16);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-view,
-  .atelier-card,
-  .vault-box-card,
-  .seat-pill,
-  .tray-seat-tile,
-  .tag-queue-card,
-  .bill-queue-card,
-  .delivery-queue-card {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-  }
-}
-
 
 
