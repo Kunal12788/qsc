@@ -237,6 +237,9 @@
     closeMobileDrawer();
 
     // Specific route option handlers
+    if (route === 'dashboard' && typeof renderAdminWorkflowMonitor === 'function') {
+      renderAdminWorkflowMonitor();
+    }
     if (route === 'customer-information' && options.openDrawer) {
       setTimeout(() => toggleCustomerDrawer(true), 150);
     }
@@ -13843,16 +13846,16 @@
     listEl.innerHTML = matching.map(b => {
       const photosCount = Array.isArray(b.baselinePhotos) ? b.baselinePhotos.length : (b.pcs || 0);
       return `
-        <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-white transition-colors">
-          <div class="flex flex-col">
-            <span class="font-bold text-slate-900">${escapeHtmlStr(b.customer || 'Unknown')}</span>
-            <span class="text-[10px] font-mono text-slate-500">${escapeHtmlStr(b.jobDocket || '')} • ${escapeHtmlStr(b.date || '')} ${escapeHtmlStr(b.time || '')}</span>
+        <div class="ssr-interactive-card p-3.5 rounded-xl bg-white border border-surface-container flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-col min-w-0">
+            <span class="font-bold text-slate-900 truncate">${escapeHtmlStr(b.customer || 'Unknown')}</span>
+            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(b.jobDocket || '')} • ${escapeHtmlStr(b.date || '')} ${escapeHtmlStr(b.time || '')}</span>
           </div>
-          <div class="flex items-center gap-3 font-mono text-[11px]">
-            <span class="font-bold text-slate-800">${b.pcs || 0} PCS</span>
-            <span class="text-amber-700 font-bold">${escapeHtmlStr(b.metal || 'Gold')} ${escapeHtmlStr(b.purity || '')}</span>
-            <span class="font-bold text-slate-700">${Number(b.grossWt || 0).toFixed(3)} g</span>
-            <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">${photosCount} PHOTOS</span>
+          <div class="flex items-center gap-2.5 font-mono text-[11px] flex-wrap">
+            <span class="px-2 py-0.5 rounded-md bg-surface-container-low text-slate-800 font-bold border border-surface-container">${b.pcs || 0} PCS</span>
+            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold border border-amber-200/80">${escapeHtmlStr(b.metal || 'Gold')} ${escapeHtmlStr(b.purity || '')}</span>
+            <span class="font-bold text-slate-700 tabular-nums">${Number(b.grossWt || 0).toFixed(3)} g</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">${photosCount} PHOTOS</span>
           </div>
         </div>
       `;
@@ -17219,6 +17222,89 @@
     applyAdminMonitorData(counts, filtered, []);
   }
 
+  function updateDashboardTelemetry(counts) {
+    const batches = Array.isArray(state.intakeBatches) ? state.intakeBatches : [];
+    const customers = Array.isArray(state.customers) ? state.customers : [];
+    const totalJobs = Number(counts?.totalReceived ?? counts?.total ?? batches.length) || batches.length;
+    const dispatchedJobs = Number(counts?.completed ?? 0) + Number(counts?.deliveryVerified ?? 0);
+    const pendingJobs = Math.max(0, totalJobs - dispatchedJobs);
+
+    let totalPcs = 0;
+    let goldPcs = 0;
+    let silverPcs = 0;
+    let totalMass = 0;
+    let pcs22k = 0;
+    let pcs18k = 0;
+    let pcs24k = 0;
+    const activeClients = new Set();
+
+    batches.forEach(b => {
+      const pcs = Number(b.pcs) || 0;
+      const wt = Number(b.grossWt) || 0;
+      totalPcs += pcs;
+      totalMass += wt;
+      const metal = String(b.metal || 'Gold').toLowerCase();
+      if (metal.includes('silver')) silverPcs += pcs;
+      else goldPcs += pcs;
+
+      const purity = String(b.purity || '').toUpperCase();
+      if (purity.includes('22K') || purity.includes('916')) pcs22k += pcs;
+      else if (purity.includes('18K') || purity.includes('750')) pcs18k += pcs;
+      else if (purity.includes('24K') || purity.includes('999')) pcs24k += pcs;
+
+      if (b.customer) activeClients.add(String(b.customer).trim().toUpperCase());
+    });
+
+    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`; };
+
+    setEl('dash-kpi-total-jobs', totalJobs);
+    setEl('dash-kpi-total-pcs', totalPcs);
+    setEl('dash-kpi-gold-pcs', goldPcs);
+    setEl('dash-kpi-silver-pcs', silverPcs);
+    setEl('dash-kpi-pending-jobs', pendingJobs);
+    setEl('dash-kpi-dispatched-jobs', dispatchedJobs);
+
+    const dispatchPct = totalJobs > 0 ? Math.round((dispatchedJobs / totalJobs) * 100) : 0;
+    setEl('dash-kpi-dispatch-rate', `${dispatchPct}%`);
+
+    const clientCount = Math.max(customers.length, activeClients.size);
+    setEl('dash-kpi-clients', clientCount);
+    setEl('dash-kpi-clients-active', `${activeClients.size} Jeweller${activeClients.size === 1 ? '' : 's'}`);
+
+    const intakeStage = Number(counts?.pendingCenterImage ?? 0);
+    const imgStage = Number(counts?.imageVerified ?? 0);
+    const batchTagStage = Number(counts?.batchesCreated ?? 0) + Number(counts?.tagsGenerated ?? 0);
+    const dispatchStage = Number(counts?.billsGenerated ?? 0) + Number(counts?.pendingDelivery ?? 0) + dispatchedJobs;
+    const pipeSum = Math.max(1, intakeStage + imgStage + batchTagStage + dispatchStage);
+
+    setW('dash-kpi-bar-intake', Math.round(((intakeStage + imgStage) / pipeSum) * 100));
+    setW('dash-kpi-bar-assay', Math.round((batchTagStage / pipeSum) * 100));
+    setW('dash-kpi-bar-dispatch', Math.round((dispatchStage / pipeSum) * 100));
+
+    setEl('dash-pipe-intake', intakeStage);
+    setEl('dash-pipe-center-img', imgStage);
+    setEl('dash-pipe-tags', batchTagStage);
+    setEl('dash-pipe-dispatch', dispatchStage);
+    setEl('dash-total-mass-g', `${totalMass.toFixed(3)} g`);
+
+    const purityTotal = Math.max(1, pcs22k + pcs18k + pcs24k);
+    const pct22 = totalPcs > 0 ? Math.round((pcs22k / purityTotal) * 100) : 0;
+    const pct18 = totalPcs > 0 ? Math.round((pcs18k / purityTotal) * 100) : 0;
+    const pct24 = totalPcs > 0 ? Math.round((pcs24k / purityTotal) * 100) : 0;
+
+    setEl('dash-purity-subtitle', `Fineness distribution across ${totalPcs} assayed piece${totalPcs === 1 ? '' : 's'}`);
+    setEl('dash-purity-22k-pct', `${pct22}%`);
+    setEl('dash-purity-22k-pcs', `(${pcs22k} pcs)`);
+    setW('dash-purity-22k-bar', pct22);
+    setEl('dash-purity-18k-pct', `${pct18}%`);
+    setEl('dash-purity-18k-pcs', `(${pcs18k} pcs)`);
+    setW('dash-purity-18k-bar', pct18);
+    setEl('dash-purity-24k-pct', `${pct24}%`);
+    setEl('dash-purity-24k-pcs', `(${pcs24k} pcs)`);
+    setW('dash-purity-24k-bar', pct24);
+  }
+
   function applyAdminMonitorData(counts, rows, outboxFailures) {
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
     setTxt('wf-cnt-total', counts.totalReceived ?? counts.total ?? 0);
@@ -17232,10 +17318,12 @@
     setTxt('wf-cnt-completed', counts.completed ?? 0);
     setTxt('wf-cnt-sync-fail', counts.syncFailures ?? (Array.isArray(outboxFailures) ? outboxFailures.length : 0));
 
+    updateDashboardTelemetry(counts);
+
     const tbody = document.getElementById('admin-wf-table-body');
     if (tbody) {
       if (!rows || rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">No workflow records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 font-medium">No workflow records found.</td></tr>';
       } else {
         tbody.innerHTML = rows.slice(0, 25).map(r => {
           const idRef = r.id || r.workflowId || r.jobDocket || '';
@@ -17244,13 +17332,13 @@
           const stageLabel = r.workflow_status ? r.workflow_status.replace(/_/g, ' ') : getBatchStageLabel(r);
           const badgeHtml = getWorkflowStatusBadgeHtml(r.workflow_status ? r.workflow_status : r);
           return `
-            <tr class="hover:bg-surface-container-low/60">
-              <td class="py-2 px-2 font-semibold text-on-surface">${escapeHtmlStr(cust)}</td>
-              <td class="py-2 px-2 font-mono text-[11px] text-slate-600">${escapeHtmlStr(docket)}</td>
-              <td class="py-2 px-2 text-[11px] font-medium text-slate-700">${escapeHtmlStr(stageLabel)}</td>
-              <td class="py-2 px-2">${badgeHtml}</td>
-              <td class="py-2 px-2 text-right">
-                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="px-2.5 py-1 rounded-md bg-surface-container-low hover:bg-primary-container hover:text-secondary-fixed text-[11px] font-bold border border-surface-container transition-colors cursor-pointer">
+            <tr class="hover:bg-surface-container-low/70 transition-colors">
+              <td class="py-2.5 px-3.5 font-bold text-on-surface">${escapeHtmlStr(cust)}</td>
+              <td class="py-2.5 px-3.5 font-mono text-[11px] text-slate-600">${escapeHtmlStr(docket)}</td>
+              <td class="py-2.5 px-3.5 text-[11px] font-semibold text-slate-700">${escapeHtmlStr(stageLabel)}</td>
+              <td class="py-2.5 px-3.5">${badgeHtml}</td>
+              <td class="py-2.5 px-3.5 text-right">
+                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="px-3 py-1 rounded-lg bg-surface-container-low hover:bg-primary-container hover:text-secondary-fixed text-[11px] font-bold border border-surface-container hover:border-[#c5a059]/40 transition-all cursor-pointer shadow-2xs">
                   7-Stage Timeline
                 </button>
               </td>

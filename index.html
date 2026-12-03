@@ -4,6 +4,7 @@
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
   <title>SSR Bullion Management System | Hallmark & Assay Center</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg"/>
 
   <!-- Google Fonts & Material Symbols -->
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
@@ -243,10 +244,10 @@
     </div>
 
     <!-- Mobile Drawer User Profile Card -->
-    <div class="p-2.5 m-3 rounded-xl bg-inverse-surface/70 border border-inverse-surface/40 hover:bg-inverse-surface transition-all shadow-sm">
+    <div class="p-3 m-3 rounded-2xl bg-[#132540]/85 border border-[#c5a059]/30 hover:bg-[#193052] transition-all shadow-md">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" onclick="closeMobileDrawer(); navigateTo('settings')" title="Sarah Jenkins • Lab Superintendent">
-          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/50 shrink-0 overflow-hidden shadow-sm">
+          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/60 shrink-0 overflow-hidden shadow-sm">
             <img alt="Sarah Jenkins" class="w-full h-full object-cover" onerror="this.style.display='none'" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYIfV4DElZjxFyDFYtrAoxY6kwVl-7DXb8Y9kHhzMvfoOFDXw_jDXwb0HDkGf4le8mCGegmNlmov8dCIoDq_OUaADelsSqVW2jiutf-RZqDzFnj-zlg6TnuolO4uCRSe2Xfbpc_7RBYAUh7ZEJH7LrT-iPH9MJwhgWvhhgitbxctt7W3ES-GDbMHz2lGxHpyjitRM4-TVVFtZ2Utr1NvFna68f_YFrGvpmQT55djs"/>
             <span class="absolute inset-0 flex items-center justify-center font-headline font-bold text-xs text-secondary-fixed">SJ</span>
             <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-slate-900"></span>
@@ -256,7 +257,7 @@
             <span id="mobile-drawer-user-role" class="font-label-sm text-[10.5px] text-[#fed488] truncate leading-tight mt-0.5">SUPER ADMIN • Lab Superintendent</span>
           </div>
         </div>
-        <button onclick="closeMobileDrawer(); signOut();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer" title="Sign Out">
+        <button onclick="closeMobileDrawer(); signOut();" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer" title="Sign Out">
           <span class="material-symbols-outlined text-[18px]">logout</span>
         </button>
       </div>
@@ -358,10 +359,10 @@
     </div>
 
     <!-- Relocated User Profile Feature (Bottom of Sidebar) -->
-    <div class="p-2.5 m-3 rounded-xl bg-inverse-surface/70 border border-inverse-surface/40 hover:bg-inverse-surface transition-all sidebar-bottom-card shadow-sm">
+    <div class="p-3 m-3 rounded-2xl bg-[#132540]/85 border border-[#c5a059]/30 hover:bg-[#193052] transition-all sidebar-bottom-card shadow-md">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" onclick="navigateTo('settings')" title="Sarah Jenkins • Lab Superintendent (Click for Settings)">
-          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/50 shrink-0 overflow-hidden shadow-sm">
+          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/60 shrink-0 overflow-hidden shadow-sm">
             <img alt="Sarah Jenkins" class="w-full h-full object-cover" onerror="this.style.display='none'" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYIfV4DElZjxFyDFYtrAoxY6kwVl-7DXb8Y9kHhzMvfoOFDXw_jDXwb0HDkGf4le8mCGegmNlmov8dCIoDq_OUaADelsSqVW2jiutf-RZqDzFnj-zlg6TnuolO4uCRSe2Xfbpc_7RBYAUh7ZEJH7LrT-iPH9MJwhgWvhhgitbxctt7W3ES-GDbMHz2lGxHpyjitRM4-TVVFtZ2Utr1NvFna68f_YFrGvpmQT55djs"/>
             <span class="absolute inset-0 flex items-center justify-center font-headline font-bold text-xs text-secondary-fixed">SJ</span>
             <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-slate-900"></span>
@@ -371,7 +372,7 @@
             <span id="sidebar-user-role" class="font-label-sm text-[11px] text-[#fed488] truncate leading-tight mt-0.5">SUPER ADMIN • Lab Superintendent</span>
           </div>
         </div>
-        <button onclick="signOut()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 sidebar-text cursor-pointer" title="Sign Out / Lock Terminal">
+        <button onclick="signOut()" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 sidebar-text cursor-pointer" title="Sign Out / Lock Terminal">
           <span class="material-symbols-outlined text-[18px]">logout</span>
         </button>
       </div>
@@ -384,30 +385,29 @@
   <div id="main-wrapper" class="lg:pl-72 flex flex-col min-h-screen w-full">
 
     <!-- UNIFIED HEADER -->
-    <header id="app-header" class="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md z-40 px-4 lg:px-gutter-desktop shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex items-center justify-between gap-4">
-      <div class="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
+    <header id="app-header" class="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md z-40 px-4 lg:px-gutter-desktop shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 sm:gap-3.5 flex-1 min-w-0">
         <!-- Hamburger / Sidebar Toggle Button (Mobile & Tablet) -->
-        <button id="sidebar-toggle-btn" aria-label="Toggle navigation" class="p-2 -ml-1 text-on-surface hover:bg-surface-container-low rounded-lg transition-colors flex items-center justify-center shrink-0">
-          <span class="material-symbols-outlined text-[24px]">menu</span>
+        <button id="sidebar-toggle-btn" aria-label="Toggle navigation" class="p-2 -ml-1 text-on-surface hover:bg-surface-container-low border border-transparent hover:border-surface-container rounded-xl transition-all flex items-center justify-center shrink-0 cursor-pointer">
+          <span class="material-symbols-outlined text-[22px]">menu</span>
         </button>
 
         <!-- Quick Universal Search Input (Increased Length) -->
-        <div class="relative flex items-center cursor-pointer flex-1 max-w-xs sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl" onclick="openGlobalSearch()">
-          <span class="material-symbols-outlined absolute left-3.5 text-outline text-[19px]">search</span>
-          <input class="w-full h-10 pl-10 pr-14 text-body-sm font-body-sm bg-surface-container-low rounded-xl text-on-surface placeholder:text-outline focus:outline-none cursor-pointer border border-transparent hover:border-surface-container-high transition-colors" placeholder="Quick search Job, Lic, Customer..." readonly type="text"/>
-          <kbd class="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 text-[10px] font-data-mono bg-surface-container text-on-surface-variant rounded">⌘K</kbd>
+        <div class="relative flex items-center cursor-pointer flex-1 max-w-xs sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl group" onclick="openGlobalSearch()">
+          <span class="material-symbols-outlined absolute left-3.5 text-slate-400 group-hover:text-secondary transition-colors text-[19px]">search</span>
+          <input class="w-full h-10 pl-10 pr-14 text-body-sm font-body-sm bg-surface-container-low/90 hover:bg-white rounded-xl text-on-surface placeholder:text-slate-400 focus:outline-none cursor-pointer border border-surface-container hover:border-[#c5a059]/50 shadow-2xs transition-all" placeholder="Quick search Job, Lic, Customer..." readonly type="text"/>
+          <kbd class="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 text-[10px] font-data-mono font-semibold bg-white border border-surface-container text-slate-500 rounded-md shadow-2xs">⌘K</kbd>
         </div>
       </div>
 
       <!-- Right Header Controls -->
-      <div class="flex items-center gap-3 shrink-0">
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
         <!-- Relocated Day & Date Feature -->
-        <div class="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-low border border-surface-container text-xs shadow-2xs">
-          <span class="material-symbols-outlined text-secondary text-[16px]">calendar_today</span>
-          <span class="font-body-sm text-body-sm text-on-surface-variant font-medium whitespace-nowrap" id="header-live-date">Live Lab Session</span>
+        <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-low/90 border border-surface-container text-xs shadow-2xs">
+          <span class="material-symbols-outlined text-secondary text-[15px]">calendar_today</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant font-semibold whitespace-nowrap" id="header-live-date">Live Lab Session</span>
         </div>
 
-        <!-- Notifications Trigger (Relocated to far right where Settings was) -->
         <!-- Supabase Cloud Sync Status Indicator (Read-Only) -->
         <div id="supabase-status-pill" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors" title="Running in Local Storage Mode">
           <span id="supabase-status-dot" class="w-2 h-2 rounded-full bg-slate-400 relative"></span>
@@ -416,8 +416,8 @@
         </div>
 
         <!-- Active User Role & Supabase Auth Indicator -->
-        <button id="header-role-indicator" onclick="openAuthProfileModal()" class="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-low border border-surface-container hover:bg-surface-container-high transition-colors shadow-2xs cursor-pointer" title="Role: SUPER ADMIN • Click to switch profile / sign out">
-          <span id="header-role-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-surface-container-lowest"></span>
+        <button id="header-role-indicator" onclick="openAuthProfileModal()" class="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-surface-container hover:border-[#c5a059]/60 hover:bg-surface-container-low transition-all shadow-2xs cursor-pointer" title="Role: SUPER ADMIN • Click to switch profile / sign out">
+          <span id="header-role-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100"></span>
           <div class="flex items-center gap-1.5">
             <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">ROLE:</span>
             <span id="header-role-text" class="text-xs font-black text-slate-900 tracking-wide uppercase">SUPER ADMIN</span>
@@ -425,9 +425,9 @@
           <span class="material-symbols-outlined text-[16px] text-slate-400">arrow_drop_down</span>
         </button>
 
-        <button aria-label="Notifications" onclick="showToast('No critical BIS audit alerts pending for current shift.')" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" title="Shift & Audit Notifications">
-          <span class="material-symbols-outlined text-[22px]">notifications</span>
-          <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary ring-2 ring-surface-container-lowest"></span>
+        <button aria-label="Notifications" onclick="showToast('No critical BIS audit alerts pending for current shift.')" class="relative p-2 rounded-xl bg-surface-container-low/70 border border-surface-container text-on-surface-variant hover:bg-white hover:border-[#c5a059]/50 hover:text-on-surface transition-all cursor-pointer" title="Shift & Audit Notifications">
+          <span class="material-symbols-outlined text-[20px]">notifications</span>
+          <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary ring-2 ring-white"></span>
         </button>
       </div>
     </header>
@@ -490,274 +490,416 @@
                 <!-- ========================================== -->
         <!-- VIEW 1: DASHBOARD                          -->
         <!-- ========================================== -->
-        <section id="view-dashboard" class="page-view flex flex-col w-full pt-space-md">
-          <!-- Metric Summary Cards (5-Column Analytical Bento) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-space-md">
-            <!-- Card 1: Total Received Jobs -->
-            <div class="relative overflow-hidden bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
-              <div class="flex items-start justify-between">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">Total Received</span>
-                  <span class="font-data-mono text-[10px] text-outline">BATCH CYCLE CURRENT</span>
+        <section id="view-dashboard" class="page-view flex flex-col w-full pt-space-md gap-5">
+          <!-- Executive Overview Header Banner -->
+          <div class="ssr-view-header-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[24px]">analytics</span>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[10.5px] font-bold uppercase tracking-wider text-secondary">SSR BULLION COMMAND CENTER</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> LIVE TELEMETRY
+                  </span>
                 </div>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-low text-on-surface-variant">
-                  Normal Flow
+                <h1 class="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight mt-0.5">Laboratory Operations Dashboard</h1>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="navigateTo('assay_center_receive')" class="px-4 py-2 rounded-xl bg-primary-container text-secondary-fixed hover:bg-[#162b4a] border border-[#c5a059]/45 font-bold text-xs tracking-wide transition-all flex items-center gap-1.5 cursor-pointer">
+                <span class="material-symbols-outlined text-[17px] text-[#fed488]">add_circle</span>
+                <span>New Assay Intake</span>
+              </button>
+              <button type="button" onclick="navigateTo('receive')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                <span class="material-symbols-outlined text-[17px] text-secondary">move_to_inbox</span>
+                <span>Receive Batch</span>
+              </button>
+              <button type="button" onclick="navigateTo('records-history')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                <span class="material-symbols-outlined text-[17px] text-slate-600">history_edu</span>
+                <span>Ledger</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Metric Summary Cards (5-Column Analytical Bento) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+            <!-- Card 1: Total Received Jobs -->
+            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-col">
+                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Total Received</span>
+                  <span class="font-data-mono text-[10px] text-outline mt-0.5">BATCH CYCLE CURRENT</span>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-low text-on-primary-fixed-variant border border-surface-container">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live
                 </span>
               </div>
-              <div class="my-space-sm flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface">0 <span class="font-body-md text-body-md text-on-surface-variant font-normal">jobs</span></span>
-                <div class="flex items-center gap-0.5 text-secondary font-data-mono text-label-sm font-semibold">
-                  <span class="material-symbols-outlined text-[16px]">trending_up</span>
-                  <span>0%</span>
+              <div class="my-3 flex items-baseline justify-between">
+                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-total-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
+                <div class="flex items-center gap-0.5 text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full font-data-mono text-[10px] font-bold">
+                  <span class="material-symbols-outlined text-[14px]">trending_up</span>
+                  <span>Active</span>
                 </div>
               </div>
-              <!-- Micro Sparkline -->
               <div class="w-full pt-1 flex items-center justify-between text-outline">
-                <svg class="w-full h-6 text-secondary" fill="none" viewBox="0 0 100 24">
+                <svg class="w-full h-6 text-secondary sparkline-glow" fill="none" viewBox="0 0 100 24">
                   <path d="M0 18 L15 14 L30 19 L45 10 L60 12 L75 4 L90 7 L100 2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                  <path d="M0 18 L15 14 L30 19 L45 10 L60 12 L75 4 L90 7 L100 2 L100 24 L0 24 Z" fill="currentColor" fill-opacity="0.08"></path>
+                  <path d="M0 18 L15 14 L30 19 L45 10 L60 12 L75 4 L90 7 L100 2 L100 24 L0 24 Z" fill="currentColor" fill-opacity="0.1"></path>
                 </svg>
               </div>
             </div>
 
             <!-- Card 2: Pieces Received -->
-            <div class="relative overflow-hidden bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
-              <div class="flex items-start justify-between">
+            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
+              <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col">
-                  <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">Pieces Intake</span>
-                  <span class="font-data-mono text-[10px] text-outline">PHYSICAL UNITS</span>
+                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Pieces Intake</span>
+                  <span class="font-data-mono text-[10px] text-outline mt-0.5">PHYSICAL UNITS</span>
                 </div>
-                <span class="p-1 rounded bg-secondary-container/40 text-on-secondary-container">
-                  <span class="material-symbols-outlined text-[16px] block">toll</span>
+                <span class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-secondary flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">toll</span>
                 </span>
               </div>
-              <div class="my-space-sm">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface">0 <span class="font-body-md text-body-md text-on-surface-variant font-normal">pcs</span></span>
+              <div class="my-3">
+                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-total-pcs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">pcs</span></span>
               </div>
-              <div class="flex items-center justify-between pt-1 text-on-surface-variant font-data-mono text-body-sm">
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary"></span>Gold: <strong class="text-on-surface">0</strong></span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-outline-variant"></span>Ag: <strong class="text-on-surface">0</strong></span>
+              <div class="flex items-center justify-between pt-2 border-t border-surface-container-low text-on-surface-variant font-data-mono text-[11px]">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#c5a059]"></span>Gold: <strong id="dash-kpi-gold-pcs" class="text-on-surface">0</strong></span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Ag: <strong id="dash-kpi-silver-pcs" class="text-on-surface">0</strong></span>
               </div>
             </div>
 
             <!-- Card 3: Pending Deliveries -->
-            <div class="relative overflow-hidden bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
-              <div class="flex items-start justify-between">
+            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
+              <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col">
-                  <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">Pending Delivery</span>
-                  <span class="font-data-mono text-[10px] text-outline">ASSAY / PACKING QUEUE</span>
+                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Pending Delivery</span>
+                  <span class="font-data-mono text-[10px] text-outline mt-0.5">ASSAY / PACKING QUEUE</span>
                 </div>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-low text-on-surface-variant">
-                  <span class="w-1.5 h-1.5 rounded-full bg-outline"></span> 0 Urgent
+                <span class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-700 flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">hourglass_top</span>
                 </span>
               </div>
-              <div class="my-space-sm flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface">0 <span class="font-body-md text-body-md text-on-surface-variant font-normal">jobs</span></span>
-                <span class="font-label-sm text-label-sm text-outline">Awaiting Fire Assay</span>
+              <div class="my-3 flex items-baseline justify-between gap-2">
+                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-pending-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
+                <span class="font-label-sm text-[10.5px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">In Pipeline</span>
               </div>
-              <div class="w-full bg-surface-container-low rounded-full h-1.5 flex overflow-hidden">
-                <div class="bg-error h-full" style="width: 25%"></div>
-                <div class="bg-secondary h-full" style="width: 45%"></div>
-                <div class="bg-primary-container h-full" style="width: 30%"></div>
+              <div class="w-full bg-surface-container-low rounded-full h-2 flex overflow-hidden p-0.5 gap-0.5">
+                <div id="dash-kpi-bar-intake" class="bg-sky-500 h-full rounded-full transition-all duration-300" style="width: 34%"></div>
+                <div id="dash-kpi-bar-assay" class="bg-[#c5a059] h-full rounded-full transition-all duration-300" style="width: 33%"></div>
+                <div id="dash-kpi-bar-dispatch" class="bg-primary-container h-full rounded-full transition-all duration-300" style="width: 33%"></div>
               </div>
             </div>
 
             <!-- Card 4: Completed Deliveries -->
-            <div class="relative overflow-hidden bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
-              <div class="flex items-start justify-between">
+            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
+              <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col">
-                  <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">Dispatched</span>
-                  <span class="font-data-mono text-[10px] text-outline">HUID INSCRIBED</span>
+                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Dispatched</span>
+                  <span class="font-data-mono text-[10px] text-outline mt-0.5">HUID INSCRIBED</span>
                 </div>
-                <span class="p-1 rounded bg-surface-container-low text-on-surface">
-                  <span class="material-symbols-outlined text-[16px] block">verified</span>
+                <span class="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">verified</span>
                 </span>
               </div>
-              <div class="my-space-sm flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface">0 <span class="font-body-md text-body-md text-on-surface-variant font-normal">jobs</span></span>
-                <span class="font-data-mono text-label-sm font-semibold text-secondary">—</span>
+              <div class="my-3 flex items-baseline justify-between">
+                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-dispatched-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
+                <span id="dash-kpi-dispatch-rate" class="font-data-mono text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">0%</span>
               </div>
-              <div class="w-full pt-1 flex items-center justify-between text-on-surface-variant text-body-sm">
-                <span>On-time dispatch rate</span>
-                <span class="font-data-mono text-[11px] text-on-surface font-semibold">Target: 95%</span>
+              <div class="w-full pt-2 border-t border-surface-container-low flex items-center justify-between text-on-surface-variant text-[11px]">
+                <span>Completion rate</span>
+                <span class="font-data-mono text-[11px] text-on-surface font-bold">Target: 95%</span>
               </div>
             </div>
 
             <!-- Card 5: Total Customers -->
-            <div class="relative overflow-hidden bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between sm:col-span-2 lg:col-span-1">
-              <div class="flex items-start justify-between">
+            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between sm:col-span-2 lg:col-span-1 cursor-pointer" onclick="navigateTo('customer-information')" style="--kpi-accent: linear-gradient(90deg, #1e3a5f, #6366f1);">
+              <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col">
-                  <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">Registered Jewellers</span>
-                  <span class="font-data-mono text-[10px] text-outline">BIS AFFILIATED</span>
+                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Registered Jewellers</span>
+                  <span class="font-data-mono text-[10px] text-outline mt-0.5">BIS AFFILIATED</span>
                 </div>
-                <span class="p-1 rounded bg-surface-container-low text-on-surface">
-                  <span class="material-symbols-outlined text-[16px] block">storefront</span>
+                <span class="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-700 flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">storefront</span>
                 </span>
               </div>
-              <div class="my-space-sm flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface">0 <span class="font-body-md text-body-md text-on-surface-variant font-normal">clients</span></span>
-                <span class="font-data-mono text-label-sm font-semibold text-secondary">Live</span>
+              <div class="my-3 flex items-baseline justify-between">
+                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-clients">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">clients</span></span>
+                <span class="font-data-mono text-[10.5px] font-bold text-secondary bg-amber-50/80 border border-amber-200/70 px-2 py-0.5 rounded-full">Directory →</span>
               </div>
-              <div class="w-full pt-1 flex items-center justify-between text-on-surface-variant text-body-sm">
-                <span class="truncate">Active in last 48h</span>
-                <span class="font-data-mono text-[11px] text-on-surface font-semibold">0 Jewellers</span>
+              <div class="w-full pt-2 border-t border-surface-container-low flex items-center justify-between text-on-surface-variant text-[11px]">
+                <span class="truncate">With active batches</span>
+                <span id="dash-kpi-clients-active" class="font-data-mono text-[11px] text-on-surface font-bold">0 Jewellers</span>
               </div>
             </div>
           </div>
 
-          <!-- Operations & Analytics Section -->
-          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-lg mt-space-lg items-start">
+          <!-- Operations & Analytics Section (Balanced 3-Column Bento) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
             <!-- Widget 1: Assay Purity Breakdown -->
-            <div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
-                <div class="flex items-center justify-between pb-space-sm">
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[20px] text-secondary">pie_chart</span>
-                    <h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface">Assay Purity Breakdown</h3>
+            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-secondary flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[18px]">pie_chart</span>
+                    </div>
+                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Assay Purity Breakdown</h3>
                   </div>
-                  <span class="font-data-mono text-[11px] text-on-surface-variant">Today's Intake</span>
+                  <span class="font-data-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-surface-container-low text-on-surface-variant">Live Mix</span>
                 </div>
-                <p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md">Fineness distribution across 0 assayed pieces</p>
-                <div class="flex flex-col gap-space-md font-data-mono">
-                  <div class="flex flex-col gap-1">
-                    <div class="flex items-center justify-between text-body-sm">
+                <p id="dash-purity-subtitle" class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Fineness distribution across 0 assayed pieces</p>
+                <div class="flex flex-col gap-3.5 font-data-mono">
+                  <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between text-xs">
                       <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 rounded bg-secondary"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-[#b6892e]"></span>
                         <span class="font-bold text-on-surface">22K 916 Gold</span>
-                        <span class="text-[11px] text-outline font-normal">(Crown Std)</span>
+                        <span class="text-[10.5px] text-outline font-normal">(Crown Std)</span>
                       </div>
-                      <span class="font-bold text-on-surface">0% <span class="text-outline font-normal">(0 pcs)</span></span>
+                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-22k-pct">0%</span> <span id="dash-purity-22k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
                     </div>
                     <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div class="bg-secondary h-full rounded-full" style="width: 0%"></div>
+                      <div id="dash-purity-22k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #9d7524, #fed488);"></div>
                     </div>
                   </div>
-                  <div class="flex flex-col gap-1">
-                    <div class="flex items-center justify-between text-body-sm">
+                  <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between text-xs">
                       <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 rounded bg-secondary-fixed"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-[#fed488] border border-amber-400"></span>
                         <span class="font-bold text-on-surface">18K 750 Gold</span>
-                        <span class="text-[11px] text-outline font-normal">(Studded)</span>
+                        <span class="text-[10.5px] text-outline font-normal">(Studded)</span>
                       </div>
-                      <span class="font-bold text-on-surface">0% <span class="text-outline font-normal">(0 pcs)</span></span>
+                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-18k-pct">0%</span> <span id="dash-purity-18k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
                     </div>
                     <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div class="bg-secondary-fixed h-full rounded-full" style="width: 0%"></div>
+                      <div id="dash-purity-18k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #d97706, #fde68a);"></div>
                     </div>
                   </div>
-                  <div class="flex flex-col gap-1">
-                    <div class="flex items-center justify-between text-body-sm">
+                  <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between text-xs">
                       <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 rounded bg-primary-container"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-primary-container"></span>
                         <span class="font-bold text-on-surface">24K 999 Fine</span>
-                        <span class="text-[11px] text-outline font-normal">(Bullion Bar)</span>
+                        <span class="text-[10.5px] text-outline font-normal">(Bullion Bar)</span>
                       </div>
-                      <span class="font-bold text-on-surface">0% <span class="text-outline font-normal">(0 pcs)</span></span>
+                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-24k-pct">0%</span> <span id="dash-purity-24k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
                     </div>
                     <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div class="bg-primary-container h-full rounded-full" style="width: 0%"></div>
+                      <div id="dash-purity-24k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #0e1c2f, #2b4c77);"></div>
                     </div>
                   </div>
                 </div>
-                <div class="mt-space-md pt-space-sm bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+              </div>
+              <div class="mt-4 pt-3 border-t border-surface-container-low">
+                <div class="bg-surface-container-low/90 px-3 py-2 rounded-xl flex items-center justify-between border border-surface-container">
                   <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-[16px] text-secondary">gavel</span>
-                    <span class="font-label-sm text-label-sm text-on-surface font-semibold">XRF Spectral Drift</span>
+                    <span class="font-label-sm text-xs text-on-surface font-semibold">XRF Spectral Drift</span>
                   </div>
                   <span class="font-data-mono text-[11px] text-secondary font-bold">&lt; 0.002% Δ</span>
                 </div>
               </div>
             </div>
 
-            <!-- CENTRAL ADMINISTRATIVE WORKFLOW MONITOR (7-STAGE CROSS-PROJECT TRACKING) -->
-            <div id="admin-workflow-monitor-panel" class="mt-6 bg-surface-container-lowest rounded-2xl border border-surface-container shadow-xs p-5 space-y-4">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-3">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-9 h-9 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center">
-                    <span class="material-symbols-outlined text-[20px]">monitoring</span>
+            <!-- Widget 2: Custody Pipeline Throughput -->
+            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-700 flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[18px]">lan</span>
+                    </div>
+                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Custody Pipeline Pulse</h3>
                   </div>
-                  <div>
-                    <h3 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Central Administrative Workflow Monitor</h3>
-                    <p class="text-[11px] text-on-surface-variant">7-Stage Cross-Project Custody, Status &amp; Sync Outbox Telemetry</p>
-                  </div>
+                  <span class="font-data-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">7-Stage Flow</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <input id="admin-wf-search" type="text" oninput="renderAdminWorkflowMonitor()" placeholder="Search customer / docket..." class="h-8 px-3 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface focus:outline-none focus:border-primary" />
-                  <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="h-8 px-3 rounded-lg bg-primary-container text-secondary-fixed text-xs font-bold flex items-center gap-1 hover:bg-slate-800 transition-colors cursor-pointer">
-                    <span class="material-symbols-outlined text-[15px]">refresh</span>
-                    <span>Refresh</span>
+                <p class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Active lot progression across hallmarking stations</p>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button type="button" onclick="navigateTo('assay_center_receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
+                    <div class="text-[10px] font-bold uppercase text-sky-800 tracking-wider">1. Intake / Img</div>
+                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-intake">0</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('center_image_receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
+                    <div class="text-[10px] font-bold uppercase text-teal-800 tracking-wider">2. Img Verified</div>
+                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-center-img">0</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
+                    <div class="text-[10px] font-bold uppercase text-indigo-800 tracking-wider">3. Batch &amp; Tag</div>
+                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-tags">0</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('delivery')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
+                    <div class="text-[10px] font-bold uppercase text-emerald-800 tracking-wider">4. Bill &amp; Dispatch</div>
+                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-dispatch">0</div>
                   </button>
                 </div>
               </div>
-
-              <!-- 10 Stage & Sync Counts -->
-              <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 text-center">
-                <div class="p-2.5 rounded-xl bg-surface-container-low border border-surface-container">
-                  <div class="text-[10px] font-bold text-slate-500 uppercase">Total Received</div>
-                  <div id="wf-cnt-total" class="text-lg font-black text-slate-900 font-mono mt-0.5">0</div>
+              <div class="mt-4 pt-3 border-t border-surface-container-low">
+                <div class="bg-primary-container text-white px-3 py-2 rounded-xl flex items-center justify-between border border-[#c5a059]/30">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[16px] text-[#fed488]">scale</span>
+                    <span class="text-xs font-semibold text-slate-200">Active Gross Mass</span>
+                  </div>
+                  <span id="dash-total-mass-g" class="font-data-mono text-xs font-bold text-[#ffdea5]">0.000 g</span>
                 </div>
-                <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
-                  <div class="text-[10px] font-bold text-sky-800 uppercase">Pending Img</div>
-                  <div id="wf-cnt-pending-img" class="text-lg font-black text-sky-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200">
-                  <div class="text-[10px] font-bold text-teal-800 uppercase">Img Verified</div>
-                  <div id="wf-cnt-img-verified" class="text-lg font-black text-teal-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200">
-                  <div class="text-[10px] font-bold text-cyan-800 uppercase">Batches</div>
-                  <div id="wf-cnt-batches" class="text-lg font-black text-cyan-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <div class="text-[10px] font-bold text-indigo-800 uppercase">Tags Gen</div>
-                  <div id="wf-cnt-tags" class="text-lg font-black text-indigo-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-violet-50 border border-violet-200">
-                  <div class="text-[10px] font-bold text-violet-800 uppercase">Bills Gen</div>
-                  <div id="wf-cnt-bills" class="text-lg font-black text-violet-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-orange-50 border border-orange-200">
-                  <div class="text-[10px] font-bold text-orange-800 uppercase">Pending Deliv</div>
-                  <div id="wf-cnt-pending-deliv" class="text-lg font-black text-orange-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                  <div class="text-[10px] font-bold text-amber-800 uppercase">Deliv Verif</div>
-                  <div id="wf-cnt-deliv-verified" class="text-lg font-black text-amber-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div class="text-[10px] font-bold text-emerald-800 uppercase">Completed</div>
-                  <div id="wf-cnt-completed" class="text-lg font-black text-emerald-900 font-mono mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
-                  <div class="text-[10px] font-bold text-rose-800 uppercase">Sync Failures</div>
-                  <div id="wf-cnt-sync-fail" class="text-lg font-black text-rose-900 font-mono mt-0.5">0</div>
-                </div>
-              </div>
-
-              <!-- Workflow Rows -->
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr class="border-b border-surface-container text-[10px] uppercase tracking-wider text-slate-500">
-                      <th class="py-2 px-2">Customer</th>
-                      <th class="py-2 px-2">Docket / Ref</th>
-                      <th class="py-2 px-2">Current Stage</th>
-                      <th class="py-2 px-2">Status</th>
-                      <th class="py-2 px-2 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="admin-wf-table-body" class="divide-y divide-surface-container/60"></tbody>
-                </table>
-              </div>
-
-              <!-- Outbox Sync Failures Section -->
-              <div id="admin-wf-outbox-container" class="hidden pt-2 border-t border-surface-container">
-                <div class="text-[11px] font-bold uppercase text-rose-800 mb-2 flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-[15px]">sync_problem</span>
-                  <span>Pending / Failed Cross-Project Sync Outbox</span>
-                </div>
-                <div id="admin-wf-outbox-list" class="space-y-1.5"></div>
               </div>
             </div>
+
+            <!-- Widget 3: Quick Operations & Shortcuts -->
+            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between md:col-span-2 xl:col-span-1">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[18px]">bolt</span>
+                    </div>
+                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Station Quick Launch</h3>
+                  </div>
+                  <span class="font-data-mono text-[10px] font-bold text-secondary uppercase">AHC-88492</span>
+                </div>
+                <p class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Jump directly to primary laboratory terminals</p>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button type="button" onclick="navigateTo('assay_center_receive')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
+                    <div class="flex items-center justify-between">
+                      <span class="material-symbols-outlined text-[20px] text-primary-container group-hover:text-secondary transition-colors">photo_camera_front</span>
+                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+                    </div>
+                    <div class="text-xs font-bold text-on-surface mt-2">Counter Intake</div>
+                    <div class="text-[10px] text-on-surface-variant">Capture &amp; register</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('tag-generation')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
+                    <div class="flex items-center justify-between">
+                      <span class="material-symbols-outlined text-[20px] text-secondary">qr_code_2</span>
+                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+                    </div>
+                    <div class="text-xs font-bold text-on-surface mt-2">Tag &amp; HUID</div>
+                    <div class="text-[10px] text-on-surface-variant">Thermal &amp; 1200 DPI</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('bill-generation')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
+                    <div class="flex items-center justify-between">
+                      <span class="material-symbols-outlined text-[20px] text-emerald-700">receipt_long</span>
+                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+                    </div>
+                    <div class="text-xs font-bold text-on-surface mt-2">Tax Invoicing</div>
+                    <div class="text-[10px] text-on-surface-variant">CGST / SGST billing</div>
+                  </button>
+                  <button type="button" onclick="navigateTo('delivery-assay')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
+                    <div class="flex items-center justify-between">
+                      <span class="material-symbols-outlined text-[20px] text-indigo-700">verified_user</span>
+                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+                    </div>
+                    <div class="text-xs font-bold text-on-surface mt-2">Assay Release</div>
+                    <div class="text-[10px] text-on-surface-variant">Final handover scan</div>
+                  </button>
+                </div>
+              </div>
+              <div class="mt-4 pt-3 border-t border-surface-container-low">
+                <div class="bg-emerald-50/80 border border-emerald-200 px-3 py-2 rounded-xl flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span class="text-xs font-semibold text-emerald-900">IS 1417:2019 Compliance</span>
+                  </div>
+                  <span class="font-data-mono text-[11px] font-bold text-emerald-800">VERIFIED</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CENTRAL ADMINISTRATIVE WORKFLOW MONITOR (7-STAGE CROSS-PROJECT TRACKING) -->
+          <div id="admin-workflow-monitor-panel" class="bg-surface-container-lowest rounded-2xl p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-4">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 flex items-center justify-center shadow-xs shrink-0">
+                  <span class="material-symbols-outlined text-[21px]">monitoring</span>
+                </div>
+                <div>
+                  <h3 class="font-headline font-bold text-sm sm:text-base text-on-surface uppercase tracking-wide">Central Administrative Workflow Monitor</h3>
+                  <p class="text-[11px] text-on-surface-variant font-medium">7-Stage Cross-Project Custody, Status &amp; Sync Outbox Telemetry</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="relative flex-1 sm:w-64">
+                  <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px] pointer-events-none">search</span>
+                  <input id="admin-wf-search" type="text" oninput="renderAdminWorkflowMonitor()" placeholder="Search customer / docket..." class="w-full h-9 pl-8 pr-3 rounded-xl bg-surface-container-low border border-surface-container text-xs text-on-surface focus:outline-none focus:border-[#c5a059]" />
+                </div>
+                <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="h-9 px-3.5 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 text-xs font-bold flex items-center gap-1.5 hover:bg-[#162b4a] transition-all cursor-pointer shrink-0">
+                  <span class="material-symbols-outlined text-[16px] text-[#fed488]">refresh</span>
+                  <span>Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 10 Stage & Sync Counts -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5 text-center">
+              <div class="ssr-stage-tile p-3 rounded-xl bg-surface-container-low border border-surface-container">
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Total Received</div>
+                <div id="wf-cnt-total" class="text-xl font-black text-slate-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-sky-50/90 border border-sky-200">
+                <div class="text-[10px] font-bold text-sky-800 uppercase tracking-wide">Pending Img</div>
+                <div id="wf-cnt-pending-img" class="text-xl font-black text-sky-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-teal-50/90 border border-teal-200">
+                <div class="text-[10px] font-bold text-teal-800 uppercase tracking-wide">Img Verified</div>
+                <div id="wf-cnt-img-verified" class="text-xl font-black text-teal-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-cyan-50/90 border border-cyan-200">
+                <div class="text-[10px] font-bold text-cyan-800 uppercase tracking-wide">Batches</div>
+                <div id="wf-cnt-batches" class="text-xl font-black text-cyan-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-indigo-50/90 border border-indigo-200">
+                <div class="text-[10px] font-bold text-indigo-800 uppercase tracking-wide">Tags Gen</div>
+                <div id="wf-cnt-tags" class="text-xl font-black text-indigo-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-violet-50/90 border border-violet-200">
+                <div class="text-[10px] font-bold text-violet-800 uppercase tracking-wide">Bills Gen</div>
+                <div id="wf-cnt-bills" class="text-xl font-black text-violet-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-orange-50/90 border border-orange-200">
+                <div class="text-[10px] font-bold text-orange-800 uppercase tracking-wide">Pending Deliv</div>
+                <div id="wf-cnt-pending-deliv" class="text-xl font-black text-orange-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-amber-50/90 border border-amber-200">
+                <div class="text-[10px] font-bold text-amber-800 uppercase tracking-wide">Deliv Verif</div>
+                <div id="wf-cnt-deliv-verified" class="text-xl font-black text-amber-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-emerald-50/90 border border-emerald-200">
+                <div class="text-[10px] font-bold text-emerald-800 uppercase tracking-wide">Completed</div>
+                <div id="wf-cnt-completed" class="text-xl font-black text-emerald-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+              <div class="ssr-stage-tile p-3 rounded-xl bg-rose-50/90 border border-rose-200">
+                <div class="text-[10px] font-bold text-rose-800 uppercase tracking-wide">Sync Failures</div>
+                <div id="wf-cnt-sync-fail" class="text-xl font-black text-rose-900 font-mono mt-1 tabular-nums">0</div>
+              </div>
+            </div>
+
+            <!-- Workflow Rows -->
+            <div class="overflow-x-auto rounded-xl border border-surface-container">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-surface-container text-[10.5px] uppercase tracking-wider text-slate-600 font-bold">
+                    <th class="py-3 px-3.5">Customer</th>
+                    <th class="py-3 px-3.5">Docket / Ref</th>
+                    <th class="py-3 px-3.5">Current Stage</th>
+                    <th class="py-3 px-3.5">Status</th>
+                    <th class="py-3 px-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-wf-table-body" class="divide-y divide-surface-container/60 bg-white"></tbody>
+              </table>
+            </div>
+
+            <!-- Outbox Sync Failures Section -->
+            <div id="admin-wf-outbox-container" class="hidden pt-2 border-t border-surface-container">
+              <div class="text-[11px] font-bold uppercase text-rose-800 mb-2 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px]">sync_problem</span>
+                <span>Pending / Failed Cross-Project Sync Outbox</span>
+              </div>
+              <div id="admin-wf-outbox-list" class="space-y-1.5"></div>
+            </div>
+          </div>
         </section>
 
         <!-- CUSTOMER 7-STAGE WORKFLOW TIMELINE MODAL -->
@@ -1151,20 +1293,20 @@
         <!-- ========================================== -->
         <!-- VIEW 2: RECEIVE BATCH (STEP 2)             -->
         <!-- ========================================== -->
-        <section id="view-receive" class="page-view hidden flex flex-col w-full">
+        <section id="view-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Page Header & Operational Status Bar -->
-          <div class="flex flex-col gap-1 py-space-md border-b border-surface-container mb-4">
+          <div class="ssr-view-header-card flex flex-col gap-1 mb-5">
             <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
               <span>LABORATORY OPERATIONS</span>
               <span class="text-outline">/</span>
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
                 STEP 2: RECEIVE BATCH
               </span>
             </div>
-            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mt-1">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mt-1.5">
               <div class="flex items-center gap-3 shrink-0">
-                <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary-container text-secondary-fixed shadow-sm border border-secondary-fixed/20 shrink-0">
+                <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed shadow-sm border border-[#c5a059]/40 shrink-0">
                   <span class="material-symbols-outlined text-[22px]">assignment_add</span>
                 </div>
                 <div>
@@ -1867,20 +2009,25 @@
         <!-- ========================================== -->
         <!-- VIEW: ASSAY CENTER RECEIVE (STAGE 1 - USER A) -->
         <!-- ========================================== -->
-        <section id="view-assay-center-receive" class="page-view hidden flex flex-col w-full">
+        <section id="view-assay-center-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md border-b border-surface-container mb-6">
-            <div class="flex flex-col">
-              <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                <span>LABORATORY OPERATIONS</span>
-                <span class="text-outline">/</span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                  STEP 1: ASSAY CENTER RECEIVE
-                </span>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">photo_camera_front</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">ASSAY CENTER RECEIVE & PIECE INTAKE</h1>
-              <span class="text-xs text-on-surface-variant font-medium">USER A INTAKE WORKSTATION • COUNTER INTAKE REGISTRATION & DIRECT CAMERA PHOTO CAPTURE</span>
+              <div class="flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                  <span>LABORATORY OPERATIONS</span>
+                  <span class="text-outline">/</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
+                    STEP 1: ASSAY CENTER RECEIVE
+                  </span>
+                </div>
+                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">ASSAY CENTER RECEIVE &amp; PIECE INTAKE</h1>
+                <span class="text-xs text-on-surface-variant font-medium">USER A INTAKE WORKSTATION • COUNTER INTAKE REGISTRATION &amp; DIRECT CAMERA PHOTO CAPTURE</span>
+              </div>
             </div>
           </div>
 
@@ -2379,24 +2526,32 @@
         <!-- ========================================== -->
         <!-- VIEW: CENTER IMAGE RECEIVE (STAGE 2 - USER B) -->
         <!-- ========================================== -->
-        <section id="view-center-image-receive" class="page-view hidden flex flex-col w-full">
+        <section id="view-center-image-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md border-b border-surface-container mb-6">
-            <div class="flex flex-col">
-              <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                <span>LABORATORY OPERATIONS</span>
-                <span class="text-outline">/</span>
-                <span class="text-primary font-bold">STAGE 2: CENTER IMAGE RECEIVE</span>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">photo_library</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">WORKSTATION RECEIPT & VISUAL AI ARTICLE RECOGNITION</h1>
-              <span class="text-xs text-on-surface-variant font-medium">USER B WORKSTATION • ROTATION, ANGLE & LIGHTING-INVARIANT VISUAL AI MATCHING AGAINST USER A BASELINE</span>
+              <div class="flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                  <span>LABORATORY OPERATIONS</span>
+                  <span class="text-outline">/</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
+                    STAGE 2: CENTER IMAGE RECEIVE
+                  </span>
+                </div>
+                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">WORKSTATION RECEIPT &amp; VISUAL AI ARTICLE RECOGNITION</h1>
+                <span class="text-xs text-on-surface-variant font-medium">USER B WORKSTATION • ROTATION, ANGLE &amp; LIGHTING-INVARIANT VISUAL AI MATCHING AGAINST USER A BASELINE</span>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
               <button
                 id="btn-center-img-match-all"
                 type="button"
                 onclick="simulateCenterImageReceiveAllDemo()"
-                class="px-4 py-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container border border-surface-container text-slate-800 font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                class="px-4 py-2.5 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-slate-800 font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
                 title="Rapid Demo: AI match all remaining pieces"
               >
                 <span class="material-symbols-outlined text-[18px] text-amber-500">auto_awesome</span>
@@ -2407,7 +2562,7 @@
                 type="button"
                 onclick="completeCenterImageReceiveSubmission()"
                 disabled
-                class="px-5 py-2.5 rounded-lg bg-slate-300 text-slate-500 font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center gap-2 cursor-not-allowed border border-transparent"
+                class="px-5 py-2.5 rounded-xl bg-slate-300 text-slate-500 font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center gap-2 cursor-not-allowed border border-transparent"
               >
                 <span class="material-symbols-outlined text-[18px]">verified_user</span>
                 <span>COMPLETE CENTER RECEIPT</span>
@@ -2417,24 +2572,24 @@
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs">
+            <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">CENTER WORKSTATION BATCHES</span>
-              <div class="text-2xl font-black text-slate-900 mt-1 font-mono" id="center-img-stat-total">0 BATCHES</div>
+              <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="center-img-stat-total">0 BATCHES</div>
               <span class="text-[10px] text-slate-500 font-medium mt-0.5 block">TOTAL REGISTERED BATCHES</span>
             </div>
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs">
+            <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
               <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AWAITING AI MATCH</span>
-              <div class="text-2xl font-black text-amber-600 mt-1 font-mono" id="center-img-stat-pending">0 BATCHES</div>
+              <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="center-img-stat-pending">0 BATCHES</div>
               <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">STAGE 2 VERIFICATION QUEUE</span>
             </div>
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs">
+            <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AI MATCH CONFIRMED</span>
-              <div class="text-2xl font-black text-emerald-600 mt-1 font-mono" id="center-img-stat-matched">0 BATCHES</div>
-              <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">VERIFIED & TRANSIT-READY</span>
+              <div class="text-2xl font-black text-emerald-600 mt-1 font-mono tabular-nums" id="center-img-stat-matched">0 BATCHES</div>
+              <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">VERIFIED &amp; TRANSIT-READY</span>
             </div>
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs">
+            <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
               <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">SUPERVISOR OVERRIDES</span>
-              <div class="text-2xl font-black text-purple-600 mt-1 font-mono" id="center-img-stat-overrides">0 OVERRIDES</div>
+              <div class="text-2xl font-black text-purple-600 mt-1 font-mono tabular-nums" id="center-img-stat-overrides">0 OVERRIDES</div>
               <span class="text-[10px] text-purple-600 font-bold mt-0.5 block">LOGGED WITH AUDIT TRAIL</span>
             </div>
           </div>
@@ -2716,20 +2871,25 @@
         <!-- ========================================== -->
         <!-- VIEW 3: TAG GENERATION (STEP 3)            -->
         <!-- ========================================== -->
-        <section id="view-tag-generation" class="page-view hidden flex flex-col w-full">
+        <section id="view-tag-generation" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md">
-            <div class="flex flex-col">
-              <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                <span>LABORATORY OPERATIONS</span>
-                <span class="text-outline">/</span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                  STEP 3: TAG GENERATION
-                </span>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-5">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">label</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">TAG GENERATION & BARCODE PRINTING</h1>
-              <span class="text-xs text-on-surface-variant">GENERATE BIS HUID BARCODES, BUTTERFLY TAGS & POUCH LABELS FOR RECEIVED BATCHES</span>
+              <div class="flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                  <span>LABORATORY OPERATIONS</span>
+                  <span class="text-outline">/</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
+                    STEP 3: TAG GENERATION
+                  </span>
+                </div>
+                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">TAG GENERATION &amp; BARCODE PRINTING</h1>
+                <span class="text-xs text-on-surface-variant">GENERATE BIS HUID BARCODES, BUTTERFLY TAGS &amp; POUCH LABELS FOR RECEIVED BATCHES</span>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button id="btn-export-tag-img-top" onclick="exportTagImages1200Dpi()" disabled="true" class="btn-print-disabled px-3.5 py-2.5 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-xs tracking-wider shadow-2xs transition-all flex items-center gap-1.5" type="button" title="Export 1200 DPI Ultra-HD lossless PNG tag image">
@@ -3237,29 +3397,35 @@
         <!-- ========================================== -->
         <!-- VIEW 3: CUSTOMER INFORMATION               -->
         <!-- ========================================== -->
-        <section id="view-customer-information" class="page-view hidden flex flex-col w-full">
+        <section id="view-customer-information" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md">
-            <div class="flex flex-col">
-              <h1 class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight">Customer Information</h1>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-5">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">storefront</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="text-[10.5px] font-bold uppercase tracking-wider text-secondary">BIS JEWELLER DIRECTORY</span>
+                <h1 class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight">Customer Information</h1>
+              </div>
             </div>
           </div>
 
           <!-- Metric Visual Bento Grid -->
           <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter my-space-sm">
             <!-- Registered Jeweller Network -->
-            <div class="md:col-span-4 bg-surface-container-lowest rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between">
+            <div class="ssr-kpi-card md:col-span-4 bg-surface-container-lowest rounded-2xl p-space-md relative overflow-hidden flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div class="flex items-start justify-between">
                 <div>
                   <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-medium">Registered Jeweller Network</span>
                   <div class="flex items-baseline gap-2 mt-1">
-                    <span class="font-display-lg text-3xl font-bold text-on-surface tracking-tight">0</span>
+                    <span class="font-display-lg text-3xl font-bold text-on-surface tracking-tight tabular-nums">0</span>
                     <span class="font-label-md text-label-md text-secondary font-semibold">Active Clients</span>
                   </div>
                 </div>
-                <span class="p-2.5 rounded-lg bg-surface-container-low text-secondary material-symbols-outlined text-[24px]">corporate_fare</span>
+                <span class="p-2.5 rounded-xl bg-surface-container-low text-secondary material-symbols-outlined text-[24px] border border-surface-container">corporate_fare</span>
               </div>
-              <div class="mt-4 pt-3 bg-surface-container-low/60 -mx-space-md -mb-space-md p-space-md flex items-center justify-between">
+              <div class="mt-4 pt-3 bg-surface-container-low/60 -mx-space-md -mb-space-md p-space-md flex items-center justify-between border-t border-surface-container-low">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full bg-secondary-fixed-dim"></span>
                   <span class="font-data-mono text-[12px] text-on-surface-variant">0 Pending BIS Verification</span>
@@ -3269,7 +3435,7 @@
             </div>
 
             <!-- Add New Customer Card -->
-            <div onclick="toggleCustomerDrawer(true)" class="md:col-span-4 bg-surface-container-lowest hover:bg-surface-container-low/50 border border-transparent hover:border-secondary/30 rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between cursor-pointer transition-all group">
+            <div onclick="toggleCustomerDrawer(true)" class="ssr-kpi-card ssr-interactive-card md:col-span-4 bg-surface-container-lowest rounded-2xl p-space-md relative overflow-hidden flex flex-col justify-between cursor-pointer group" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
               <div class="flex items-start justify-between">
                 <div>
                   <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-medium">Client Onboarding</span>
@@ -3278,11 +3444,11 @@
                     <span class="font-label-md text-label-md text-secondary font-semibold">+ Register</span>
                   </div>
                 </div>
-                <div class="p-2.5 rounded-lg bg-primary-container text-secondary-fixed group-hover:scale-105 transition-transform flex items-center justify-center">
+                <div class="p-2.5 rounded-xl bg-primary-container text-secondary-fixed group-hover:scale-105 transition-transform flex items-center justify-center border border-[#c5a059]/40">
                   <span class="material-symbols-outlined text-[24px]">person_add</span>
                 </div>
               </div>
-              <div class="mt-4 pt-3 bg-surface-container-low/60 -mx-space-md -mb-space-md p-space-md flex items-center justify-between">
+              <div class="mt-4 pt-3 bg-surface-container-low/60 -mx-space-md -mb-space-md p-space-md flex items-center justify-between border-t border-surface-container-low">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full bg-secondary"></span>
                   <span class="font-data-mono text-[12px] text-on-surface-variant">New Jeweller Entry</span>
@@ -3292,7 +3458,7 @@
             </div>
 
             <!-- Edit Existing Customer Card -->
-            <div onclick="openEditCustomerModal()" class="md:col-span-4 bg-surface-container-lowest hover:bg-surface-container-low/50 border border-transparent hover:border-secondary/30 rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between cursor-pointer transition-all group">
+            <div onclick="openEditCustomerModal()" class="ssr-kpi-card ssr-interactive-card md:col-span-4 bg-surface-container-lowest rounded-2xl p-space-md relative overflow-hidden flex flex-col justify-between cursor-pointer group" style="--kpi-accent: linear-gradient(90deg, #1e3a5f, #6366f1);">
               <div class="flex items-start justify-between">
                 <div>
                   <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-medium">Record Maintenance</span>
@@ -3450,32 +3616,32 @@
         <!-- ========================================== -->
         <!-- VIEW 4: BILL GENERATION (STEP 4)           -->
         <!-- ========================================== -->
-        <section id="view-bill-generation" class="page-view hidden flex flex-col w-full">
+        <section id="view-bill-generation" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Operational Banner -->
-          <div class="flex flex-wrap items-center justify-between gap-4 py-4 px-1">
-            <div class="flex items-center gap-3">
-              <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary-container text-secondary-fixed shadow-sm">
+          <div class="ssr-view-header-card flex flex-wrap items-center justify-between gap-4 mb-5">
+            <div class="flex items-center gap-3.5">
+              <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed shadow-sm border border-[#c5a059]/40 shrink-0">
                 <span class="material-symbols-outlined text-[24px]">receipt_long</span>
               </div>
               <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-headline-sm text-headline-sm font-bold text-on-surface">Tax Invoice & Settlement Center</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-headline-sm text-lg font-bold text-on-surface">Tax Invoice &amp; Settlement Center</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
                     STEP 4: BILL GENERATION
                   </span>
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-secondary-container/60 text-on-secondary-container">BIS Compliant IS 1417</span>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-secondary-container/70 text-on-secondary-container border border-amber-300/60">BIS Compliant IS 1417</span>
                 </div>
-                <p class="font-body-sm text-body-sm text-on-surface-variant">Generate statutory invoices, calculate CGST/SGST, and bind cryptographically verifiable HUID certificates.</p>
+                <p class="font-body-sm text-xs text-on-surface-variant mt-0.5">Generate statutory invoices, calculate CGST/SGST, and bind cryptographically verifiable HUID certificates.</p>
               </div>
             </div>
-            <div class="flex items-center gap-3">
-              <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant font-data-mono text-data-mono">
+            <div class="flex items-center gap-2.5">
+              <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container-low border border-surface-container text-on-surface-variant font-data-mono text-xs">
                 <span class="w-2 h-2 rounded-full bg-secondary"></span>
                 <span>Series: FY24-25 / GSTN State: 27 (MH)</span>
               </div>
-              <button onclick="navigateTo('records-history', {tab: 'invoices'})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors shadow-sm">
-                <span class="material-symbols-outlined text-[18px]">history</span>
+              <button onclick="navigateTo('records-history', {tab: 'invoices'})" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[18px] text-secondary">history</span>
                 <span>Recent Bills</span>
               </button>
             </div>
@@ -3909,23 +4075,28 @@
         <!-- ========================================== -->
         <!-- VIEW 5: DELIVERY (STEP 5)                  -->
         <!-- ========================================== -->
-        <section id="view-delivery" class="page-view hidden flex flex-col w-full">
+        <section id="view-delivery" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md">
-            <div class="flex flex-col">
-              <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                <span>LABORATORY OPERATIONS</span>
-                <span class="text-outline">/</span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                  STEP 5: DELIVERY
-                </span>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">local_shipping</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY & DISPATCH HANDOVER</h1>
-              <span class="text-xs text-on-surface-variant">GENERATE DELIVERY GATE PASSES, VERIFY RECIPIENT IDENTITY & COMPLETE CUSTODY RELEASE</span>
+              <div class="flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                  <span>LABORATORY OPERATIONS</span>
+                  <span class="text-outline">/</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
+                    STEP 5: DELIVERY
+                  </span>
+                </div>
+                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY &amp; DISPATCH HANDOVER</h1>
+                <span class="text-xs text-on-surface-variant">GENERATE DELIVERY GATE PASSES, VERIFY RECIPIENT IDENTITY &amp; COMPLETE CUSTODY RELEASE</span>
+              </div>
             </div>
             <div class="flex items-center gap-2.5">
-              <button onclick="printCurrentDeliveryGatePass()" class="px-5 py-2.5 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-slate-800 border border-[#c5a059]/40 transition-all flex items-center gap-2 cursor-pointer" type="button">
+              <button onclick="printCurrentDeliveryGatePass()" class="px-5 py-2.5 rounded-xl bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-[#162b4a] border border-[#c5a059]/45 transition-all flex items-center gap-2 cursor-pointer" type="button">
                 <span class="material-symbols-outlined text-[18px] text-amber-400">print</span>
                 <span>PRINT GATE PASS</span>
               </button>
@@ -3934,21 +4105,21 @@
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">READY FOR DELIVERY</span>
-                <div class="text-2xl font-black text-slate-900 mt-1 font-mono" id="deliv-stat-ready">4 BATCHES</div>
-                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% HALLMARKED & BILLED</span>
+                <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="deliv-stat-ready">4 BATCHES</div>
+                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% HALLMARKED &amp; BILLED</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
                 <span class="material-symbols-outlined text-[24px]">verified</span>
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">OUT FOR DISPATCH</span>
-                <div class="text-2xl font-black text-amber-600 mt-1 font-mono" id="deliv-stat-transit">2 BATCHES</div>
+                <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="deliv-stat-transit">2 BATCHES</div>
                 <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">WITH SECURED COURIER</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
@@ -3956,18 +4127,18 @@
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">COMPLETED TODAY</span>
-                <div class="text-2xl font-black text-primary-container mt-1 font-mono" id="deliv-stat-delivered">5 DOCKETS</div>
-                <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ACKNOWLEDGED & ARCHIVED</span>
+                <div class="text-2xl font-black text-primary-container mt-1 font-mono tabular-nums" id="deliv-stat-delivered">5 DOCKETS</div>
+                <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ACKNOWLEDGED &amp; ARCHIVED</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-blue-50 text-primary-container flex items-center justify-center border border-blue-200">
                 <span class="material-symbols-outlined text-[24px]">task_alt</span>
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">LAB DISPATCH CUSTODIAN</span>
                 <div class="text-sm font-black text-slate-900 mt-1 uppercase truncate max-w-[150px]">SARAH JENKINS</div>
@@ -4517,23 +4688,28 @@
         <!-- ========================================== -->
         <!-- VIEW 6: DELIVERY (ASSAY CENTER) (STEP 6)   -->
         <!-- ========================================== -->
-        <section id="view-delivery-assay" class="page-view hidden flex flex-col w-full">
+        <section id="view-delivery-assay" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md py-space-md">
-            <div class="flex flex-col">
-              <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                <span>LABORATORY OPERATIONS</span>
-                <span class="text-outline">/</span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[11px] border border-primary/20">
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                  STEP 6: DELIVERY (ASSAY CENTER)
-                </span>
+          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">verified_user</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY & ASSAY CENTER VERIFICATION</h1>
-              <span class="text-xs text-on-surface-variant">MULTI-CONDITION TAG SCANNING, ARTICLE PHOTOGRAPHY & SECURE BIS RELEASE VERIFICATION</span>
+              <div class="flex flex-col">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                  <span>LABORATORY OPERATIONS</span>
+                  <span class="text-outline">/</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
+                    STEP 6: DELIVERY (ASSAY CENTER)
+                  </span>
+                </div>
+                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY &amp; ASSAY CENTER VERIFICATION</h1>
+                <span class="text-xs text-on-surface-variant">MULTI-CONDITION TAG SCANNING, ARTICLE PHOTOGRAPHY &amp; SECURE BIS RELEASE VERIFICATION</span>
+              </div>
             </div>
             <div class="flex items-center gap-2.5">
-              <button id="btn-print-assay-dossier" onclick="openDeliveryAssayDossierModal()" class="px-5 py-2.5 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-slate-800 border border-[#c5a059]/40 transition-all flex items-center gap-2 cursor-pointer" type="button">
+              <button id="btn-print-assay-dossier" onclick="openDeliveryAssayDossierModal()" class="px-5 py-2.5 rounded-xl bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-[#162b4a] border border-[#c5a059]/45 transition-all flex items-center gap-2 cursor-pointer" type="button">
                 <span class="material-symbols-outlined text-[18px] text-amber-400">description</span>
                 <span>PRINT VERIFICATION DOSSIER</span>
               </button>
@@ -4542,10 +4718,10 @@
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">TOTAL DELIVERIES</span>
-                <div class="text-2xl font-black text-slate-900 mt-1 font-mono" id="deliv-assay-stat-total">0 BATCHES</div>
+                <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="deliv-assay-stat-total">0 BATCHES</div>
                 <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ALL REGISTERED BATCHES</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-200">
@@ -4553,29 +4729,29 @@
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">PENDING VERIFICATION</span>
-                <div class="text-2xl font-black text-amber-600 mt-1 font-mono" id="deliv-assay-stat-pending">0 BATCHES</div>
-                <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">AWAITING TAG & PHOTO CHECK</span>
+                <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="deliv-assay-stat-pending">0 BATCHES</div>
+                <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">AWAITING TAG &amp; PHOTO CHECK</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
                 <span class="material-symbols-outlined text-[24px]">pending_actions</span>
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">COMPLETED DELIVERIES</span>
-                <div class="text-2xl font-black text-emerald-600 mt-1 font-mono" id="deliv-assay-stat-completed">0 BATCHES</div>
-                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% VERIFIED & HANDED OVER</span>
+                <div class="text-2xl font-black text-emerald-600 mt-1 font-mono tabular-nums" id="deliv-assay-stat-completed">0 BATCHES</div>
+                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% VERIFIED &amp; HANDED OVER</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
                 <span class="material-symbols-outlined text-[24px]">verified</span>
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container shadow-xs flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">ASSAY OFFICER</span>
                 <div class="text-sm font-black text-slate-900 mt-1 uppercase truncate max-w-[150px]" id="deliv-assay-stat-custodian">SARAH JENKINS</div>
@@ -5106,47 +5282,47 @@
         <!-- ========================================== -->
         <!-- VIEW 5: RECORDS / HISTORY                  -->
         <!-- ========================================== -->
-        <section id="view-records-history" class="page-view hidden flex flex-col w-full">
+        <section id="view-records-history" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Metadata Strip -->
-          <div class="flex flex-wrap items-center justify-between gap-4 py-space-md">
+          <div class="ssr-view-header-card flex flex-wrap items-center justify-between gap-4 mb-5">
             <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-              <span class="font-data-mono text-label-sm uppercase tracking-wider text-secondary px-2.5 py-1 rounded-full bg-secondary-container/30">Archive Node: LIMS-SEC-09</span>
+              <span class="font-data-mono text-label-sm uppercase tracking-wider text-secondary px-3 py-1 rounded-full bg-secondary-container/40 border border-amber-300/60 font-bold">Archive Node: LIMS-SEC-09</span>
               <span class="font-body-sm text-outline">•</span>
-              <span class="font-data-mono text-label-sm text-on-surface-variant">BIS Audit Index: IS 1417:2019</span>
+              <span class="font-data-mono text-label-sm text-on-surface-variant font-medium">BIS Audit Index: IS 1417:2019</span>
               <span class="font-body-sm text-outline">•</span>
-              <span class="inline-flex items-center gap-1.5 font-data-mono text-label-sm text-on-surface">
-                <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Ledger Hash Verified (SHA-256)
+              <span class="inline-flex items-center gap-1.5 font-data-mono text-label-sm text-on-surface font-semibold">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Ledger Hash Verified (SHA-256)
               </span>
             </div>
-            <div class="flex items-center gap-3">
-              <button onclick="exportBatchesToExcel()" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container-low transition-colors">
+            <div class="flex items-center gap-2.5">
+              <button onclick="exportBatchesToExcel()" class="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-white text-on-surface border border-surface-container-high font-label-md text-xs font-bold shadow-2xs hover:bg-surface-container-low transition-all cursor-pointer">
                 <span class="material-symbols-outlined text-[18px] text-secondary">table_view</span>
                 <span>Export to Excel</span>
               </button>
-              <button onclick="window.print()" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container-low transition-colors">
-                <span class="material-symbols-outlined text-[18px] text-error">picture_as_pdf</span>
+              <button onclick="window.print()" class="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 font-label-md text-xs font-bold shadow-sm hover:bg-[#162b4a] transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[18px] text-[#fed488]">picture_as_pdf</span>
                 <span>Export PDF</span>
               </button>
             </div>
           </div>
 
           <!-- Section Header & Switcher Tabs -->
-          <div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-end mt-space-md">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-end">
             <div class="xl:col-span-7 flex flex-col gap-space-xs">
-              <div class="flex items-center gap-2">
-                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold tracking-tight text-on-surface">Audit Ledger & Historical Records</span>
-                <span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-data-mono text-label-sm">Immutable Store</span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-headline-lg text-2xl lg:text-headline-lg font-bold tracking-tight text-on-surface">Audit Ledger &amp; Historical Records</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-data-mono text-label-sm font-semibold">Immutable Store</span>
               </div>
               <p class="font-body-md text-body-md text-on-surface-variant">Trace complete life-cycle events from batch crucible receipt to XRF assaying, HUID inscription, and formal fiscal settlement.</p>
             </div>
             <div class="xl:col-span-5 flex justify-start xl:justify-end">
-              <div class="inline-flex p-1 rounded-xl bg-surface-container-low shadow-sm">
-                <button id="btnTabEntries" onclick="switchHistoryTab('entries')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm transition-all">
-                  <span class="material-symbols-outlined text-[18px] text-secondary">inventory_2</span>
+              <div class="inline-flex p-1.5 rounded-2xl bg-white border border-surface-container shadow-2xs">
+                <button id="btnTabEntries" onclick="switchHistoryTab('entries')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-container text-secondary-fixed font-label-md text-xs font-bold shadow-xs transition-all cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px] text-[#fed488]">inventory_2</span>
                   <span>Historical Intake</span>
-                  <span id="hist-tab-entries-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-secondary-container/50 text-on-secondary-container font-data-mono text-[10px]">0</span>
+                  <span id="hist-tab-entries-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-white/15 text-white font-data-mono text-[10px]">0</span>
                 </button>
-                <button id="btnTabInvoices" onclick="switchHistoryTab('invoices')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-all">
+                <button id="btnTabInvoices" onclick="switchHistoryTab('invoices')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-on-surface-variant hover:text-on-surface font-label-md text-xs font-semibold transition-all cursor-pointer">
                   <span class="material-symbols-outlined text-[18px]">receipt_long</span>
                   <span>Historical Invoices</span>
                   <span id="hist-tab-invoices-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-surface-container text-on-surface-variant font-data-mono text-[10px]">0</span>
@@ -5156,34 +5332,34 @@
           </div>
 
           <!-- Search & Filter Console -->
-          <div class="mt-space-lg bg-surface-container-lowest rounded-xl p-4 sm:p-space-lg shadow-sm">
+          <div class="mt-5 bg-surface-container-lowest rounded-2xl p-4 sm:p-5">
             <div class="flex flex-col gap-space-md">
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
                 <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Job Identifier</label>
+                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Job Identifier</label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">tag</span>
-                    <input id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-lg bg-surface font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. JOB-2024-" type="text"/>
+                    <input id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. JOB-2024-" type="text"/>
                   </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Customer / Jeweller</label>
+                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Customer / Jeweller</label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">storefront</span>
-                    <input onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-lg bg-surface font-body-sm text-body-sm text-on-surface focus:outline-none" placeholder="Search by name..." type="text"/>
+                    <input onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none" placeholder="Search by name..." type="text"/>
                   </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Audit Period Range</label>
-                  <select class="w-full h-10 px-3 rounded-lg bg-surface font-body-sm text-body-sm text-on-surface focus:outline-none">
+                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Audit Period Range</label>
+                  <select class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
                     <option>Current Fiscal Month (Oct 2024)</option>
                     <option>Last 7 Days</option>
                     <option>Previous Month (Sep 2024)</option>
                   </select>
                 </div>
                 <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Assay Status</label>
-                  <select class="w-full h-10 px-3 rounded-lg bg-surface font-body-sm text-body-sm text-on-surface focus:outline-none">
+                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Assay Status</label>
+                  <select class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
                     <option>All Statuses</option>
                     <option>Delivered</option>
                     <option>Ready Dispatch</option>
@@ -5195,49 +5371,49 @@
           </div>
 
           <!-- Macro Bento Bar -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md mt-space-md">
-            <div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center justify-between">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
+            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Archived Bullion Mass</span>
-                <div class="flex items-baseline gap-1.5 mt-0.5">
-                  <span id="hist-stat-mass" class="font-headline-lg text-2xl font-bold text-on-surface">0.00</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">Archived Bullion Mass</span>
+                <div class="flex items-baseline gap-1.5 mt-1">
+                  <span id="hist-stat-mass" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.00</span>
                   <span class="font-data-mono text-body-sm text-secondary font-semibold">g</span>
                 </div>
               </div>
-              <div class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+              <div class="w-11 h-11 rounded-xl bg-surface-container-low border border-surface-container flex items-center justify-center text-secondary">
                 <span class="material-symbols-outlined text-[22px]">scale</span>
               </div>
             </div>
-            <div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
               <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">916 (22K) Standard Share</span>
-                <div class="flex items-baseline gap-1.5 mt-0.5">
-                  <span id="hist-stat-916" class="font-headline-lg text-2xl font-bold text-on-surface">0.0%</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">916 (22K) Standard Share</span>
+                <div class="flex items-baseline gap-1.5 mt-1">
+                  <span id="hist-stat-916" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.0%</span>
                 </div>
               </div>
-              <div class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+              <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-secondary">
                 <span class="material-symbols-outlined text-[22px]">verified</span>
               </div>
             </div>
-            <div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #1e3a5f, #6366f1);">
               <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">999 (24K) Fine Cast</span>
-                <div class="flex items-baseline gap-1.5 mt-0.5">
-                  <span id="hist-stat-999" class="font-headline-lg text-2xl font-bold text-on-surface">0.0%</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">999 (24K) Fine Cast</span>
+                <div class="flex items-baseline gap-1.5 mt-1">
+                  <span id="hist-stat-999" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.0%</span>
                 </div>
               </div>
-              <div class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+              <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
                 <span class="material-symbols-outlined text-[22px]">workspace_premium</span>
               </div>
             </div>
-            <div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center justify-between">
+            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">BIS Compliance Index</span>
-                <div class="flex items-baseline gap-1.5 mt-0.5">
-                  <span id="hist-stat-compliance" class="font-headline-lg text-2xl font-bold text-on-surface">—</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">BIS Compliance Index</span>
+                <div class="flex items-baseline gap-1.5 mt-1">
+                  <span id="hist-stat-compliance" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">—</span>
                 </div>
               </div>
-              <div class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+              <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
                 <span class="material-symbols-outlined text-[22px]">military_tech</span>
               </div>
             </div>
@@ -5277,26 +5453,31 @@
         <!-- ========================================== -->
         <!-- VIEW 6: SETTINGS                           -->
         <!-- ========================================== -->
-        <section id="view-settings" class="page-view hidden flex flex-col w-full">
+        <section id="view-settings" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Page Header -->
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md py-space-md mb-space-sm">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span class="font-data-mono text-[11px] text-secondary tracking-widest uppercase font-semibold">CONFIGURATION & ACCREDITATION</span>
-                <span class="w-1 h-1 rounded-full bg-outline-variant"></span>
-                <span class="font-data-mono text-[11px] text-on-surface-variant">NODE AHC-88492-SYS</span>
+          <div class="ssr-view-header-card flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-5">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
+                <span class="material-symbols-outlined text-[22px]">settings</span>
               </div>
-              <h1 class="font-headline-lg text-2xl lg:text-headline-lg text-on-surface tracking-tight font-bold">Laboratory Control & Settings</h1>
-              <p class="font-body-md text-body-md text-on-surface-variant">Manage central BIS laboratory credentials, bullion hallmark seals, document issuance parameters, and system identity.</p>
+              <div class="flex flex-col gap-0.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-data-mono text-[11px] text-secondary tracking-widest uppercase font-bold">CONFIGURATION &amp; ACCREDITATION</span>
+                  <span class="w-1 h-1 rounded-full bg-outline-variant"></span>
+                  <span class="font-data-mono text-[11px] text-on-surface-variant">NODE AHC-88492-SYS</span>
+                </div>
+                <h1 class="font-headline-lg text-2xl lg:text-headline-lg text-on-surface tracking-tight font-bold">Laboratory Control &amp; Settings</h1>
+                <p class="font-body-md text-xs sm:text-sm text-on-surface-variant">Manage central BIS laboratory credentials, bullion hallmark seals, document issuance parameters, and system identity.</p>
+              </div>
             </div>
-            <div class="flex items-center gap-space-sm bg-surface-container-lowest px-4 py-2.5 rounded-xl shadow-sm">
-              <div class="w-2.5 h-2.5 rounded-full bg-secondary-fixed-dim relative flex items-center justify-center">
-                <span class="w-2 h-2 rounded-full bg-secondary animate-ping absolute"></span>
-                <span class="w-2 h-2 rounded-full bg-secondary relative"></span>
+            <div class="flex items-center gap-space-sm bg-white border border-surface-container px-4 py-2.5 rounded-xl shadow-2xs shrink-0">
+              <div class="w-2.5 h-2.5 rounded-full bg-emerald-200 relative flex items-center justify-center">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping absolute"></span>
+                <span class="w-2 h-2 rounded-full bg-emerald-600 relative"></span>
               </div>
               <div class="flex flex-col text-left">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface font-semibold">BIS Sync Relay Online</span>
-                <span class="font-data-mono text-[11px] text-on-surface-variant">Last pinged: 3 mins ago</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface font-bold">BIS Sync Relay Online</span>
+                <span class="font-data-mono text-[11px] text-on-surface-variant">Last pinged: Live</span>
               </div>
             </div>
           </div>
