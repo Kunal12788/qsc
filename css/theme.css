@@ -1,0 +1,190 @@
+/* ==========================================================================
+   SSR Bullion — "Touchstone" design tokens
+   Light theme "Cupel" (porcelain + navy ink) / Dark theme "Touchstone" (basalt + gold streak)
+   Values are RGB channels so Tailwind can apply alpha: rgb(var(--x) / .5)
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Core semantic tokens ---- */
+  --canvas: 244 246 249;          /* page background  #F4F6F9 */
+  --card: 255 255 255;            /* raised surface   #FFFFFF */
+  --card-2: 248 250 252;          /* inset surface    #F8FAFC */
+  --ink: 14 28 47;                /* primary text     #0E1C2F */
+  --ink-2: 75 88 113;             /* secondary text   #4B5871 */
+  --ink-3: 122 133 153;           /* tertiary text    #7A8599 */
+  --line: 220 226 235;            /* hairlines        #DCE2EB */
+  --line-strong: 199 208 221;
+  --gold: 184 137 43;             /* fine gold        #B8892B */
+  --gold-ink: 138 100 23;         /* gold as text     #8A6417 (AA on white) */
+  --gold-soft: 249 239 214;       /* gold wash        #F9EFD6 */
+  --ok: 31 122 85;                /* hallmarked       #1F7A55 */
+  --warn: 176 106 11;
+  --bad: 180 35 47;               /* pre-marking      #B4232F */
+  --focus: 184 137 43;
+
+  /* Rail (navigation) — navy ink anchors the brand in light mode */
+  --rail: 14 28 47;
+  --rail-2: 22 38 61;
+  --rail-ink: 232 236 242;
+  --rail-ink-2: 141 154 178;
+  --rail-line: 37 54 80;
+
+  /* ---- Material (Stitch) tokens used across existing markup ---- */
+  --m-surface: 244 246 249;
+  --m-surface-dim: 227 232 239;
+  --m-surface-bright: 255 255 255;
+  --m-surface-container-lowest: 255 255 255;
+  --m-surface-container-low: 238 242 247;
+  --m-surface-container: 231 236 243;
+  --m-surface-container-high: 222 229 238;
+  --m-surface-container-highest: 213 221 232;
+  --m-on-surface: 14 28 47;
+  --m-on-surface-variant: 75 88 113;
+  --m-inverse-surface: 27 42 64;
+  --m-inverse-on-surface: 234 241 255;
+  --m-outline: 122 133 153;
+  --m-outline-variant: 205 212 223;
+  --m-surface-tint: 82 95 117;
+  --m-primary: 14 28 47;
+  --m-on-primary: 255 255 255;
+  --m-primary-container: 14 28 47;
+  --m-on-primary-container: 141 154 178;
+  --m-inverse-primary: 186 199 225;
+  --m-secondary: 138 100 23;
+  --m-on-secondary: 255 255 255;
+  --m-secondary-container: 249 233 192;
+  --m-on-secondary-container: 92 67 15;
+  --m-tertiary: 14 28 47;
+  --m-on-tertiary: 255 255 255;
+  --m-tertiary-container: 10 21 36;
+  --m-on-tertiary-container: 121 132 154;
+  --m-error: 180 35 47;
+  --m-on-error: 255 255 255;
+  --m-error-container: 255 218 214;
+  --m-on-error-container: 147 0 10;
+  --m-primary-fixed: 214 227 254;
+  --m-primary-fixed-dim: 186 199 225;
+  --m-on-primary-fixed: 14 28 47;
+  --m-on-primary-fixed-variant: 58 71 92;
+  --m-secondary-fixed: 247 222 165;
+  --m-secondary-fixed-dim: 226 182 90;
+  --m-on-secondary-fixed: 38 25 0;
+  --m-on-secondary-fixed-variant: 93 66 1;
+  --m-tertiary-fixed: 216 227 251;
+  --m-tertiary-fixed-dim: 188 199 222;
+  --m-on-tertiary-fixed: 17 28 45;
+  --m-on-tertiary-fixed-variant: 60 71 90;
+  --m-background: 244 246 249;
+  --m-on-background: 14 28 47;
+  --m-surface-variant: 222 229 238;
+
+  /* "white" utility surfaces (bg-white, border-white) */
+  --c-white: 255 255 255;
+  --c-black: 0 0 0;
+
+  /* ---- Elevation ---- */
+  --shadow-1: 0 1px 2px rgb(14 28 47 / .05);
+  --shadow-2: 0 1px 2px rgb(14 28 47 / .04), 0 8px 24px -12px rgb(14 28 47 / .14);
+  --shadow-3: 0 2px 6px rgb(14 28 47 / .06), 0 24px 48px -16px rgb(14 28 47 / .22);
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+
+  /* ---- Fluid layout (phones → TV walls) ---- */
+  --shell-rail: 16.5rem;
+  --shell-rail-collapsed: 4.5rem;
+  --shell-top: 4rem;
+  --page-max: 1680px;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: 11 15 20;             /* basalt           #0B0F14 */
+  --card: 19 26 35;               /* #131A23 */
+  --card-2: 16 22 30;
+  --ink: 232 236 242;             /* #E8ECF2 */
+  --ink-2: 154 166 184;           /* #9AA6B8 */
+  --ink-3: 107 119 138;
+  --line: 35 45 59;
+  --line-strong: 51 64 82;
+  --gold: 226 182 90;             /* gold streak      #E2B65A */
+  --gold-ink: 233 197 120;
+  --gold-soft: 44 35 17;
+  --ok: 74 196 140;
+  --warn: 240 170 70;
+  --bad: 240 98 108;
+  --focus: 226 182 90;
+
+  --rail: 8 11 15;
+  --rail-2: 19 26 35;
+  --rail-ink: 232 236 242;
+  --rail-ink-2: 128 140 160;
+  --rail-line: 30 39 52;
+
+  --m-surface: 11 15 20;
+  --m-surface-dim: 11 15 20;
+  --m-surface-bright: 30 40 52;
+  --m-surface-container-lowest: 19 26 35;
+  --m-surface-container-low: 16 22 30;
+  --m-surface-container: 24 32 43;
+  --m-surface-container-high: 30 40 52;
+  --m-surface-container-highest: 37 48 65;
+  --m-on-surface: 232 236 242;
+  --m-on-surface-variant: 154 166 184;
+  --m-inverse-surface: 232 236 242;
+  --m-inverse-on-surface: 19 26 35;
+  --m-outline: 107 119 138;
+  --m-outline-variant: 42 52 66;
+  --m-surface-tint: 154 166 184;
+  --m-primary: 232 236 242;
+  --m-on-primary: 11 15 20;
+  --m-primary-container: 26 38 56;
+  --m-on-primary-container: 141 154 178;
+  --m-inverse-primary: 14 28 47;
+  --m-secondary: 226 182 90;
+  --m-on-secondary: 26 18 5;
+  --m-secondary-container: 58 44 16;
+  --m-on-secondary-container: 243 217 160;
+  --m-tertiary: 232 236 242;
+  --m-on-tertiary: 11 15 20;
+  --m-tertiary-container: 8 11 15;
+  --m-on-tertiary-container: 128 140 160;
+  --m-error: 240 98 108;
+  --m-on-error: 26 6 8;
+  --m-error-container: 64 18 22;
+  --m-on-error-container: 255 205 208;
+  --m-primary-fixed: 214 227 254;
+  --m-primary-fixed-dim: 186 199 225;
+  --m-on-primary-fixed: 232 236 242;
+  --m-on-primary-fixed-variant: 186 199 225;
+  --m-secondary-fixed: 247 222 165;
+  --m-secondary-fixed-dim: 226 182 90;
+  --m-on-secondary-fixed: 38 25 0;
+  --m-on-secondary-fixed-variant: 243 217 160;
+  --m-tertiary-fixed: 216 227 251;
+  --m-tertiary-fixed-dim: 188 199 222;
+  --m-on-tertiary-fixed: 232 236 242;
+  --m-on-tertiary-fixed-variant: 188 199 222;
+  --m-background: 11 15 20;
+  --m-on-background: 232 236 242;
+  --m-surface-variant: 30 40 52;
+
+  --c-white: 19 26 35;
+  --c-black: 0 0 0;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .35), 0 12px 28px -14px rgb(0 0 0 / .7);
+  --shadow-3: 0 2px 6px rgb(0 0 0 / .4), 0 28px 56px -18px rgb(0 0 0 / .8);
+}
+
+/* Large displays & TV walls: scale the whole rem system smoothly. */
+@media (min-width: 1920px) { html { font-size: 17px; } :root { --page-max: 2000px; } }
+@media (min-width: 2560px) { html { font-size: 20px; } :root { --page-max: 2600px; } }
+@media (min-width: 3400px) { html { font-size: 26px; } :root { --page-max: 3400px; } }

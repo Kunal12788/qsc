@@ -32,28 +32,36 @@ require('./js/app.js');
 // -------------------------------------------------------------
 console.log('[Suite 1] Navigation & Route Structure Verification:');
 
+// Navigation is checked by structure (route + label), not by styling classes,
+// so visual redesigns don't break these tests.
+const navBlock = (id) => {
+  const start = indexHtml.indexOf(`id="${id}"`);
+  return start < 0 ? '' : indexHtml.slice(start, indexHtml.indexOf('</nav>', start));
+};
+const deliveryAssayLink = /<a[^>]*data-path="delivery-assay"[^>]*href="#\/delivery-assay"[^>]*>[\s\S]*?Delivery \(assay cent(re|er)\)[\s\S]*?<\/a>/i;
+
 // 1. Sidebar desktop navigation below Delivery
 assert.strictEqual(
-  indexHtml.includes('data-path="delivery-assay" href="#/delivery-assay" title="Delivery (Assay Center)"'),
+  deliveryAssayLink.test(navBlock('desktop-nav-links')),
   true,
   'FAIL: Desktop sidebar must have navigation item for Delivery (Assay Center)'
 );
 assert.strictEqual(
-  indexHtml.includes('<span class="font-label-md text-label-md sidebar-text">Delivery (Assay Center)</span>'),
+  navBlock('desktop-nav-links').indexOf('data-path="delivery-assay"') > navBlock('desktop-nav-links').indexOf('data-path="delivery"'),
   true,
-  'FAIL: Desktop sidebar label must be Delivery (Assay Center)'
+  'FAIL: Delivery (Assay Center) must sit below Delivery in the desktop sidebar'
 );
 
 // 2. Mobile drawer navigation below Delivery
 assert.strictEqual(
-  indexHtml.includes('data-path="delivery-assay" href="#/delivery-assay"'),
+  deliveryAssayLink.test(navBlock('mobile-nav-links')),
   true,
   'FAIL: Mobile drawer must have link for delivery-assay'
 );
 assert.strictEqual(
-  indexHtml.includes('<span class="font-label-md text-sm font-medium">Delivery (Assay Center)</span>'),
+  navBlock('mobile-nav-links').indexOf('data-path="delivery-assay"') > navBlock('mobile-nav-links').indexOf('data-path="delivery"'),
   true,
-  'FAIL: Mobile drawer label must be Delivery (Assay Center)'
+  'FAIL: Delivery (Assay Center) must sit below Delivery in the mobile drawer'
 );
 
 // 3. Section view exists in index.html

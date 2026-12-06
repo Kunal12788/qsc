@@ -1274,33 +1274,17 @@
     const statusLabel = document.getElementById('supabase-status-label');
 
     if (statusPill && statusDot && statusLabel) {
-      if (state.status === 'connected') {
-        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 relative';
-        statusLabel.textContent = 'Cloud Synced';
-        statusPill.title = 'Supabase Cloud Connected (Vercel Environment)';
-        statusPill.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
-      } else if (state.status === 'syncing') {
-        statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse relative';
-        statusLabel.textContent = 'Syncing...';
-        statusPill.title = 'Synchronizing with Supabase PostgreSQL...';
-        statusPill.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
-      } else if (state.status === 'connecting') {
-        statusDot.className = 'w-2 h-2 rounded-full bg-blue-500 animate-ping relative';
-        statusLabel.textContent = 'Connecting...';
-        statusPill.title = 'Connecting to Supabase Cloud...';
-        statusPill.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold shadow-2xs select-none cursor-default';
-      } else if (state.status === 'error') {
-        statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 relative';
-        statusLabel.textContent = 'Cloud Offline';
-        statusPill.title = 'Supabase Cloud Offline';
-        statusPill.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
-      } else {
-        // Offline / Local
-        statusDot.className = 'w-2 h-2 rounded-full bg-slate-400 relative';
-        statusLabel.textContent = 'Local Mode';
-        statusPill.title = 'Running in Local Storage Mode';
-        statusPill.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
-      }
+      const STATUS = {
+        connected: ['ok', 'Synced', 'Supabase cloud connected'],
+        syncing: ['busy', 'Syncing', 'Synchronising with Supabase'],
+        connecting: ['busy', 'Connecting', 'Connecting to Supabase cloud'],
+        error: ['bad', 'Offline', 'Supabase cloud is unreachable. Changes stay on this device until it reconnects.']
+      };
+      const st = STATUS[state.status] || ['local', 'Local mode', 'Running in local storage mode'];
+      if (typeof statusPill.setAttribute === 'function') statusPill.setAttribute('data-state', st[0]);
+      statusLabel.textContent = st[1];
+      statusPill.title = st[2];
+      statusDot.className = 'sync-dot';
     }
 
     // 2. Active User Role Indicator in Header
@@ -1312,10 +1296,10 @@
     const role = state.currentRole || 'SUPER ADMIN';
     const roleCfg = ROLE_CONFIGS[role] || ROLE_CONFIGS['SUPER ADMIN'];
 
-    if (roleDot) roleDot.className = `w-2.5 h-2.5 rounded-full ${roleCfg.bg} ring-2 ring-surface-container-lowest`;
+    if (roleDot) roleDot.className = `w-2.5 h-2.5 rounded-full ${roleCfg.bg}`;
     if (roleText) roleText.textContent = role.toUpperCase();
     if (userEmailText) {
-      userEmailText.textContent = state.currentUser ? (state.currentUser.fullName || state.currentUser.email) : 'Sarah Jenkins';
+      userEmailText.textContent = state.currentUser ? (state.currentUser.fullName || state.currentUser.email) : 'Lab operator';
     }
     if (roleIndicator) {
       roleIndicator.title = `Active Role: ${role} • Click to switch profile / sign out`;
@@ -1342,7 +1326,7 @@
 
     const sideNameEl = document.getElementById('sidebar-user-name');
     const mobNameEl = document.getElementById('mobile-drawer-user-name');
-    const userName = state.currentUser ? (state.currentUser.fullName || state.currentUser.email) : 'Sarah Jenkins';
+    const userName = state.currentUser ? (state.currentUser.fullName || state.currentUser.email) : 'Lab operator';
     if (sideNameEl) sideNameEl.textContent = userName;
     if (mobNameEl) mobNameEl.textContent = userName;
 

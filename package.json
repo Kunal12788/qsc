@@ -5,6 +5,11 @@
   "description": "Sovereign BIS Hallmarking Management Software with 5-project Supabase workflow integration",
   "main": "server.js",
   "scripts": {
+    "build:palette": "node scripts/gen-palette.js",
+    "build:css": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --watch",
+    "vendor": "node scripts/vendor.js",
+    "build": "npm run build:palette && npm run vendor && npm run build:css",
     "start": "node server.js",
     "test": "node test_assay_center_receive_form.js && node test_delivery_assay.js && node test_interval_autocapture.js && node test_supabase_integration.js && node test_tag_printing.js && node test_visual_custody_chain.js",
     "test:assay-receive": "node test_assay_center_receive_form.js",
@@ -15,5 +20,10 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0"
+  },
+  "devDependencies": {
+    "gsap": "^3.15.1",
+    "tailwindcss": "^3.4.19",
+    "three": "^0.187.0"
   }
 }

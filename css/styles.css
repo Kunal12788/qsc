@@ -31,7 +31,7 @@
 
 /* Base font & smoothness */
 html {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
@@ -39,18 +39,8 @@ html {
 
 body {
   overflow-x: hidden;
-  background-color: #f3f7fe;
-  background-image:
-    radial-gradient(65% 42% at 12% 0%, rgba(211, 228, 254, 0.52), transparent 62%),
-    radial-gradient(48% 36% at 95% 6%, rgba(254, 212, 136, 0.16), transparent 60%);
-  background-attachment: fixed;
-  color: #0b1c30;
 }
 
-::selection {
-  background: rgba(254, 212, 136, 0.48);
-  color: #0b1c30;
-}
 
 /* ========================================================================= */
 /* STRICT MOBILE ZERO-SCROLL LOCK FOR SIGN-IN VIEW                           */
@@ -70,23 +60,6 @@ body.sign-in-mode {
 }
 
 /* Custom Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #eff4ff;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #c5c6cd;
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #75777d;
-}
 
 /* Material Symbols Styling */
 .material-symbols-outlined {
@@ -131,67 +104,6 @@ body.sign-in-mode {
 
   input, select, textarea {
     font-size: 16px !important; /* Prevents auto-zoom on iOS */
-  }
-}
-
-/* Sidebar Responsive Transition */
-#app-sidebar {
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-#main-wrapper {
-  transition: padding-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-#app-header {
-  transition: left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Collapsed Sidebar on Tablet/Desktop */
-body.sidebar-collapsed #app-sidebar {
-  transform: translateX(-100%);
-}
-
-@media (min-width: 1024px) {
-  body.sidebar-collapsed #app-sidebar {
-    transform: translateX(0);
-    width: 5rem; /* 80px mini rail */
-  }
-  
-  body.sidebar-collapsed #app-sidebar .sidebar-text,
-  body.sidebar-collapsed #app-sidebar .sidebar-badge-area {
-    display: none;
-  }
-  
-  body.sidebar-collapsed #app-sidebar .sidebar-bottom-card {
-    padding: 0.5rem;
-    margin: 0.5rem;
-    display: flex;
-    justify-content: center;
-  }
-  
-  body.sidebar-collapsed #app-sidebar .sidebar-logo-text {
-    display: none;
-  }
-
-  body.sidebar-collapsed #app-sidebar nav a {
-    justify-content: center;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
-
-  body.sidebar-collapsed #app-sidebar .sidebar-header-box {
-    justify-content: center;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
-
-  body.sidebar-collapsed #main-wrapper {
-    padding-left: 5rem !important;
-  }
-
-  body.sidebar-collapsed #app-header {
-    left: 5rem !important;
   }
 }
 
@@ -340,22 +252,6 @@ body.sidebar-collapsed #app-sidebar {
   #invoiceSheet .mt-8 {
     margin-top: 8px !important;
     padding-top: 8px !important;
-  }
-}
-
-/* Subtle Fade Transitions for Page Views */
-.page-view {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1238,197 +1134,6 @@ button[type="submit"]#btn-save-receive-entry.final-step-glow {
 
 
 
-
-/* ========================================================================= */
-/* MODERN ATELIER CARD ARCHITECTURE (NAVY · ICE SLATE · BULLION GOLD)       */
-/* ========================================================================= */
-@media screen {
-  /* Sidebar & Drawer Royal Navy Depth */
-  #app-sidebar,
-  #mobile-drawer {
-    background: linear-gradient(180deg, #0b192c 0%, #0e1c2f 56%, #081322 100%) !important;
-    border-right: 1px solid rgba(197, 160, 89, 0.22);
-    box-shadow: 4px 0 32px -12px rgba(7, 17, 31, 0.45);
-  }
-
-  #app-sidebar .sidebar-header-box,
-  #mobile-drawer > div > div:first-child {
-    background: linear-gradient(145deg, #132540 0%, #0a1628 100%) !important;
-    border-bottom: 1px solid rgba(197, 160, 89, 0.24) !important;
-  }
-
-  /* Navigation Items & Active Gold-Accent Indicator */
-  #desktop-nav-links a,
-  #mobile-nav-links a {
-    position: relative;
-    border-radius: 0.7rem;
-    transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
-    cursor: pointer;
-  }
-
-  #desktop-nav-links a[aria-current="page"],
-  #mobile-nav-links a[aria-current="page"] {
-    background: linear-gradient(135deg, #ffffff 0%, #f1f6ff 100%) !important;
-    color: #0b1c30 !important;
-    box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(254, 212, 136, 0.55);
-  }
-
-  #desktop-nav-links a[aria-current="page"]::before,
-  #mobile-nav-links a[aria-current="page"]::before {
-    content: "";
-    position: absolute;
-    left: 4px;
-    top: 7px;
-    bottom: 7px;
-    width: 3.5px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, #fed488 0%, #c5a059 100%);
-  }
-
-  #desktop-nav-links a[aria-current="page"] .material-symbols-outlined,
-  #mobile-nav-links a[aria-current="page"] .material-symbols-outlined {
-    color: #8c6718 !important;
-    font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
-  }
-
-  #desktop-nav-links a:not([aria-current="page"]):hover,
-  #mobile-nav-links a:not([aria-current="page"]):hover {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
-  }
-
-  /* Frosted Top App Header */
-  #app-header {
-    background: rgba(255, 255, 255, 0.86) !important;
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    border-bottom: 1px solid rgba(196, 211, 236, 0.75);
-    box-shadow: 0 4px 24px -14px rgba(14, 28, 47, 0.14);
-  }
-
-  /* Elevated Primary Cards (every white surface card inside views) */
-  main .page-view .bg-surface-container-lowest.rounded-xl,
-  main .page-view .bg-surface-container-lowest.rounded-2xl {
-    background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
-    border: 1px solid var(--ssr-border-soft);
-    box-shadow: var(--ssr-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-    transition: box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  /* Interactive & Clickable Cards Hover Lift */
-  .ssr-kpi-card,
-  .ssr-interactive-card {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .ssr-kpi-card::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--kpi-accent, linear-gradient(90deg, #0e1c2f 0%, #c5a059 100%));
-    opacity: 0.9;
-  }
-
-  .ssr-kpi-card:hover,
-  .ssr-interactive-card:hover,
-  .ssr-stage-tile:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--ssr-shadow-card-hover) !important;
-    border-color: rgba(197, 160, 89, 0.45) !important;
-  }
-
-  /* Workflow Telemetry Stage Pills */
-  .ssr-stage-tile {
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
-    box-shadow: 0 1px 3px rgba(11, 28, 48, 0.04);
-  }
-
-  /* Section Headers & Operational Breadcrumb Pills */
-  .ssr-view-header-card {
-    background: linear-gradient(135deg, #ffffff 0%, #f4f7fe 65%, #fffaf0 100%);
-    border: 1px solid var(--ssr-border-soft);
-    border-radius: 1.125rem;
-    padding: 1rem 1.25rem;
-    box-shadow: var(--ssr-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  }
-
-  /* Modern Inputs & Selects inside views (subtle ice tint -> crisp white focus with bullion rim) */
-  main .page-view input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.excel-cell-input),
-  main .page-view select,
-  main .page-view textarea {
-    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
-  }
-
-  main .page-view input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.excel-cell-input):focus,
-  main .page-view select:focus,
-  main .page-view textarea:focus {
-    border-color: #c5a059 !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 0 0 3px rgba(197, 160, 89, 0.2) !important;
-  }
-
-  /* Elevated Table Polish */
-  main .page-view table:not(.excel-sheet-table) thead tr {
-    background: linear-gradient(180deg, #f1f5fe 0%, #e9f0fd 100%);
-  }
-
-  main .page-view table:not(.excel-sheet-table) tbody tr {
-    transition: background-color 0.14s ease;
-  }
-
-  main .page-view table:not(.excel-sheet-table) tbody tr:hover {
-    background-color: rgba(239, 244, 255, 0.65);
-  }
-
-  /* Primary Navy + Gold Action Buttons */
-  .ssr-btn-primary,
-  button.bg-primary-container:not(.btn-print-disabled) {
-    box-shadow: inset 0 1px 0 rgba(255, 222, 165, 0.22), 0 6px 16px -8px rgba(14, 28, 47, 0.55);
-  }
-
-  button.bg-primary-container:not(.btn-print-disabled):hover {
-    box-shadow: inset 0 1px 0 rgba(255, 222, 165, 0.35), 0 10px 22px -8px rgba(14, 28, 47, 0.72), 0 0 0 1px rgba(197, 160, 89, 0.5);
-  }
-
-  /* Modals Polish */
-  .modal-backdrop > div,
-  #workflowTimelineModal > div,
-  #visual-custody-modal > div,
-  #lab-auth-modal > div,
-  #deliv-assay-dossier-modal > div,
-  #modal-tag-print-options > div {
-    box-shadow: 0 28px 64px -18px rgba(7, 17, 31, 0.6), 0 0 0 1px rgba(197, 160, 89, 0.25);
-  }
-
-  #visual-custody-modal > div > div:first-child,
-  #lab-auth-modal > div > div:first-child,
-  #workflowTimelineModal > div > div:first-child,
-  #deliv-assay-dossier-modal > div > div:first-child,
-  #modal-tag-print-options > div > div:first-child {
-    background: linear-gradient(135deg, #0b192c 0%, #142642 100%) !important;
-    border-bottom: 1px solid rgba(197, 160, 89, 0.3) !important;
-  }
-
-  /* Recessed Ice-Slate Sub-Panels & Info Chips */
-  main .page-view .bg-surface-container-low.rounded-xl,
-  main .page-view .bg-surface-container-low\/80.rounded-xl,
-  main .page-view .bg-surface-container-low\/75.rounded-xl,
-  main .page-view .bg-surface-container-low\/70.rounded-xl {
-    border-color: rgba(203, 216, 238, 0.72);
-  }
-}
-
-/* Focus visibility for keyboard accessibility */
-:focus-visible {
-  outline: 2px solid #c5a059;
-  outline-offset: 2px;
-}
 
 /* Respect user reduced motion preference */
 @media (prefers-reduced-motion: reduce) {

@@ -147,6 +147,9 @@
       const restrictedView = document.getElementById('view-access-restricted');
       if (restrictedView) {
         restrictedView.classList.remove('hidden');
+        if (window.SSRShell && typeof window.SSRShell.onRoute === 'function') {
+          window.SSRShell.onRoute('access-restricted', restrictedView);
+        }
         configureAccessRestrictedView(activeRole);
         if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -223,18 +226,19 @@
         ((route === 'assay_center_receive' || route === 'assay-center-receive') && (linkPath === 'assay_center_receive' || linkPath === 'assay-center-receive')) ||
         ((route === 'center_image_receive' || route === 'center-image-receive') && (linkPath === 'center_image_receive' || linkPath === 'center-image-receive'));
       if (isMatch) {
-        link.classList.remove('text-on-primary-container', 'hover:bg-inverse-surface', 'hover:text-on-primary');
-        link.classList.add('bg-surface-container-lowest', 'text-on-surface', 'font-semibold', 'shadow-sm');
         link.setAttribute('aria-current', 'page');
       } else {
-        link.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'font-semibold', 'shadow-sm');
-        link.classList.add('text-on-primary-container', 'hover:bg-inverse-surface', 'hover:text-on-primary');
         link.removeAttribute('aria-current');
       }
     });
 
     // Close mobile drawer if open
     closeMobileDrawer();
+
+    // Shell chrome (breadcrumb, tab bar, rail indicator) and entrance motion
+    if (window.SSRShell && typeof window.SSRShell.onRoute === 'function') {
+      window.SSRShell.onRoute(route, activeView);
+    }
 
     // Specific route option handlers
     if (route === 'dashboard' && typeof renderAdminWorkflowMonitor === 'function') {
@@ -347,40 +351,33 @@
     if (!container) return;
 
     const toast = document.createElement('div');
-    const isError = type === 'error';
-    const isWarning = type === 'warning';
-
-    toast.className = `flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all duration-300 transform translate-y-4 opacity-0 pointer-events-auto ${
-      isError
-        ? 'bg-red-950 text-red-100 border-red-800'
-        : isWarning
-        ? 'bg-amber-950 text-amber-100 border-amber-800'
-        : 'bg-[#0e1c2f] text-white border-[#775a19]/40'
-    }`;
-
-    const icon = isError ? 'error' : isWarning ? 'warning' : 'check_circle';
-    const iconColor = isError ? 'text-red-400' : isWarning ? 'text-amber-400' : 'text-[#fed488]';
-
+    const kind = type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'success';
+    toast.className = 'toast';
+    if (typeof toast.setAttribute === 'function') {
+      toast.setAttribute('data-type', kind);
+      toast.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    }
+    const icon = kind === 'error' ? 'error' : kind === 'warning' ? 'warning' : 'check_circle';
     toast.innerHTML = `
-      <span class="material-symbols-outlined text-[20px] ${iconColor}">${icon}</span>
+      <span class="material-symbols-outlined toast-icon" aria-hidden="true">${icon}</span>
       <div class="flex-1">${message}</div>
-      <button class="text-white/60 hover:text-white transition-colors" onclick="this.parentElement.remove()">
+      <button type="button" class="toast-close" aria-label="Dismiss">
         <span class="material-symbols-outlined text-[16px]">close</span>
       </button>
     `;
+    const motion = window.SSRMotion;
+    const dismiss = () => {
+      if (toast.isConnected === false) return;
+      if (motion) motion.toastOut(toast, () => toast.remove()); else toast.remove();
+    };
+    const closeBtn = typeof toast.querySelector === 'function' ? toast.querySelector('.toast-close') : null;
+    if (closeBtn) closeBtn.addEventListener('click', dismiss);
 
     container.appendChild(toast);
+    if (motion) motion.toastIn(toast);
 
-    // Trigger enter animation
-    requestAnimationFrame(() => {
-      toast.classList.remove('translate-y-4', 'opacity-0');
-    });
-
-    // Auto dismiss after 4 seconds
-    setTimeout(() => {
-      toast.classList.add('opacity-0', 'translate-y-2');
-      setTimeout(() => toast.remove(), 300);
-    }, 4000);
+    // Errors stay longer so there is time to read what to fix.
+    setTimeout(dismiss, kind === 'error' ? 7000 : 4000);
   }
 
   // --- GLOBAL SEARCH (Ctrl+K / ⌘K) ---
@@ -12410,16 +12407,14 @@
     const label = document.getElementById('supabase-status-label');
     if (!pill || !label) return;
     if (!isConfigured) {
-      pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
-      pill.title = 'Main & operational Supabase URLs/keys are placeholders. Running in local demo mode.';
-      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
-      label.textContent = 'Supabase Placeholders Pending';
+      if (typeof pill.setAttribute === 'function') pill.setAttribute('data-state', 'demo');
+      pill.title = 'Supabase keys are not configured yet, so data is kept on this device only.';
+      label.textContent = 'Demo mode';
     } else {
       const allFive = projects && projects.main && projects.assayReceive && projects.centerImage && projects.delivery && projects.deliveryAssay;
-      pill.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors';
+      if (typeof pill.setAttribute === 'function') pill.setAttribute('data-state', allFive ? 'ok' : 'partial');
       pill.title = allFive ? 'All 5 Supabase projects connected' : 'Main Supabase connected (some operational projects pending)';
-      if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-      label.textContent = allFive ? '5-Project Sync Active' : 'Main Supabase Active';
+      label.textContent = allFive ? 'Synced' : 'Partly synced';
     }
   }
 
@@ -17559,7 +17554,7 @@
     const sideNameEl = document.getElementById('sidebar-user-name');
     const mobNameEl = document.getElementById('mobile-drawer-user-name');
     const u = (window.LabSupabase && window.LabSupabase.getCurrentUser) ? window.LabSupabase.getCurrentUser() : null;
-    const userName = u ? (u.fullName || u.email) : 'Sarah Jenkins';
+    const userName = u ? (u.fullName || u.email) : 'Lab operator';
     if (sideNameEl) sideNameEl.textContent = userName;
     if (mobNameEl) mobNameEl.textContent = userName;
 

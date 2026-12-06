@@ -2,131 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
   <title>SSR Bullion Management System | Hallmark & Assay Center</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg"/>
 
-  <!-- Google Fonts & Material Symbols -->
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Montserrat:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&family=Outfit:wght@500;600;700;800;900&family=Inter:wght@100..900&family=Manrope:wght@100..900&display=swap" rel="stylesheet"/>
-
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Theme is applied before first paint to avoid a flash -->
   <script>
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          colors: {
-            "surface": "#f8f9ff",
-            "surface-dim": "#cbdbf5",
-            "surface-bright": "#f8f9ff",
-            "surface-container-lowest": "#ffffff",
-            "surface-container-low": "#eff4ff",
-            "surface-container": "#e5eeff",
-            "surface-container-high": "#dce9ff",
-            "surface-container-highest": "#d3e4fe",
-            "on-surface": "#0b1c30",
-            "on-surface-variant": "#44474c",
-            "inverse-surface": "#213145",
-            "inverse-on-surface": "#eaf1ff",
-            "outline": "#75777d",
-            "outline-variant": "#c5c6cd",
-            "surface-tint": "#525f75",
-            "primary": "#000000",
-            "on-primary": "#ffffff",
-            "primary-container": "#0e1c2f",
-            "on-primary-container": "#77849c",
-            "inverse-primary": "#bac7e1",
-            "secondary": "#775a19",
-            "on-secondary": "#ffffff",
-            "secondary-container": "#fed488",
-            "on-secondary-container": "#785a1a",
-            "tertiary": "#000000",
-            "on-tertiary": "#ffffff",
-            "tertiary-container": "#111c2d",
-            "on-tertiary-container": "#79849a",
-            "error": "#ba1a1a",
-            "on-error": "#ffffff",
-            "error-container": "#ffdad6",
-            "on-error-container": "#93000a",
-            "primary-fixed": "#d6e3fe",
-            "primary-fixed-dim": "#bac7e1",
-            "on-primary-fixed": "#0e1c2f",
-            "on-primary-fixed-variant": "#3a475c",
-            "secondary-fixed": "#ffdea5",
-            "secondary-fixed-dim": "#e9c176",
-            "on-secondary-fixed": "#261900",
-            "on-secondary-fixed-variant": "#5d4201",
-            "tertiary-fixed": "#d8e3fb",
-            "tertiary-fixed-dim": "#bcc7de",
-            "on-tertiary-fixed": "#111c2d",
-            "on-tertiary-fixed-variant": "#3c475a",
-            "background": "#f8f9ff",
-            "on-background": "#0b1c30",
-            "surface-variant": "#d3e4fe"
-          },
-          borderRadius: {
-            "DEFAULT": "0.25rem",
-            "sm": "0.25rem",
-            "md": "0.5rem",
-            "lg": "0.5rem",
-            "xl": "0.75rem",
-            "2xl": "1rem",
-            "full": "9999px"
-          },
-          spacing: {
-            "margin": "1rem",
-            "margin-tablet": "1.5rem",
-            "margin-desktop": "2rem",
-            "gutter": "1.25rem",
-            "gutter-desktop": "1.5rem",
-            "space-xs": "0.25rem",
-            "space-sm": "0.5rem",
-            "space-md": "1rem",
-            "space-lg": "1.5rem",
-            "space-xl": "2.5rem"
-          },
-          fontFamily: {
-            "sans": ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
-            "headline": ["Outfit", "Manrope", "Inter", "sans-serif"],
-            "cinzel": ["Cinzel", "serif"],
-            "outfit": ["Outfit", "sans-serif"],
-            "label-sm": ["Inter", "sans-serif"],
-            "headline-sm": ["Manrope", "Inter", "sans-serif"],
-            "body-lg": ["Inter", "sans-serif"],
-            "data-mono": ["Inter", "monospace"],
-            "label-md": ["Inter", "sans-serif"],
-            "body-md": ["Inter", "sans-serif"],
-            "headline-lg": ["Manrope", "Inter", "sans-serif"],
-            "display-lg-mobile": ["Manrope", "Inter", "sans-serif"],
-            "headline-lg-mobile": ["Manrope", "Inter", "sans-serif"],
-            "display-lg": ["Manrope", "Inter", "sans-serif"],
-            "body-sm": ["Inter", "sans-serif"],
-            "headline-md": ["Manrope", "Inter", "sans-serif"]
-          },
-          fontSize: {
-            "label-sm": ["11px", { lineHeight: "14px", letterSpacing: "0.04em", fontWeight: "600" }],
-            "headline-sm": ["16px", { lineHeight: "24px", letterSpacing: "-0.005em", fontWeight: "600" }],
-            "body-lg": ["16px", { lineHeight: "24px", letterSpacing: "-0.005em", fontWeight: "400" }],
-            "data-mono": ["13px", { lineHeight: "18px", letterSpacing: "0.02em", fontWeight: "500" }],
-            "label-md": ["13px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "500" }],
-            "body-md": ["14px", { lineHeight: "20px", letterSpacing: "0em", fontWeight: "400" }],
-            "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.015em", fontWeight: "600" }],
-            "display-lg-mobile": ["30px", { lineHeight: "38px", letterSpacing: "-0.015em", fontWeight: "700" }],
-            "headline-lg-mobile": ["22px", { lineHeight: "28px", letterSpacing: "-0.01em", fontWeight: "600" }],
-            "display-lg": ["40px", { lineHeight: "48px", letterSpacing: "-0.02em", fontWeight: "700" }],
-            "body-sm": ["12px", { lineHeight: "16px", letterSpacing: "0em", fontWeight: "400" }],
-            "headline-md": ["20px", { lineHeight: "28px", letterSpacing: "-0.01em", fontWeight: "600" }]
-          }
-        }
-      }
-    };
+    (function () {
+      try {
+        var saved = localStorage.getItem('ssr-theme');
+        var theme = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
   </script>
+  <meta name="theme-color" content="#0e1c2f"/>
 
-  <!-- App Custom Styles -->
-  <link rel="stylesheet" href="css/styles.css"/>
+  <!-- Type: Geist (interface) + Geist Mono (HUIDs, weights, receipt codes) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet"/>
+
+  <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
+  <link rel="stylesheet" href="css/palette.css?v=3.0"/>
+  <link rel="stylesheet" href="css/theme.css?v=3.0"/>
+  <link rel="stylesheet" href="css/app.css?v=3.0"/>
+  <link rel="stylesheet" href="css/styles.css?v=3.0"/>
+  <link rel="stylesheet" href="css/shell.css?v=3.0"/>
 </head>
 
 <body class="bg-surface font-body-md text-on-surface antialiased min-h-screen">
@@ -141,241 +44,114 @@
     })();
   </script>
 
+  <button type="button" class="skip-link" onclick="document.getElementById('main-content').focus()">Skip to content</button>
+
+  <!-- Shared brand mark (gold ingot with BIS triangle) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ssrGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f7dea5"/>
+        <stop offset=".45" stop-color="#e2b65a"/>
+        <stop offset="1" stop-color="#8a6417"/>
+      </linearGradient>
+    </defs>
+    <symbol id="ssr-mark" viewBox="0 0 48 48">
+      <path d="M13 17 L17 10 H31 L35 17 Z" fill="url(#ssrGold)" opacity=".92"/>
+      <path d="M10 17 H38 L35 35 H13 Z" fill="url(#ssrGold)"/>
+      <path d="M10 17 L13 35 H16 L12.5 17 Z" fill="#000" opacity=".22"/>
+      <path d="M38 17 L35 35 H32 L35.5 17 Z" fill="#fff" opacity=".28"/>
+      <path d="M24 20.5 L30.5 31 H17.5 Z" fill="none" stroke="#0e1c2f" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="24" cy="27.4" r="1.5" fill="#0e1c2f"/>
+    </symbol>
+  </svg>
+
   <!-- ========================================== -->
-  <!-- MOBILE SLIDE-OVER BACKDROP & DRAWER        -->
+  <!-- NAVIGATION DRAWER (phones & tablets)       -->
   <!-- ========================================== -->
-  <div id="mobile-backdrop" class="fixed inset-0 bg-[#0b192c]/60 backdrop-blur-sm z-50 hidden transition-opacity duration-300"></div>
+  <div id="mobile-backdrop" class="shell-backdrop hidden" aria-hidden="true"></div>
 
-  <div id="mobile-drawer" class="fixed top-0 left-0 bottom-0 w-72 bg-primary-container text-on-primary-fixed z-50 flex flex-col justify-between shadow-2xl transform -translate-x-full transition-transform duration-300 ease-in-out lg:hidden">
-    <div class="flex flex-col">
-      <!-- Drawer Header with SSR Bullion Branding -->
-      <div class="px-4 py-3.5 flex items-center justify-between bg-tertiary-container border-b border-inverse-surface/40">
-        <div class="flex items-center gap-3 min-w-0">
-          <svg class="w-11 h-11 shrink-0 drop-shadow-md rounded-lg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="sbGradM" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#ffdea5"/>
-                <stop offset="35%" stop-color="#fed488"/>
-                <stop offset="70%" stop-color="#c5a059"/>
-                <stop offset="100%" stop-color="#775a19"/>
-              </linearGradient>
-              <linearGradient id="sbNavyM" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#1e2d42"/>
-                <stop offset="100%" stop-color="#0a1524"/>
-              </linearGradient>
-              <linearGradient id="sbBorderM" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#ffe6b8"/>
-                <stop offset="50%" stop-color="#c5a059"/>
-                <stop offset="100%" stop-color="#785a1a"/>
-              </linearGradient>
-            </defs>
-            <rect x="2" y="2" width="44" height="44" rx="10" fill="url(#sbNavyM)" stroke="url(#sbBorderM)" stroke-width="2"/>
-            <path d="M12 18 L16 11 L32 11 L36 18 Z" fill="url(#sbGradM)" opacity="0.95"/>
-            <path d="M10 18 L38 18 L35 34 L13 34 Z" fill="url(#sbGradM)"/>
-            <path d="M10 18 L13 34 L16 34 L12 18 Z" fill="#000000" opacity="0.25"/>
-            <path d="M38 18 L35 34 L32 34 L36 18 Z" fill="#ffffff" opacity="0.3"/>
-            <polygon points="24,20 31,31 17,31" fill="#0a1524" stroke="url(#sbGradM)" stroke-width="1.5" stroke-linejoin="round"/>
-            <circle cx="24" cy="27" r="1.8" fill="#ffd580"/>
-            <circle cx="24" cy="22.5" r="0.9" fill="#ffd580"/>
-            <path d="M36 7 L37.5 10.5 L41 12 L37.5 13.5 L36 17 L34.5 13.5 L31 12 L34.5 10.5 Z" fill="#ffe6b8"/>
-          </svg>
-          <div class="flex flex-col min-w-0">
-            <span class="font-headline font-black text-xl text-white tracking-tight leading-none whitespace-nowrap">SSR BULLION</span>
-            <span class="text-xs font-bold uppercase tracking-wider text-[#fed488] leading-tight whitespace-nowrap mt-1">HALLMARK & ASSAY CENTER</span>
-            <div class="mt-1 inline-flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              <span class="font-data-mono text-[10px] text-slate-300 tracking-wider uppercase whitespace-nowrap">BIS LAB #AHC-88492</span>
-            </div>
-          </div>
-        </div>
-        <button onclick="closeMobileDrawer()" class="p-1.5 text-on-primary-container hover:text-white rounded-lg">
-          <span class="material-symbols-outlined text-[20px]">close</span>
-        </button>
+  <aside id="mobile-drawer" class="shell-drawer -translate-x-full" aria-label="Main navigation">
+    <div class="shell-brand">
+      <svg class="shell-brand-mark" aria-hidden="true"><use href="#ssr-mark"/></svg>
+      <div class="shell-brand-text">
+        <span class="shell-brand-name">SSR Bullion</span>
+        <span class="shell-brand-sub">Hallmark &amp; Assay Centre</span>
       </div>
-
-      <!-- Navigation Section Label -->
-      <div class="px-4 pt-4 pb-1">
-        <span class="font-label-sm text-[10px] uppercase tracking-wider text-on-primary-container font-semibold">Laboratory Modules</span>
-      </div>
-
-      <!-- Navigation Links -->
-      <nav class="flex flex-col gap-1 px-3 py-2" id="mobile-nav-links">
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="dashboard" href="#/dashboard">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">dashboard</span>
-          <span class="font-label-md text-sm font-medium">Dashboard</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="assay_center_receive" href="#/assay_center_receive">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">photo_camera_front</span>
-          <span class="font-label-md text-sm font-medium">Assay Center Receive</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="center_image_receive" href="#/center_image_receive">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">photo_library</span>
-          <span class="font-label-md text-sm font-medium">Center Image</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="receive" href="#/receive">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">move_to_inbox</span>
-          <span class="font-label-md text-sm font-medium">Receive Batch</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="tag-generation" href="#/tag-generation">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">label</span>
-          <span class="font-label-md text-sm font-medium">Tag Generation</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="bill-generation" href="#/bill-generation">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">receipt_long</span>
-          <span class="font-label-md text-sm font-medium">Bill Generation</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="delivery" href="#/delivery">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">local_shipping</span>
-          <span class="font-label-md text-sm font-medium">Delivery</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="delivery-assay" href="#/delivery-assay">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">verified_user</span>
-          <span class="font-label-md text-sm font-medium">Delivery (Assay Center)</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="records-history" href="#/records-history">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">history_edu</span>
-          <span class="font-label-md text-sm font-medium">Records</span>
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="settings" href="#/settings">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim">settings</span>
-          <span class="font-label-md text-sm font-medium">Settings</span>
-        </a>
-      </nav>
+      <button type="button" onclick="closeMobileDrawer()" class="shell-icon-btn shell-icon-btn--rail ml-auto" aria-label="Close navigation">
+        <span class="material-symbols-outlined">close</span>
+      </button>
     </div>
 
-    <!-- Mobile Drawer User Profile Card -->
-    <div class="p-3 m-3 rounded-2xl bg-[#132540]/85 border border-[#c5a059]/30 hover:bg-[#193052] transition-all shadow-md">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" onclick="closeMobileDrawer(); navigateTo('settings')" title="Sarah Jenkins • Lab Superintendent">
-          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/60 shrink-0 overflow-hidden shadow-sm">
-            <img alt="Sarah Jenkins" class="w-full h-full object-cover" onerror="this.style.display='none'" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYIfV4DElZjxFyDFYtrAoxY6kwVl-7DXb8Y9kHhzMvfoOFDXw_jDXwb0HDkGf4le8mCGegmNlmov8dCIoDq_OUaADelsSqVW2jiutf-RZqDzFnj-zlg6TnuolO4uCRSe2Xfbpc_7RBYAUh7ZEJH7LrT-iPH9MJwhgWvhhgitbxctt7W3ES-GDbMHz2lGxHpyjitRM4-TVVFtZ2Utr1NvFna68f_YFrGvpmQT55djs"/>
-            <span class="absolute inset-0 flex items-center justify-center font-headline font-bold text-xs text-secondary-fixed">SJ</span>
-            <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-slate-900"></span>
-          </div>
-          <div class="flex flex-col min-w-0">
-            <span id="mobile-drawer-user-name" class="font-label-md text-xs font-bold text-white truncate leading-tight">Sarah Jenkins</span>
-            <span id="mobile-drawer-user-role" class="font-label-sm text-[10.5px] text-[#fed488] truncate leading-tight mt-0.5">SUPER ADMIN • Lab Superintendent</span>
-          </div>
-        </div>
-        <button onclick="closeMobileDrawer(); signOut();" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer" title="Sign Out">
-          <span class="material-symbols-outlined text-[18px]">logout</span>
-        </button>
-      </div>
+    <nav id="mobile-nav-links" class="shell-nav" aria-label="Modules">
+      <p class="shell-nav-group">Overview</p>
+      <a class="nav-link" data-path="dashboard" href="#/dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label">Dashboard</span></a>
+      <p class="shell-nav-group">Workflow</p>
+      <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label">Assay centre receive</span><span class="nav-step">1</span></a>
+      <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive"><span class="material-symbols-outlined">photo_library</span><span class="nav-label">Centre image</span><span class="nav-step">2</span></a>
+      <a class="nav-link" data-path="receive" href="#/receive"><span class="material-symbols-outlined">move_to_inbox</span><span class="nav-label">Receive batch</span><span class="nav-step">3</span></a>
+      <a class="nav-link" data-path="tag-generation" href="#/tag-generation"><span class="material-symbols-outlined">sell</span><span class="nav-label">Tag generation</span><span class="nav-step">4</span></a>
+      <a class="nav-link" data-path="bill-generation" href="#/bill-generation"><span class="material-symbols-outlined">receipt_long</span><span class="nav-label">Bill generation</span><span class="nav-step">5</span></a>
+      <a class="nav-link" data-path="delivery" href="#/delivery"><span class="material-symbols-outlined">local_shipping</span><span class="nav-label">Delivery</span><span class="nav-step">6</span></a>
+      <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay"><span class="material-symbols-outlined">verified_user</span><span class="nav-label">Delivery (assay centre)</span><span class="nav-step">7</span></a>
+      <p class="shell-nav-group">Ledger</p>
+      <a class="nav-link" data-path="records-history" href="#/records-history"><span class="material-symbols-outlined">history_edu</span><span class="nav-label">Records</span></a>
+      <a class="nav-link" data-path="settings" href="#/settings"><span class="material-symbols-outlined">tune</span><span class="nav-label">Settings</span></a>
+    </nav>
+
+    <div class="shell-user">
+      <button type="button" class="shell-user-main" onclick="closeMobileDrawer(); navigateTo('settings')">
+        <span class="shell-avatar" data-initials-for="mobile-drawer-user-name" aria-hidden="true"></span>
+        <span class="shell-user-text">
+          <span id="mobile-drawer-user-name" class="shell-user-name">Signed-in user</span>
+          <span id="mobile-drawer-user-role" class="shell-user-role">Lab staff</span>
+        </span>
+      </button>
+      <button type="button" onclick="closeMobileDrawer(); signOut();" class="shell-icon-btn shell-icon-btn--rail" aria-label="Sign out">
+        <span class="material-symbols-outlined">logout</span>
+      </button>
     </div>
-  </div>
+  </aside>
 
   <!-- ========================================== -->
-  <!-- DESKTOP UNIFIED SIDEBAR                   -->
+  <!-- DESKTOP NAVIGATION RAIL                    -->
   <!-- ========================================== -->
-  <aside id="app-sidebar" class="fixed left-0 top-0 h-full w-72 bg-primary-container text-on-primary-fixed z-50 flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.06)] hidden lg:flex">
-    <div class="flex flex-col">
-      <!-- Logo & Business Header -->
-      <div class="px-4 py-4 flex items-center gap-3 bg-tertiary-container sidebar-header-box border-b border-inverse-surface/30">
-        <svg class="w-12 h-12 shrink-0 drop-shadow-md rounded-lg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="sbGradD" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#ffdea5"/>
-              <stop offset="35%" stop-color="#fed488"/>
-              <stop offset="70%" stop-color="#c5a059"/>
-              <stop offset="100%" stop-color="#775a19"/>
-            </linearGradient>
-            <linearGradient id="sbNavyD" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#1e2d42"/>
-              <stop offset="100%" stop-color="#0a1524"/>
-            </linearGradient>
-            <linearGradient id="sbBorderD" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#ffe6b8"/>
-              <stop offset="50%" stop-color="#c5a059"/>
-              <stop offset="100%" stop-color="#785a1a"/>
-            </linearGradient>
-          </defs>
-          <rect x="2" y="2" width="44" height="44" rx="10" fill="url(#sbNavyD)" stroke="url(#sbBorderD)" stroke-width="2"/>
-          <path d="M12 18 L16 11 L32 11 L36 18 Z" fill="url(#sbGradD)" opacity="0.95"/>
-          <path d="M10 18 L38 18 L35 34 L13 34 Z" fill="url(#sbGradD)"/>
-          <path d="M10 18 L13 34 L16 34 L12 18 Z" fill="#000000" opacity="0.25"/>
-          <path d="M38 18 L35 34 L32 34 L36 18 Z" fill="#ffffff" opacity="0.3"/>
-          <polygon points="24,20 31,31 17,31" fill="#0a1524" stroke="url(#sbGradD)" stroke-width="1.5" stroke-linejoin="round"/>
-          <circle cx="24" cy="27" r="1.8" fill="#ffd580"/>
-          <circle cx="24" cy="22.5" r="0.9" fill="#ffd580"/>
-          <path d="M36 7 L37.5 10.5 L41 12 L37.5 13.5 L36 17 L34.5 13.5 L31 12 L34.5 10.5 Z" fill="#ffe6b8"/>
-        </svg>
-        <div class="flex flex-col min-w-0 sidebar-logo-text">
-          <span class="font-headline font-black text-xl lg:text-[23px] text-white tracking-tight leading-none whitespace-nowrap">SSR BULLION</span>
-          <span class="text-xs font-bold uppercase tracking-wider text-[#fed488] leading-tight whitespace-nowrap mt-1">HALLMARK & ASSAY CENTER</span>
-          <div class="mt-1.5 inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
-            <span class="font-data-mono text-[11px] font-medium text-slate-300 tracking-wider uppercase whitespace-nowrap">BIS LAB #AHC-88492</span>
-          </div>
-        </div>
+  <aside id="app-sidebar" class="shell-rail hidden lg:flex" aria-label="Main navigation">
+    <div class="shell-brand sidebar-header-box">
+      <svg class="shell-brand-mark" aria-hidden="true"><use href="#ssr-mark"/></svg>
+      <div class="shell-brand-text sidebar-logo-text">
+        <span class="shell-brand-name">SSR Bullion</span>
+        <span class="shell-brand-sub">Hallmark &amp; Assay Centre</span>
       </div>
-
-      <div class="px-space-md pt-space-md pb-space-xs sidebar-text">
-        <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-primary-container px-space-sm">Laboratory Operations</span>
-      </div>
-
-      <!-- Navigation Menu -->
-      <nav class="flex flex-col gap-1 px-space-md py-space-xs" id="desktop-nav-links">
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="dashboard" href="#/dashboard" title="Dashboard">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">dashboard</span>
-          <span class="font-label-md text-label-md sidebar-text">Dashboard</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="assay_center_receive" href="#/assay_center_receive" title="Assay Center Receive">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">photo_camera_front</span>
-          <span class="font-label-md text-label-md sidebar-text">Assay Center Receive</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="center_image_receive" href="#/center_image_receive" title="Center Image">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">photo_library</span>
-          <span class="font-label-md text-label-md sidebar-text">Center Image</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="receive" href="#/receive" title="Receive Batch">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">move_to_inbox</span>
-          <span class="font-label-md text-label-md sidebar-text">Receive Batch</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="tag-generation" href="#/tag-generation" title="Tag Generation">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">label</span>
-          <span class="font-label-md text-label-md sidebar-text">Tag Generation</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="bill-generation" href="#/bill-generation" title="Bill Generation">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">receipt_long</span>
-          <span class="font-label-md text-label-md sidebar-text">Bill Generation</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="delivery" href="#/delivery" title="Delivery">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">local_shipping</span>
-          <span class="font-label-md text-label-md sidebar-text">Delivery</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="delivery-assay" href="#/delivery-assay" title="Delivery (Assay Center)">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">verified_user</span>
-          <span class="font-label-md text-label-md sidebar-text">Delivery (Assay Center)</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="records-history" href="#/records-history" title="Records">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">history_edu</span>
-          <span class="font-label-md text-label-md sidebar-text">Records</span>
-        </a>
-        <a class="flex items-center gap-3 px-space-md py-2.5 rounded-lg text-on-primary-container hover:bg-inverse-surface hover:text-on-primary transition-colors" data-path="settings" href="#/settings" title="Settings">
-          <span class="material-symbols-outlined text-[20px] text-secondary-fixed-dim shrink-0">settings</span>
-          <span class="font-label-md text-label-md sidebar-text">Settings</span>
-        </a>
-      </nav>
     </div>
 
-    <!-- Relocated User Profile Feature (Bottom of Sidebar) -->
-    <div class="p-3 m-3 rounded-2xl bg-[#132540]/85 border border-[#c5a059]/30 hover:bg-[#193052] transition-all sidebar-bottom-card shadow-md">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" onclick="navigateTo('settings')" title="Sarah Jenkins • Lab Superintendent (Click for Settings)">
-          <div class="relative w-9 h-9 rounded-full bg-primary-container text-secondary-fixed font-bold flex items-center justify-center text-xs ring-2 ring-[#c5a059]/60 shrink-0 overflow-hidden shadow-sm">
-            <img alt="Sarah Jenkins" class="w-full h-full object-cover" onerror="this.style.display='none'" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBYIfV4DElZjxFyDFYtrAoxY6kwVl-7DXb8Y9kHhzMvfoOFDXw_jDXwb0HDkGf4le8mCGegmNlmov8dCIoDq_OUaADelsSqVW2jiutf-RZqDzFnj-zlg6TnuolO4uCRSe2Xfbpc_7RBYAUh7ZEJH7LrT-iPH9MJwhgWvhhgitbxctt7W3ES-GDbMHz2lGxHpyjitRM4-TVVFtZ2Utr1NvFna68f_YFrGvpmQT55djs"/>
-            <span class="absolute inset-0 flex items-center justify-center font-headline font-bold text-xs text-secondary-fixed">SJ</span>
-            <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-slate-900"></span>
-          </div>
-          <div class="flex flex-col min-w-0 sidebar-text">
-            <span id="sidebar-user-name" class="font-label-md text-[13px] font-bold text-white truncate leading-tight">Sarah Jenkins</span>
-            <span id="sidebar-user-role" class="font-label-sm text-[11px] text-[#fed488] truncate leading-tight mt-0.5">SUPER ADMIN • Lab Superintendent</span>
-          </div>
-        </div>
-        <button onclick="signOut()" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0 sidebar-text cursor-pointer" title="Sign Out / Lock Terminal">
-          <span class="material-symbols-outlined text-[18px]">logout</span>
-        </button>
-      </div>
+    <nav id="desktop-nav-links" class="shell-nav" aria-label="Modules">
+      <span class="rail-indicator" aria-hidden="true"></span>
+      <p class="shell-nav-group sidebar-text">Overview</p>
+      <a class="nav-link" data-path="dashboard" href="#/dashboard" title="Dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label sidebar-text">Dashboard</span></a>
+      <p class="shell-nav-group sidebar-text">Workflow</p>
+      <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive" title="Assay centre receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label sidebar-text">Assay centre receive</span><span class="nav-step sidebar-text">1</span></a>
+      <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive" title="Centre image"><span class="material-symbols-outlined">photo_library</span><span class="nav-label sidebar-text">Centre image</span><span class="nav-step sidebar-text">2</span></a>
+      <a class="nav-link" data-path="receive" href="#/receive" title="Receive batch"><span class="material-symbols-outlined">move_to_inbox</span><span class="nav-label sidebar-text">Receive batch</span><span class="nav-step sidebar-text">3</span></a>
+      <a class="nav-link" data-path="tag-generation" href="#/tag-generation" title="Tag generation"><span class="material-symbols-outlined">sell</span><span class="nav-label sidebar-text">Tag generation</span><span class="nav-step sidebar-text">4</span></a>
+      <a class="nav-link" data-path="bill-generation" href="#/bill-generation" title="Bill generation"><span class="material-symbols-outlined">receipt_long</span><span class="nav-label sidebar-text">Bill generation</span><span class="nav-step sidebar-text">5</span></a>
+      <a class="nav-link" data-path="delivery" href="#/delivery" title="Delivery"><span class="material-symbols-outlined">local_shipping</span><span class="nav-label sidebar-text">Delivery</span><span class="nav-step sidebar-text">6</span></a>
+      <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay" title="Delivery (assay centre)"><span class="material-symbols-outlined">verified_user</span><span class="nav-label sidebar-text">Delivery (assay centre)</span><span class="nav-step sidebar-text">7</span></a>
+      <p class="shell-nav-group sidebar-text">Ledger</p>
+      <a class="nav-link" data-path="records-history" href="#/records-history" title="Records"><span class="material-symbols-outlined">history_edu</span><span class="nav-label sidebar-text">Records</span></a>
+      <a class="nav-link" data-path="settings" href="#/settings" title="Settings"><span class="material-symbols-outlined">tune</span><span class="nav-label sidebar-text">Settings</span></a>
+    </nav>
+
+    <div class="shell-user sidebar-bottom-card">
+      <button type="button" class="shell-user-main" onclick="navigateTo('settings')" title="Open settings">
+        <span class="shell-avatar" data-initials-for="sidebar-user-name" aria-hidden="true"></span>
+        <span class="shell-user-text sidebar-text">
+          <span id="sidebar-user-name" class="shell-user-name">Signed-in user</span>
+          <span id="sidebar-user-role" class="shell-user-role">Lab staff</span>
+        </span>
+      </button>
+      <button type="button" onclick="signOut()" class="shell-icon-btn shell-icon-btn--rail sidebar-text" aria-label="Sign out">
+        <span class="material-symbols-outlined">logout</span>
+      </button>
     </div>
   </aside>
 
@@ -384,56 +160,53 @@
   <!-- ========================================== -->
   <div id="main-wrapper" class="lg:pl-72 flex flex-col min-h-screen w-full">
 
-    <!-- UNIFIED HEADER -->
-    <header id="app-header" class="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md z-40 px-4 lg:px-gutter-desktop shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2 sm:gap-3.5 flex-1 min-w-0">
-        <!-- Hamburger / Sidebar Toggle Button (Mobile & Tablet) -->
-        <button id="sidebar-toggle-btn" aria-label="Toggle navigation" class="p-2 -ml-1 text-on-surface hover:bg-surface-container-low border border-transparent hover:border-surface-container rounded-xl transition-all flex items-center justify-center shrink-0 cursor-pointer">
-          <span class="material-symbols-outlined text-[22px]">menu</span>
-        </button>
+    <!-- TOP BAR -->
+    <header id="app-header" class="shell-top">
+      <button id="sidebar-toggle-btn" type="button" class="shell-icon-btn" aria-label="Toggle navigation">
+        <span class="material-symbols-outlined">menu</span>
+      </button>
 
-        <!-- Quick Universal Search Input (Increased Length) -->
-        <div class="relative flex items-center cursor-pointer flex-1 max-w-xs sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl group" onclick="openGlobalSearch()">
-          <span class="material-symbols-outlined absolute left-3.5 text-slate-400 group-hover:text-secondary transition-colors text-[19px]">search</span>
-          <input class="w-full h-10 pl-10 pr-14 text-body-sm font-body-sm bg-surface-container-low/90 hover:bg-white rounded-xl text-on-surface placeholder:text-slate-400 focus:outline-none cursor-pointer border border-surface-container hover:border-[#c5a059]/50 shadow-2xs transition-all" placeholder="Quick search Job, Lic, Customer..." readonly type="text"/>
-          <kbd class="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 text-[10px] font-data-mono font-semibold bg-white border border-surface-container text-slate-500 rounded-md shadow-2xs">⌘K</kbd>
-        </div>
+      <div class="shell-crumb" aria-live="polite">
+        <span id="shell-crumb-group" class="shell-crumb-group">Overview</span>
+        <span id="shell-crumb-title" class="shell-crumb-title">Dashboard</span>
       </div>
 
-      <!-- Right Header Controls -->
-      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        <!-- Relocated Day & Date Feature -->
-        <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-low/90 border border-surface-container text-xs shadow-2xs">
-          <span class="material-symbols-outlined text-secondary text-[15px]">calendar_today</span>
-          <span class="font-body-sm text-body-sm text-on-surface-variant font-semibold whitespace-nowrap" id="header-live-date">Live Lab Session</span>
+      <button type="button" class="shell-search" onclick="openGlobalSearch()" aria-label="Search screens, jobs and customers (Ctrl+K)">
+        <span class="material-symbols-outlined">search</span>
+        <span class="shell-search-text">Search jobs, receipts, customers</span>
+        <kbd class="shell-kbd">Ctrl K</kbd>
+      </button>
+
+      <div class="shell-top-actions">
+        <span class="shell-date" id="header-live-date">Today</span>
+
+        <div id="supabase-status-pill" class="sync-pill" data-state="local" title="Running in local storage mode" role="status">
+          <span id="supabase-status-dot" class="sync-dot"></span>
+          <span id="supabase-status-label" class="sync-label">Local mode</span>
         </div>
 
-        <!-- Supabase Cloud Sync Status Indicator (Read-Only) -->
-        <div id="supabase-status-pill" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs select-none cursor-default transition-colors" title="Running in Local Storage Mode">
-          <span id="supabase-status-dot" class="w-2 h-2 rounded-full bg-slate-400 relative"></span>
-          <span id="supabase-status-label">Local Mode</span>
-          <span class="material-symbols-outlined text-[15px] opacity-70">cloud</span>
-        </div>
-
-        <!-- Active User Role & Supabase Auth Indicator -->
-        <button id="header-role-indicator" onclick="openAuthProfileModal()" class="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-surface-container hover:border-[#c5a059]/60 hover:bg-surface-container-low transition-all shadow-2xs cursor-pointer" title="Role: SUPER ADMIN • Click to switch profile / sign out">
-          <span id="header-role-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100"></span>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">ROLE:</span>
-            <span id="header-role-text" class="text-xs font-black text-slate-900 tracking-wide uppercase">SUPER ADMIN</span>
-          </div>
-          <span class="material-symbols-outlined text-[16px] text-slate-400">arrow_drop_down</span>
+        <button id="theme-toggle" type="button" class="shell-icon-btn" aria-label="Switch to dark theme">
+          <span class="material-symbols-outlined theme-icon-dark">dark_mode</span>
+          <span class="material-symbols-outlined theme-icon-light">light_mode</span>
         </button>
 
-        <button aria-label="Notifications" onclick="showToast('No critical BIS audit alerts pending for current shift.')" class="relative p-2 rounded-xl bg-surface-container-low/70 border border-surface-container text-on-surface-variant hover:bg-white hover:border-[#c5a059]/50 hover:text-on-surface transition-all cursor-pointer" title="Shift & Audit Notifications">
-          <span class="material-symbols-outlined text-[20px]">notifications</span>
-          <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary ring-2 ring-white"></span>
+        <button id="header-role-indicator" type="button" onclick="openAuthProfileModal()" class="shell-role" aria-label="Signed-in role. Open account and role switcher">
+          <span id="header-role-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+          <span id="header-role-text" class="shell-role-text">SUPER ADMIN</span>
+          <span class="material-symbols-outlined shell-role-caret">expand_more</span>
+        </button>
+
+        <button type="button" aria-label="Notifications" onclick="showToast('No audit alerts for this shift.')" class="shell-icon-btn shell-bell">
+          <span class="material-symbols-outlined">notifications</span>
         </button>
       </div>
     </header>
 
+    <!-- PHONE & TABLET TAB BAR (built by js/shell.js from the routes this role can open) -->
+    <nav id="bottom-tabs" class="shell-tabs" aria-label="Quick navigation"></nav>
+
     <!-- MAIN SCROLLABLE CONTENT AREA -->
-    <main class="relative pt-16 bg-surface w-full px-4 sm:px-6 lg:px-gutter-desktop min-h-screen">
+    <main id="main-content" tabindex="-1" class="relative pt-16 bg-surface w-full px-4 sm:px-6 lg:px-gutter-desktop min-h-screen">
       <div class="flex flex-col w-full pb-space-xl">
 
         <!-- ========================================== -->
@@ -6912,13 +6685,19 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=2.10"></script>
+  <script src="js/supabase-client.js?v=3.0"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
   <script src="js/qrcode.min.js"></script>
   <script src="js/jsQR.js"></script>
-  <script src="js/app.js?v=2.10"></script>
+  <!-- Motion (GSAP, vendored) & shell -->
+  <script src="js/vendor/gsap/gsap.min.js"></script>
+  <script src="js/vendor/gsap/Flip.min.js"></script>
+  <script src="js/vendor/gsap/CustomEase.min.js"></script>
+  <script src="js/motion.js?v=3.0"></script>
+  <script src="js/shell.js?v=3.0"></script>
+  <script src="js/app.js?v=3.0"></script>
 </body>
 </html>
 
