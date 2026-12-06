@@ -16959,11 +16959,11 @@
       const avatarEl = document.getElementById('auth-modal-avatar');
       const badgeEl = document.getElementById('auth-modal-role-badge');
 
-      if (nameEl) nameEl.textContent = u ? (u.fullName || u.email) : 'Sarah Jenkins';
-      if (emailEl) emailEl.textContent = u ? u.email : 'sarah.jenkins@ssrhallmark.com';
+      if (nameEl) nameEl.textContent = u ? (u.fullName || u.email) : 'Not signed in';
+      if (emailEl) emailEl.textContent = u ? u.email : 'Local mode';
       if (avatarEl) {
-        const n = u ? (u.fullName || u.email || 'SJ') : 'SJ';
-        avatarEl.textContent = n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'SJ';
+        const n = u ? (u.fullName || u.email || 'LO') : 'Lab operator';
+        avatarEl.textContent = n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'LO';
       }
       if (badgeEl) {
         badgeEl.textContent = role.toUpperCase();

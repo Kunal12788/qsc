@@ -286,3 +286,7 @@ main .page-view :is(.font-mono, .font-data-mono):is(.text-lg, .text-xl, .text-2x
   letter-spacing: -.03em;
   font-weight: 600;
 }
+
+/* Wide tables scroll inside their own box instead of widening the page (phones, tablets). */
+main .page-view :is(div, section):has(> table) { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+main#main-content { overflow-x: clip; }
