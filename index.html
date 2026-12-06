@@ -28,9 +28,9 @@
   <link rel="stylesheet" href="css/palette.css?v=3.0"/>
   <link rel="stylesheet" href="css/theme.css?v=3.0"/>
   <link rel="stylesheet" href="css/app.css?v=3.0"/>
-  <link rel="stylesheet" href="css/styles.css?v=3.0"/>
+  <link rel="stylesheet" href="css/styles.css?v=3.2"/>
   <link rel="stylesheet" href="css/shell.css?v=3.1"/>
-  <link rel="stylesheet" href="css/pages.css?v=3.1"/>
+  <link rel="stylesheet" href="css/pages.css?v=3.2"/>
 </head>
 
 <body class="bg-surface font-body-md text-on-surface antialiased min-h-screen">
@@ -821,28 +821,13 @@
         <!-- ========================================== -->
         <section id="view-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Page Header & Operational Status Bar -->
-          <div class="ssr-view-header-card flex flex-col gap-1 mb-5">
-            <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-              <span>LABORATORY OPERATIONS</span>
-              <span class="text-outline">/</span>
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                STEP 2: RECEIVE BATCH
-              </span>
+          <header class="stage-head" data-stage="3">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Receive batch</h1>
+              <p class="stage-head-desc">Check the intake details, weigh the articles and enter the batch in the lab ledger.</p>
             </div>
-            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mt-1.5">
-              <div class="flex items-center gap-3 shrink-0">
-                <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed shadow-sm border border-[#c5a059]/40 shrink-0">
-                  <span class="material-symbols-outlined text-[22px]">assignment_add</span>
-                </div>
-                <div>
-                  <h1 class="font-headline-lg text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight font-sans">RECEIVE NEW JOB BATCH</h1>
-                  <span class="text-xs text-on-surface-variant font-medium">VERIFY INTAKE PARTICULARS, WEIGH ARTICLES & ENROLL IN LABORATORY LEDGER</span>
-                </div>
-              </div>
-
-              <!-- Right Side of RECEIVE NEW JOB BATCH: Receive Status (Not Done vs Done) -->
-              <div id="receive-batch-status-panel" class="flex-1 max-w-2xl bg-surface-container-lowest border border-surface-container rounded-2xl p-3 shadow-xs flex flex-col gap-2">
+            <div id="receive-batch-status-panel" class="stage-head-aside dash-panel" style="padding:.875rem 1rem">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5">
                     <span class="material-symbols-outlined text-[16px] text-primary">fact_check</span>
@@ -871,8 +856,7 @@
                   <!-- Populated dynamically by JS -->
                 </div>
               </div>
-            </div>
-          </div>
+          </header>
 
           <!-- Form Grid -->
           <div class="grid grid-cols-12 gap-space-lg mt-space-sm">
@@ -883,31 +867,31 @@
                   <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-space-xs gap-2">
                     <div class="flex items-center gap-2">
                       <span class="flex items-center justify-center w-6 h-6 rounded-full bg-primary-container text-secondary-fixed text-label-sm font-label-sm font-bold">1</span>
-                      <span class="text-headline-sm font-headline-sm font-semibold text-on-surface tracking-tight">SECTION A: JOB & DEPOSITOR AUTHORIZATION</span>
+                      <span class="text-headline-sm font-headline-sm font-semibold text-on-surface tracking-tight">Section A: job & depositor authorization</span>
                     </div>
                     <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-md self-start sm:self-auto">
                       <span class="material-symbols-outlined text-[14px] text-amber-500">keyboard_return</span>
-                      <span>ENTER KEY ADVANCES LINE-BY-LINE</span>
+                      <span>Enter key advances line-by-line</span>
                     </div>
                   </div>
 
                   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-space-md">
                     <!-- LINE 1, ITEM 1: RECEIPT NUMBER -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-4">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="receipt-number">RECEIPT NUMBER <span class="text-error">*</span></label>
-                      <input id="receipt-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " placeholder="E.G. REC-00000" type="text" value="REC-10948"/>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="receipt-number">Receipt number <span class="text-error">*</span></label>
+                      <input id="receipt-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " placeholder="E.g. REC-00000" type="text" value="REC-10948"/>
                     </div>
 
                     <!-- LINE 1, ITEM 2: RECEIVE DATE -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-4">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="receive-date">RECEIVE DATE <span class="text-error">*</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="receive-date">Receive date <span class="text-error">*</span></label>
                       <input id="receive-date" class="w-full h-10 px-3 bg-surface-container-low text-on-surface text-body-md font-body-md rounded-lg focus:outline-none font-medium" type="date" value="2024-10-24"/>
                     </div>
 
                     <!-- LINE 1, ITEM 3: RECEIVE TIME -->
                     <div class="flex flex-col gap-1.5 md:col-span-2 lg:col-span-4">
                       <div class="flex items-center justify-between">
-                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="intake-hour">RECEIVE TIME <span class="text-error">*</span></label>
+                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="intake-hour">Receive time <span class="text-error">*</span></label>
                         <span class="text-[10px] text-outline font-medium tracking-wide">HH : MM • AM/PM</span>
                       </div>
                       <input type="hidden" id="intake-timestamp" value=""/>
@@ -931,11 +915,11 @@
                     <div class="flex flex-col gap-1.5 md:col-span-2 lg:col-span-8 relative" id="customer-autocomplete-container">
                       <div class="flex items-center justify-between">
                         <label class="text-label-md font-label-md font-semibold text-on-surface" for="customer-name-input">
-                          CUSTOMER NAME <span class="text-error">*</span>
+                          Customer name <span class="text-error">*</span>
                         </label>
                         <span class="text-[11px] font-medium text-outline flex items-center gap-1">
                           <span class="material-symbols-outlined text-[13px] text-amber-500">search</span>
-                          <span>TYPE TO AUTO-SUGGEST (FUZZY MATCH)</span>
+                          <span>Type to auto-suggest (fuzzy match)</span>
                         </span>
                       </div>
                       <div class="relative">
@@ -945,7 +929,7 @@
                           type="text"
                           autocomplete="off"
                           spellcheck="false"
-                          placeholder="TYPE CUSTOMER NAME, CODE OR BIS LIC..."
+                          placeholder="Type customer name, code or BIS lic..."
                           class="w-full h-10 pl-10 pr-20 bg-surface-container-low text-on-surface text-body-md font-body-md rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-container/30 uppercase font-semibold tracking-wide transition-all placeholder:text-on-surface-variant/50 placeholder:font-normal placeholder:normal-case placeholder:text-xs"
                         />
                         <!-- Action buttons inside input: clear button and dropdown toggle button -->
@@ -986,18 +970,18 @@
 
                     <!-- LINE 2, ITEM 2: BIS LICENSE NUMBER (AUTO-LINKED) (Span 4 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-2 lg:col-span-4">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface">BIS LICENSE NUMBER <span class="text-label-sm font-normal text-on-surface-variant">(AUTO-LINKED)</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface">BIS license number <span class="text-label-sm font-normal text-on-surface-variant">(Auto-linked)</span></label>
                       <div class="h-10 px-3 bg-surface-container-low rounded-lg flex items-center justify-between text-body-md font-body-md">
                         <span id="bis-badge" class="font-data-mono text-data-mono font-semibold text-on-surface"></span>
                         <span id="bis-status-badge" class="hidden inline-flex items-center gap-1 text-[11px] font-label-sm px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200/60 font-semibold">
-                          <span class="material-symbols-outlined text-[12px]">verified_user</span> VALIDATED
+                          <span class="material-symbols-outlined text-[12px]">verified_user</span> Validated
                         </span>
                       </div>
                     </div>
 
                     <!-- LINE 3, ITEM 1: TOTAL PIECES COUNT (Span 3 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="pieces-count">TOTAL PIECES COUNT <span class="text-error">*</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="pieces-count">Total pieces count <span class="text-error">*</span></label>
                       <div class="relative flex items-center">
                         <input id="pieces-count" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none pr-16" min="1" type="number" value="" required/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline pointer-events-none">UNITS</span>
@@ -1007,8 +991,8 @@
                     <!-- LINE 3, ITEM 2: ARTICLE METAL (Span 3 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3">
                       <div class="flex items-center justify-between">
-                        <label class="text-label-md font-label-md font-semibold text-on-surface">ARTICLE METAL <span class="text-error">*</span></label>
-                        <span class="text-[10px] text-outline font-medium">← GOLD | SILVER →</span>
+                        <label class="text-label-md font-label-md font-semibold text-on-surface">Article metal <span class="text-error">*</span></label>
+                        <span class="text-[10px] text-outline font-medium">← Gold | silver →</span>
                       </div>
                       <div class="flex items-center h-10 p-1 bg-surface-container-low rounded-lg gap-1 border border-outline-variant/30 focus:outline-none cursor-pointer" id="metal-button-group" tabindex="0">
                         <button type="button" id="btn-metal-gold" onclick="setMetalType('GOLD')" class="flex-1 h-full rounded-md text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer bg-primary-container text-secondary-fixed shadow-sm">
@@ -1027,7 +1011,7 @@
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3 relative" id="article-type-wrapper">
                       <div class="flex items-center justify-between">
                         <label class="text-label-md font-label-md font-semibold text-on-surface" for="article-type-input">
-                          TYPE OF ARTICLES <span class="text-error">*</span>
+                          Type of articles <span class="text-error">*</span>
                         </label>
                         <span class="text-[10px] text-outline font-medium">TYPE OR SELECT</span>
                       </div>
@@ -1065,9 +1049,9 @@
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3 relative" id="purity-wrapper">
                       <div class="flex items-center justify-between">
                         <label id="purity-label" class="text-label-md font-label-md font-semibold text-on-surface" for="purity-dropdown-btn">
-                          DECLARED GOLD PURITY <span class="text-error">*</span>
+                          Declared gold purity <span class="text-error">*</span>
                         </label>
-                        <span class="text-[10px] text-outline font-medium">ENTER TO OPEN • ↑↓ SELECT</span>
+                        <span class="text-[10px] text-outline font-medium">Enter to open • ↑↓ select</span>
                       </div>
                       <div class="relative">
                         <button
@@ -1094,17 +1078,17 @@
 
                     <!-- LINE 4, ITEM 1: REQUEST NUMBER (Span 3 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="req-number">REQUEST NUMBER <span class="text-error">*</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="req-number">Request number <span class="text-error">*</span></label>
                       <input id="req-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" required/>
                     </div>
 
                     <!-- LINE 4, ITEM 2: JOB NUMBER (Span 3 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3">
                       <div class="flex items-center justify-between">
-                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="job-number">JOB NUMBER <span class="text-error">*</span></label>
+                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="job-number">Job number <span class="text-error">*</span></label>
                         <button onclick="addAdditionalJobRow()" class="text-[11px] font-semibold text-primary-container hover:underline inline-flex items-center gap-0.5 cursor-pointer" type="button" title="Add another Job Number">
                           <span class="material-symbols-outlined text-[13px]">add</span>
-                          <span>+ ADD MORE</span>
+                          <span>+ Add more</span>
                         </button>
                       </div>
                       <input id="job-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" required/>
@@ -1112,7 +1096,7 @@
 
                     <!-- LINE 4, ITEM 3: VAULT TRAY / BOX ASSIGNED (Span 6 columns - BIGGER IN LENGTH) -->
                     <div class="flex flex-col justify-between gap-1.5 md:col-span-2 lg:col-span-6">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="tray-number">VAULT TRAY / BOX ASSIGNED <span class="text-error">*</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="tray-number">Vault tray / box assigned <span class="text-error">*</span></label>
                       <div class="relative flex items-center">
                         <span class="material-symbols-outlined absolute left-3 text-primary-container text-[18px]">inventory_2</span>
                         <input id="tray-number" class="w-full h-10 pl-9 pr-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono font-medium rounded-lg focus:outline-none " type="text" value=""/>
@@ -1124,18 +1108,18 @@
                       <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
                           <span class="material-symbols-outlined text-[18px] text-primary-container">format_list_numbered</span>
-                          <span class="text-label-sm font-label-sm font-semibold text-on-surface">ADDITIONAL JOB NUMBERS</span>
+                          <span class="text-label-sm font-label-sm font-semibold text-on-surface">Additional job numbers</span>
                           <span id="additional-jobs-count-badge" class="text-xs font-data-mono text-on-surface-variant font-medium"></span>
                         </div>
                         <div class="flex items-center gap-3">
                           <button onclick="addAdditionalJobRow()" class="text-xs text-primary-container font-semibold hover:underline flex items-center gap-1 cursor-pointer" type="button">
                             <span class="material-symbols-outlined text-[14px]">add</span>
-                            <span>+ ADD ANOTHER JOB</span>
+                            <span>+ Add another job</span>
                           </button>
                           <span class="text-outline-variant text-xs">•</span>
                           <button onclick="clearAllAdditionalJobs()" class="text-xs text-error font-semibold hover:underline flex items-center gap-1 cursor-pointer" type="button" title="Clear all additional job numbers">
                             <span class="material-symbols-outlined text-[14px]">delete_sweep</span>
-                            <span>CLEAR ALL</span>
+                            <span>Clear all</span>
                           </button>
                         </div>
                       </div>
@@ -1156,8 +1140,8 @@
                         </span>
                         <div>
                           <div class="flex items-center gap-1.5">
-                            <span class="font-headline font-bold text-xs sm:text-[13px] text-on-surface">VAULT TRAY & SPACE ALLOCATOR</span>
-                            <span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200/60">TICKET UI</span>
+                            <span class="font-headline font-bold text-xs sm:text-[13px] text-on-surface">Vault tray & space allocator</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200/60">Ticket UI</span>
                           </div>
                         </div>
                       </div>
@@ -1167,7 +1151,7 @@
                         <!-- Grey: Available -->
                         <div class="flex items-center gap-1.5">
                           <span class="w-3.5 h-3.5 rounded bg-white border border-slate-300"></span>
-                          <span class="text-slate-600">EMPTY (<span id="seat-count-empty">9</span>)</span>
+                          <span class="text-slate-600">Empty (<span id="seat-count-empty">9</span>)</span>
                         </div>
                         <!-- Red: Pre-Marking -->
                         <div class="flex items-center gap-1.5">
@@ -1177,12 +1161,12 @@
                         <!-- Green: Marking Completed -->
                         <div class="flex items-center gap-1.5">
                           <span class="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-400"></span>
-                          <span class="text-emerald-700">MARKING DONE (<span id="seat-count-completed">6</span>)</span>
+                          <span class="text-emerald-700">Marking done (<span id="seat-count-completed">6</span>)</span>
                         </div>
                         <!-- Blue: Selected / Allocated -->
                         <div class="flex items-center gap-1.5">
                           <span class="w-3.5 h-3.5 rounded bg-blue-600 border border-blue-700"></span>
-                          <span class="text-on-surface-variant font-medium">ALLOCATED SPACE</span>
+                          <span class="text-on-surface-variant font-medium">Allocated space</span>
                         </div>
                       </div>
                     </div>
@@ -1196,13 +1180,13 @@
                           </span>
                           <div>
                             <div class="flex items-center gap-2">
-                              <span class="text-xs sm:text-[13px] font-bold text-on-surface">PIECES CUSTODY VERIFICATION:</span>
+                              <span class="text-xs sm:text-[13px] font-bold text-on-surface">Pieces custody verification:</span>
                               <span id="tracker-status-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                ⚠️ 85 SPACES NEEDED
+                                ⚠️ 85 spaces needed
                               </span>
                             </div>
                             <span class="text-[11px] text-on-surface-variant font-medium">
-                              PIECES DECLARED: <b id="tracker-target-pcs" class="text-on-surface font-data-mono">85</b> UNITS | ALLOCATED: <b id="tracker-allocated-count" class="font-data-mono text-blue-600">0</b> / <b id="tracker-target-copy" class="font-data-mono">85</b> SPACES ACROSS <b id="tracker-boxes-count" class="font-data-mono">0</b> TRAYS
+                              Pieces declared: <b id="tracker-target-pcs" class="text-on-surface font-data-mono">85</b> Units | allocated: <b id="tracker-allocated-count" class="font-data-mono text-blue-600">0</b> / <b id="tracker-target-copy" class="font-data-mono">85</b> SPACES ACROSS <b id="tracker-boxes-count" class="font-data-mono">0</b> TRAYS
                             </span>
                           </div>
                         </div>
@@ -1211,7 +1195,7 @@
                         <div class="flex items-center gap-2">
                           <button type="button" onclick="autoAllocateRequiredPieces()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs hover:bg-slate-800 transition-colors shadow-xs">
                             <span class="material-symbols-outlined text-[15px] text-amber-400">auto_awesome</span>
-                            <span>AUTO-ALLOCATE ALL <span id="auto-btn-pcs">85</span> SPACES</span>
+                            <span>Auto-allocate all <span id="auto-btn-pcs">85</span> SPACES</span>
                           </button>
                           <button type="button" onclick="clearAllAllocations()" class="px-2.5 py-1.5 rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface text-xs font-semibold border border-surface-container-high transition-colors" title="Clear all allocated spaces">
                             CLEAR
@@ -1232,25 +1216,25 @@
                           </span>
                           <div class="flex flex-col">
                             <div class="flex items-center gap-2 flex-wrap">
-                              <span class="font-bold text-on-surface">RECOMMENDED TRAY ALLOCATION FOR <span id="rec-target-pcs" class="font-data-mono text-primary-container">85</span> PIECES:</span>
-                              <span id="rec-fit-tag" class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">OPTIMAL FIT</span>
+                              <span class="font-bold text-on-surface">Recommended tray allocation for <span id="rec-target-pcs" class="font-data-mono text-primary-container">85</span> PIECES:</span>
+                              <span id="rec-fit-tag" class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Optimal fit</span>
                             </div>
                             <div id="rec-text" class="text-on-surface-variant font-medium text-[11.5px] mt-0.5">
-                              RECOMMENDED: TRAYS R25-50, R1-20, R21-40, A1-10, A11-20 (85 SPACES)
+                              Recommended: trays R25-50, R1-20, R21-40, A1-10, A11-20 (85 spaces)
                             </div>
                           </div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
                           <button type="button" onclick="applyRecommendation()" class="px-2.5 py-1.5 bg-primary-container text-secondary-fixed font-bold text-xs rounded-lg hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs">
                             <span class="material-symbols-outlined text-[14px] text-amber-400">auto_awesome</span>
-                            <span>APPLY RECOMMENDATION</span>
+                            <span>Apply recommendation</span>
                           </button>
                         </div>
                       </div>
 
                       <div id="tracker-warning-msg" class="text-[11px] text-amber-800 font-medium flex items-center gap-1">
                         <span class="material-symbols-outlined text-[14px]">info</span>
-                        <span>CANNOT PROCEED: PLEASE ALLOCATE ALL DECLARED PIECES INTO CUSTODY TRAYS BEFORE INTAKE DISPATCH.</span>
+                        <span>Cannot proceed: please allocate all declared pieces into custody trays before intake dispatch.</span>
                       </div>
                     </div>
 
@@ -1263,16 +1247,16 @@
                           <div class="flex items-center gap-2">
                             <span class="text-xs font-bold uppercase tracking-wider text-on-surface flex items-center gap-1">
                               <span class="material-symbols-outlined text-[16px] text-primary-container">grid_view</span>
-                              <span id="choose-tray-header-count">CHOOSE TRAY (24 TOTAL TRAYS)</span>
+                              <span id="choose-tray-header-count">Choose tray (24 total trays)</span>
                             </span>
-                            <span class="text-[10.5px] text-on-surface-variant font-data-mono">(A1-10, R25-50 ETC.)</span>
+                            <span class="text-[10.5px] text-on-surface-variant font-data-mono">(A1-10, R25-50 etc.)</span>
                           </div>
                           <!-- Filter pills -->
                           <div class="flex items-center gap-1 text-[10px] font-semibold">
                             <button type="button" onclick="filterVaultBoxes('ALL')" class="vault-pill-btn px-2 py-0.5 rounded bg-primary-container text-secondary-fixed font-bold" data-filter="ALL">ALL</button>
                             <button type="button" onclick="filterVaultBoxes('EMPTY')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-slate-700" data-filter="EMPTY">⚪ EMPTY</button>
                             <button type="button" onclick="filterVaultBoxes('PRE_MARKING')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-red-700" data-filter="PRE_MARKING">🔴 PRE-MARK</button>
-                            <button type="button" onclick="filterVaultBoxes('COMPLETED')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-emerald-700" data-filter="COMPLETED">🟢 DONE</button>
+                            <button type="button" onclick="filterVaultBoxes('COMPLETED')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-emerald-700" data-filter="COMPLETED">🟢 Done</button>
                           </div>
                         </div>
 
@@ -1286,23 +1270,23 @@
                           <div class="flex items-center gap-2 flex-wrap">
                             <span id="box-summary-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
                             <span id="box-summary-name" class="font-bold text-on-surface font-data-mono text-xs">R25-50</span>
-                            <span id="box-summary-cap" class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container font-data-mono font-medium">25 SPACES</span>
-                            <span id="box-summary-allocated" class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold hidden font-data-mono">0 ALLOCATED</span>
+                            <span id="box-summary-cap" class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container font-data-mono font-medium">25 spaces</span>
+                            <span id="box-summary-allocated" class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold hidden font-data-mono">0 allocated</span>
                             <span id="box-summary-status" class="font-semibold text-slate-600 text-[10.5px]">⚪ EMPTY / READY</span>
                           </div>
                           <!-- Quick Tray Controls: Add Tray & Delete Tray side by side -->
                           <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
                             <button type="button" onclick="openAddTrayModal()" class="px-2.5 py-1 text-[11px] font-bold rounded-md bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs cursor-pointer" title="Add a new tray to the allocator">
                               <span class="material-symbols-outlined text-[14px] text-amber-400">add_circle</span>
-                              <span>ADD TRAY</span>
+                              <span>Add tray</span>
                             </button>
                             <button type="button" onclick="removeCurrentVaultTray()" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-1 cursor-pointer" title="Delete this tray from the allocator">
                               <span class="material-symbols-outlined text-[14px]">delete</span>
-                              <span>DELETE TRAY</span>
+                              <span>Delete tray</span>
                             </button>
                             <button type="button" onclick="clearCurrentTrayAllocations()" class="px-2 py-1 text-[11px] font-semibold rounded-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors flex items-center gap-1 cursor-pointer" title="1-Click: Deselect all spaces from this tray">
                               <span class="material-symbols-outlined text-[14px]">backspace</span>
-                              <span>CLEAR TRAY</span>
+                              <span>Clear tray</span>
                             </button>
                           </div>
                         </div>
@@ -1315,13 +1299,13 @@
                         <div class="flex flex-col gap-1.5 pb-1.5 border-b border-surface-container text-xs">
                           <div class="flex items-center justify-between">
                             <span class="font-headline font-bold text-xs text-on-surface">
-                              SPACES FOR <span id="seat-map-box-title" class="text-primary-container font-data-mono font-bold">R25-50</span>
+                              Spaces for <span id="seat-map-box-title" class="text-primary-container font-data-mono font-bold">R25-50</span>
                             </span>
-                            <span id="seat-map-spaces-tag" class="text-[9.5px] font-data-mono px-1.5 py-0.2 rounded bg-surface-container text-on-surface">25 SPACES</span>
+                            <span id="seat-map-spaces-tag" class="text-[9.5px] font-data-mono px-1.5 py-0.2 rounded bg-surface-container text-on-surface">25 spaces</span>
                           </div>
                           <div class="flex items-center justify-between text-[10.5px] gap-1 flex-wrap">
                             <span class="font-data-mono text-on-surface-variant">
-                              FREE: <b id="seat-map-free-count" class="text-emerald-700">25</b> | USED: <b id="seat-map-occ-count" class="text-slate-600">0</b>
+                              Free: <b id="seat-map-free-count" class="text-emerald-700">25</b> | Used: <b id="seat-map-occ-count" class="text-slate-600">0</b>
                             </span>
                             <!-- Quick space management & allocation buttons -->
                             <div class="flex items-center gap-1 flex-wrap">
@@ -1332,10 +1316,10 @@
                                 <span>-</span><span>SPACE</span>
                               </button>
                               <button type="button" onclick="allocateNeededToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors shadow-2xs" title="Allocate remaining required pieces into this tray">
-                                + FILL
+                                + Fill
                               </button>
                               <button type="button" onclick="clearCurrentTrayAllocations()" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" title="Deselect/clear all spaces from this tray">
-                                ✕ CLEAR
+                                ✕ Clear
                               </button>
                             </div>
                           </div>
@@ -1354,7 +1338,7 @@
                             <span class="w-4 h-4 rounded bg-blue-600 text-secondary-fixed font-bold flex items-center justify-center text-[10px]">
                               <span class="material-symbols-outlined text-[12px]">done</span>
                             </span>
-                            <span class="font-bold text-on-surface font-data-mono text-[11px]" id="selected-seat-label">R25-50 • SPACE #25</span>
+                            <span class="font-bold text-on-surface font-data-mono text-[11px]" id="selected-seat-label">R25-50 • space #25</span>
                           </div>
                           <!-- Stage Switcher -->
                           <div class="inline-flex items-center bg-surface-container-lowest rounded border border-surface-container text-[9.5px]">
@@ -1408,14 +1392,14 @@
                   <div class="flex flex-col md:flex-row md:items-center justify-between pb-space-xs gap-2">
                     <div class="flex items-center gap-2">
                       <span class="flex items-center justify-center w-6 h-6 rounded-full bg-primary-container text-secondary-fixed text-label-sm font-label-sm font-bold">3</span>
-                      <span class="text-headline-sm font-headline-sm font-semibold text-on-surface tracking-tight">SECTION C: WEIGHT TELEMETRY & CUSTODY HANDOVER</span>
+                      <span class="text-headline-sm font-headline-sm font-semibold text-on-surface tracking-tight">Section C: weight telemetry & custody handover</span>
                     </div>
                   </div>
 
                   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
                     <!-- Net Weight Precision Input (Item 1) -->
                     <div class="flex flex-col gap-1.5">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="net-weight">NET FINE WEIGHT <span class="text-error">*</span></label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="net-weight">Net fine weight <span class="text-error">*</span></label>
                       <div class="relative flex items-center">
                         <input id="net-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateTareWeight()" step="0.001" type="number" placeholder="0.000" value="" required/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline font-semibold">GRAMS</span>
@@ -1424,7 +1408,7 @@
 
                     <!-- SCRAPPING WEIGHT (Manual Entry) (Item 2) -->
                     <div class="flex flex-col gap-1.5">
-                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="scrapping-weight">SCRAPPING WEIGHT</label>
+                      <label class="text-label-md font-label-md font-semibold text-on-surface" for="scrapping-weight">Scrapping weight</label>
                       <div class="relative flex items-center">
                         <input id="scrapping-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateNetFromScrapping()" step="0.001" type="number" placeholder="0.000" value=""/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline font-semibold">GRAMS</span>
@@ -1444,9 +1428,9 @@
                     <div class="flex flex-col gap-1.5 relative" id="depositor-wrapper">
                       <div class="flex items-center justify-between">
                         <label class="text-label-md font-label-md font-semibold text-on-surface" for="depositor-dropdown-btn">
-                          NAME OF DEPOSITOR <span class="text-error">*</span>
+                          Name of depositor <span class="text-error">*</span>
                         </label>
-                        <span class="text-[10px] text-outline font-medium">ENTER TO OPEN • ↑↓ SELECT</span>
+                        <span class="text-[10px] text-outline font-medium">Enter to open • ↑↓ select</span>
                       </div>
                       <div class="relative">
                         <button
@@ -1457,7 +1441,7 @@
                           tabindex="0"
                         >
                           <span class="material-symbols-outlined absolute left-2.5 top-2.5 text-outline text-[18px]">person</span>
-                          <span id="depositor-display-text" class="truncate uppercase text-slate-800">RAJESH M. VARMA (AUTHORIZED AGENT)</span>
+                          <span id="depositor-display-text" class="truncate uppercase text-slate-800">Rajesh M. Varma (authorized agent)</span>
                           <span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200" id="depositor-chevron">expand_more</span>
                         </button>
                         <input type="hidden" id="depositor-name" value="RAJESH M. VARMA"/>
@@ -1476,9 +1460,9 @@
                     <div class="flex flex-col gap-1.5 md:col-span-2 lg:col-span-2 relative" id="receiver-wrapper">
                       <div class="flex items-center justify-between">
                         <label class="text-label-md font-label-md font-semibold text-on-surface" for="receiver-dropdown-btn">
-                          RECEIVED BY (ASSAY MASTER / CUSTODIAN) <span class="text-error">*</span>
+                          Received by (assay master / custodian) <span class="text-error">*</span>
                         </label>
-                        <span class="text-[10px] text-outline font-medium">ENTER TO OPEN • ↑↓ SELECT</span>
+                        <span class="text-[10px] text-outline font-medium">Enter to open • ↑↓ select</span>
                       </div>
                       <div class="relative">
                         <button
@@ -1509,7 +1493,7 @@
                   <div class="mt-2 pt-4 border-t border-surface-container flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div class="flex items-center gap-2 text-[11px] text-on-surface-variant font-medium">
                       <span class="material-symbols-outlined text-[16px] text-primary-container">verified_user</span>
-                      <span>VERIFY WEIGHT & ASSAY DISPATCH BEFORE SAVING DOCKET</span>
+                      <span>Verify weight & assay dispatch before saving docket</span>
                     </div>
                     <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
                       <!-- RESET BUTTON -->
@@ -1537,25 +1521,13 @@
         <!-- ========================================== -->
         <section id="view-assay-center-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Header -->
-          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[22px]">photo_camera_front</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  <span>LABORATORY OPERATIONS</span>
-                  <span class="text-outline">/</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STEP 1: ASSAY CENTER RECEIVE
-                  </span>
-                </div>
-                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">ASSAY CENTER RECEIVE &amp; PIECE INTAKE</h1>
-                <span class="text-xs text-on-surface-variant font-medium">USER A INTAKE WORKSTATION • COUNTER INTAKE REGISTRATION &amp; DIRECT CAMERA PHOTO CAPTURE</span>
-              </div>
+          <header class="stage-head" data-stage="1">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Assay centre receive</h1>
+              <p class="stage-head-desc">Register a jeweller’s articles at the counter and photograph each piece. This is where every batch starts.</p>
             </div>
-          </div>
+          </header>
 
           <!-- Main Layout Grid: Intake Form (Left) & Direct Camera Capture Workstation (Right) -->
           <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
@@ -1763,10 +1735,10 @@
                   <!-- Standby / Off State Overlay -->
                   <div id="assay-recv-cam-standby" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white gap-2 z-10">
                     <span class="material-symbols-outlined text-4xl text-slate-400">photo_camera</span>
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-200">SELECT CAMERA TO START</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Select camera to start</span>
                     <span class="text-[10px] text-slate-400">Choose your camera below, then click Start Camera</span>
                     <button type="button" onclick="startAssayCenterCamera()" class="mt-1 px-4 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer shadow-sm">
-                      START CAMERA
+                      Start camera
                     </button>
                   </div>
 
@@ -1871,10 +1843,10 @@
                 </div>
                 <div>
                   <h2 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Intake History &amp; Total Batches Received</h2>
-                  <p class="text-[11px] text-slate-500" id="assay-recv-stat-subtitle">ALL REGISTERED BATCHES</p>
+                  <p class="text-[11px] text-slate-500" id="assay-recv-stat-subtitle">All registered batches</p>
                 </div>
                 <div class="ml-2 px-3.5 py-1.5 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 flex flex-col items-center justify-center">
-                  <span class="text-[9px] font-bold uppercase tracking-wider text-amber-300/90 leading-none">TOTAL BATCHES RECEIVED</span>
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-amber-300/90 leading-none">Total batches received</span>
                   <span class="text-base font-black font-mono leading-tight mt-0.5" id="assay-recv-stat-total">0 BATCHES</span>
                 </div>
               </div>
@@ -1982,7 +1954,7 @@
                   <span class="font-mono font-bold text-xs text-slate-900 mt-0.5 block" id="assay-recv-confirm-date">—</span>
                 </div>
                 <div class="p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                  <span class="text-[10px] font-bold uppercase text-slate-500 block">TIME (AM/PM)</span>
+                  <span class="text-[10px] font-bold uppercase text-slate-500 block">Time (am/pm)</span>
                   <span class="font-mono font-bold text-xs text-slate-900 mt-0.5 block" id="assay-recv-confirm-time">—</span>
                 </div>
                 <div class="p-3 rounded-xl bg-surface-container-low border border-surface-container col-span-2">
@@ -2002,7 +1974,7 @@
                   <span class="font-mono font-bold text-xs text-slate-900 mt-0.5 block" id="assay-recv-confirm-purity">—</span>
                 </div>
                 <div class="p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                  <span class="text-[10px] font-bold uppercase text-slate-500 block">WEIGHT OF ARTICLES</span>
+                  <span class="text-[10px] font-bold uppercase text-slate-500 block">Weight of articles</span>
                   <span class="font-mono font-bold text-xs text-slate-900 mt-0.5 block" id="assay-recv-confirm-weight">—</span>
                 </div>
               </div>
@@ -2054,69 +2026,49 @@
         <!-- ========================================== -->
         <section id="view-center-image-receive" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Header -->
-          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[22px]">photo_library</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  <span>LABORATORY OPERATIONS</span>
-                  <span class="text-outline">/</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STAGE 2: CENTER IMAGE RECEIVE
-                  </span>
-                </div>
-                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-[26px] font-bold text-on-surface tracking-tight mt-0.5">WORKSTATION RECEIPT &amp; VISUAL AI ARTICLE RECOGNITION</h1>
-                <span class="text-xs text-on-surface-variant font-medium">USER B WORKSTATION • ROTATION, ANGLE &amp; LIGHTING-INVARIANT VISUAL AI MATCHING AGAINST USER A BASELINE</span>
-              </div>
+          <header class="stage-head" data-stage="2">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Centre image</h1>
+              <p class="stage-head-desc">Photograph each piece again and match it against the intake photo before the batch moves on.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <button
+            <div class="stage-head-actions">
+              <button class="ui-btn"
                 id="btn-center-img-match-all"
                 type="button"
                 onclick="simulateCenterImageReceiveAllDemo()"
-                class="px-4 py-2.5 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-slate-800 font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
                 title="Rapid Demo: AI match all remaining pieces"
-              >
-                <span class="material-symbols-outlined text-[18px] text-amber-500">auto_awesome</span>
-                <span>MATCH ALL (DEMO)</span>
-              </button>
-              <button
+              ><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span><span>Match all (demo)</span></button>
+              <button class="ui-btn ui-btn--primary"
                 id="btn-complete-center-receive"
                 type="button"
                 onclick="completeCenterImageReceiveSubmission()"
                 disabled
-                class="px-5 py-2.5 rounded-xl bg-slate-300 text-slate-500 font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center gap-2 cursor-not-allowed border border-transparent"
-              >
-                <span class="material-symbols-outlined text-[18px]">verified_user</span>
-                <span>COMPLETE CENTER RECEIPT</span>
-              </button>
+              ><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><span>Complete centre receipt</span></button>
             </div>
-          </div>
+          </header>
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">CENTER WORKSTATION BATCHES</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Centre workstation batches</span>
               <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="center-img-stat-total">0 BATCHES</div>
-              <span class="text-[10px] text-slate-500 font-medium mt-0.5 block">TOTAL REGISTERED BATCHES</span>
+              <span class="text-[10px] text-slate-500 font-medium mt-0.5 block">Total registered batches</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AWAITING AI MATCH</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Awaiting AI match</span>
               <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="center-img-stat-pending">0 BATCHES</div>
-              <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">STAGE 2 VERIFICATION QUEUE</span>
+              <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">Stage 2 verification queue</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AI MATCH CONFIRMED</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AI match confirmed</span>
               <div class="text-2xl font-black text-emerald-600 mt-1 font-mono tabular-nums" id="center-img-stat-matched">0 BATCHES</div>
               <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">VERIFIED &amp; TRANSIT-READY</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">SUPERVISOR OVERRIDES</span>
-              <div class="text-2xl font-black text-purple-600 mt-1 font-mono tabular-nums" id="center-img-stat-overrides">0 OVERRIDES</div>
-              <span class="text-[10px] text-purple-600 font-bold mt-0.5 block">LOGGED WITH AUDIT TRAIL</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Supervisor overrides</span>
+              <div class="text-2xl font-black text-purple-600 mt-1 font-mono tabular-nums" id="center-img-stat-overrides">0 overrides</div>
+              <span class="text-[10px] text-purple-600 font-bold mt-0.5 block">Logged with audit trail</span>
             </div>
           </div>
 
@@ -2184,7 +2136,7 @@
                   </div>
                   <div class="flex items-center gap-2">
                     <span id="center-img-detail-status" class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
-                      STAGE 2: WAITING
+                      Stage 2: waiting
                     </span>
                   </div>
                 </div>
@@ -2192,7 +2144,7 @@
                 <!-- Metadata Pill Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 text-xs">
                   <div class="p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container">
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">REQUEST #</span>
+                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Request #</span>
                     <span class="font-mono font-bold text-slate-800 text-xs mt-0.5 block truncate" id="center-img-detail-req">—</span>
                   </div>
                   <div class="p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container">
@@ -2216,7 +2168,7 @@
                     <span class="font-mono font-bold text-slate-900 text-xs mt-0.5 block" id="center-img-detail-net">0.000 g</span>
                   </div>
                   <div class="p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container sm:col-span-2">
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">TYPES OF ARTICLES BREAKDOWN</span>
+                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Types of articles breakdown</span>
                     <span class="font-mono font-bold text-slate-800 text-xs mt-0.5 block truncate" id="center-img-detail-articles">—</span>
                   </div>
                 </div>
@@ -2226,7 +2178,7 @@
                   <div class="flex items-center justify-between mb-2.5">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                       <span class="material-symbols-outlined text-[16px] text-primary">photo_library</span>
-                      ASSAY CENTER RECEIVE CAPTURED IMAGES
+                      Assay centre receive captured images
                     </span>
                     <span class="text-[10.5px] font-mono text-slate-500" id="center-img-assay-gallery-count">0 photos</span>
                   </div>
@@ -2265,7 +2217,7 @@
                   <!-- Left: User A Baseline Photo (4 cols) -->
                   <div class="md:col-span-4 flex flex-col gap-2 p-3.5 rounded-2xl bg-surface-container-low/70 border border-surface-container">
                     <div class="flex items-center justify-between">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">USER A BASELINE (INTAKE)</span>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">User A baseline (intake)</span>
                       <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold">STAGE 1</span>
                     </div>
                     <div class="w-full aspect-square rounded-xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center relative shadow-inner" id="center-img-comp-baseline-box">
@@ -2285,7 +2237,7 @@
                     </div>
 
                     <div class="flex flex-col items-center gap-1.5 w-full">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">VISUAL AI RECOGNITION</span>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Visual AI recognition</span>
                       
                       <!-- Real-time Match Score Badge -->
                       <div id="center-img-match-badge" class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wide flex items-center gap-1.5 bg-slate-200 text-slate-600 border border-slate-300">
@@ -2316,7 +2268,7 @@
                   <!-- Right: User B Current Photo / Camera Feed (4 cols) -->
                   <div class="md:col-span-4 flex flex-col gap-2 p-3.5 rounded-2xl bg-surface-container-low/70 border border-surface-container">
                     <div class="flex items-center justify-between">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">USER B PHOTO (RECEIPT)</span>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">User B photo (receipt)</span>
                       <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">STAGE 2</span>
                     </div>
                     <div class="relative w-full aspect-square rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shadow-inner" id="center-img-comp-current-box">
@@ -2326,9 +2278,9 @@
                       <!-- Standby / Off State Overlay -->
                       <div id="center-img-cam-standby" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white gap-2 z-10">
                         <span class="material-symbols-outlined text-4xl text-slate-400">photo_camera</span>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200">CAMERA STANDBY</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Camera standby</span>
                         <button type="button" onclick="startCenterImageCamera()" class="mt-1 px-3 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">
-                          START CAMERA
+                          Start camera
                         </button>
                       </div>
 
@@ -2352,7 +2304,7 @@
                       class="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-slate-800 shadow-sm flex items-center gap-2 cursor-pointer transition-all border border-amber-400/40"
                     >
                       <span class="material-symbols-outlined text-[18px] text-amber-400">camera_alt</span>
-                      <span>SNAP PIECE PHOTO</span>
+                      <span>Snap piece photo</span>
                     </button>
                     <label class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all shadow-xs">
                       <span class="material-symbols-outlined text-[18px]">file_upload</span>
@@ -2399,43 +2351,19 @@
         <!-- ========================================== -->
         <section id="view-tag-generation" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-5">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[22px]">label</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  <span>LABORATORY OPERATIONS</span>
-                  <span class="text-outline">/</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STEP 3: TAG GENERATION
-                  </span>
-                </div>
-                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">TAG GENERATION &amp; BARCODE PRINTING</h1>
-                <span class="text-xs text-on-surface-variant">GENERATE BIS HUID BARCODES, BUTTERFLY TAGS &amp; POUCH LABELS FOR RECEIVED BATCHES</span>
-              </div>
+          <header class="stage-head" data-stage="4">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Tag generation</h1>
+              <p class="stage-head-desc">Create HUID tags and pouch labels for a received batch, then print them.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="btn-export-tag-img-top" onclick="exportTagImages1200Dpi()" disabled="true" class="btn-print-disabled px-3.5 py-2.5 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-xs tracking-wider shadow-2xs transition-all flex items-center gap-1.5" type="button" title="Export 1200 DPI Ultra-HD lossless PNG tag image">
-                <span class="material-symbols-outlined text-[17px] text-sky-700">image</span>
-                <span>1200 DPI IMG</span>
-              </button>
-              <button id="btn-export-tag-pdf-top" onclick="exportTagPdf1200Dpi()" disabled="true" class="btn-print-disabled px-3.5 py-2.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs tracking-wider shadow-2xs transition-all flex items-center gap-1.5" type="button" title="Export 1200 DPI directly-printable exact-size PDF">
-                <span class="material-symbols-outlined text-[17px] text-indigo-700">download</span>
-                <span>1200 DPI PDF</span>
-              </button>
-              <button id="btn-open-tag-tab" onclick="openTagPrintTab()" disabled="true" class="btn-print-disabled px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs tracking-wider shadow-2xs transition-all flex items-center gap-1.5" type="button" title="Open full print sheet in a new tab for preview & PDF download">
-                <span class="material-symbols-outlined text-[17px] text-primary">picture_as_pdf</span>
-                <span>PREVIEW & PDF</span>
-              </button>
-              <button id="btn-print-tags" onclick="openTagPrintOptionsModal()" disabled="true" class="btn-print-disabled px-5 py-2.5 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm border border-[#c5a059]/40 transition-all flex items-center gap-2" type="button">
-                <span class="material-symbols-outlined text-[18px] text-amber-400">print</span>
-                <span>PRINT TAGS</span>
-              </button>
+            <div class="stage-head-actions">
+              <button class="ui-btn" id="btn-export-tag-img-top" onclick="exportTagImages1200Dpi()" disabled="true" type="button" title="Export 1200 DPI Ultra-HD lossless PNG tag image"><span class="material-symbols-outlined" aria-hidden="true">image</span><span>Image (1200 dpi)</span></button>
+              <button class="ui-btn" id="btn-export-tag-pdf-top" onclick="exportTagPdf1200Dpi()" disabled="true" type="button" title="Export 1200 DPI directly-printable exact-size PDF"><span class="material-symbols-outlined" aria-hidden="true">download</span><span>PDF (1200 dpi)</span></button>
+              <button class="ui-btn" id="btn-open-tag-tab" onclick="openTagPrintTab()" disabled="true" type="button" title="Open full print sheet in a new tab for preview & PDF download"><span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span><span>Preview</span></button>
+              <button class="ui-btn ui-btn--primary" id="btn-print-tags" onclick="openTagPrintOptionsModal()" disabled="true" type="button"><span class="material-symbols-outlined" aria-hidden="true">print</span><span>Print tags</span></button>
             </div>
-          </div>
+          </header>
 
           <!-- Section 1: Tag Processing Queue & Status Tracker (Above Option 1) -->
           <div class="bg-surface-container-lowest rounded-2xl shadow-xs border border-surface-container p-4 mb-5">
@@ -2445,8 +2373,8 @@
                   <span class="material-symbols-outlined text-[20px]">pending_actions</span>
                 </div>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">BATCH TAG PROCESSING QUEUE</h3>
-                  <span class="text-xs text-slate-500 font-medium">REAL-TIME INTAKE DOCKET STATUS • SELECT A BATCH TO LOAD & EDIT TAGS</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Batch tag processing queue</h3>
+                  <span class="text-xs text-slate-500 font-medium">Real-time intake docket status • select a batch to load & edit tags</span>
                 </div>
               </div>
               <div class="flex items-center gap-2.5 flex-wrap">
@@ -2461,13 +2389,13 @@
 
                 <div class="flex items-center gap-1.5 text-xs font-mono font-bold">
                   <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200" id="tag-stat-all">ALL: 5</span>
-                  <span class="px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200" id="tag-stat-pending">PENDING: 4</span>
-                  <span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200" id="tag-stat-done">DONE: 1</span>
+                  <span class="px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200" id="tag-stat-pending">Pending: 4</span>
+                  <span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200" id="tag-stat-done">Done: 1</span>
                 </div>
                 <div class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50 text-xs font-bold">
                   <button type="button" onclick="filterTagQueue('ALL')" id="tag-filter-all" class="px-2.5 py-1 rounded-md bg-white shadow-2xs text-slate-800">ALL</button>
                   <button type="button" onclick="filterTagQueue('PENDING')" id="tag-filter-pending" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">PENDING DATA</button>
-                  <button type="button" onclick="filterTagQueue('DONE')" id="tag-filter-done" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">DONE / READY</button>
+                  <button type="button" onclick="filterTagQueue('DONE')" id="tag-filter-done" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">Done / ready</button>
                 </div>
               </div>
             </div>
@@ -2483,10 +2411,10 @@
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-surface-container">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary-container text-[20px]">assignment</span>
-                <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">BATCH INTAKE METADATA & RECONCILIATION DOSSIER (RECEIVE BATCH AUDIT)</span>
+                <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">Batch intake metadata & reconciliation dossier (receive batch audit)</span>
               </div>
               <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200 uppercase font-mono" id="tag-meta-audit-badge">
-                OFFICIAL INTAKE RECORD
+                Official intake record
               </span>
             </div>
 
@@ -2494,61 +2422,61 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 text-xs">
               <!-- Field 1: Customer Jeweller Name -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">1. CUSTOMER JEWELLER</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">1. Customer jeweller</span>
                 <span id="tag-meta-customer" class="font-extrabold text-slate-900 text-xs mt-1 block uppercase truncate">-</span>
               </div>
 
               <!-- Field 2: BIS License Number -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">2. BIS LICENSE NUMBER</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">2. BIS license number</span>
                 <span id="tag-meta-bis" class="font-bold text-primary-container font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 3: Job Docket Number -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">3. JOB DOCKET NUMBER</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">3. Job docket number</span>
                 <span id="tag-meta-job" class="font-bold text-slate-800 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 4: Request Number -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">4. REQUEST NUMBER</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">4. Request number</span>
                 <span id="tag-meta-req" class="font-bold text-amber-800 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 5: Purity Code & Metal -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">5. METAL & PURITY</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">5. Metal & purity</span>
                 <span id="tag-meta-purity" class="font-bold text-amber-700 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 6: Total Pieces -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">6. INTAKE PIECES</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">6. Intake pieces</span>
                 <span id="tag-meta-pcs" class="font-extrabold text-slate-900 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 7: Declared Gross Weight -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">7. DECLARED GROSS WT</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">7. Declared gross wt</span>
                 <span id="tag-meta-gross" class="font-extrabold text-slate-900 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 8: Declared Net Weight -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">8. DECLARED NET WT</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">8. Declared net wt</span>
                 <span id="tag-meta-net" class="font-extrabold text-slate-900 font-mono text-xs mt-1 block">-</span>
               </div>
 
               <!-- Field 9: Custody Tray Box -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">9. CUSTODY VAULT TRAY</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">9. Custody vault tray</span>
                 <span id="tag-meta-tray" class="font-bold text-slate-800 font-mono text-xs mt-1 block truncate">-</span>
               </div>
 
               <!-- Field 10: Depositor & Receiver Staff -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">10. DEPOSITOR / RECEIVER</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">10. Depositor / receiver</span>
                 <span id="tag-meta-staff" class="font-medium text-slate-700 text-[11px] mt-1 block truncate">-</span>
               </div>
             </div>
@@ -2562,8 +2490,8 @@
                   <span class="material-symbols-outlined text-[18px]">table_chart</span>
                 </div>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">EXCEL SPREADSHEET (DATA PASTE & ENTRY)</h3>
-                  <span class="text-xs text-slate-500 font-medium">EMPTY EXCEL SHEET • CLICK ANY CELL AND PASTE (<kbd class="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono border">CTRL+V</kbd>) FROM EXCEL / SHEETS</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Excel spreadsheet (data paste & entry)</h3>
+                  <span class="text-xs text-slate-500 font-medium">Empty Excel sheet • click any cell and paste (<kbd class="px-1 py-0.5 bg-slate-100 rounded text-[10px] font-mono border">CTRL+V</kbd>) From Excel / sheets</span>
                 </div>
               </div>
 
@@ -2579,7 +2507,7 @@
                 </div>
                 <button type="button" onclick="clearExcelSheetData()" class="px-3.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-2xs" title="Clear all data at once and reset sheet">
                   <span class="material-symbols-outlined text-[16px]">delete_sweep</span>
-                  <span>CLEAR ALL</span>
+                  <span>Clear all</span>
                 </button>
               </div>
             </div>
@@ -2592,10 +2520,10 @@
             <!-- Grid Live Reconciliation & Totals Footer -->
             <div class="mt-3 pt-3 border-t border-surface-container flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
               <div class="flex items-center gap-4 flex-wrap font-mono">
-                <span class="text-slate-500 font-sans font-semibold">GRID STATS:</span>
-                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">DATA ROWS:</span> <span id="tag-total-rows">0</span></span>
-                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">COLUMNS:</span> <span id="tag-total-cols">0</span></span>
-                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">TOTAL CELLS:</span> <span id="tag-total-cells">0</span></span>
+                <span class="text-slate-500 font-sans font-semibold">Grid stats:</span>
+                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">Data rows:</span> <span id="tag-total-rows">0</span></span>
+                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">Columns:</span> <span id="tag-total-cols">0</span></span>
+                <span class="font-bold text-slate-900"><span class="text-slate-400 font-normal">Total cells:</span> <span id="tag-total-cells">0</span></span>
               </div>
               <div id="tag-grid-reconcile-pill" class="flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                 <span class="material-symbols-outlined text-[15px]">table_chart</span>
@@ -2610,8 +2538,8 @@
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-amber-500 text-[22px]">format_size</span>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">DIRECT PRINTING & CUSTOM TAG SIZING</h3>
-                  <span class="text-xs text-slate-500 font-medium">CONFIGURE EXACT TAG WIDTH & HEIGHT IN MM OR INCHES • SCALE PREVIEW BEFORE THERMAL ROLL OUTPUT</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Direct printing & custom tag sizing</h3>
+                  <span class="text-xs text-slate-500 font-medium">Configure exact tag width & height in mm or inches • scale preview before thermal roll output</span>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -2623,46 +2551,46 @@
               <!-- Sizing Dimension Controls & Presets (Left) -->
               <div class="lg:col-span-8 space-y-4">
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-2 uppercase">SELECT JEWELLERY TAG PRESET OR CUSTOM SIZING</label>
+                  <label class="block text-xs font-bold text-slate-700 mb-2 uppercase">Select jewellery tag preset or custom sizing</label>
                   <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
                     <button type="button" onclick="onTagPresetChanged('50-15')" id="tag-preset-50-15" class="tag-preset-btn p-2.5 rounded-xl border-2 border-primary-container bg-primary-container/10 text-left font-bold text-slate-800 transition-all cursor-pointer shadow-xs">
-                      <div class="text-[11px] font-extrabold uppercase text-amber-900">JEWELLERY TAG (50×15) ⭐</div>
+                      <div class="text-[11px] font-extrabold uppercase text-amber-900">Jewellery tag (50×15) ⭐</div>
                       <div class="text-[10px] text-slate-600 font-mono mt-0.5 font-bold">50 × 15 mm (5×1.5 cm)</div>
                       <div class="text-[9px] text-amber-700 font-medium mt-0.5">Default • 50/50 Equal Half</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('50-10')" id="tag-preset-50-10" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">COMPACT (50×10)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Compact (50×10)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">50 × 10 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">50/50 Equal Half</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('butterfly-84')" id="tag-preset-butterfly-84" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">BUTTERFLY (84×12)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Butterfly (84×12)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">84 × 12 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail + Gap</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('rattail-84')" id="tag-preset-rattail-84" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">RAT-TAIL (84×12)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Rat-tail (84×12)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">84 × 12 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail Split</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('rattail-75')" id="tag-preset-rattail-75" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">RAT-TAIL (75×12)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Rat-tail (75×12)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">75 × 12 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail Split</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('butterfly')" id="tag-preset-butterfly" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">COMPACT (50×12)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Compact (50×12)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">50 × 12 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Compact Side-by-Side</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('dumbbell')" id="tag-preset-dumbbell" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">DUMBBELL (48×26)</div>
+                      <div class="text-[11px] font-extrabold uppercase">Dumbbell (48×26)</div>
                       <div class="text-[10px] text-slate-500 font-mono mt-0.5">48 × 26 mm</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Bangle & Fold-Over</div>
                     </button>
                     <button type="button" onclick="onTagPresetChanged('custom')" id="tag-preset-custom" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">CUSTOM SIZE</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">CALIBRATED</div>
+                      <div class="text-[11px] font-extrabold uppercase">Custom size</div>
+                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">Calibrated</div>
                       <div class="text-[9px] text-slate-500 font-normal mt-0.5">Custom mm & Offsets</div>
                     </button>
                   </div>
@@ -2687,17 +2615,17 @@
                     </div>
                   </div>
                   <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-unit">MEASUREMENT UNIT</label>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-unit">Measurement unit</label>
                     <select id="tag-print-unit" onchange="onTagUnitChanged()" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container uppercase cursor-pointer">
-                      <option value="mm" selected>MILLIMETERS (MM)</option>
-                      <option value="in">INCHES (IN)</option>
+                      <option value="mm" selected>Millimeters (mm)</option>
+                      <option value="in">Inches (in)</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-layout">TAG LAYOUT ZONE</label>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-layout">Tag layout zone</label>
                     <select id="tag-print-layout" onchange="updateTagMiniPreview()" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container uppercase cursor-pointer">
-                      <option value="split" selected>50/50 EQUAL HALF (DETAILS | QR)</option>
-                      <option value="compact">COMPACT (SIDE-BY-SIDE)</option>
+                      <option value="split" selected>50/50 equal half (details | QR)</option>
+                      <option value="compact">Compact (side-by-side)</option>
                     </select>
                   </div>
                 </div>
@@ -2707,33 +2635,33 @@
                   <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-amber-200/70">
                     <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase">
                       <span class="material-symbols-outlined text-[17px] text-amber-600">tune</span>
-                      <span>THERMAL PRINTER HARDWARE CALIBRATION & MARGIN OFFSETS</span>
+                      <span>Thermal printer hardware calibration & margin offsets</span>
                     </div>
-                    <span class="text-[10px] text-amber-800 font-semibold">VERY LITTLE MARGIN (0.5 MM) BY DEFAULT</span>
+                    <span class="text-[10px] text-amber-800 font-semibold">Very little margin (0.5 mm) by default</span>
                   </div>
                   <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                     <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-top">TOP OFFSET (MM)</label>
+                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-top">Top offset (mm)</label>
                       <input type="number" id="tag-cal-top" value="0.5" step="0.1" min="0" max="6" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       <span class="text-[9px] text-slate-400">0.5mm = Little top margin</span>
                     </div>
                     <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-left">LEFT OFFSET (MM)</label>
+                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-left">Left offset (mm)</label>
                       <input type="number" id="tag-cal-left" value="0.5" step="0.1" min="0" max="8" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       <span class="text-[9px] text-slate-400">0.5mm = Little left margin</span>
                     </div>
                     <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-bottom">BOTTOM MARGIN (MM)</label>
+                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-bottom">Bottom margin (mm)</label>
                       <input type="number" id="tag-cal-bottom" value="0.5" step="0.1" min="0" max="6" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       <span class="text-[9px] text-slate-400">0.5mm = Little bottom margin</span>
                     </div>
                     <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-gap">BRIDGE GAP (MM)</label>
+                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-gap">Bridge gap (mm)</label>
                       <input type="number" id="tag-cal-gap" value="0" step="0.5" min="0" max="30" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       <span class="text-[9px] text-slate-400">0mm = Equal 50/50 split</span>
                     </div>
                     <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-font-scale">FONT ZOOM (%)</label>
+                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-font-scale">Font zoom (%)</label>
                       <input type="number" id="tag-cal-font-scale" value="100" step="5" min="70" max="130" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       <span class="text-[9px] text-slate-400">Text density scale</span>
                     </div>
@@ -2746,45 +2674,45 @@
                         <span class="material-symbols-outlined text-[15px] text-amber-700">memory</span>
                         <span>TSC TSPL2 Native Thermal Settings (Zero Grain / Crisp Monochrome)</span>
                       </span>
-                      <span class="text-[9.5px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">TSPL2 READY</span>
+                      <span class="text-[9.5px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">TSPL2 ready</span>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-dpi">TSC PRINTER DPI</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-dpi">TSC printer DPI</label>
                         <select id="tag-tspl-dpi" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
                           <option value="203" selected>203 DPI (8 dots/mm)</option>
                           <option value="300">300 DPI (12 dots/mm)</option>
                         </select>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-density">DARKNESS (DENSITY 1-15)</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-density">Darkness (density 1-15)</label>
                         <input type="number" id="tag-tspl-density" value="8" min="1" max="15" step="1" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-speed">PRINT SPEED (1-6)</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-speed">Print speed (1-6)</label>
                         <input type="number" id="tag-tspl-speed" value="2" min="1" max="6" step="1" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-gap">LABEL GAP (MM)</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-gap">Label gap (mm)</label>
                         <input type="number" id="tag-tspl-gap" value="2" min="0" max="10" step="0.5" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-direction">PRINT DIRECTION</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-direction">Print direction</label>
                         <select id="tag-tspl-direction" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
                           <option value="1" selected>1 - Standard Roll Feed</option>
                           <option value="0">0 - Flipped 180°</option>
                         </select>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-x" title="Negative (-) pulls tag Left; Positive (+) pushes Right">TSPL X SHIFT (MM) <span class="text-amber-700 font-normal">(- Left / + Right)</span></label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-x" title="Negative (-) pulls tag Left; Positive (+) pushes Right">TSPL X shift (mm) <span class="text-amber-700 font-normal">(- Left / + Right)</span></label>
                         <input type="number" id="tag-tspl-shift-x" value="-19" min="-40" max="40" step="0.5" oninput="saveTsplSettings(); syncTsplModalControls();" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-y" title="Negative (-) moves Up; Positive (+) moves Down">TSPL Y SHIFT (MM) <span class="text-amber-700 font-normal">(- Up / + Down)</span></label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-y" title="Negative (-) moves Up; Positive (+) moves Down">TSPL Y shift (mm) <span class="text-amber-700 font-normal">(- Up / + Down)</span></label>
                         <input type="number" id="tag-tspl-shift-y" value="3.5" min="-25" max="25" step="0.5" oninput="saveTsplSettings(); syncTsplModalControls();" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-baud">SERIAL BAUD RATE</label>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-baud">Serial baud rate</label>
                         <select id="tag-tspl-baud" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
                           <option value="9600" selected>9600 (TSC Default)</option>
                           <option value="19200">19200</option>
@@ -2793,7 +2721,7 @@
                         </select>
                       </div>
                     </div>
-                    <p class="text-[10px] text-amber-900/90 mt-1.5 font-medium">Tip: If printed text shifts right on QZ Tray, use negative <strong>TSPL X SHIFT</strong> (e.g. <code>-20</code> mm pulls 20mm left) and adjust <strong>TSPL Y SHIFT</strong> (e.g. <code>+3</code> mm pulls down).</p>
+                    <p class="text-[10px] text-amber-900/90 mt-1.5 font-medium">Tip: If printed text shifts right on QZ Tray, use negative <strong>TSPL X shift</strong> (e.g. <code>-20</code> mm pulls 20mm left) and adjust <strong>TSPL Y shift</strong> (e.g. <code>+3</code> mm pulls down).</p>
 
                     <!-- QZ Tray Printer Selector & Status Bar -->
                     <div id="tag-qz-tray-bar" class="mt-2.5 pt-2.5 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-2">
@@ -2802,7 +2730,7 @@
                           <span class="material-symbols-outlined text-[15px] text-emerald-700">print_connect</span>
                           <span>QZ Tray Printer:</span>
                         </span>
-                        <span id="tag-qz-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-700">NOT CONNECTED</span>
+                        <span id="tag-qz-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-700">Not connected</span>
                       </div>
                       <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
                         <select id="tag-qz-printer-select" onchange="selectQzPrinter(this.value)" class="h-8 px-2.5 bg-white rounded-md text-xs font-semibold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container flex-1 min-w-[160px]">
@@ -2822,7 +2750,7 @@
                   <div class="flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                     <span class="font-bold text-slate-700 uppercase text-[11px] flex items-center gap-1 w-full">
                       <span class="material-symbols-outlined text-[15px] text-primary-container">scale</span>
-                      <span>WEIGHT DISPLAY MODE:</span>
+                      <span>Weight display mode:</span>
                     </span>
                     <label class="flex items-center gap-1.5 cursor-pointer font-bold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-300 shadow-2xs">
                       <input type="radio" name="tag-weight-mode" id="tag-weight-both" value="both" checked onchange="updateTagMiniPreview()" class="text-primary-container focus:ring-0 cursor-pointer"/>
@@ -2837,7 +2765,7 @@
                   <div class="flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                     <span class="font-bold text-slate-700 uppercase text-[11px] flex items-center gap-1 w-full">
                       <span class="material-symbols-outlined text-[15px] text-primary-container">tag</span>
-                      <span>TAG NUMBER DISPLAY:</span>
+                      <span>Tag number display:</span>
                     </span>
                     <label class="flex items-center gap-1.5 cursor-pointer font-bold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-300 shadow-2xs">
                       <input type="radio" name="tag-no-mode" id="tag-no-with" value="with" checked onchange="updateTagMiniPreview()" class="text-primary-container focus:ring-0 cursor-pointer"/>
@@ -2875,7 +2803,7 @@
               <div class="lg:col-span-4 flex flex-col justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div>
                   <div class="flex items-center justify-between text-xs font-bold text-slate-700 pb-2 mb-2 border-b border-slate-200">
-                    <span class="uppercase">LIVE DIMENSION PREVIEW</span>
+                    <span class="uppercase">Live dimension preview</span>
                     <span id="tag-preview-dims-label" class="text-primary-container font-mono text-[11px]">50 × 10 mm</span>
                   </div>
 
@@ -2896,21 +2824,21 @@
                     </button>
                     <button type="button" id="btn-open-tag-tab-bottom" onclick="openTagPrintTab()" disabled="true" class="btn-print-disabled flex-1 py-2.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs uppercase tracking-wider shadow-2xs transition-all flex items-center justify-center gap-1.5" title="Preview & PDF Download">
                       <span class="material-symbols-outlined text-[16px] text-primary">picture_as_pdf</span>
-                      <span>PDF / TAB</span>
+                      <span>PDF / tab</span>
                     </button>
                     <button type="button" id="btn-print-tags-bottom" onclick="openTagPrintOptionsModal()" disabled="true" class="btn-print-disabled flex-1 py-2.5 px-3 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs uppercase tracking-wider shadow-sm border border-[#c5a059]/40 transition-all flex items-center justify-center gap-1.5">
                       <span class="material-symbols-outlined text-[17px] text-amber-400">print</span>
-                      <span>PRINT TAGS</span>
+                      <span>Print tags</span>
                     </button>
                   </div>
                   <div class="grid grid-cols-2 gap-2">
                     <button type="button" id="btn-export-tag-img-bottom" onclick="exportTagImages1200Dpi()" disabled="true" class="btn-print-disabled py-2 px-3 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5" title="Export 1200 DPI lossless PNG tag image">
                       <span class="material-symbols-outlined text-[15px] text-sky-700">image</span>
-                      <span>EXPORT 1200 DPI PNG</span>
+                      <span>Export 1200 DPI PNG</span>
                     </button>
                     <button type="button" id="btn-export-tag-pdf-bottom" onclick="exportTagPdf1200Dpi()" disabled="true" class="btn-print-disabled py-2 px-3 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5" title="Export 1200 DPI direct-printable PDF">
                       <span class="material-symbols-outlined text-[15px] text-indigo-700">download</span>
-                      <span>EXPORT 1200 DPI PDF</span>
+                      <span>Export 1200 DPI PDF</span>
                     </button>
                   </div>
                 </div>
@@ -3144,34 +3072,16 @@
         <!-- ========================================== -->
         <section id="view-bill-generation" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Operational Banner -->
-          <div class="ssr-view-header-card flex flex-wrap items-center justify-between gap-4 mb-5">
-            <div class="flex items-center gap-3.5">
-              <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[24px]">receipt_long</span>
-              </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-headline-sm text-lg font-bold text-on-surface">Tax Invoice &amp; Settlement Center</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STEP 4: BILL GENERATION
-                  </span>
-                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-label-sm font-semibold bg-secondary-container/70 text-on-secondary-container border border-amber-300/60">BIS Compliant IS 1417</span>
-                </div>
-                <p class="font-body-sm text-xs text-on-surface-variant mt-0.5">Generate statutory invoices, calculate CGST/SGST, and bind cryptographically verifiable HUID certificates.</p>
-              </div>
+          <header class="stage-head" data-stage="5">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Bill generation</h1>
+              <p class="stage-head-desc">Prepare the tax invoice for a tagged batch. CGST and SGST are worked out as you enter items.</p>
             </div>
-            <div class="flex items-center gap-2.5">
-              <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container-low border border-surface-container text-on-surface-variant font-data-mono text-xs">
-                <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                <span>Series: FY24-25 / GSTN State: 27 (MH)</span>
-              </div>
-              <button onclick="navigateTo('records-history', {tab: 'invoices'})" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all shadow-2xs cursor-pointer">
-                <span class="material-symbols-outlined text-[18px] text-secondary">history</span>
-                <span>Recent Bills</span>
-              </button>
+            <div class="stage-head-actions">
+              <button class="ui-btn" onclick="navigateTo('records-history', {tab: 'invoices'})"><span class="material-symbols-outlined" aria-hidden="true">history</span><span>Recent bills</span></button>
             </div>
-          </div>
+          </header>
 
           <!-- BATCH INTAKE QUEUE & BILL SELECTION REGISTRY (Auto-Sync from Receive Batch) -->
           <div id="bill-queue-section" class="bg-surface-container-lowest rounded-xl p-4 shadow-sm border border-surface-container mb-4">
@@ -3346,7 +3256,7 @@
                   <div class="flex flex-col gap-1">
                     <label class="font-semibold text-slate-700 text-[11px] uppercase">Net Hallmarked Pcs</label>
                     <div class="h-8 px-2.5 bg-emerald-50 border border-emerald-300 rounded-lg flex items-center justify-between text-emerald-900 font-mono font-bold">
-                      <span class="text-[11px]">HALLMARKED:</span>
+                      <span class="text-[11px]">Hallmarked:</span>
                       <span id="bill-disp-passed-badge" class="text-xs sm:text-sm">0 Pcs</span>
                     </div>
                   </div>
@@ -3594,7 +3504,6 @@
               </div>
             </div>
           </div>
-          </div>
         </section>
 
 
@@ -3603,38 +3512,23 @@
         <!-- ========================================== -->
         <section id="view-delivery" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[22px]">local_shipping</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  <span>LABORATORY OPERATIONS</span>
-                  <span class="text-outline">/</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STEP 5: DELIVERY
-                  </span>
-                </div>
-                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY &amp; DISPATCH HANDOVER</h1>
-                <span class="text-xs text-on-surface-variant">GENERATE DELIVERY GATE PASSES, VERIFY RECIPIENT IDENTITY &amp; COMPLETE CUSTODY RELEASE</span>
-              </div>
+          <header class="stage-head" data-stage="6">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Delivery</h1>
+              <p class="stage-head-desc">Confirm who is collecting, issue the gate pass and release the batch from custody.</p>
             </div>
-            <div class="flex items-center gap-2.5">
-              <button onclick="printCurrentDeliveryGatePass()" class="px-5 py-2.5 rounded-xl bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-[#162b4a] border border-[#c5a059]/45 transition-all flex items-center gap-2 cursor-pointer" type="button">
-                <span class="material-symbols-outlined text-[18px] text-amber-400">print</span>
-                <span>PRINT GATE PASS</span>
-              </button>
+            <div class="stage-head-actions">
+              <button class="ui-btn ui-btn--primary" onclick="printCurrentDeliveryGatePass()" type="button"><span class="material-symbols-outlined" aria-hidden="true">print</span><span>Print gate pass</span></button>
             </div>
-          </div>
+          </header>
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">READY FOR DELIVERY</span>
-                <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="deliv-stat-ready">4 BATCHES</div>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Ready for delivery</span>
+                <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="deliv-stat-ready">4 batches</div>
                 <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% HALLMARKED &amp; BILLED</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
@@ -3644,9 +3538,9 @@
 
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">OUT FOR DISPATCH</span>
-                <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="deliv-stat-transit">2 BATCHES</div>
-                <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">WITH SECURED COURIER</span>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Out for dispatch</span>
+                <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="deliv-stat-transit">2 batches</div>
+                <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">With secured courier</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
                 <span class="material-symbols-outlined text-[24px]">local_shipping</span>
@@ -3655,8 +3549,8 @@
 
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">COMPLETED TODAY</span>
-                <div class="text-2xl font-black text-primary-container mt-1 font-mono tabular-nums" id="deliv-stat-delivered">5 DOCKETS</div>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Completed today</span>
+                <div class="text-2xl font-black text-primary-container mt-1 font-mono tabular-nums" id="deliv-stat-delivered">5 dockets</div>
                 <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ACKNOWLEDGED &amp; ARCHIVED</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-blue-50 text-primary-container flex items-center justify-center border border-blue-200">
@@ -3666,9 +3560,9 @@
 
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">LAB DISPATCH CUSTODIAN</span>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Lab dispatch custodian</span>
                 <div class="text-sm font-black text-slate-900 mt-1 uppercase truncate max-w-[150px]">SARAH JENKINS</div>
-                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">STATION 01 • VAULT ACTIVE</span>
+                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">Station 01 • vault active</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-200">
                 <span class="material-symbols-outlined text-[24px]">shield_person</span>
@@ -3684,15 +3578,15 @@
                   <span class="material-symbols-outlined text-[20px]">local_shipping</span>
                 </div>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">READY-FOR-DELIVERY QUEUE (PIECES READY FOR DISPATCH)</h3>
-                  <span class="text-xs text-slate-500 font-medium">DISPATCH PIPELINE • CLICK ANY CUSTOMER CARD TO LOAD HANDOVER & PRINT GATE PASS</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Ready-for-delivery queue (pieces ready for dispatch)</h3>
+                  <span class="text-xs text-slate-500 font-medium">Dispatch pipeline • click any customer card to load handover & print gate pass</span>
                 </div>
               </div>
               <div class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50 text-xs font-bold flex-wrap">
-                <button type="button" onclick="filterDeliveryQueue('ALL')" id="deliv-filter-all" class="px-2.5 py-1 rounded-md bg-white shadow-2xs text-slate-800">ALL READY</button>
-                <button type="button" onclick="filterDeliveryQueue('GOLD')" id="deliv-filter-gold" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">GOLD BATCHES</button>
+                <button type="button" onclick="filterDeliveryQueue('ALL')" id="deliv-filter-all" class="px-2.5 py-1 rounded-md bg-white shadow-2xs text-slate-800">All ready</button>
+                <button type="button" onclick="filterDeliveryQueue('GOLD')" id="deliv-filter-gold" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">Gold batches</button>
                 <button type="button" onclick="filterDeliveryQueue('SILVER')" id="deliv-filter-silver" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">SILVER</button>
-                <button type="button" onclick="filterDeliveryQueue('DELIVERED')" id="deliv-filter-delivered" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">COMPLETED TODAY</button>
+                <button type="button" onclick="filterDeliveryQueue('DELIVERED')" id="deliv-filter-delivered" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800">Completed today</button>
               </div>
             </div>
 
@@ -3710,7 +3604,7 @@
                 <div class="flex items-center justify-between pb-3 mb-4 border-b border-surface-container">
                   <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-primary-container text-[20px]">badge</span>
-                    <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">1. DISPATCH & CUSTODY RELEASE AUTHORIZATION</span>
+                    <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">1. Dispatch & custody release authorization</span>
                   </div>
                   <span class="text-[10px] font-bold text-slate-500 font-mono uppercase" id="deliv-gp-badge">GATE PASS #GP-8849</span>
                 </div>
@@ -3719,7 +3613,7 @@
                   <!-- Multi-Parameter Search & Selection Filter -->
                   <div class="space-y-1.5">
                     <label class="block text-xs font-bold text-slate-700 uppercase" for="delivery-batch-search">
-                      SEARCH BATCH (CUSTOMER NAME, JOB DOCKET #, OR REQ #) <span class="text-error">*</span>
+                      Search batch (customer name, job docket #, or req #) <span class="text-error">*</span>
                     </label>
                     <div class="relative flex items-center">
                       <span class="material-symbols-outlined absolute left-3 text-slate-400 text-[18px]">search</span>
@@ -3727,7 +3621,7 @@
                         id="delivery-batch-search"
                         type="text"
                         oninput="handleDeliverySearch(this.value)"
-                        placeholder="E.G. 'MALABAR', 'JOB-2024-9104', OR 'REQ-8831-A'..."
+                        placeholder="E.g. 'Malabar', 'JOB-2024-9104', or 'REQ-8831-A'..."
                         class="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"
                       />
                       <button
@@ -3752,26 +3646,26 @@
                   <!-- Custody Recipient Inputs -->
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">COLLECTING AGENT / DEPOSITOR <span class="text-error">*</span></label>
+                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Collecting agent / depositor <span class="text-error">*</span></label>
                       <input id="deliv-collector" type="text" value="" placeholder="Enter collecting agent name" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                     </div>
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">COLLECTOR ID / RUNNER BADGE <span class="text-error">*</span></label>
+                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Collector ID / runner badge <span class="text-error">*</span></label>
                       <input id="deliv-collector-id" type="text" value="" placeholder="Enter collector ID / badge" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                     </div>
                   </div>
 
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">RELEASED BY (CUSTODIAN) <span class="text-error">*</span></label>
+                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Released by (custodian) <span class="text-error">*</span></label>
                       <select id="deliv-released-by" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container">
-                        <option value="SARAH JENKINS">SARAH JENKINS (ASSAY MASTER #04)</option>
-                        <option value="ARUN D'SOUZA">ARUN D'SOUZA (SECURITY & VAULT-KEEPER)</option>
-                        <option value="VIKRAM ANAND">VIKRAM ANAND (SR. METALLURGICAL OFFICER)</option>
+                        <option value="SARAH JENKINS">Sarah Jenkins (assay master #04)</option>
+                        <option value="ARUN D'SOUZA">Arun D'Souza (security & vault-keeper)</option>
+                        <option value="VIKRAM ANAND">Vikram Anand (Sr. metallurgical officer)</option>
                       </select>
                     </div>
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">SECURITY POUCH SEAL #</label>
+                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Security pouch seal #</label>
                       <input id="deliv-seal-no" type="text" value="" placeholder="Enter seal number" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container font-mono"/>
                     </div>
                   </div>
@@ -3784,7 +3678,7 @@
                           <span class="material-symbols-outlined text-[20px]">collections</span>
                         </div>
                         <div>
-                          <div class="text-xs font-bold text-slate-800 uppercase tracking-wide">ARTICLE VERIFICATION PHOTOS</div>
+                          <div class="text-xs font-bold text-slate-800 uppercase tracking-wide">Article verification photos</div>
                           <div class="text-[10px] text-slate-500 font-mono" id="deliv-photos-count-summary">0 PHOTOS CAPTURED / ATTACHED</div>
                         </div>
                       </div>
@@ -3816,19 +3710,19 @@
                       <span class="font-bold text-slate-900 uppercase truncate max-w-[240px]" id="deliv-view-cust">-</span>
                     </div>
                     <div class="flex justify-between items-center">
-                      <span class="text-slate-500">JOB DOCKET & REQ #:</span>
+                      <span class="text-slate-500">Job docket & req #:</span>
                       <span class="font-bold text-slate-800 font-mono" id="deliv-view-job">-</span>
                     </div>
                     <div class="flex justify-between items-center">
-                      <span class="text-slate-500">QUANTITY & METAL:</span>
+                      <span class="text-slate-500">Quantity & metal:</span>
                       <span class="font-bold text-amber-800 font-mono" id="deliv-view-metal">-</span>
                     </div>
                     <div class="flex justify-between items-center">
-                      <span class="text-slate-500">TOTAL GROSS WEIGHT:</span>
+                      <span class="text-slate-500">Total gross weight:</span>
                       <span class="font-extrabold text-slate-900 font-mono text-sm" id="deliv-view-weight">-</span>
                     </div>
                     <div class="flex justify-between items-center">
-                      <span class="text-slate-500">ORIGINAL VAULT TRAY:</span>
+                      <span class="text-slate-500">Original vault tray:</span>
                       <span class="font-bold text-slate-700 font-mono text-[11px]" id="deliv-view-tray">-</span>
                     </div>
                   </div>
@@ -3839,7 +3733,7 @@
                     </button>
                     <button type="submit" class="px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs tracking-wider shadow-sm transition-all flex items-center gap-2 cursor-pointer">
                       <span class="material-symbols-outlined text-[17px]">task_alt</span>
-                      <span>COMPLETE DELIVERY HANDOVER</span>
+                      <span>Complete delivery handover</span>
                     </button>
                   </div>
                 </form>
@@ -3856,7 +3750,7 @@
                       <span class="material-symbols-outlined text-[18px]">photo_camera</span>
                     </div>
                     <div>
-                      <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">2. JEWELLERY 5-SECOND AUTO-CAPTURE & VERIFICATION</span>
+                      <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">2. Jewellery 5-second auto-capture & verification</span>
                       <div class="text-[10px] text-slate-500 font-medium uppercase">AUTOMATIC 5s INTERVAL CAPTURE • LIVE CAMERA FEED & MULTI-PHOTO SYSTEM</div>
                     </div>
                   </div>
@@ -3890,7 +3784,7 @@
                       title="Print Gate Pass Slip"
                     >
                       <span class="material-symbols-outlined text-[14px]">print</span>
-                      <span>PRINT SLIP</span>
+                      <span>Print slip</span>
                     </button>
                   </div>
                 </div>
@@ -3914,7 +3808,7 @@
                     <div class="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mb-3">
                       <span class="material-symbols-outlined text-[32px]">timer</span>
                     </div>
-                    <div class="font-bold text-sm text-white uppercase tracking-wide">5-SECOND INTERVAL AUTO-CAPTURE CAMERA</div>
+                    <div class="font-bold text-sm text-white uppercase tracking-wide">5-second interval auto-capture camera</div>
                     <div class="text-xs text-slate-400 max-w-xs mt-1 mb-3">Activate camera to automatically take photos every 5 seconds for dispatch records, or upload files directly.</div>
                     <div class="flex items-center gap-2">
                       <button
@@ -3931,7 +3825,7 @@
                         class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg uppercase flex items-center gap-1.5 border border-slate-700 transition-all cursor-pointer"
                       >
                         <span class="material-symbols-outlined text-[16px]">upload_file</span>
-                        <span>UPLOAD FILES</span>
+                        <span>Upload files</span>
                       </button>
                     </div>
                     <div id="delivery-cam-error" class="hidden mt-2 text-[11px] text-rose-400 font-mono"></div>
@@ -3950,7 +3844,7 @@
                       <!-- Center Reticle Icon & Text -->
                       <div id="delivery-reticle-center-info" class="text-center p-2">
                         <span id="delivery-reticle-icon" class="material-symbols-outlined text-amber-400/70 text-[26px] transition-colors">filter_center_focus</span>
-                        <div id="delivery-reticle-label" class="text-[9.5px] font-mono font-bold text-amber-300 uppercase tracking-wider mt-0.5">JEWELLERY PLACEMENT ZONE</div>
+                        <div id="delivery-reticle-label" class="text-[9.5px] font-mono font-bold text-amber-300 uppercase tracking-wider mt-0.5">Jewellery placement zone</div>
                       </div>
 
                       <!-- Real-Time Countdown Badge for 5-Second Interval -->
@@ -4058,7 +3952,7 @@
                 >
                   <span class="material-symbols-outlined text-slate-400 group-hover:text-amber-600 text-[18px]">cloud_upload</span>
                   <span class="text-[11px] font-bold text-slate-600 group-hover:text-amber-800 uppercase">
-                    DRAG & DROP MULTIPLE JEWELLERY PHOTOS HERE, OR CLICK TO BROWSE
+                    Drag & drop multiple jewellery photos here, or click to browse
                   </span>
                 </div>
 
@@ -4067,7 +3961,7 @@
                   <div class="flex items-center justify-between mb-2">
                     <div class="flex items-center gap-1.5">
                       <span class="material-symbols-outlined text-primary-container text-[18px]">photo_library</span>
-                      <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">ATTACHED VERIFICATION PHOTOS</span>
+                      <span class="text-xs font-bold text-slate-800 uppercase tracking-wide">Attached verification photos</span>
                       <span id="deliv-gallery-count-badge" class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300">0 PHOTOS</span>
                     </div>
                     <button
@@ -4077,7 +3971,7 @@
                       class="hidden text-[10.5px] font-bold text-rose-600 hover:text-rose-800 hover:underline cursor-pointer flex items-center gap-0.5"
                     >
                       <span class="material-symbols-outlined text-[13px]">delete_sweep</span>
-                      <span>CLEAR ALL</span>
+                      <span>Clear all</span>
                     </button>
                   </div>
 
@@ -4092,7 +3986,7 @@
               <div class="mt-4 pt-3 border-t border-surface-container flex items-center justify-between text-[11px] text-slate-500 font-medium">
                 <span class="flex items-center gap-1">
                   <span class="material-symbols-outlined text-[14px] text-emerald-600">verified</span>
-                  <span>5-SECOND AUTO-CAPTURE ATTACHED TO GATE PASS & BIS AUDIT DOCKET</span>
+                  <span>5-second auto-capture attached to gate pass & BIS audit docket</span>
                 </span>
                 <span class="font-bold text-slate-700 font-mono text-[10px]">AUTO-SNAP v3.0</span>
               </div>
@@ -4105,12 +3999,12 @@
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary-container text-[22px]">history_toggle_off</span>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">DISPATCH & DELIVERY ARCHIVE LEDGER</h3>
-                  <span class="text-xs text-slate-500 font-medium">HISTORICAL CUSTODY RELEASE LOGS & ACKNOWLEDGED GATE PASSES</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Dispatch & delivery archive ledger</h3>
+                  <span class="text-xs text-slate-500 font-medium">Historical custody release logs & acknowledged gate passes</span>
                 </div>
               </div>
               <div class="w-full sm:w-64">
-                <input id="deliv-search-input" oninput="filterDeliveryLedger(this.value)" type="text" placeholder="SEARCH DOCKET, RUNNER OR CUSTOMER..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
+                <input id="deliv-search-input" oninput="filterDeliveryLedger(this.value)" type="text" placeholder="Search docket, runner or customer..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
               </div>
             </div>
 
@@ -4118,15 +4012,15 @@
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-surface-container-low text-slate-500 font-bold uppercase text-[10.5px] border-b border-surface-container">
-                    <th class="p-3">GATE PASS #</th>
-                    <th class="p-3">JOB DOCKET & REQ #</th>
-                    <th class="p-3">CUSTOMER NAME</th>
-                    <th class="p-3 text-center">ARTICLE PHOTO</th>
-                    <th class="p-3">PIECES & PURITY</th>
-                    <th class="p-3">GROSS WT</th>
-                    <th class="p-3">COLLECTOR / RUNNER</th>
-                    <th class="p-3">RELEASED BY</th>
-                    <th class="p-3">DISPATCH TIME</th>
+                    <th class="p-3">Gate pass #</th>
+                    <th class="p-3">Job docket & req #</th>
+                    <th class="p-3">Customer name</th>
+                    <th class="p-3 text-center">Article photo</th>
+                    <th class="p-3">Pieces & purity</th>
+                    <th class="p-3">Gross wt</th>
+                    <th class="p-3">Collector / runner</th>
+                    <th class="p-3">Released by</th>
+                    <th class="p-3">Dispatch time</th>
                     <th class="p-3">STATUS</th>
                     <th class="p-3 text-right">ACTION</th>
                   </tr>
@@ -4216,37 +4110,22 @@
         <!-- ========================================== -->
         <section id="view-delivery-assay" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Context Ribbon & Breadcrumb Header -->
-          <div class="ssr-view-header-card flex flex-col lg:flex-row lg:items-center justify-between gap-space-md mb-6">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[22px]">verified_user</span>
-              </div>
-              <div class="flex flex-col">
-                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  <span>LABORATORY OPERATIONS</span>
-                  <span class="text-outline">/</span>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-bold text-[11px] border border-primary-container/20">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#c5a059]"></span>
-                    STEP 6: DELIVERY (ASSAY CENTER)
-                  </span>
-                </div>
-                <h1 class="font-headline-lg text-xl sm:text-2xl lg:text-headline-lg font-bold text-on-surface tracking-tight mt-0.5">OUTWARD DELIVERY &amp; ASSAY CENTER VERIFICATION</h1>
-                <span class="text-xs text-on-surface-variant">MULTI-CONDITION TAG SCANNING, ARTICLE PHOTOGRAPHY &amp; SECURE BIS RELEASE VERIFICATION</span>
-              </div>
+          <header class="stage-head" data-stage="7">
+            <div class="stage-head-main">
+              <nav class="stage-stepper" data-stage-stepper aria-label="Workflow stages"></nav>
+              <h1 class="stage-head-title">Delivery (assay centre)</h1>
+              <p class="stage-head-desc">Scan each tag, photograph the article and confirm the final release at the assay centre.</p>
             </div>
-            <div class="flex items-center gap-2.5">
-              <button id="btn-print-assay-dossier" onclick="openDeliveryAssayDossierModal()" class="px-5 py-2.5 rounded-xl bg-primary-container text-secondary-fixed font-bold text-xs tracking-wider shadow-sm hover:shadow-md hover:bg-[#162b4a] border border-[#c5a059]/45 transition-all flex items-center gap-2 cursor-pointer" type="button">
-                <span class="material-symbols-outlined text-[18px] text-amber-400">description</span>
-                <span>PRINT VERIFICATION DOSSIER</span>
-              </button>
+            <div class="stage-head-actions">
+              <button class="ui-btn ui-btn--primary" id="btn-print-assay-dossier" onclick="openDeliveryAssayDossierModal()" type="button"><span class="material-symbols-outlined" aria-hidden="true">description</span><span>Print verification dossier</span></button>
             </div>
-          </div>
+          </header>
 
           <!-- Top Metric Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">TOTAL DELIVERIES</span>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Total deliveries</span>
                 <div class="text-2xl font-black text-slate-900 mt-1 font-mono tabular-nums" id="deliv-assay-stat-total">0 BATCHES</div>
                 <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ALL REGISTERED BATCHES</span>
               </div>
@@ -4257,7 +4136,7 @@
 
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">PENDING VERIFICATION</span>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Pending verification</span>
                 <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="deliv-assay-stat-pending">0 BATCHES</div>
                 <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">AWAITING TAG &amp; PHOTO CHECK</span>
               </div>
@@ -4268,7 +4147,7 @@
 
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
               <div>
-                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">COMPLETED DELIVERIES</span>
+                <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Completed deliveries</span>
                 <div class="text-2xl font-black text-emerald-600 mt-1 font-mono tabular-nums" id="deliv-assay-stat-completed">0 BATCHES</div>
                 <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">100% VERIFIED &amp; HANDED OVER</span>
               </div>
@@ -4281,7 +4160,7 @@
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">ASSAY OFFICER</span>
                 <div class="text-sm font-black text-slate-900 mt-1 uppercase truncate max-w-[150px]" id="deliv-assay-stat-custodian">SARAH JENKINS</div>
-                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">BIS ASSAY CENTER STATION 01</span>
+                <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">BIS assay centre station 01</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-200">
                 <span class="material-symbols-outlined text-[24px]">badge</span>
@@ -4295,8 +4174,8 @@
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary text-[22px]">list_alt</span>
                 <div>
-                  <h2 class="text-sm font-black text-slate-900 uppercase tracking-wide">DELIVERIES QUEUE & STATUS FILTER</h2>
-                  <p class="text-[11px] text-slate-500">SELECT A CUSTOMER BATCH TO COMMENCE PIECE-BY-PIECE VERIFICATION & PHOTO DOSSIER</p>
+                  <h2 class="text-sm font-black text-slate-900 uppercase tracking-wide">Deliveries queue & status filter</h2>
+                  <p class="text-[11px] text-slate-500">Select a customer batch to commence piece-by-piece verification & photo dossier</p>
                 </div>
               </div>
 
@@ -4358,7 +4237,7 @@
                 </div>
                 <div>
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-[10px] font-black tracking-widest uppercase px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">SELECTED CUSTOMER</span>
+                    <span class="text-[10px] font-black tracking-widest uppercase px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">Selected customer</span>
                     <span id="deliv-assay-detail-status" class="text-[10px] font-black tracking-widest uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">AWAITING VERIFICATION</span>
                   </div>
                   <h2 id="deliv-assay-detail-customer" class="text-xl sm:text-2xl font-black tracking-tight text-white mt-1">No Batch Selected</h2>
@@ -4373,7 +4252,7 @@
                   <span id="deliv-assay-detail-job" class="font-mono text-sm font-black text-amber-300">—</span>
                 </div>
                 <div class="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10">
-                  <span class="text-[10px] uppercase font-bold text-slate-300 block">REQUEST NO</span>
+                  <span class="text-[10px] uppercase font-bold text-slate-300 block">Request no</span>
                   <span id="deliv-assay-detail-req" class="font-mono text-sm font-black text-white">—</span>
                 </div>
                 <div class="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10">
@@ -4391,7 +4270,7 @@
                   <span>GROSS WEIGHT</span>
                 </div>
                 <div id="deliv-assay-detail-gross" class="text-xl sm:text-2xl font-black font-mono text-white mt-1">0.000 g</div>
-                <span class="text-[10px] text-slate-400">LAB SCALE VERIFIED</span>
+                <span class="text-[10px] text-slate-400">Lab scale verified</span>
               </div>
 
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
@@ -4400,7 +4279,7 @@
                   <span>NET WEIGHT</span>
                 </div>
                 <div id="deliv-assay-detail-net" class="text-xl sm:text-2xl font-black font-mono text-emerald-300 mt-1">0.000 g</div>
-                <span class="text-[10px] text-slate-400">PURE METAL WEIGHT</span>
+                <span class="text-[10px] text-slate-400">Pure metal weight</span>
               </div>
 
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
@@ -4409,16 +4288,16 @@
                   <span>TOTAL PIECES</span>
                 </div>
                 <div id="deliv-assay-detail-pcs" class="text-xl sm:text-2xl font-black font-mono text-cyan-300 mt-1">0 Pieces</div>
-                <span class="text-[10px] text-slate-400">100% AUDITED COUNT</span>
+                <span class="text-[10px] text-slate-400">100% audited count</span>
               </div>
 
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
                 <div class="flex items-center gap-1.5 text-slate-300 text-[11px] font-bold uppercase">
                   <span class="material-symbols-outlined text-[16px] text-amber-300">workspace_premium</span>
-                  <span>METAL & PURITY</span>
+                  <span>Metal & purity</span>
                 </div>
                 <div id="deliv-assay-detail-metal-purity" class="text-xl sm:text-2xl font-black text-amber-300 mt-1">—</div>
-                <span class="text-[10px] text-slate-400">BIS HALLMARKED ALLOY</span>
+                <span class="text-[10px] text-slate-400">BIS hallmarked alloy</span>
               </div>
             </div>
           </div>
@@ -4430,9 +4309,9 @@
               <div>
                 <div class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
-                  <span id="deliv-assay-progress-title" class="text-sm font-black text-slate-900 uppercase tracking-wide">VERIFIED 0 OF 94 PIECES (94 REMAINING)</span>
+                  <span id="deliv-assay-progress-title" class="text-sm font-black text-slate-900 uppercase tracking-wide">Verified 0 of 94 pieces (94 remaining)</span>
                 </div>
-                <p class="text-[11px] text-slate-500 mt-0.5">SCAN EACH PIECE TAG TO VALIDATE CUSTOMER IDENTITY, THEN SNAP HIGH-RESOLUTION ARTICLE PHOTO</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Scan each piece tag to validate customer identity, then snap high-resolution article photo</p>
               </div>
               <div class="flex items-center gap-3">
                 <div class="w-48 sm:w-64 bg-slate-200 rounded-full h-3.5 overflow-hidden border border-slate-300 shadow-inner">
@@ -4450,8 +4329,8 @@
                   <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-amber-500 text-[20px]">qr_code_scanner</span>
                     <div>
-                      <h3 class="text-xs font-black text-slate-900 uppercase">STEP 1: SCAN ARTICLE TAG / HUID</h3>
-                      <p class="text-[10.5px] text-slate-500">MULTI-CONDITION SCANNER (ADAPTIVE DIM & GLARE)</p>
+                      <h3 class="text-xs font-black text-slate-900 uppercase">Step 1: scan article tag / HUID</h3>
+                      <p class="text-[10.5px] text-slate-500">Multi-condition scanner (adaptive dim & glare)</p>
                     </div>
                   </div>
                   <!-- Camera controls -->
@@ -4494,7 +4373,7 @@
                     onchange="switchDeliveryAssayScannerDevice(this.value)"
                     class="flex-1 py-1 px-2 text-[11px] font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none"
                   >
-                    <option value="">CAMERA: DEFAULT WEBCAM / SCANNER</option>
+                    <option value="">Camera: default webcam / scanner</option>
                   </select>
                   <select
                     id="deliv-assay-light-mode-select"
@@ -4502,10 +4381,10 @@
                     class="py-1 px-2 text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 rounded-lg focus:outline-none"
                     title="Adaptive Lighting Engine Mode"
                   >
-                    <option value="AUTO">AUTO ADAPTIVE (MULTI-PASS)</option>
-                    <option value="LOW_LIGHT">LOW LIGHT BOOST (DIM)</option>
-                    <option value="BRIGHT_GLARE">BRIGHT GLARE BOOST</option>
-                    <option value="INVERT">INVERTED B&W TAG</option>
+                    <option value="AUTO">Auto adaptive (multi-pass)</option>
+                    <option value="LOW_LIGHT">Low light boost (dim)</option>
+                    <option value="BRIGHT_GLARE">Bright glare boost</option>
+                    <option value="INVERT">Inverted B&W tag</option>
                   </select>
                 </div>
 
@@ -4536,8 +4415,8 @@
                   <!-- Standby placeholder if camera off -->
                   <div id="deliv-assay-scanner-placeholder" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center text-center p-4">
                     <span class="material-symbols-outlined text-amber-400 text-[36px] mb-2">qr_code_2</span>
-                    <span class="text-xs font-bold text-white uppercase">TAG SCANNER STANDBY</span>
-                    <span class="text-[10px] text-slate-400 mt-1 max-w-xs">CLICK 'START SCANNER' OR USE HARDWARE BARCODE WEDGE SCANNER BELOW</span>
+                    <span class="text-xs font-bold text-white uppercase">Tag scanner standby</span>
+                    <span class="text-[10px] text-slate-400 mt-1 max-w-xs">Click 'start scanner' or use hardware barcode wedge scanner below</span>
                   </div>
                 </div>
 
@@ -4552,7 +4431,7 @@
 
                 <!-- Fallback Inputs: Wedge Barcode Input & File Upload -->
                 <div class="flex flex-col gap-2 pt-1 border-t border-slate-100">
-                  <span class="text-[10px] font-black uppercase text-slate-500 tracking-wider">HARDWARE WEDGE & MANUAL SCAN FALLBACK:</span>
+                  <span class="text-[10px] font-black uppercase text-slate-500 tracking-wider">Hardware wedge & manual scan fallback:</span>
                   <div class="flex items-center gap-2">
                     <div class="relative flex-1">
                       <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]">barcode_reader</span>
@@ -4594,7 +4473,7 @@
 
                   <!-- Quick Testing Buttons -->
                   <div class="flex items-center gap-1.5 pt-1 flex-wrap">
-                    <span class="text-[9.5px] font-bold text-slate-400 uppercase">TEST HELPERS:</span>
+                    <span class="text-[9.5px] font-bold text-slate-400 uppercase">Test helpers:</span>
                     <button
                       type="button"
                       id="deliv-assay-sim-valid-btn"
@@ -4602,7 +4481,7 @@
                       class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold hover:bg-emerald-100 cursor-pointer"
                       title="Simulate scanning a valid tag for this batch"
                     >
-                      + SCAN VALID TAG
+                      + Scan valid tag
                     </button>
                     <button
                       type="button"
@@ -4611,7 +4490,7 @@
                       class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold hover:bg-rose-100 cursor-pointer"
                       title="Simulate scanning an invalid tag belonging to another customer"
                     >
-                      ✕ TEST MISMATCH
+                      ✕ Test mismatch
                     </button>
                     <button
                       type="button"
@@ -4620,7 +4499,7 @@
                       class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold hover:bg-purple-100 cursor-pointer"
                       title="Quickly verify all pieces for testing final gate submission"
                     >
-                      ★ VERIFY ALL (DEMO)
+                      ★ Verify all (demo)
                     </button>
                   </div>
                 </div>
@@ -4632,13 +4511,13 @@
                   <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-emerald-600 text-[20px]">photo_camera</span>
                     <div>
-                      <h3 class="text-xs font-black text-slate-900 uppercase">STEP 2: CAPTURE ARTICLE PHOTO</h3>
-                      <p class="text-[10.5px] text-slate-500">SNAP CRISP DOSSIER PHOTO FOR MATCHED PIECE</p>
+                      <h3 class="text-xs font-black text-slate-900 uppercase">Step 2: capture article photo</h3>
+                      <p class="text-[10.5px] text-slate-500">Snap crisp dossier photo for matched piece</p>
                     </div>
                   </div>
                   <!-- Flash indicator -->
                   <div class="flex items-center gap-1.5">
-                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-mono font-bold">HIGH RESOLUTION</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-mono font-bold">High resolution</span>
                   </div>
                 </div>
 
@@ -4666,8 +4545,8 @@
                   <!-- Placeholder if camera off -->
                   <div id="deliv-assay-photo-placeholder" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center text-center p-4">
                     <span class="material-symbols-outlined text-emerald-400 text-[36px] mb-2">camera</span>
-                    <span class="text-xs font-bold text-white uppercase">ARTICLE CAMERA VIEWPORT</span>
-                    <span class="text-[10px] text-slate-400 mt-1 max-w-xs">ONCE TAG IS MATCHED, CLICK SHUTTER TO CAPTURE ARTICLE PHOTO</span>
+                    <span class="text-xs font-bold text-white uppercase">Article camera viewport</span>
+                    <span class="text-[10px] text-slate-400 mt-1 max-w-xs">Once tag is matched, click shutter to capture article photo</span>
                   </div>
                 </div>
 
@@ -4711,7 +4590,7 @@
                       <span class="material-symbols-outlined text-[18px]">image</span>
                     </div>
                     <div>
-                      <span class="text-[10px] font-black uppercase text-slate-500 block">LAST SNAP PREVIEW</span>
+                      <span class="text-[10px] font-black uppercase text-slate-500 block">Last snap preview</span>
                       <span id="deliv-assay-thumb-info" class="text-xs font-bold text-slate-800">NO PIECE PHOTOGRAPHED YET</span>
                     </div>
                   </div>
@@ -4725,9 +4604,9 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <span class="material-symbols-outlined text-primary text-[18px]">checklist</span>
-                  <h3 class="text-xs font-black text-slate-900 uppercase">PIECE VERIFICATION DOSSIER CHECKLIST</h3>
+                  <h3 class="text-xs font-black text-slate-900 uppercase">Piece verification dossier checklist</h3>
                 </div>
-                <span id="deliv-assay-checklist-counter" class="text-[11px] font-bold text-slate-600 font-mono">0 / 94 VERIFIED</span>
+                <span id="deliv-assay-checklist-counter" class="text-[11px] font-bold text-slate-600 font-mono">0 / 94 verified</span>
               </div>
 
               <!-- Grid of piece cards -->
@@ -4744,9 +4623,9 @@
                 <span class="material-symbols-outlined text-[24px]">gavel</span>
               </div>
               <div>
-                <h3 class="text-xs font-black text-slate-900 uppercase tracking-wide">STRICT BIS ASSAY CENTER COMPLETION GATE</h3>
+                <h3 class="text-xs font-black text-slate-900 uppercase tracking-wide">Strict BIS assay centre completion gate</h3>
                 <p id="deliv-assay-gate-status-text" class="text-xs text-slate-500 mt-0.5">
-                  DELIVERY SUBMISSION IS LOCKED UNTIL ALL 94 PIECES ARE VERIFIED VIA TAG SCAN AND PHOTOGRAPHED.
+                  Delivery submission is locked until all 94 pieces are verified via tag scan and photographed.
                 </p>
               </div>
             </div>
@@ -4773,8 +4652,8 @@
                 <div class="flex items-center gap-2.5">
                   <span class="material-symbols-outlined text-amber-400 text-[24px]">verified</span>
                   <div>
-                    <h2 class="text-sm font-black uppercase tracking-wide">BIS ASSAY CENTER HANDOVER DOSSIER</h2>
-                    <span class="text-[11px] text-slate-300">OFFICIAL VERIFICATION CERTIFICATE & RELEASE RECEIPT</span>
+                    <h2 class="text-sm font-black uppercase tracking-wide">BIS assay centre handover dossier</h2>
+                    <span class="text-[11px] text-slate-300">Official verification certificate & release receipt</span>
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -4784,7 +4663,7 @@
                     class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs hover:bg-amber-300 flex items-center gap-1.5 cursor-pointer shadow-sm"
                   >
                     <span class="material-symbols-outlined text-[16px]">print</span>
-                    <span>PRINT DOSSIER</span>
+                    <span>Print dossier</span>
                   </button>
                   <button
                     type="button"
@@ -6449,9 +6328,10 @@
   <script src="js/vendor/gsap/Flip.min.js"></script>
   <script src="js/vendor/gsap/CustomEase.min.js"></script>
   <script src="js/motion.js?v=3.1"></script>
-  <script src="js/shell.js?v=3.1"></script>
+  <script src="js/shell.js?v=3.2"></script>
   <script src="js/dashboard.js?v=3.1"></script>
-  <script src="js/app.js?v=3.0"></script>
+  <script src="js/app.js?v=3.2"></script>
+  <script src="js/workflow.js?v=3.2"></script>
 </body>
 </html>
 

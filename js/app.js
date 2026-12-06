@@ -380,6 +380,13 @@
     setTimeout(dismiss, kind === 'error' ? 7000 : 4000);
   }
 
+  // --- HALLMARK STAMP: the signature moment when work is committed ---
+  function ssrStamp(title, sub) {
+    if (typeof window !== 'undefined' && window.SSRMotion && typeof window.SSRMotion.stamp === 'function') {
+      window.SSRMotion.stamp({ title, sub: sub || '', mark: 'SSR' });
+    }
+  }
+
   // --- GLOBAL SEARCH (Ctrl+K / ⌘K) ---
   function openGlobalSearch() {
     const modal = document.getElementById('global-search-modal');
@@ -796,9 +803,9 @@
       <div class="px-3 py-1.5 bg-slate-50 border-b border-surface-container flex items-center justify-between text-[10px] font-bold text-outline tracking-wider uppercase select-none">
         <span class="flex items-center gap-1">
           <span class="material-symbols-outlined text-[13px] text-amber-500">verified</span>
-          <span>SELECT DECLARED PURITY</span>
+          <span>Select declared purity</span>
         </span>
-        <span class="text-[9px] font-normal text-slate-400">↑↓ ARROWS • ENTER TO CONFIRM</span>
+        <span class="text-[9px] font-normal text-slate-400">↑↓ Arrows • enter to confirm</span>
       </div>
     `;
 
@@ -1424,7 +1431,7 @@
   function initTagGenerationView() {
     if (!state.intakeBatches || state.intakeBatches.length === 0) {
       const queueEl = document.getElementById('tag-batch-queue-container');
-      if (queueEl) queueEl.innerHTML = '<div class="py-8 text-center text-slate-400 font-bold uppercase text-xs w-full">NO INTAKE BATCHES REGISTERED. PLEASE RECEIVE A BATCH FIRST.</div>';
+      if (queueEl) queueEl.innerHTML = '<div class="py-8 text-center text-slate-400 font-bold uppercase text-xs w-full">No intake batches registered. Please receive a batch first.</div>';
       return;
     }
 
@@ -1579,7 +1586,7 @@
             ` : `
               <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
                 <span class="material-symbols-outlined text-[12px]">pending</span>
-                <span>PENDING DATA</span>
+                <span>Pending data</span>
               </span>
             `}
           </div>
@@ -1627,7 +1634,7 @@
       if (isDone) {
         statusBadge.innerHTML = '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>READY TO PRINT (' + (activeTagRows ? activeTagRows.length : 0) + ' TAGS)</span>';
       } else {
-        statusBadge.innerHTML = '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>SAVE DATA TO ENABLE PRINT</span>';
+        statusBadge.innerHTML = '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Save data to enable print</span>';
       }
     }
   }
@@ -2817,6 +2824,7 @@
     if (typeof renderBillQueue === 'function') renderBillQueue();
 
     showToast('SUCCESS: ' + rows.length + ' TAGS SUBMITTED & READY FOR BILL GENERATION.', 'success');
+    ssrStamp('Tags saved', rows.length + ' tags ready for billing');
   }
 
   // --- COMPREHENSIVE TAG PRINT DOCUMENT BUILDER ---
@@ -4479,7 +4487,7 @@
     });
 
     if (filtered.length === 0) {
-      container.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400 font-bold uppercase text-xs">NO BATCHES MATCHING CRITERIA IN DELIVERY QUEUE.</div>';
+      container.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400 font-bold uppercase text-xs">No batches matching criteria in delivery queue.</div>';
       return;
     }
 
@@ -4599,7 +4607,7 @@
 
     const list = batchList || state.intakeBatches || [];
     if (!list.length) {
-      select.innerHTML = '<option value="">NO BATCHES MATCHING SEARCH</option>';
+      select.innerHTML = '<option value="">No batches matching search</option>';
       return;
     }
 
@@ -4780,12 +4788,12 @@
       if (!select) return;
 
       if (!deliveryCamDevices.length) {
-        select.innerHTML = '<option value="">DEFAULT CAMERA</option>';
+        select.innerHTML = '<option value="">Default camera</option>';
         return;
       }
 
       select.innerHTML = `
-        <option value="" ${!deliverySelectedDeviceId ? 'selected' : ''}>DEFAULT CAMERA</option>
+        <option value="" ${!deliverySelectedDeviceId ? 'selected' : ''}>Default camera</option>
         ${deliveryCamDevices.map((d, idx) => `
           <option value="${escapeHtmlStr(d.deviceId)}" ${d.deviceId === deliverySelectedDeviceId ? 'selected' : ''}>
             ${escapeHtmlStr(d.label || `CAMERA ${idx + 1}`)}
@@ -5340,7 +5348,7 @@
       grid.innerHTML = `
         <div class="col-span-full py-5 px-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 text-center flex flex-col items-center justify-center">
           <span class="material-symbols-outlined text-slate-300 text-[26px]">photo_library</span>
-          <div class="text-[11px] font-bold text-slate-500 uppercase mt-1">NO PHOTOS ATTACHED FOR THIS BATCH</div>
+          <div class="text-[11px] font-bold text-slate-500 uppercase mt-1">No photos attached for this batch</div>
           <div class="text-[9.5px] text-slate-400 mt-0.5">Start 5s auto-capture camera, snap photo, or drop image files to attach</div>
         </div>
       `;
@@ -5684,6 +5692,7 @@
     if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
 
     showToast(`DELIVERY COMPLETED FOR ${activeDeliveryBatch.customer} (GATE PASS: ${newGp}).`, 'success');
+    ssrStamp('Released from custody', 'Gate pass ' + newGp);
 
     setTimeout(() => {
       printCurrentDeliveryGatePass(newGp);
@@ -5826,7 +5835,7 @@
 
     const list = recordsToRender || state.deliveryLedger || [];
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="11" class="p-8 text-center text-slate-400 font-bold uppercase text-xs">NO DISPATCH RECORDS FOUND IN LEDGER.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" class="p-8 text-center text-slate-400 font-bold uppercase text-xs">No dispatch records found in ledger.</td></tr>';
       return;
     }
 
@@ -6403,7 +6412,7 @@
       container.innerHTML = `
         <div class="col-span-full py-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
           <span class="material-symbols-outlined text-[36px] text-slate-400">inbox</span>
-          <p class="text-xs font-bold text-slate-600 uppercase mt-1">NO DELIVERIES MATCH THE SELECTED CRITERIA</p>
+          <p class="text-xs font-bold text-slate-600 uppercase mt-1">No deliveries match the selected criteria</p>
           <span class="text-[11px] text-slate-400">Switch tabs or clear search to view other batches.</span>
         </div>
       `;
@@ -6443,11 +6452,11 @@
 
           <div class="grid grid-cols-2 gap-2 text-[10.5px] font-mono border-t border-slate-100 pt-2 text-slate-600">
             <div>
-              <span class="text-[9px] uppercase font-bold text-slate-400 block">PIECES / PURITY</span>
+              <span class="text-[9px] uppercase font-bold text-slate-400 block">Pieces / purity</span>
               <span class="font-bold text-slate-900">${b.pcs} Pcs • ${escapeHtmlStr(b.purity || '916')}</span>
             </div>
             <div>
-              <span class="text-[9px] uppercase font-bold text-slate-400 block">WEIGHT (G / N)</span>
+              <span class="text-[9px] uppercase font-bold text-slate-400 block">Weight (gross / net)</span>
               <span class="font-bold text-slate-900">${parseFloat(b.grossWt || 0).toFixed(2)}g / ${parseFloat(b.netWt || 0).toFixed(2)}g</span>
             </div>
           </div>
@@ -7656,6 +7665,7 @@
     openDeliveryAssayDossierModal();
     playAssaySound('complete');
     showToast('ASSAY CENTER DELIVERY COMPLETED SUCCESSFULLY!', 'success');
+    ssrStamp('Delivery verified', (activeDeliveryAssayBatch && activeDeliveryAssayBatch.jobDocket) || '');
 
     // Auto-sync delivery handover to Supabase Cloud
     if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
@@ -7854,9 +7864,9 @@
       <div class="px-3 py-1.5 bg-slate-50 border-b border-surface-container flex items-center justify-between text-[10px] font-bold text-outline tracking-wider uppercase select-none">
         <span class="flex items-center gap-1">
           <span class="material-symbols-outlined text-[13px] text-primary-container">person</span>
-          <span>SELECT AUTHORIZED DEPOSITOR</span>
+          <span>Select authorized depositor</span>
         </span>
-        <span class="text-[9px] font-normal text-slate-400">↑↓ ARROWS • ENTER TO CONFIRM</span>
+        <span class="text-[9px] font-normal text-slate-400">↑↓ Arrows • enter to confirm</span>
       </div>
     `;
 
@@ -7947,9 +7957,9 @@
       <div class="px-3 py-1.5 bg-slate-50 border-b border-surface-container flex items-center justify-between text-[10px] font-bold text-outline tracking-wider uppercase select-none">
         <span class="flex items-center gap-1">
           <span class="material-symbols-outlined text-[13px] text-primary-container">verified_user</span>
-          <span>SELECT ASSAY MASTER / CUSTODIAN</span>
+          <span>Select assay master / custodian</span>
         </span>
-        <span class="text-[9px] font-normal text-slate-400">↑↓ ARROWS • ENTER TO CONFIRM</span>
+        <span class="text-[9px] font-normal text-slate-400">↑↓ Arrows • enter to confirm</span>
       </div>
     `;
 
@@ -8342,8 +8352,8 @@
         <div class="flex items-center gap-2.5">
           <span class="material-symbols-outlined text-amber-500 text-[22px]">assignment_turned_in</span>
           <div>
-            <div class="text-xs font-bold text-slate-800 uppercase tracking-wide">PHYSICAL DOCKET SUMMARY REVIEW</div>
-            <div class="text-[11px] text-slate-500 font-medium">PLEASE CONFIRM ENTERED DETAILS ACCORDING TO BIS GUIDELINES</div>
+            <div class="text-xs font-bold text-slate-800 uppercase tracking-wide">Physical docket summary review</div>
+            <div class="text-[11px] text-slate-500 font-medium">Please confirm entered details according to BIS guidelines</div>
           </div>
         </div>
         <div class="px-2.5 py-1 bg-primary-container text-[#ffdea5] text-[11px] font-mono font-bold rounded-lg border border-[#c5a059]/50">
@@ -8357,35 +8367,35 @@
         <div class="p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
           <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase pb-1.5 border-b border-surface-container/60">
             <span class="material-symbols-outlined text-primary-container text-[16px]">domain</span>
-            <span>CUSTOMER & IDENTIFICATION</span>
+            <span>Customer & identification</span>
           </div>
           <div class="flex flex-col gap-1.5 text-xs">
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">RECEIPT NUMBER:</span>
+              <span class="text-slate-500 font-medium">Receipt number:</span>
               <span class="font-bold text-slate-800 font-mono">${escapeHtmlStr(batch.receiptNo || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">RECEIVE DATE:</span>
+              <span class="text-slate-500 font-medium">Receive date:</span>
               <span class="font-bold text-slate-800 font-mono">${escapeHtmlStr(batch.date || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">RECEIVE TIME:</span>
+              <span class="text-slate-500 font-medium">Receive time:</span>
               <span class="font-bold text-slate-800 font-mono">${escapeHtmlStr(batch.time || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">CUSTOMER NAME:</span>
+              <span class="text-slate-500 font-medium">Customer name:</span>
               <span class="font-bold text-slate-800 text-right truncate max-w-[200px]">${escapeHtmlStr(batch.customer || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">BIS LICENSE:</span>
+              <span class="text-slate-500 font-medium">BIS license:</span>
               <span class="font-bold text-primary-container font-mono">${escapeHtmlStr(batch.bis || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">REQUEST NUMBER:</span>
+              <span class="text-slate-500 font-medium">Request number:</span>
               <span class="font-bold text-slate-800 font-mono">${escapeHtmlStr(batch.reqNo || '-')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">JOB NUMBER(S):</span>
+              <span class="text-slate-500 font-medium">Job number(s):</span>
               <span class="font-bold text-slate-800 font-mono">${escapeHtmlStr(batch.jobDocket || '-')}</span>
             </div>
           </div>
@@ -8395,31 +8405,31 @@
         <div class="p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
           <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase pb-1.5 border-b border-surface-container/60">
             <span class="material-symbols-outlined text-amber-500 text-[16px]">diamond</span>
-            <span>METALLURGY & ALLOCATION</span>
+            <span>Metallurgy & allocation</span>
           </div>
           <div class="flex flex-col gap-1.5 text-xs">
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">TOTAL PIECES:</span>
+              <span class="text-slate-500 font-medium">Total pieces:</span>
               <span class="font-bold text-slate-900 font-mono bg-amber-50 text-amber-800 px-2 py-0.5 rounded border border-amber-200">${batch.pcs} UNITS</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">ARTICLE METAL:</span>
+              <span class="text-slate-500 font-medium">Article metal:</span>
               <span class="font-bold text-slate-800">${escapeHtmlStr(batch.metal)}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">TYPE OF ARTICLES:</span>
+              <span class="text-slate-500 font-medium">Type of articles:</span>
               <span class="font-bold text-primary-container font-mono">${escapeHtmlStr(batch.articleType || 'MIX ITEM')}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">DECLARED PURITY:</span>
+              <span class="text-slate-500 font-medium">Declared purity:</span>
               <span class="font-bold text-primary-container">${escapeHtmlStr(batch.purity)}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">PROCESSING STREAM:</span>
+              <span class="text-slate-500 font-medium">Processing stream:</span>
               <span class="font-bold text-slate-800">${escapeHtmlStr(batch.stream)}</span>
             </div>
             <div class="flex justify-between items-start gap-2">
-              <span class="text-slate-500 font-medium shrink-0">VAULT TRAY ASSIGNED:</span>
+              <span class="text-slate-500 font-medium shrink-0">Vault tray assigned:</span>
               <span class="font-bold text-slate-800 font-mono text-right text-[11px] leading-snug break-all">${escapeHtmlStr(batch.tray)}</span>
             </div>
           </div>
@@ -8429,15 +8439,15 @@
         <div class="p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
           <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase pb-1.5 border-b border-surface-container/60">
             <span class="material-symbols-outlined text-blue-600 text-[16px]">scale</span>
-            <span>WEIGHT TELEMETRY</span>
+            <span>Weight telemetry</span>
           </div>
           <div class="flex flex-col gap-1.5 text-xs">
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">NET FINE WEIGHT:</span>
+              <span class="text-slate-500 font-medium">Net fine weight:</span>
               <span class="font-bold text-emerald-700 font-mono text-sm">${batch.netWt.toFixed(3)} G</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">SCRAPPING WEIGHT:</span>
+              <span class="text-slate-500 font-medium">Scrapping weight:</span>
               <span class="font-bold text-slate-700 font-mono">${scrapVal} G</span>
             </div>
             <div class="flex justify-between items-center">
@@ -8451,15 +8461,15 @@
         <div class="p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
           <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase pb-1.5 border-b border-surface-container/60">
             <span class="material-symbols-outlined text-purple-600 text-[16px]">shield_person</span>
-            <span>CUSTODY & AUTHORIZATION</span>
+            <span>Custody & authorization</span>
           </div>
           <div class="flex flex-col gap-2 text-xs">
             <div>
-              <div class="text-[10px] text-slate-500 font-medium uppercase">NAME OF DEPOSITOR:</div>
+              <div class="text-[10px] text-slate-500 font-medium uppercase">Name of depositor:</div>
               <div class="font-bold text-slate-800 text-[11px] mt-0.5">${escapeHtmlStr(batch.depositor)}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-500 font-medium uppercase">RECEIVED BY (ASSAY MASTER / CUSTODIAN):</div>
+              <div class="text-[10px] text-slate-500 font-medium uppercase">Received by (assay master / custodian):</div>
               <div class="font-bold text-primary-container text-[11px] mt-0.5">${escapeHtmlStr(batch.receiver)}</div>
             </div>
           </div>
@@ -8577,6 +8587,7 @@
 
     renderIntakeBatchesTable();
     showToast(`BATCH ${targetBatch.jobDocket} CONFIRMED & QUEUED TO TAG GENERATION.`, 'success');
+    ssrStamp('Batch received', targetBatch.jobDocket);
 
     // Automatically update downstream queues
     activeBillingBatch = targetBatch;
@@ -9144,7 +9155,7 @@
       }
       if (warnEl) {
         warnEl.className = 'text-[11px] text-on-surface-variant font-medium flex items-center gap-1';
-        warnEl.innerHTML = '<span class="material-symbols-outlined text-[14px]">info</span><span>ENTER TOTAL PIECES COUNT TO BEGIN VAULT TRAY ALLOCATION.</span>';
+        warnEl.innerHTML = '<span class="material-symbols-outlined text-[14px]">info</span><span>Enter total pieces count to begin vault tray allocation.</span>';
       }
     } else {
       const pct = Math.min(100, Math.round((allocated / targetPcs) * 100));
@@ -11428,6 +11439,7 @@
       renderBillQueue();
       if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
       showToast(`Tax Invoice ${activeBillingBatch.billNo} successfully recorded and finalized in BIS Audit Ledger.`, 'success');
+      ssrStamp('Invoice recorded', activeBillingBatch.billNo || '');
 
       // Persist Stage 5 (TAG_GENERATED -> BILL_GENERATED -> PENDING_DELIVERY) via Backend API when configured
       if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitBillGeneration === 'function') {
@@ -11768,7 +11780,7 @@
             <span class="material-symbols-outlined text-[18px]">person_search</span>
           </div>
           <div class="text-xs font-bold text-on-surface uppercase tracking-wide">NO REGISTERED JEWELLER MATCHING "${escapeHtmlStr(query)}"</div>
-          <div class="text-[11px] text-outline mt-1 font-medium">YOU CAN PROCEED WITH THIS MANUAL ENTRY OR REGISTER THEM IN CUSTOMER INFO.</div>
+          <div class="text-[11px] text-outline mt-1 font-medium">You can proceed with this manual entry or register them in customer info.</div>
         </div>
       `;
       dropdown.classList.remove('hidden');
@@ -11781,7 +11793,7 @@
           <span class="material-symbols-outlined text-[13px] text-primary-container">storefront</span>
           <span>SUGGESTED REGISTERED JEWELLERS (${matches.length})</span>
         </span>
-        <span class="text-[9px] font-normal text-slate-400">↑↓ ARROWS • ENTER TO SELECT</span>
+        <span class="text-[9px] font-normal text-slate-400">↑↓ Arrows • enter to select</span>
       </div>
     `;
 
@@ -14729,6 +14741,7 @@
 
     playAssaySound('complete');
     showToast(`INTAKE SAVED & SUBMITTED: ${jobDocket} (${totalPieces} PCS)!`, 'success');
+    ssrStamp('Intake registered', jobDocket + ' · ' + totalPieces + ' pcs');
     return newBatch;
   }
 
@@ -14770,6 +14783,7 @@
     updateAssayCenterReceiveStats();
     playAssaySound('complete');
     showToast(`ASSAY CENTER RECEIVE COMPLETED FOR ${batch.jobDocket}!`, 'success');
+    ssrStamp('Intake complete', batch.jobDocket);
   }
 
     // -------------------------------------------------------------------------
@@ -15565,7 +15579,7 @@
       if (curMeta) curMeta.innerHTML = '<span>Operator: User B (Receiving Inspector)</span><span>Status: Ready to Snap</span>';
       if (badge) {
         badge.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wide flex items-center gap-1.5 bg-slate-200 text-slate-600 border border-slate-300';
-        badge.innerHTML = '<span class="material-symbols-outlined text-[16px]">sync</span><span>AWAITING PHOTO SNAP</span>';
+        badge.innerHTML = '<span class="material-symbols-outlined text-[16px]">sync</span><span>Awaiting photo snap</span>';
       }
       if (overrideBtn) overrideBtn.classList.add('hidden');
     } else if (targetPiece.stageB && targetPiece.stageB.captured) {
@@ -16159,6 +16173,7 @@
 
     playAssaySound('complete');
     showToast(`CENTER IMAGE CONFIRMED FOR ${batch.jobDocket}! READY FOR RECEIVE BATCH.`, 'success');
+    ssrStamp('Images matched', batch.jobDocket);
   }
 
   // -------------------------------------------------------------------------
@@ -16369,8 +16384,8 @@
         <!-- Stage A Column -->
         <div class="flex flex-col gap-2 p-3.5 rounded-xl bg-slate-900 border ${isCapA ? 'border-sky-700/60' : 'border-slate-800'} text-white">
           <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">STAGE A: ASSAY INTAKE</span>
-            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 font-bold">USER A</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Stage A: assay intake</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 font-bold">User A</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
             <img src="${pA}" alt="Stage A Photo" class="w-full h-full object-cover"/>
@@ -16386,8 +16401,8 @@
         <!-- Stage B Column -->
         <div class="flex flex-col gap-2 p-3.5 rounded-xl bg-slate-900 border ${isCapB ? 'border-amber-700/60' : 'border-slate-800'} text-white">
           <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">STAGE B: CENTER RECEIPT</span>
-            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 font-bold">USER B</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Stage B: centre receipt</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 font-bold">User B</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
             <img src="${pB}" alt="Stage B Photo" class="w-full h-full object-cover"/>
@@ -16403,8 +16418,8 @@
         <!-- Stage C Column -->
         <div class="flex flex-col gap-2 p-3.5 rounded-xl bg-slate-900 border ${isCapC ? 'border-purple-700/60' : 'border-slate-800'} text-white">
           <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-purple-400">STAGE C: PRE-DISPATCH</span>
-            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-bold">USER C</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-purple-400">Stage C: pre-dispatch</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-bold">User C</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
             <img src="${pC}" alt="Stage C Photo" class="w-full h-full object-cover"/>
@@ -16420,8 +16435,8 @@
         <!-- Stage D Column -->
         <div class="flex flex-col gap-2 p-3.5 rounded-xl bg-slate-900 border ${isCapD ? 'border-emerald-700/60' : 'border-slate-800'} text-white">
           <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">STAGE D: HANDOVER RELEASE</span>
-            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold">USER D</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Stage D: handover release</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold">User D</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
             <img src="${pD}" alt="Stage D Photo" class="w-full h-full object-cover"/>

@@ -122,12 +122,19 @@ assert.strictEqual(!desktopNavHtml.includes('STEP 5') && !mobileNavHtml.includes
 assert.strictEqual(!desktopNavHtml.includes('STEP 6') && !mobileNavHtml.includes('STEP 6'), true, 'FAIL: STEP 6 badge should be removed from sidebar navigation');
 
 // Verify Header Route Numbering Badges
-assert.strictEqual(indexHtml.includes('STEP 1: ASSAY CENTER RECEIVE'), true, 'FAIL: STEP 1 header badge missing');
-assert.strictEqual(indexHtml.includes('STEP 2: RECEIVE BATCH'), true, 'FAIL: STEP 2 header badge missing');
-assert.strictEqual(indexHtml.includes('STEP 3: TAG GENERATION'), true, 'FAIL: STEP 3 header badge missing');
-assert.strictEqual(indexHtml.includes('STEP 4: BILL GENERATION'), true, 'FAIL: STEP 4 header badge missing');
-assert.strictEqual(indexHtml.includes('STEP 5: DELIVERY'), true, 'FAIL: STEP 5 header badge missing');
-assert.strictEqual(indexHtml.includes('STEP 6: DELIVERY (ASSAY CENTER)'), true, 'FAIL: STEP 6 header badge missing');
+// Each workflow screen carries its stage number in its header (7-stage workflow).
+const stageHeader = (view, n) => {
+  const s = indexHtml.indexOf('<section id="view-' + view + '"');
+  const e = indexHtml.indexOf('<section id="view-', s + 10);
+  return s >= 0 && indexHtml.slice(s, e < 0 ? undefined : e).includes('class="stage-head" data-stage="' + n + '"');
+};
+assert.strictEqual(stageHeader('assay-center-receive', 1), true, 'FAIL: Stage 1 (Assay Center Receive) header missing');
+assert.strictEqual(stageHeader('center-image-receive', 2), true, 'FAIL: Stage 2 (Center Image) header missing');
+assert.strictEqual(stageHeader('receive', 3), true, 'FAIL: Stage 3 (Receive Batch) header missing');
+assert.strictEqual(stageHeader('tag-generation', 4), true, 'FAIL: Stage 4 (Tag Generation) header missing');
+assert.strictEqual(stageHeader('bill-generation', 5), true, 'FAIL: Stage 5 (Bill Generation) header missing');
+assert.strictEqual(stageHeader('delivery', 6), true, 'FAIL: Stage 6 (Delivery) header missing');
+assert.strictEqual(stageHeader('delivery-assay', 7), true, 'FAIL: Stage 7 (Delivery Assay Center) header missing');
 
 // 4. Verify View sections and Modals exist in index.html
 assert.strictEqual(indexHtml.includes('<section id="view-assay-center-receive"'), true, 'FAIL: View #view-assay-center-receive missing');
