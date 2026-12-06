@@ -290,3 +290,17 @@ main .page-view :is(.font-mono, .font-data-mono):is(.text-lg, .text-xl, .text-2x
 /* Wide tables scroll inside their own box instead of widening the page (phones, tablets). */
 main .page-view :is(div, section):has(> table) { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
 main#main-content { overflow-x: clip; }
+
+/* ---- Dark theme refinements from the accessibility audit */
+/* The invoice preview is a sheet of paper: it stays white in both themes. */
+html[data-theme="dark"] #bill-invoice-paper { --c-white: 255 255 255; --slate-300: 201 210 223; --slate-500: 82 94 117; color-scheme: light; color: #000; }
+/* Navy used as a text colour becomes ink on dark surfaces. */
+html[data-theme="dark"] .text-primary-container { color: rgb(var(--ink)); }
+/* Solid fills that turn light in dark mode get dark text. */
+html[data-theme="dark"] .bg-primary.text-white,
+html[data-theme="dark"] .text-white:is(.bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700, .bg-rose-600, .bg-rose-700,
+  .bg-red-600, .bg-red-700, .bg-amber-600, .bg-amber-700, .bg-blue-600, .bg-blue-700, .bg-indigo-600, .bg-indigo-700,
+  .bg-purple-600, .bg-purple-700, .bg-violet-600, .bg-teal-600, .bg-teal-700, .bg-sky-600, .bg-sky-700, .bg-orange-600, .bg-orange-700) { color: #0b0f14; }
+/* Active settings tab: light text on navy. */
+html[data-theme="dark"] .bg-primary-container.text-surface-container-lowest,
+html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { color: #fff; }

@@ -21,16 +21,17 @@
   <!-- Type: Geist (interface) + Geist Mono (HUIDs, weights, receipt codes) -->
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..700&display=swap" rel="stylesheet"/>
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet"/>
+  <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css?v=3.4">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block" rel="stylesheet" media="print" onload="this.media='all'"/>
 
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
-  <link rel="stylesheet" href="css/palette.css?v=3.4"/>
-  <link rel="stylesheet" href="css/theme.css?v=3.0"/>
+  <link rel="stylesheet" href="css/palette.css?v=3.5"/>
+  <link rel="stylesheet" href="css/theme.css?v=3.4"/>
   <link rel="stylesheet" href="css/app.css?v=3.0"/>
   <link rel="stylesheet" href="css/styles.css?v=3.2"/>
-  <link rel="stylesheet" href="css/shell.css?v=3.1"/>
-  <link rel="stylesheet" href="css/pages.css?v=3.4"/>
+  <link rel="stylesheet" href="css/shell.css?v=3.4"/>
+  <link rel="stylesheet" href="css/pages.css?v=3.5"/>
 </head>
 
 <body class="bg-surface font-body-md text-on-surface antialiased min-h-screen">
@@ -214,7 +215,7 @@
         <!-- VIEW: SIGN IN / TERMINAL LOGIN             -->
         <!-- ========================================== -->
         <section id="view-sign-in" class="page-view hidden fixed inset-0 z-50 bg-[#0e1c2f] h-screen h-[100dvh] max-h-screen overflow-hidden">
-          <iframe id="sign-in-frame" src="signin.html" class="w-full h-full border-0" title="Sign In"></iframe>
+          <iframe id="sign-in-frame" src="signin.html" loading="lazy" class="w-full h-full border-0" title="Sign in"></iframe>
         </section>
 
         <!-- DEDICATED WORKSTATION HEADER BANNER -->
@@ -615,7 +616,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-[11px] font-bold text-blue-800 mb-1 uppercase">SSR STAFF MEMBER NAME <span class="text-error">*</span></label>
-                    <select id="ace-staff-select" onchange="onAceStaffSelectChange(this.value)" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer uppercase">
+                    <select aria-label="SSR STAFF MEMBER NAME" id="ace-staff-select" onchange="onAceStaffSelectChange(this.value)" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer uppercase">
                       <option value="RAJESH M. VARMA">RAJESH M. VARMA (AUTHORIZED FIELD RUNNER - BOM-104)</option>
                       <option value="AMIT K. PATEL">AMIT K. PATEL (SENIOR LOGISTICS EXECUTIVE - DL-881)</option>
                       <option value="VIKRAM RATHORE">VIKRAM RATHORE (SECURE COURIER RUNNER - BLR-209)</option>
@@ -625,7 +626,7 @@
                   </div>
                   <div>
                     <label class="block text-[11px] font-bold text-blue-800 mb-1 uppercase">CUSTOM STAFF NAME / BADGE (IF OTHER)</label>
-                    <input id="ace-staff-custom-input" type="text" placeholder="ENTER EMPLOYEE NAME & BADGE..." class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 uppercase border border-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-600"/>
+                    <input aria-label="CUSTOM STAFF NAME / BADGE (IF OTHER)" id="ace-staff-custom-input" type="text" placeholder="ENTER EMPLOYEE NAME & BADGE..." class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 uppercase border border-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-600"/>
                   </div>
                 </div>
               </div>
@@ -634,11 +635,11 @@
               <div id="ace-customer-depositor-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">DEPOSITOR PERSON NAME</label>
-                  <input id="ace-depositor-name-input" type="text" placeholder="NAME OF PERSON HANDING OVER ARTICLES..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none"/>
+                  <input aria-label="DEPOSITOR PERSON NAME" id="ace-depositor-name-input" type="text" placeholder="NAME OF PERSON HANDING OVER ARTICLES..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none"/>
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">DEPOSITOR MOBILE NUMBER</label>
-                  <input id="ace-depositor-phone-input" type="tel" placeholder="+91 98XXX XXXXX" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none"/>
+                  <input aria-label="DEPOSITOR MOBILE NUMBER" id="ace-depositor-phone-input" type="tel" placeholder="+91 98XXX XXXXX" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none"/>
                 </div>
               </div>
             </div>
@@ -1577,17 +1578,17 @@
                       <button type="button" onclick="setAssayRecvFormTimeNow()" class="text-[10px] font-bold text-primary hover:underline cursor-pointer">Set Now</button>
                     </div>
                     <div class="grid grid-cols-3 gap-1.5">
-                      <select id="assay-recv-form-hour" class="px-2 py-2 text-xs font-mono rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
+                      <select id="assay-recv-form-hour" aria-label="Hour" class="px-2 py-2 text-xs font-mono rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
                         <option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option>
                         <option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option>
                         <option value="09">09</option><option value="10" selected>10</option><option value="11">11</option><option value="12">12</option>
                       </select>
-                      <select id="assay-recv-form-minute" class="px-2 py-2 text-xs font-mono rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
+                      <select id="assay-recv-form-minute" aria-label="Minute" class="px-2 py-2 text-xs font-mono rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
                         <option value="00">00</option><option value="05">05</option><option value="10">10</option><option value="15">15</option>
                         <option value="20">20</option><option value="25">25</option><option value="30">30</option><option value="35">35</option>
                         <option value="40">40</option><option value="45">45</option><option value="50">50</option><option value="55">55</option>
                       </select>
-                      <select id="assay-recv-form-ampm" class="px-2 py-2 text-xs font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
+                      <select id="assay-recv-form-ampm" aria-label="AM or PM" class="px-2 py-2 text-xs font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary">
                         <option value="AM">AM</option>
                         <option value="PM">PM</option>
                       </select>
@@ -1777,7 +1778,7 @@
                     <span id="assay-recv-autocapture-label">3s AUTO: OFF</span>
                   </button>
                   <select
-                    id="assay-recv-camera-select"
+                    id="assay-recv-camera-select" aria-label="Camera"
                     onchange="switchAssayCenterCameraDevice(this.value)"
                     class="text-xs py-2.5 px-2.5 rounded-xl bg-surface-container-low border border-surface-container text-slate-700 font-semibold focus:outline-none max-w-[180px] shrink-0"
                   >
@@ -1876,7 +1877,7 @@
                 <div id="assay-recv-hist-single-wrap" class="flex items-center gap-2">
                   <input
                     type="date"
-                    id="assay-recv-hist-single-date"
+                    id="assay-recv-hist-single-date" aria-label="History date"
                     onchange="handleAssayRecvHistoryFilter()"
                     class="px-3 py-1.5 text-xs font-mono rounded-xl bg-surface-container-low border border-surface-container text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
                   />
@@ -2315,7 +2316,7 @@
 
                   <div class="flex items-center gap-2">
                     <select
-                      id="center-img-camera-select"
+                      id="center-img-camera-select" aria-label="Camera"
                       onchange="switchCenterImageCameraDevice(this.value)"
                       class="text-xs py-2 px-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 focus:outline-none max-w-[130px]"
                     >
@@ -2733,7 +2734,7 @@
                         <span id="tag-qz-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-700">Not connected</span>
                       </div>
                       <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
-                        <select id="tag-qz-printer-select" onchange="selectQzPrinter(this.value)" class="h-8 px-2.5 bg-white rounded-md text-xs font-semibold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container flex-1 min-w-[160px]">
+                        <select id="tag-qz-printer-select" aria-label="Printer" onchange="selectQzPrinter(this.value)" class="h-8 px-2.5 bg-white rounded-md text-xs font-semibold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container flex-1 min-w-[160px]">
                           <option value="">-- Click Connect QZ Tray --</option>
                         </select>
                         <button type="button" id="btn-tag-qz-connect" onclick="connectQzTray(false)" class="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10.5px] uppercase tracking-wider cursor-pointer transition-all shrink-0 flex items-center gap-1">
@@ -2959,24 +2960,24 @@
 
                 <div class="md:col-span-4 flex flex-col gap-1.5">
                   <label class="font-label-md text-label-md text-on-surface font-semibold">Short Code <span class="text-error">*</span></label>
-                  <input id="custCodeInput" class="h-10 px-3 uppercase rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="e.g. ZAVERI-BOM" required type="text"/>
+                  <input aria-label="Short Code" id="custCodeInput" class="h-10 px-3 uppercase rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="e.g. ZAVERI-BOM" required type="text"/>
                 </div>
 
                 <div class="md:col-span-6 flex flex-col gap-1.5">
                   <label class="font-label-md text-label-md text-on-surface font-semibold">Premises / Workshop Address <span class="text-error">*</span></label>
-                  <input id="custAddressInput" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none " placeholder="e.g. Shop 14-16, Bullion Plaza, Zaveri Bazaar" required type="text"/>
+                  <input aria-label="Premises / Workshop Address" id="custAddressInput" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none " placeholder="e.g. Shop 14-16, Bullion Plaza, Zaveri Bazaar" required type="text"/>
                 </div>
 
                 <div class="md:col-span-6 flex flex-col gap-1.5">
                   <label class="font-label-md text-label-md text-on-surface font-semibold">Area / City & PIN <span class="text-error">*</span></label>
-                  <input id="custAreaInput" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none " placeholder="e.g. Kalbadevi, Mumbai - 400002" required type="text"/>
+                  <input aria-label="Area / City & PIN" id="custAreaInput" class="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none " placeholder="e.g. Kalbadevi, Mumbai - 400002" required type="text"/>
                 </div>
 
                 <div class="md:col-span-6 flex flex-col gap-1.5">
                   <label class="font-label-md text-label-md text-on-surface font-semibold">Primary Mobile / WhatsApp <span class="text-error">*</span></label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[18px]">smartphone</span>
-                    <input id="custMobileInput" class="w-full h-10 pl-10 pr-3 rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="+91 98201 44920" required type="tel"/>
+                    <input aria-label="Primary Mobile / WhatsApp" id="custMobileInput" class="w-full h-10 pl-10 pr-3 rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="+91 98201 44920" required type="tel"/>
                   </div>
                 </div>
 
@@ -2984,7 +2985,7 @@
                   <label class="font-label-md text-label-md text-on-surface font-semibold">BIS Jeweller License No. <span class="text-error">*</span></label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-secondary text-[18px]">verified</span>
-                    <input id="custBisInput" class="w-full h-10 pl-10 pr-24 uppercase rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="e.g. BIS-MH-2021-9941" required type="text"/>
+                    <input aria-label="BIS Jeweller License No." id="custBisInput" class="w-full h-10 pl-10 pr-24 uppercase rounded-lg bg-surface-container-low text-on-surface font-data-mono text-data-mono focus:outline-none " placeholder="e.g. BIS-MH-2021-9941" required type="text"/>
                     <span class="absolute right-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-secondary-container/60 text-on-secondary-container">VERIFY</span>
                   </div>
                 </div>
@@ -3017,7 +3018,7 @@
             <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
               <div class="flex items-center gap-2 min-w-0 flex-1 md:flex-none">
                 <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Region:</span>
-                <select id="areaFilterSelect" onchange="filterClientTable()" class="min-w-0 flex-1 h-10 px-3 bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded-lg border-0 focus:outline-none cursor-pointer">
+                <select id="areaFilterSelect" aria-label="Region" onchange="filterClientTable()" class="min-w-0 flex-1 h-10 px-3 bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded-lg border-0 focus:outline-none cursor-pointer">
                   <option value="ALL">All Hubs & Areas</option>
                   <option value="Zaveri Bazaar">Zaveri Bazaar, Mumbai</option>
                   <option value="Karol Bagh">Karol Bagh, Delhi</option>
@@ -3209,7 +3210,7 @@
                         oninput="updateExactBillDateTime()" 
                       />
                       <select 
-                        id="bill-input-time-ampm" 
+                        id="bill-input-time-ampm" aria-label="AM or PM" 
                         class="h-7 px-1.5 bg-surface-container-low text-slate-900 font-mono font-bold text-xs rounded border border-surface-container focus:outline-none cursor-pointer" 
                         onchange="updateExactBillDateTime()"
                       >
@@ -3282,22 +3283,22 @@
 
                 <div class="flex items-center gap-1.5 font-mono text-[11px]">
                   <span class="text-red-700 font-medium">Rejected:</span>
-                  <input id="bill-ctrl-disp-rejected" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-red-300 rounded text-red-900 font-bold focus:outline-none focus:ring-1 focus:ring-red-500" oninput="updateExactBillDisposition()" />
+                  <input id="bill-ctrl-disp-rejected" aria-label="Rejected pieces" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-red-300 rounded text-red-900 font-bold focus:outline-none focus:ring-1 focus:ring-red-500" oninput="updateExactBillDisposition()" />
                 </div>
 
                 <div class="flex items-center gap-1.5 font-mono text-[11px]">
                   <span class="text-amber-700 font-medium">Destroyed:</span>
-                  <input id="bill-ctrl-disp-destroyed" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-amber-300 rounded text-amber-900 font-bold focus:outline-none focus:ring-1 focus:ring-amber-500" oninput="updateExactBillDisposition()" />
+                  <input id="bill-ctrl-disp-destroyed" aria-label="Destroyed pieces" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-amber-300 rounded text-amber-900 font-bold focus:outline-none focus:ring-1 focus:ring-amber-500" oninput="updateExactBillDisposition()" />
                 </div>
 
                 <div class="flex items-center gap-1.5 font-mono text-[11px]">
                   <span class="text-orange-700 font-medium">Non-Feasible:</span>
-                  <input id="bill-ctrl-disp-nonfeasible" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-orange-300 rounded text-orange-900 font-bold focus:outline-none focus:ring-1 focus:ring-orange-500" oninput="updateExactBillDisposition()" />
+                  <input id="bill-ctrl-disp-nonfeasible" aria-label="Non-feasible pieces" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-orange-300 rounded text-orange-900 font-bold focus:outline-none focus:ring-1 focus:ring-orange-500" oninput="updateExactBillDisposition()" />
                 </div>
 
                 <div class="flex items-center gap-1.5 font-mono text-[11px]">
                   <span class="text-purple-700 font-medium">IRRUCD:</span>
-                  <input id="bill-ctrl-disp-irrucd" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-purple-300 rounded text-purple-900 font-bold focus:outline-none focus:ring-1 focus:ring-purple-500" oninput="updateExactBillDisposition()" />
+                  <input id="bill-ctrl-disp-irrucd" aria-label="IRRUCD pieces" type="number" min="0" value="0" class="w-12 h-6 px-1.5 text-center bg-white border border-purple-300 rounded text-purple-900 font-bold focus:outline-none focus:ring-1 focus:ring-purple-500" oninput="updateExactBillDisposition()" />
                 </div>
 
                 <div class="ml-auto font-mono text-[11px] text-slate-500">
@@ -3632,7 +3633,7 @@
 
                     <!-- Synchronized Batch Select Dropdown -->
                     <div>
-                      <select id="delivery-batch-select" onchange="onDeliveryBatchSelected(this.value)" class="w-full h-10 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer uppercase">
+                      <select id="delivery-batch-select" aria-label="Batch to deliver" onchange="onDeliveryBatchSelected(this.value)" class="w-full h-10 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer uppercase">
                         <!-- Populated dynamically via JS -->
                       </select>
                     </div>
@@ -3642,18 +3643,18 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Collecting agent / depositor <span class="text-error">*</span></label>
-                      <input id="deliv-collector" type="text" value="" placeholder="Enter collecting agent name" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
+                      <input aria-label="Collecting agent / depositor" id="deliv-collector" type="text" value="" placeholder="Enter collecting agent name" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                     </div>
                     <div>
                       <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Collector ID / runner badge <span class="text-error">*</span></label>
-                      <input id="deliv-collector-id" type="text" value="" placeholder="Enter collector ID / badge" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
+                      <input aria-label="Collector ID / runner badge" id="deliv-collector-id" type="text" value="" placeholder="Enter collector ID / badge" required class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
                     </div>
                   </div>
 
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Released by (custodian) <span class="text-error">*</span></label>
-                      <select id="deliv-released-by" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container">
+                      <select aria-label="Released by (custodian)" id="deliv-released-by" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container">
                         <option value="SARAH JENKINS">Sarah Jenkins (assay master #04)</option>
                         <option value="ARUN D'SOUZA">Arun D'Souza (security & vault-keeper)</option>
                         <option value="VIKRAM ANAND">Vikram Anand (Sr. metallurgical officer)</option>
@@ -3661,7 +3662,7 @@
                     </div>
                     <div>
                       <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Security pouch seal #</label>
-                      <input id="deliv-seal-no" type="text" value="" placeholder="Enter seal number" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container font-mono"/>
+                      <input aria-label="Security pouch seal #" id="deliv-seal-no" type="text" value="" placeholder="Enter seal number" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container font-mono"/>
                     </div>
                   </div>
 
@@ -4364,7 +4365,7 @@
                 <!-- Camera Device & Light Filter Ribbon -->
                 <div class="flex items-center gap-2">
                   <select
-                    id="deliv-assay-cam-device-select"
+                    id="deliv-assay-cam-device-select" aria-label="Camera"
                     onchange="switchDeliveryAssayScannerDevice(this.value)"
                     class="flex-1 py-1 px-2 text-[11px] font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none"
                   >
@@ -4727,19 +4728,19 @@
                   <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Job Identifier</label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">tag</span>
-                    <input id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. JOB-2024-" type="text"/>
+                    <input aria-label="Job Identifier" id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. JOB-2024-" type="text"/>
                   </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
                   <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Customer / Jeweller</label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">storefront</span>
-                    <input onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none" placeholder="Search by name..." type="text"/>
+                    <input aria-label="Customer / Jeweller" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none" placeholder="Search by name..." type="text"/>
                   </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
                   <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Audit Period Range</label>
-                  <select class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
+                  <select aria-label="Audit Period Range" class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
                     <option>Current Fiscal Month (Oct 2024)</option>
                     <option>Last 7 Days</option>
                     <option>Previous Month (Sep 2024)</option>
@@ -4747,7 +4748,7 @@
                 </div>
                 <div class="flex flex-col gap-1.5">
                   <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Assay Status</label>
-                  <select class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
+                  <select aria-label="Assay Status" class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
                     <option>All Statuses</option>
                     <option>Delivered</option>
                     <option>Ready Dispatch</option>
@@ -4895,27 +4896,27 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md pt-2">
                   <div class="md:col-span-2 flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">Assay Centre Legal Name</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-body-md text-body-md focus:outline-none font-medium" type="text" value="SSR BULLION HALLMARK & ASSAY CENTER PRIVATE LIMITED"/>
+                    <input aria-label="Assay Centre Legal Name" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-body-md text-body-md focus:outline-none font-medium" type="text" value="SSR BULLION HALLMARK & ASSAY CENTER PRIVATE LIMITED"/>
                   </div>
                   <div class="flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">BIS Center Recognition Number</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono font-bold tracking-wider focus:outline-none" type="text" value="AHC/WZ/2019/88492"/>
+                    <input aria-label="BIS Center Recognition Number" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono font-bold tracking-wider focus:outline-none" type="text" value="AHC/WZ/2019/88492"/>
                   </div>
                   <div class="flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">GSTIN Identification Number</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono font-bold tracking-widest focus:outline-none uppercase" type="text" value="27AAACS1482E1Z8"/>
+                    <input aria-label="GSTIN Identification Number" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono font-bold tracking-widest focus:outline-none uppercase" type="text" value="27AAACS1482E1Z8"/>
                   </div>
                   <div class="md:col-span-2 flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">Registered Physical Laboratory Premises</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-body-md text-body-md focus:outline-none font-normal" type="text" value="Unit 401-404, Sovereign Bullion Tower, Bullion Hub, Zaveri Bazaar, Mumbai 400002"/>
+                    <input aria-label="Registered Physical Laboratory Premises" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-body-md text-body-md focus:outline-none font-normal" type="text" value="Unit 401-404, Sovereign Bullion Tower, Bullion Hub, Zaveri Bazaar, Mumbai 400002"/>
                   </div>
                   <div class="flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">Official Contact / Desk Phone</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono focus:outline-none font-medium" type="text" value="+91 22 2849 1000"/>
+                    <input aria-label="Official Contact / Desk Phone" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono focus:outline-none font-medium" type="text" value="+91 22 2849 1000"/>
                   </div>
                   <div class="flex flex-col gap-1.5">
                     <label class="font-label-md text-label-md font-semibold text-on-surface">BIS Regulatory & Audit Email</label>
-                    <input class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono focus:outline-none font-medium" type="email" value="compliance@ssrhallmark.com"/>
+                    <input aria-label="BIS Regulatory & Audit Email" class="w-full h-11 px-3.5 bg-surface-container-low rounded-lg text-on-surface font-data-mono text-data-mono focus:outline-none font-medium" type="email" value="compliance@ssrhallmark.com"/>
                   </div>
                 </div>
 
@@ -4980,7 +4981,7 @@
                       <div class="p-3 rounded-lg bg-surface-container-low flex flex-col justify-between h-[114px]">
                         <div>
                           <span class="font-label-sm text-label-sm text-on-surface-variant">Series Formulation:</span>
-                          <input class="w-full mt-1 px-2.5 py-1.5 bg-surface-container-lowest rounded text-on-surface font-data-mono text-data-mono font-bold focus:outline-none focus:ring-1 focus:ring-primary" type="text" value="BILL-2024-"/>
+                          <input class="w-full mt-1 px-2.5 py-1.5 bg-surface-container-lowest rounded text-on-surface font-data-mono text-data-mono font-bold focus:outline-none focus:ring-1 focus:ring-primary" type="text" value="BILL-2024-" aria-label="Bill number prefix"/>
                         </div>
                         <span class="font-data-mono text-[11px] text-on-surface-variant">Next: BILL-2024-00892</span>
                       </div>
@@ -5021,11 +5022,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div class="flex flex-col gap-1">
                     <label class="font-label-md text-on-surface">Standard Tax Rate</label>
-                    <input class="h-10 px-3 bg-surface-container-low rounded-lg" value="18% (9% CGST + 9% SGST)"/>
+                    <input aria-label="Standard Tax Rate" class="h-10 px-3 bg-surface-container-low rounded-lg" value="18% (9% CGST + 9% SGST)"/>
                   </div>
                   <div class="flex flex-col gap-1">
                     <label class="font-label-md text-on-surface">Default HUID Barcode Symbology</label>
-                    <input class="h-10 px-3 bg-surface-container-low rounded-lg" value="Code 128 / Data Matrix GS1"/>
+                    <input aria-label="Default HUID Barcode Symbology" class="h-10 px-3 bg-surface-container-low rounded-lg" value="Code 128 / Data Matrix GS1"/>
                   </div>
                 </div>
               </div>
@@ -5463,14 +5464,14 @@
       <form id="addTrayForm" onsubmit="handleAddTraySubmit(event)" class="p-4 space-y-3.5">
         <div>
           <label class="block text-xs font-semibold text-on-surface mb-1">Tray code / ID <span class="text-error">*</span></label>
-          <input id="newTrayId" type="text" required placeholder="E.G. E1-10, T1-20, Z25-50" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface font-data-mono font-bold uppercase focus:outline-none focus:ring-1 focus:ring-primary-container"/>
+          <input aria-label="Tray code / ID" id="newTrayId" type="text" required placeholder="E.G. E1-10, T1-20, Z25-50" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface font-data-mono font-bold uppercase focus:outline-none focus:ring-1 focus:ring-primary-container"/>
           <span class="text-[10px] text-outline mt-0.5 block">Unique identification code for physical tray indexing</span>
         </div>
 
         <div>
           <label class="block text-xs font-semibold text-on-surface mb-1">Number of spaces / slots <span class="text-error">*</span></label>
           <div class="flex items-center gap-2">
-            <input id="newTrayCapacity" type="number" min="1" max="100" value="10" required class="w-24 h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface font-data-mono font-bold focus:outline-none focus:ring-1 focus:ring-primary-container"/>
+            <input aria-label="Number of spaces / slots" id="newTrayCapacity" type="number" min="1" max="100" value="10" required class="w-24 h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface font-data-mono font-bold focus:outline-none focus:ring-1 focus:ring-primary-container"/>
             <!-- Preset buttons -->
             <div class="flex items-center gap-1">
               <button type="button" onclick="document.getElementById('newTrayCapacity').value=5" class="px-2 py-1 text-[11px] rounded bg-surface-container hover:bg-surface-container-high font-data-mono">5</button>
@@ -5484,7 +5485,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-on-surface mb-1">Article / tray type</label>
-          <select id="newTrayType" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface focus:outline-none">
+          <select aria-label="Article / tray type" id="newTrayType" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface focus:outline-none">
             <option value="General Ornaments">GENERAL ORNAMENTS</option>
             <option value="Cast Rings & Bangles">CAST RINGS & BANGLES</option>
             <option value="Chains & Mangalsutras">CHAINS & MANGALSUTRAS</option>
@@ -5497,7 +5498,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-on-surface mb-1">Initial status</label>
-          <select id="newTrayStatus" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface focus:outline-none">
+          <select aria-label="Initial status" id="newTrayStatus" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface focus:outline-none">
             <option value="empty">⚪ EMPTY / READY FOR INTAKE</option>
             <option value="pre-marking">🔴 PRE-MARKING (IN TESTING)</option>
             <option value="completed">🟢 MARKING DONE (COMPLETED)</option>
@@ -5660,7 +5661,7 @@
             <label class="font-bold text-slate-800 uppercase text-[11px]">
               BIS License Number <span class="text-error">*</span>
             </label>
-            <input
+            <input aria-label="BIS License Number"
               type="text"
               id="new-batch-bis-license"
               placeholder="e.g. BIS-WB-2026-8812"
@@ -5707,7 +5708,7 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Total Pieces <span class="text-error">*</span></label>
-            <input
+            <input aria-label="Total Pieces"
               type="number"
               id="new-batch-pcs"
               min="1"
@@ -5720,7 +5721,7 @@
 
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Metal</label>
-            <select
+            <select aria-label="Metal"
               id="new-batch-metal"
               onchange="handleNewBatchMetalChange(this.value)"
               class="w-full h-10 px-3 py-2 rounded-xl bg-surface-container-low border border-surface-container font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
@@ -5732,7 +5733,7 @@
 
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Purity <span class="text-error">*</span></label>
-            <select
+            <select aria-label="Purity"
               id="new-batch-purity"
               class="w-full h-10 px-2 py-2 rounded-xl bg-surface-container-low border border-surface-container font-mono text-xs font-bold text-amber-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
             >
@@ -5746,7 +5747,7 @@
 
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Article Type</label>
-            <input
+            <input aria-label="Article Type"
               type="text"
               id="new-batch-article-type"
               value="MIX ORNAMENTS"
@@ -5760,7 +5761,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Declared Gross Wt (g) <span class="text-error">*</span></label>
-            <input
+            <input aria-label="Declared Gross Wt (g)"
               type="number"
               step="0.001"
               id="new-batch-gross-wt"
@@ -5790,7 +5791,7 @@
 
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Custody Tray</label>
-            <input
+            <input aria-label="Custody Tray"
               type="text"
               id="new-batch-tray"
               value="BOX-TR-08"
@@ -5803,7 +5804,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1 border-t border-surface-container/60">
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-600 uppercase text-[10.5px]">Depositor Name / Representative</label>
-            <input
+            <input aria-label="Depositor Name / Representative"
               type="text"
               id="new-batch-depositor"
               value="KOUSHIK GHOSH"
@@ -5812,7 +5813,7 @@
           </div>
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-600 uppercase text-[10.5px]">Assay Master (User A)</label>
-            <input
+            <input aria-label="Assay Master (User A)"
               type="text"
               id="new-batch-receiver"
               value="Sarah Jenkins (Assay Master)"
@@ -5875,7 +5876,7 @@
           <label class="font-bold text-slate-800 uppercase text-[11px]">
             Customer / Jeweller Firm Name <span class="text-error">*</span>
           </label>
-          <input
+          <input aria-label="Customer / Jeweller Firm Name"
             type="text"
             id="quick-cust-name"
             placeholder="e.g. SHREE GANESH JEWELLERS LLP"
@@ -5907,7 +5908,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Mobile / WhatsApp</label>
-            <input
+            <input aria-label="Mobile / WhatsApp"
               type="text"
               id="quick-cust-mobile"
               placeholder="+91 98300 12345"
@@ -5916,7 +5917,7 @@
           </div>
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Authorized Depositor Name</label>
-            <input
+            <input aria-label="Authorized Depositor Name"
               type="text"
               id="quick-cust-depositor"
               placeholder="e.g. Ramesh Sen"
@@ -5929,7 +5930,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">City / Region / Hub</label>
-            <input
+            <input aria-label="City / Region / Hub"
               type="text"
               id="quick-cust-region"
               placeholder="e.g. West Bengal / Hooghly"
@@ -5938,7 +5939,7 @@
           </div>
           <div class="flex flex-col gap-1">
             <label class="font-bold text-slate-800 uppercase text-[11px]">Shop / Market Address</label>
-            <input
+            <input aria-label="Shop / Market Address"
               type="text"
               id="quick-cust-address"
               placeholder="e.g. Central Market, N.S. Road"
@@ -5950,7 +5951,7 @@
         <!-- Optional GSTIN -->
         <div class="flex flex-col gap-1">
           <label class="font-bold text-slate-800 uppercase text-[11px]">GSTIN (Optional)</label>
-          <input
+          <input aria-label="GSTIN (Optional)"
             type="text"
             id="quick-cust-gst"
             placeholder="e.g. 19AAACR4571A1Z5"
@@ -6059,11 +6060,11 @@
         <form id="auth-form-signin" onsubmit="handleLabAuthSignIn(event)" class="space-y-3">
           <div>
             <label class="block text-xs font-semibold text-on-surface mb-1">Staff Email / Supabase User</label>
-            <input id="auth-signin-email" type="email" required placeholder="operator@ssrhallmark.com" class="w-full h-10 px-3.5 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface focus:outline-none focus:border-primary" />
+            <input aria-label="Staff Email / Supabase User" id="auth-signin-email" type="email" required placeholder="operator@ssrhallmark.com" class="w-full h-10 px-3.5 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface focus:outline-none focus:border-primary" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-on-surface mb-1">Passcode / Password</label>
-            <input id="auth-signin-pwd" type="password" required placeholder="••••••••••••" class="w-full h-10 px-3.5 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface focus:outline-none focus:border-primary" />
+            <input aria-label="Passcode / Password" id="auth-signin-pwd" type="password" required placeholder="••••••••••••" class="w-full h-10 px-3.5 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface focus:outline-none focus:border-primary" />
           </div>
           <div class="flex items-center justify-between pt-1">
             <button type="submit" id="btn-auth-signin" class="px-4 py-2 bg-primary-container text-secondary-fixed hover:bg-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
@@ -6080,16 +6081,16 @@
         <form id="auth-form-signup" onsubmit="handleLabAuthSignUp(event)" class="space-y-3 hidden">
           <div>
             <label class="block text-xs font-semibold text-on-surface mb-1">Full Name</label>
-            <input id="auth-signup-name" type="text" required placeholder="Vikram Anand" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
+            <input aria-label="Full Name" id="auth-signup-name" type="text" required placeholder="Vikram Anand" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-on-surface mb-1">Email Address</label>
-            <input id="auth-signup-email" type="email" required placeholder="vikram.anand@ssrhallmark.com" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
+            <input aria-label="Email Address" id="auth-signup-email" type="email" required placeholder="vikram.anand@ssrhallmark.com" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-xs font-semibold text-on-surface mb-1">Laboratory Role</label>
-              <select id="auth-signup-role" class="w-full h-9 px-2 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface">
+              <select aria-label="Laboratory Role" id="auth-signup-role" class="w-full h-9 px-2 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface">
                 <option value="SUPER ADMIN">SUPER ADMIN</option>
                 <option value="ADMIN">ADMIN</option>
                 <option value="ASSAY CENTER RECEIVE" selected>ASSAY CENTER RECEIVE</option>
@@ -6098,7 +6099,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-on-surface mb-1">Passcode</label>
-              <input id="auth-signup-pwd" type="password" required placeholder="Min 6 chars" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
+              <input aria-label="Passcode" id="auth-signup-pwd" type="password" required placeholder="Min 6 chars" class="w-full h-9 px-3 bg-surface-container-low rounded-lg border border-outline/30 text-xs font-medium text-on-surface" />
             </div>
           </div>
           <div class="pt-1">
@@ -6291,8 +6292,8 @@
   <script src="js/vendor/gsap/Flip.min.js"></script>
   <script src="js/vendor/gsap/CustomEase.min.js"></script>
   <script src="js/motion.js?v=3.1"></script>
-  <script src="js/shell.js?v=3.2"></script>
-  <script src="js/dashboard.js?v=3.1"></script>
+  <script src="js/shell.js?v=3.4"></script>
+  <script src="js/dashboard.js?v=3.4"></script>
   <script src="js/app.js?v=3.3"></script>
   <script src="js/workflow.js?v=3.2"></script>
 </body>

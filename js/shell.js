@@ -28,6 +28,7 @@
   const $ = (id) => document.getElementById(id);
   const M = () => window.SSRMotion;
   let currentRoute = 'dashboard';
+  let hasRouted = false;
 
   /* ------------------------------------------------------------ Theme -- */
   function applyTheme(theme, persist) {
@@ -193,17 +194,22 @@
     buildTabs();
     placeRailIndicator();
     syncAvatars();
-    if (M() && route !== 'sign-in') M().enterView(view);
+    // First screen paints immediately; the entrance plays on later screen changes.
+    if (M() && route !== 'sign-in' && hasRouted) M().enterView(view);
+    hasRouted = true;
     window.dispatchEvent(new CustomEvent('ssr:route', { detail: { route, view } }));
   }
 
   // Reveal Material Symbols once the font is ready (stylesheets are parsed by now), 3s fallback.
   function revealIcons() {
     const done = () => document.documentElement.classList.add('icons-ready');
-    if (document.fonts && document.fonts.load) {
-      document.fonts.load('24px "Material Symbols Outlined"', 'home').then(done, done);
-      setTimeout(done, 3000);
-    } else done();
+    setTimeout(done, 3500);
+    if (!document.fonts || !document.fonts.load) { done(); return; }
+    const loadFont = () => document.fonts.load('24px "Material Symbols Outlined"', 'home').then(done, done);
+    // The icon stylesheet loads without blocking paint; wait for its @font-face rule first.
+    const link = document.querySelector('link[href*="Material+Symbols"]');
+    if (link && link.media === 'print') link.addEventListener('load', loadFont, { once: true });
+    else loadFont();
   }
 
   function init() {

@@ -46,10 +46,20 @@
     lastTotal = total;
   }
 
+  // The 3D bar is decoration: load it only after the page has painted and the browser is idle.
+  function whenIdle() {
+    return new Promise((resolve) => {
+      const go = () => (window.requestIdleCallback ? requestIdleCallback(() => resolve(), { timeout: 1500 }) : setTimeout(resolve, 300));
+      if (document.readyState === 'complete') go();
+      else window.addEventListener('load', go, { once: true });
+    });
+  }
+
   async function mountIngot() {
     const host = $('dash-ingot');
     if (ingot || ingotLoading || !host || !window.matchMedia('(min-width: 768px)').matches) return;
     ingotLoading = true;
+    await whenIdle();
     try {
       const mod = await import('./vendor/ingot-scene.min.js');
       ingot = mod.mountIngot(host, { compact: true });

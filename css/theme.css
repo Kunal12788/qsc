@@ -13,11 +13,11 @@
   --card-2: 248 250 252;          /* inset surface    #F8FAFC */
   --ink: 14 28 47;                /* primary text     #0E1C2F */
   --ink-2: 75 88 113;             /* secondary text   #4B5871 */
-  --ink-3: 122 133 153;           /* tertiary text    #7A8599 */
+  --ink-3: 95 107 128;            /* tertiary text    #5F6B80 (4.5:1+ on canvas) */
   --line: 220 226 235;            /* hairlines        #DCE2EB */
   --line-strong: 199 208 221;
   --gold: 184 137 43;             /* fine gold        #B8892B */
-  --gold-ink: 138 100 23;         /* gold as text     #8A6417 (AA on white) */
+  --gold-ink: 122 88 18;          /* gold as text     #7A5812 (AA on tints) */
   --gold-soft: 249 239 214;       /* gold wash        #F9EFD6 */
   --ok: 31 122 85;                /* hallmarked       #1F7A55 */
   --warn: 176 106 11;
@@ -44,7 +44,7 @@
   --m-on-surface-variant: 75 88 113;
   --m-inverse-surface: 27 42 64;
   --m-inverse-on-surface: 234 241 255;
-  --m-outline: 122 133 153;
+  --m-outline: 95 107 128;
   --m-outline-variant: 205 212 223;
   --m-surface-tint: 82 95 117;
   --m-primary: 14 28 47;
@@ -52,7 +52,7 @@
   --m-primary-container: 14 28 47;
   --m-on-primary-container: 141 154 178;
   --m-inverse-primary: 186 199 225;
-  --m-secondary: 138 100 23;
+  --m-secondary: 122 88 18;
   --m-on-secondary: 255 255 255;
   --m-secondary-container: 249 233 192;
   --m-on-secondary-container: 92 67 15;
@@ -111,7 +111,7 @@ html[data-theme="dark"] {
   --card-2: 16 22 30;
   --ink: 232 236 242;             /* #E8ECF2 */
   --ink-2: 154 166 184;           /* #9AA6B8 */
-  --ink-3: 107 119 138;
+  --ink-3: 135 146 166;
   --line: 35 45 59;
   --line-strong: 51 64 82;
   --gold: 226 182 90;             /* gold streak      #E2B65A */
@@ -140,7 +140,7 @@ html[data-theme="dark"] {
   --m-on-surface-variant: 154 166 184;
   --m-inverse-surface: 232 236 242;
   --m-inverse-on-surface: 19 26 35;
-  --m-outline: 107 119 138;
+  --m-outline: 135 146 166;
   --m-outline-variant: 42 52 66;
   --m-surface-tint: 154 166 184;
   --m-primary: 232 236 242;
