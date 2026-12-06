@@ -172,6 +172,7 @@
     placeRailIndicator();
     syncAvatars();
     if (M() && route !== 'sign-in') M().enterView(view);
+    window.dispatchEvent(new CustomEvent('ssr:route', { detail: { route, view } }));
   }
 
   // Reveal Material Symbols once the font is ready (stylesheets are parsed by now), 3s fallback.

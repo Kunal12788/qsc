@@ -29,7 +29,8 @@
   <link rel="stylesheet" href="css/theme.css?v=3.0"/>
   <link rel="stylesheet" href="css/app.css?v=3.0"/>
   <link rel="stylesheet" href="css/styles.css?v=3.0"/>
-  <link rel="stylesheet" href="css/shell.css?v=3.0"/>
+  <link rel="stylesheet" href="css/shell.css?v=3.1"/>
+  <link rel="stylesheet" href="css/pages.css?v=3.1"/>
 </head>
 
 <body class="bg-surface font-body-md text-on-surface antialiased min-h-screen">
@@ -260,418 +261,170 @@
           </div>
         </section>
 
-                <!-- ========================================== -->
+        <!-- ========================================== -->
         <!-- VIEW 1: DASHBOARD                          -->
         <!-- ========================================== -->
-        <section id="view-dashboard" class="page-view flex flex-col w-full pt-space-md gap-5">
-          <!-- Executive Overview Header Banner -->
-          <div class="ssr-view-header-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shadow-sm border border-[#c5a059]/40 shrink-0">
-                <span class="material-symbols-outlined text-[24px]">analytics</span>
-              </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-[10.5px] font-bold uppercase tracking-wider text-secondary">SSR BULLION COMMAND CENTER</span>
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> LIVE TELEMETRY
-                  </span>
-                </div>
-                <h1 class="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight mt-0.5">Laboratory Operations Dashboard</h1>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" onclick="navigateTo('assay_center_receive')" class="px-4 py-2 rounded-xl bg-primary-container text-secondary-fixed hover:bg-[#162b4a] border border-[#c5a059]/45 font-bold text-xs tracking-wide transition-all flex items-center gap-1.5 cursor-pointer">
-                <span class="material-symbols-outlined text-[17px] text-[#fed488]">add_circle</span>
-                <span>New Assay Intake</span>
-              </button>
-              <button type="button" onclick="navigateTo('receive')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
-                <span class="material-symbols-outlined text-[17px] text-secondary">move_to_inbox</span>
-                <span>Receive Batch</span>
-              </button>
-              <button type="button" onclick="navigateTo('records-history')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-surface-container-low border border-surface-container-high text-on-surface font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
-                <span class="material-symbols-outlined text-[17px] text-slate-600">history_edu</span>
-                <span>Ledger</span>
-              </button>
-            </div>
-          </div>
+        <section id="view-dashboard" class="page-view flex flex-col w-full dash">
 
-          <!-- Metric Summary Cards (5-Column Analytical Bento) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-            <!-- Card 1: Total Received Jobs -->
-            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Total Received</span>
-                  <span class="font-data-mono text-[10px] text-outline mt-0.5">BATCH CYCLE CURRENT</span>
-                </div>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-low text-on-primary-fixed-variant border border-surface-container">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live
-                </span>
-              </div>
-              <div class="my-3 flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-total-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
-                <div class="flex items-center gap-0.5 text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full font-data-mono text-[10px] font-bold">
-                  <span class="material-symbols-outlined text-[14px]">trending_up</span>
-                  <span>Active</span>
-                </div>
-              </div>
-              <div class="w-full pt-1 flex items-center justify-between text-outline">
-                <svg class="w-full h-6 text-secondary sparkline-glow" fill="none" viewBox="0 0 100 24">
-                  <path d="M0 18 L15 14 L30 19 L45 10 L60 12 L75 4 L90 7 L100 2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                  <path d="M0 18 L15 14 L30 19 L45 10 L60 12 L75 4 L90 7 L100 2 L100 24 L0 24 Z" fill="currentColor" fill-opacity="0.1"></path>
-                </svg>
-              </div>
-            </div>
-
-            <!-- Card 2: Pieces Received -->
-            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Pieces Intake</span>
-                  <span class="font-data-mono text-[10px] text-outline mt-0.5">PHYSICAL UNITS</span>
-                </div>
-                <span class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-secondary flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[18px]">toll</span>
-                </span>
-              </div>
-              <div class="my-3">
-                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-total-pcs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">pcs</span></span>
-              </div>
-              <div class="flex items-center justify-between pt-2 border-t border-surface-container-low text-on-surface-variant font-data-mono text-[11px]">
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#c5a059]"></span>Gold: <strong id="dash-kpi-gold-pcs" class="text-on-surface">0</strong></span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Ag: <strong id="dash-kpi-silver-pcs" class="text-on-surface">0</strong></span>
-              </div>
-            </div>
-
-            <!-- Card 3: Pending Deliveries -->
-            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Pending Delivery</span>
-                  <span class="font-data-mono text-[10px] text-outline mt-0.5">ASSAY / PACKING QUEUE</span>
-                </div>
-                <span class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-700 flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[18px]">hourglass_top</span>
-                </span>
-              </div>
-              <div class="my-3 flex items-baseline justify-between gap-2">
-                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-pending-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
-                <span class="font-label-sm text-[10.5px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">In Pipeline</span>
-              </div>
-              <div class="w-full bg-surface-container-low rounded-full h-2 flex overflow-hidden p-0.5 gap-0.5">
-                <div id="dash-kpi-bar-intake" class="bg-sky-500 h-full rounded-full transition-all duration-300" style="width: 34%"></div>
-                <div id="dash-kpi-bar-assay" class="bg-[#c5a059] h-full rounded-full transition-all duration-300" style="width: 33%"></div>
-                <div id="dash-kpi-bar-dispatch" class="bg-primary-container h-full rounded-full transition-all duration-300" style="width: 33%"></div>
-              </div>
-            </div>
-
-            <!-- Card 4: Completed Deliveries -->
-            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Dispatched</span>
-                  <span class="font-data-mono text-[10px] text-outline mt-0.5">HUID INSCRIBED</span>
-                </div>
-                <span class="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[18px]">verified</span>
-                </span>
-              </div>
-              <div class="my-3 flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-dispatched-jobs">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">jobs</span></span>
-                <span id="dash-kpi-dispatch-rate" class="font-data-mono text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">0%</span>
-              </div>
-              <div class="w-full pt-2 border-t border-surface-container-low flex items-center justify-between text-on-surface-variant text-[11px]">
-                <span>Completion rate</span>
-                <span class="font-data-mono text-[11px] text-on-surface font-bold">Target: 95%</span>
-              </div>
-            </div>
-
-            <!-- Card 5: Total Customers -->
-            <div class="ssr-kpi-card bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col justify-between sm:col-span-2 lg:col-span-1 cursor-pointer" onclick="navigateTo('customer-information')" style="--kpi-accent: linear-gradient(90deg, #1e3a5f, #6366f1);">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex flex-col">
-                  <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Registered Jewellers</span>
-                  <span class="font-data-mono text-[10px] text-outline mt-0.5">BIS AFFILIATED</span>
-                </div>
-                <span class="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-700 flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[18px]">storefront</span>
-                </span>
-              </div>
-              <div class="my-3 flex items-baseline justify-between">
-                <span class="font-headline-lg text-2xl lg:text-[28px] font-bold text-on-surface tabular-nums"><span id="dash-kpi-clients">0</span> <span class="font-body-md text-xs text-on-surface-variant font-medium">clients</span></span>
-                <span class="font-data-mono text-[10.5px] font-bold text-secondary bg-amber-50/80 border border-amber-200/70 px-2 py-0.5 rounded-full">Directory →</span>
-              </div>
-              <div class="w-full pt-2 border-t border-surface-container-low flex items-center justify-between text-on-surface-variant text-[11px]">
-                <span class="truncate">With active batches</span>
-                <span id="dash-kpi-clients-active" class="font-data-mono text-[11px] text-on-surface font-bold">0 Jewellers</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Operations & Analytics Section (Balanced 3-Column Bento) -->
-          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
-            <!-- Widget 1: Assay Purity Breakdown -->
-            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-secondary flex items-center justify-center">
-                      <span class="material-symbols-outlined text-[18px]">pie_chart</span>
-                    </div>
-                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Assay Purity Breakdown</h3>
-                  </div>
-                  <span class="font-data-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-surface-container-low text-on-surface-variant">Live Mix</span>
-                </div>
-                <p id="dash-purity-subtitle" class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Fineness distribution across 0 assayed pieces</p>
-                <div class="flex flex-col gap-3.5 font-data-mono">
-                  <div class="flex flex-col gap-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <div class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-sm bg-[#b6892e]"></span>
-                        <span class="font-bold text-on-surface">22K 916 Gold</span>
-                        <span class="text-[10.5px] text-outline font-normal">(Crown Std)</span>
-                      </div>
-                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-22k-pct">0%</span> <span id="dash-purity-22k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
-                    </div>
-                    <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div id="dash-purity-22k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #9d7524, #fed488);"></div>
-                    </div>
-                  </div>
-                  <div class="flex flex-col gap-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <div class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-sm bg-[#fed488] border border-amber-400"></span>
-                        <span class="font-bold text-on-surface">18K 750 Gold</span>
-                        <span class="text-[10.5px] text-outline font-normal">(Studded)</span>
-                      </div>
-                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-18k-pct">0%</span> <span id="dash-purity-18k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
-                    </div>
-                    <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div id="dash-purity-18k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #d97706, #fde68a);"></div>
-                    </div>
-                  </div>
-                  <div class="flex flex-col gap-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <div class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-sm bg-primary-container"></span>
-                        <span class="font-bold text-on-surface">24K 999 Fine</span>
-                        <span class="text-[10.5px] text-outline font-normal">(Bullion Bar)</span>
-                      </div>
-                      <span class="font-bold text-on-surface tabular-nums"><span id="dash-purity-24k-pct">0%</span> <span id="dash-purity-24k-pcs" class="text-outline font-normal">(0 pcs)</span></span>
-                    </div>
-                    <div class="w-full bg-surface-container-low h-2.5 rounded-full overflow-hidden">
-                      <div id="dash-purity-24k-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #0e1c2f, #2b4c77);"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-surface-container-low">
-                <div class="bg-surface-container-low/90 px-3 py-2 rounded-xl flex items-center justify-between border border-surface-container">
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[16px] text-secondary">gavel</span>
-                    <span class="font-label-sm text-xs text-on-surface font-semibold">XRF Spectral Drift</span>
-                  </div>
-                  <span class="font-data-mono text-[11px] text-secondary font-bold">&lt; 0.002% Δ</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Widget 2: Custody Pipeline Throughput -->
-            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-700 flex items-center justify-center">
-                      <span class="material-symbols-outlined text-[18px]">lan</span>
-                    </div>
-                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Custody Pipeline Pulse</h3>
-                  </div>
-                  <span class="font-data-mono text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">7-Stage Flow</span>
-                </div>
-                <p class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Active lot progression across hallmarking stations</p>
-                <div class="grid grid-cols-2 gap-2.5">
-                  <button type="button" onclick="navigateTo('assay_center_receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
-                    <div class="text-[10px] font-bold uppercase text-sky-800 tracking-wider">1. Intake / Img</div>
-                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-intake">0</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('center_image_receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
-                    <div class="text-[10px] font-bold uppercase text-teal-800 tracking-wider">2. Img Verified</div>
-                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-center-img">0</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('receive')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
-                    <div class="text-[10px] font-bold uppercase text-indigo-800 tracking-wider">3. Batch &amp; Tag</div>
-                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-tags">0</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('delivery')" class="ssr-interactive-card text-left p-2.5 rounded-xl bg-surface-container-low/75 border border-surface-container cursor-pointer">
-                    <div class="text-[10px] font-bold uppercase text-emerald-800 tracking-wider">4. Bill &amp; Dispatch</div>
-                    <div class="text-lg font-black font-mono text-slate-900 mt-0.5" id="dash-pipe-dispatch">0</div>
-                  </button>
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-surface-container-low">
-                <div class="bg-primary-container text-white px-3 py-2 rounded-xl flex items-center justify-between border border-[#c5a059]/30">
-                  <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-[16px] text-[#fed488]">scale</span>
-                    <span class="text-xs font-semibold text-slate-200">Active Gross Mass</span>
-                  </div>
-                  <span id="dash-total-mass-g" class="font-data-mono text-xs font-bold text-[#ffdea5]">0.000 g</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Widget 3: Quick Operations & Shortcuts -->
-            <div class="bg-surface-container-lowest rounded-2xl p-5 flex flex-col justify-between md:col-span-2 xl:col-span-1">
-              <div>
-                <div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center">
-                      <span class="material-symbols-outlined text-[18px]">bolt</span>
-                    </div>
-                    <h3 class="font-headline-sm text-sm font-bold text-on-surface uppercase tracking-wide">Station Quick Launch</h3>
-                  </div>
-                  <span class="font-data-mono text-[10px] font-bold text-secondary uppercase">AHC-88492</span>
-                </div>
-                <p class="font-body-sm text-xs text-on-surface-variant mt-3 mb-4">Jump directly to primary laboratory terminals</p>
-                <div class="grid grid-cols-2 gap-2.5">
-                  <button type="button" onclick="navigateTo('assay_center_receive')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
-                    <div class="flex items-center justify-between">
-                      <span class="material-symbols-outlined text-[20px] text-primary-container group-hover:text-secondary transition-colors">photo_camera_front</span>
-                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
-                    </div>
-                    <div class="text-xs font-bold text-on-surface mt-2">Counter Intake</div>
-                    <div class="text-[10px] text-on-surface-variant">Capture &amp; register</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('tag-generation')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
-                    <div class="flex items-center justify-between">
-                      <span class="material-symbols-outlined text-[20px] text-secondary">qr_code_2</span>
-                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
-                    </div>
-                    <div class="text-xs font-bold text-on-surface mt-2">Tag &amp; HUID</div>
-                    <div class="text-[10px] text-on-surface-variant">Thermal &amp; 1200 DPI</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('bill-generation')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
-                    <div class="flex items-center justify-between">
-                      <span class="material-symbols-outlined text-[20px] text-emerald-700">receipt_long</span>
-                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
-                    </div>
-                    <div class="text-xs font-bold text-on-surface mt-2">Tax Invoicing</div>
-                    <div class="text-[10px] text-on-surface-variant">CGST / SGST billing</div>
-                  </button>
-                  <button type="button" onclick="navigateTo('delivery-assay')" class="ssr-interactive-card p-3 rounded-xl bg-surface-container-low/80 border border-surface-container text-left cursor-pointer group">
-                    <div class="flex items-center justify-between">
-                      <span class="material-symbols-outlined text-[20px] text-indigo-700">verified_user</span>
-                      <span class="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
-                    </div>
-                    <div class="text-xs font-bold text-on-surface mt-2">Assay Release</div>
-                    <div class="text-[10px] text-on-surface-variant">Final handover scan</div>
-                  </button>
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-surface-container-low">
-                <div class="bg-emerald-50/80 border border-emerald-200 px-3 py-2 rounded-xl flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span class="text-xs font-semibold text-emerald-900">IS 1417:2019 Compliance</span>
-                  </div>
-                  <span class="font-data-mono text-[11px] font-bold text-emerald-800">VERIFIED</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- CENTRAL ADMINISTRATIVE WORKFLOW MONITOR (7-STAGE CROSS-PROJECT TRACKING) -->
-          <div id="admin-workflow-monitor-panel" class="bg-surface-container-lowest rounded-2xl p-5 sm:p-6 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-4">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 flex items-center justify-center shadow-xs shrink-0">
-                  <span class="material-symbols-outlined text-[21px]">monitoring</span>
-                </div>
-                <div>
-                  <h3 class="font-headline font-bold text-sm sm:text-base text-on-surface uppercase tracking-wide">Central Administrative Workflow Monitor</h3>
-                  <p class="text-[11px] text-on-surface-variant font-medium">7-Stage Cross-Project Custody, Status &amp; Sync Outbox Telemetry</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <div class="relative flex-1 sm:w-64">
-                  <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px] pointer-events-none">search</span>
-                  <input id="admin-wf-search" type="text" oninput="renderAdminWorkflowMonitor()" placeholder="Search customer / docket..." class="w-full h-9 pl-8 pr-3 rounded-xl bg-surface-container-low border border-surface-container text-xs text-on-surface focus:outline-none focus:border-[#c5a059]" />
-                </div>
-                <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="h-9 px-3.5 rounded-xl bg-primary-container text-secondary-fixed border border-[#c5a059]/40 text-xs font-bold flex items-center gap-1.5 hover:bg-[#162b4a] transition-all cursor-pointer shrink-0">
-                  <span class="material-symbols-outlined text-[16px] text-[#fed488]">refresh</span>
-                  <span>Refresh</span>
+          <!-- Headline: today's intake beside the bar on its touchstone -->
+          <header class="dash-hero" id="dash-hero" data-empty="true">
+            <div class="dash-hero-text">
+              <p class="dash-greeting"><span id="dash-greeting">Welcome back</span><span class="dash-date" id="dash-date"></span></p>
+              <h1 class="dash-figure">
+                <span id="dash-kpi-total-jobs" class="dash-figure-num">0</span>
+                <span class="dash-figure-label">batches received</span>
+              </h1>
+              <dl class="dash-facts">
+                <div><dt>Pieces</dt><dd id="dash-kpi-total-pcs">0</dd></div>
+                <div><dt>Gold</dt><dd id="dash-kpi-gold-pcs">0</dd></div>
+                <div><dt>Silver</dt><dd id="dash-kpi-silver-pcs">0</dd></div>
+                <div><dt>Gross weight in process</dt><dd id="dash-total-mass-g">0.000 g</dd></div>
+              </dl>
+              <p class="dash-empty-hint">Nothing has come through the counter yet. Start with a new assay intake.</p>
+              <div class="dash-actions">
+                <button type="button" onclick="navigateTo('assay_center_receive')" class="dash-btn dash-btn--primary">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>New assay intake
                 </button>
+                <button type="button" onclick="navigateTo('receive')" class="dash-btn">Receive batch</button>
+                <button type="button" onclick="navigateTo('records-history')" class="dash-btn">Records</button>
               </div>
             </div>
+            <div class="dash-ingot" id="dash-ingot" aria-hidden="true"></div>
+          </header>
 
-            <!-- 10 Stage & Sync Counts -->
-            <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5 text-center">
-              <div class="ssr-stage-tile p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Total Received</div>
-                <div id="wf-cnt-total" class="text-xl font-black text-slate-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-sky-50/90 border border-sky-200">
-                <div class="text-[10px] font-bold text-sky-800 uppercase tracking-wide">Pending Img</div>
-                <div id="wf-cnt-pending-img" class="text-xl font-black text-sky-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-teal-50/90 border border-teal-200">
-                <div class="text-[10px] font-bold text-teal-800 uppercase tracking-wide">Img Verified</div>
-                <div id="wf-cnt-img-verified" class="text-xl font-black text-teal-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-cyan-50/90 border border-cyan-200">
-                <div class="text-[10px] font-bold text-cyan-800 uppercase tracking-wide">Batches</div>
-                <div id="wf-cnt-batches" class="text-xl font-black text-cyan-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-indigo-50/90 border border-indigo-200">
-                <div class="text-[10px] font-bold text-indigo-800 uppercase tracking-wide">Tags Gen</div>
-                <div id="wf-cnt-tags" class="text-xl font-black text-indigo-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-violet-50/90 border border-violet-200">
-                <div class="text-[10px] font-bold text-violet-800 uppercase tracking-wide">Bills Gen</div>
-                <div id="wf-cnt-bills" class="text-xl font-black text-violet-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-orange-50/90 border border-orange-200">
-                <div class="text-[10px] font-bold text-orange-800 uppercase tracking-wide">Pending Deliv</div>
-                <div id="wf-cnt-pending-deliv" class="text-xl font-black text-orange-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-amber-50/90 border border-amber-200">
-                <div class="text-[10px] font-bold text-amber-800 uppercase tracking-wide">Deliv Verif</div>
-                <div id="wf-cnt-deliv-verified" class="text-xl font-black text-amber-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-emerald-50/90 border border-emerald-200">
-                <div class="text-[10px] font-bold text-emerald-800 uppercase tracking-wide">Completed</div>
-                <div id="wf-cnt-completed" class="text-xl font-black text-emerald-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
-              <div class="ssr-stage-tile p-3 rounded-xl bg-rose-50/90 border border-rose-200">
-                <div class="text-[10px] font-bold text-rose-800 uppercase tracking-wide">Sync Failures</div>
-                <div id="wf-cnt-sync-fail" class="text-xl font-black text-rose-900 font-mono mt-1 tabular-nums">0</div>
-              </div>
+          <!-- Where every batch is right now: the 7-stage workflow, in order -->
+          <section class="dash-track" aria-labelledby="dash-track-title">
+            <div class="dash-section-head">
+              <h2 id="dash-track-title">Where batches are now</h2>
+              <p>Open a stage to work on the batches waiting there.</p>
             </div>
+            <ol class="dash-track-list">
+              <li><button type="button" onclick="navigateTo('center_image_receive')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-pending-img">0</span>
+                <span class="dash-stop-label">Awaiting image check</span>
+                <span class="dash-stop-stage">Centre image</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('receive')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-img-verified">0</span>
+                <span class="dash-stop-label">Image verified</span>
+                <span class="dash-stop-stage">Receive batch</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('tag-generation')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-batches">0</span>
+                <span class="dash-stop-label">Batched</span>
+                <span class="dash-stop-stage">Tag generation</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('bill-generation')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-tags">0</span>
+                <span class="dash-stop-label">Tagged</span>
+                <span class="dash-stop-stage">Bill generation</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('delivery')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-bills">0</span>
+                <span class="dash-stop-label">Billed</span>
+                <span class="dash-stop-stage">Delivery</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('delivery')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-pending-deliv">0</span>
+                <span class="dash-stop-label">Awaiting delivery</span>
+                <span class="dash-stop-stage">Delivery</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('delivery-assay')" class="dash-stop">
+                <span class="dash-stop-num" id="wf-cnt-deliv-verified">0</span>
+                <span class="dash-stop-label">Delivered</span>
+                <span class="dash-stop-stage">Assay centre check</span>
+              </button></li>
+              <li><button type="button" onclick="navigateTo('records-history')" class="dash-stop dash-stop--done">
+                <span class="dash-stop-num" id="wf-cnt-completed">0</span>
+                <span class="dash-stop-label">Completed</span>
+                <span class="dash-stop-stage">Records</span>
+              </button></li>
+            </ol>
+          </section>
 
-            <!-- Workflow Rows -->
-            <div class="overflow-x-auto rounded-xl border border-surface-container">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr class="border-b border-surface-container text-[10.5px] uppercase tracking-wider text-slate-600 font-bold">
-                    <th class="py-3 px-3.5">Customer</th>
-                    <th class="py-3 px-3.5">Docket / Ref</th>
-                    <th class="py-3 px-3.5">Current Stage</th>
-                    <th class="py-3 px-3.5">Status</th>
-                    <th class="py-3 px-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-wf-table-body" class="divide-y divide-surface-container/60 bg-white"></tbody>
-              </table>
-            </div>
-
-            <!-- Outbox Sync Failures Section -->
-            <div id="admin-wf-outbox-container" class="hidden pt-2 border-t border-surface-container">
-              <div class="text-[11px] font-bold uppercase text-rose-800 mb-2 flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-[15px]">sync_problem</span>
-                <span>Pending / Failed Cross-Project Sync Outbox</span>
+          <div class="dash-grid">
+            <!-- Batches in progress -->
+            <section id="admin-workflow-monitor-panel" class="dash-panel dash-monitor" aria-labelledby="dash-monitor-title">
+              <div class="dash-panel-head">
+                <div>
+                  <h2 id="dash-monitor-title">Batches in progress</h2>
+                  <p><span id="wf-cnt-total">0</span> received in total. Sync issues: <span id="wf-cnt-sync-fail" class="dash-sync-count">0</span></p>
+                </div>
+                <div class="dash-monitor-tools">
+                  <label class="dash-search">
+                    <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                    <span class="sr-only">Search batches</span>
+                    <input id="admin-wf-search" type="search" oninput="renderAdminWorkflowMonitor()" placeholder="Customer or docket" autocomplete="off"/>
+                  </label>
+                  <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="dash-icon-btn" aria-label="Refresh from cloud" title="Refresh from cloud">
+                    <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                  </button>
+                </div>
               </div>
-              <div id="admin-wf-outbox-list" class="space-y-1.5"></div>
-            </div>
+
+              <div class="dash-table-wrap">
+                <table class="dash-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Customer</th>
+                      <th scope="col">Docket</th>
+                      <th scope="col">Stage</th>
+                      <th scope="col">Status</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-wf-table-body"></tbody>
+                </table>
+              </div>
+
+              <div id="admin-wf-outbox-container" class="hidden dash-outbox">
+                <h3><span class="material-symbols-outlined" aria-hidden="true">sync_problem</span>Waiting to sync between projects</h3>
+                <div id="admin-wf-outbox-list" class="space-y-1.5"></div>
+              </div>
+            </section>
+
+            <!-- Side panel: delivery, purity mix, jewellers -->
+            <aside class="dash-panel dash-side" aria-label="Summary">
+              <section class="dash-side-block">
+                <h2>Delivery</h2>
+                <div class="dash-split">
+                  <div><span class="dash-split-num" id="dash-kpi-pending-jobs">0</span><span class="dash-split-label">waiting</span></div>
+                  <div><span class="dash-split-num" id="dash-kpi-dispatched-jobs">0</span><span class="dash-split-label">delivered</span></div>
+                </div>
+                <div class="dash-meter" role="img" aria-label="Share of batches delivered">
+                  <span id="dash-kpi-dispatch-bar" class="dash-meter-fill" style="width:0%"></span>
+                </div>
+                <p class="dash-meter-note"><span id="dash-kpi-dispatch-rate">0%</span> of received batches delivered</p>
+              </section>
+
+              <section class="dash-side-block">
+                <h2>Purity mix</h2>
+                <p class="dash-side-note" id="dash-purity-subtitle">Fineness across 0 assayed pieces</p>
+                <ul class="dash-purity">
+                  <li>
+                    <div class="dash-purity-row"><span class="dash-purity-name"><b>22K</b> 916</span><span><b id="dash-purity-22k-pct">0%</b> <span id="dash-purity-22k-pcs" class="dash-muted">(0 pcs)</span></span></div>
+                    <div class="dash-meter dash-meter--thin"><span id="dash-purity-22k-bar" class="dash-meter-fill" style="width:0%"></span></div>
+                  </li>
+                  <li>
+                    <div class="dash-purity-row"><span class="dash-purity-name"><b>18K</b> 750</span><span><b id="dash-purity-18k-pct">0%</b> <span id="dash-purity-18k-pcs" class="dash-muted">(0 pcs)</span></span></div>
+                    <div class="dash-meter dash-meter--thin"><span id="dash-purity-18k-bar" class="dash-meter-fill dash-meter-fill--b" style="width:0%"></span></div>
+                  </li>
+                  <li>
+                    <div class="dash-purity-row"><span class="dash-purity-name"><b>24K</b> 999</span><span><b id="dash-purity-24k-pct">0%</b> <span id="dash-purity-24k-pcs" class="dash-muted">(0 pcs)</span></span></div>
+                    <div class="dash-meter dash-meter--thin"><span id="dash-purity-24k-bar" class="dash-meter-fill dash-meter-fill--c" style="width:0%"></span></div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="dash-side-block">
+                <h2>Jewellers</h2>
+                <div class="dash-split">
+                  <div><span class="dash-split-num" id="dash-kpi-clients">0</span><span class="dash-split-label">registered</span></div>
+                  <div><span class="dash-split-num dash-split-num--sm" id="dash-kpi-clients-active">0 Jewellers</span><span class="dash-split-label">with batches</span></div>
+                </div>
+                <button type="button" onclick="navigateTo('customer-information')" class="dash-link">Open customer directory</button>
+              </section>
+            </aside>
           </div>
         </section>
 
@@ -6695,8 +6448,9 @@
   <script src="js/vendor/gsap/gsap.min.js"></script>
   <script src="js/vendor/gsap/Flip.min.js"></script>
   <script src="js/vendor/gsap/CustomEase.min.js"></script>
-  <script src="js/motion.js?v=3.0"></script>
-  <script src="js/shell.js?v=3.0"></script>
+  <script src="js/motion.js?v=3.1"></script>
+  <script src="js/shell.js?v=3.1"></script>
+  <script src="js/dashboard.js?v=3.1"></script>
   <script src="js/app.js?v=3.0"></script>
 </body>
 </html>

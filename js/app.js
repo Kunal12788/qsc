@@ -17217,6 +17217,19 @@
     applyAdminMonitorData(counts, filtered, []);
   }
 
+  // Numbers on the dashboard count up to new values (instant under reduced motion or in tests).
+  function setDashNumber(el, val) {
+    if (!el) return;
+    const motion = typeof window !== 'undefined' ? window.SSRMotion : null;
+    if (typeof val === 'number' && motion && el.dataset) {
+      if (el.dataset.v === String(val)) return;
+      el.dataset.v = String(val);
+      motion.countUp(el, val, { decimals: 0, duration: 0.9 });
+    } else {
+      el.textContent = String(val);
+    }
+  }
+
   function updateDashboardTelemetry(counts) {
     const batches = Array.isArray(state.intakeBatches) ? state.intakeBatches : [];
     const customers = Array.isArray(state.customers) ? state.customers : [];
@@ -17250,7 +17263,7 @@
       if (b.customer) activeClients.add(String(b.customer).trim().toUpperCase());
     });
 
-    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    const setEl = (id, val) => setDashNumber(document.getElementById(id), val);
     const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`; };
 
     setEl('dash-kpi-total-jobs', totalJobs);
@@ -17262,6 +17275,7 @@
 
     const dispatchPct = totalJobs > 0 ? Math.round((dispatchedJobs / totalJobs) * 100) : 0;
     setEl('dash-kpi-dispatch-rate', `${dispatchPct}%`);
+    setW('dash-kpi-dispatch-bar', dispatchPct);
 
     const clientCount = Math.max(customers.length, activeClients.size);
     setEl('dash-kpi-clients', clientCount);
@@ -17288,7 +17302,7 @@
     const pct18 = totalPcs > 0 ? Math.round((pcs18k / purityTotal) * 100) : 0;
     const pct24 = totalPcs > 0 ? Math.round((pcs24k / purityTotal) * 100) : 0;
 
-    setEl('dash-purity-subtitle', `Fineness distribution across ${totalPcs} assayed piece${totalPcs === 1 ? '' : 's'}`);
+    setEl('dash-purity-subtitle', `Fineness across ${totalPcs} assayed piece${totalPcs === 1 ? '' : 's'}`);
     setEl('dash-purity-22k-pct', `${pct22}%`);
     setEl('dash-purity-22k-pcs', `(${pcs22k} pcs)`);
     setW('dash-purity-22k-bar', pct22);
@@ -17301,7 +17315,7 @@
   }
 
   function applyAdminMonitorData(counts, rows, outboxFailures) {
-    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val ?? 0); };
+    const setTxt = (id, val) => setDashNumber(document.getElementById(id), typeof val === 'number' ? val : Number(val ?? 0));
     setTxt('wf-cnt-total', counts.totalReceived ?? counts.total ?? 0);
     setTxt('wf-cnt-pending-img', counts.pendingCenterImage ?? 0);
     setTxt('wf-cnt-img-verified', counts.imageVerified ?? 0);
@@ -17318,7 +17332,7 @@
     const tbody = document.getElementById('admin-wf-table-body');
     if (tbody) {
       if (!rows || rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 font-medium">No workflow records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="dash-empty">No batches in progress. New intakes appear here as soon as they are saved.</td></tr>';
       } else {
         tbody.innerHTML = rows.slice(0, 25).map(r => {
           const idRef = r.id || r.workflowId || r.jobDocket || '';
@@ -17327,15 +17341,13 @@
           const stageLabel = r.workflow_status ? r.workflow_status.replace(/_/g, ' ') : getBatchStageLabel(r);
           const badgeHtml = getWorkflowStatusBadgeHtml(r.workflow_status ? r.workflow_status : r);
           return `
-            <tr class="hover:bg-surface-container-low/70 transition-colors">
-              <td class="py-2.5 px-3.5 font-bold text-on-surface">${escapeHtmlStr(cust)}</td>
-              <td class="py-2.5 px-3.5 font-mono text-[11px] text-slate-600">${escapeHtmlStr(docket)}</td>
-              <td class="py-2.5 px-3.5 text-[11px] font-semibold text-slate-700">${escapeHtmlStr(stageLabel)}</td>
-              <td class="py-2.5 px-3.5">${badgeHtml}</td>
-              <td class="py-2.5 px-3.5 text-right">
-                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="px-3 py-1 rounded-lg bg-surface-container-low hover:bg-primary-container hover:text-secondary-fixed text-[11px] font-bold border border-surface-container hover:border-[#c5a059]/40 transition-all cursor-pointer shadow-2xs">
-                  7-Stage Timeline
-                </button>
+            <tr>
+              <td class="dash-cust" title="${escapeHtmlStr(cust)}">${escapeHtmlStr(cust)}</td>
+              <td class="dash-mono">${escapeHtmlStr(docket)}</td>
+              <td class="dash-stage">${escapeHtmlStr(stageLabel)}</td>
+              <td>${badgeHtml}</td>
+              <td>
+                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="dash-row-btn">Timeline</button>
               </td>
             </tr>
           `;

@@ -16,6 +16,8 @@
   const reduced = () => mq.matches || !hasGsap();
 
   if (hasGsap() && window.Flip) window.gsap.registerPlugin(window.Flip);
+  // Animations must finish on time even when frames are slow, so content is never left hidden.
+  if (hasGsap()) window.gsap.ticker.lagSmoothing(0);
   if (hasGsap() && window.CustomEase) {
     window.gsap.registerPlugin(window.CustomEase);
     window.CustomEase.create('ssrPress', 'M0,0 C0.5,0 0.72,0.86 1,1');
