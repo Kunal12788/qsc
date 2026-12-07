@@ -297,6 +297,11 @@
     .panel { order: -1; padding-bottom: 1.5rem; }
     .howto { border-radius: 0 0 1.75rem 1.75rem; }
   }
+  /* Phones: only the sign-in form. The hallmarking story shows on tablets and larger. */
+  @media (max-width: 639px) {
+    .howto { display: none; }
+    .panel { padding-bottom: 1.75rem; }
+  }
   @media (max-width: 479px) {
     .page { padding: .5rem; }
     .card { border-radius: 1.375rem; }
@@ -871,7 +876,7 @@
   var last = 0;
   function tick(now) {
     requestAnimationFrame(tick);
-    if (document.hidden) { last = now; return; }
+    if (document.hidden || lab.offsetParent === null) { last = now; return; } // hidden on phones: no work
     var dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
     var el = now - t0, kfs = STEPS[step].kf;
     while (applied < kfs.length && kfs[applied].at <= el) { apply(kfs[applied], now); applied++; }
