@@ -185,6 +185,24 @@
   @media (min-width: 1920px) { html { font-size: 18px; } }
   @media (min-width: 2560px) { html { font-size: 22px; } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.6s; } }
+  /* ---------------------------------------------------------------- glass */
+  .panel {
+    background:
+      radial-gradient(60% 45% at 0% 100%, rgb(253 186 116 / .35), transparent 70%),
+      radial-gradient(50% 40% at 100% 0%, rgb(234 88 12 / .14), transparent 70%),
+      var(--porcelain);
+  }
+  .form-wrap {
+    padding: 2rem 2rem 2.25rem; border-radius: 1.75rem;
+    background: rgb(255 255 255 / .55);
+    border: 1px solid rgb(255 255 255 / .75);
+    -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 24px 48px -28px rgb(20 20 22 / .28);
+  }
+  .control input { background: rgb(255 255 255 / .8); }
+  .readout { background: rgb(255 255 255 / .58); border: 1px solid rgb(255 255 255 / .75); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
+  @media (max-width: 1023px) { .form-wrap { padding: 1.5rem; } }
+  @media (prefers-reduced-transparency: reduce) { .form-wrap, .readout { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
 </style>
 </head>
 <body>

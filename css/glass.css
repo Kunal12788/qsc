@@ -1,0 +1,172 @@
+/* ==========================================================================
+   SSR Bullion — glass layer (loaded last)
+   Frosted, translucent surfaces over a softly tinted backdrop. Glass only reads
+   as glass when there is colour behind it, so the page gets three slow-drifting
+   light fields (warm orange, peach, cool grey-blue) and every main surface
+   blurs what sits beneath it.
+   Falls back to solid surfaces when backdrop-filter is unsupported or the
+   person asks for reduced transparency.
+   ========================================================================== */
+
+:root {
+  --glass-bg: 255 255 255 / .58;          /* cards and panels       */
+  --glass-bg-strong: 255 255 255 / .74;   /* sidebar, menus, modals */
+  --glass-bg-soft: 255 255 255 / .42;     /* small controls         */
+  --glass-border: 255 255 255 / .72;      /* bright rim             */
+  --glass-blur: 18px;
+  --glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .65),
+    0 1px 2px rgb(20 20 22 / .04),
+    0 18px 40px -24px rgb(20 20 22 / .22);
+}
+
+/* ------------------------------------------------------------ Backdrop -- */
+body { background: rgb(241 241 243) !important; }
+body::before {
+  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 42% at 86% 8%, rgb(234 88 12 / .22), transparent 70%),
+    radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
+    radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%),
+    radial-gradient(30% 34% at 70% 96%, rgb(251 146 60 / .16), transparent 70%);
+  animation: glassDrift 38s ease-in-out infinite alternate;
+}
+@keyframes glassDrift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(-2%, 1.5%, 0) scale(1.04); }
+}
+/* Children of the wrapper must sit above the backdrop layer. */
+#main-wrapper, .shell-rail, .shell-drawer { isolation: isolate; }
+
+/* ------------------------------------------------------- Glass recipe -- */
+.shell-rail,
+.shell-drawer,
+.shell-top,
+.shell-tabs,
+.shell-search,
+.shell-icon-btn:not(.shell-icon-btn--rail),
+.sync-pill,
+.shell-role,
+.dash-card,
+.dash-stat,
+.dash-panel,
+.dash-btn:not(.dash-btn--primary):not(.dash-btn--block),
+.ui-btn:not(.ui-btn--primary),
+.stage-step:not([aria-current]),
+main .page-view .bg-surface-container-lowest.rounded-xl,
+main .page-view .bg-surface-container-lowest.rounded-2xl,
+#global-search-modal > div,
+.modal-backdrop > div,
+#workflowTimelineModal > div,
+#lab-auth-modal > div,
+#visual-custody-modal > div,
+#deliv-assay-dossier-modal > div,
+#modal-tag-print-options > div {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Cards and panels */
+.dash-card,
+.dash-stat,
+.dash-panel,
+main .page-view .bg-surface-container-lowest.rounded-xl,
+main .page-view .bg-surface-container-lowest.rounded-2xl {
+  background: rgb(var(--glass-bg)) !important;
+  border: 1px solid rgb(var(--glass-border)) !important;
+}
+
+/* Sidebar, drawer, menus and dialogs: a little more opaque for legibility */
+.shell-rail,
+.shell-drawer,
+#global-search-modal > div,
+.modal-backdrop > div,
+#workflowTimelineModal > div,
+#lab-auth-modal > div,
+#visual-custody-modal > div,
+#deliv-assay-dossier-modal > div,
+#modal-tag-print-options > div {
+  background: rgb(var(--glass-bg-strong)) !important;
+  border: 1px solid rgb(var(--glass-border)) !important;
+}
+
+/* Top bar and tab bar: a clear strip of glass */
+.shell-top { background: rgb(255 255 255 / .28) !important; border-bottom: 1px solid rgb(255 255 255 / .5); }
+.shell-tabs { background: rgb(var(--glass-bg-strong)) !important; border-top: 1px solid rgb(var(--glass-border)); }
+
+/* Small controls */
+.shell-search,
+.shell-icon-btn:not(.shell-icon-btn--rail),
+.sync-pill,
+.shell-role,
+.dash-btn:not(.dash-btn--primary):not(.dash-btn--block),
+.ui-btn:not(.ui-btn--primary),
+.stage-step:not([aria-current]) {
+  background: rgb(var(--glass-bg)) !important;
+  border: 1px solid rgb(var(--glass-border)) !important;
+}
+.shell-search:hover,
+.shell-icon-btn:not(.shell-icon-btn--rail):hover,
+.dash-btn:not(.dash-btn--primary):not(.dash-btn--block):hover,
+.ui-btn:not(.ui-btn--primary):hover { background: rgb(var(--glass-bg-strong)) !important; }
+
+/* Insets inside glass cards: frosted rather than solid grey */
+.dash-stop,
+.dash-metal > div,
+.dash-seg,
+.dash-search input,
+.dash-icon-btn,
+.dash-row-btn,
+.dash-table th,
+.dash-stat-icon { background: rgb(255 255 255 / .5) !important; }
+.dash-seg button[aria-selected="true"] { background: rgb(255 255 255 / .92) !important; }
+.dash-meter { background: rgb(20 20 22 / .07) !important; }
+.dash-bar-fill { background: rgb(20 20 22 / .09); }
+.dash-bar[data-on="true"] .dash-bar-fill { background: rgb(var(--gold)); }
+
+/* Active sidebar item: a brighter pane of glass */
+.nav-link[aria-current="page"] { background: rgb(255 255 255 / .85) !important; box-shadow: 0 6px 16px -10px rgb(20 20 22 / .25); }
+.nav-link:hover:not([aria-current="page"]) { background: rgb(255 255 255 / .5); }
+
+/* Dialog scrims: tinted, blurred */
+.modal-backdrop,
+#global-search-modal { background-color: rgb(241 241 243 / .35) !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+#lab-auth-modal, #workflowTimelineModal, #visual-custody-modal, #deliv-assay-dossier-modal { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+
+/* Toasts: smoked glass */
+.toast { background: rgb(20 20 22 / .82) !important; -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); }
+
+/* ------------------------------------------------------------ Fallbacks -- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dash-card, .dash-stat, .dash-panel, .shell-rail, .shell-drawer, .shell-tabs,
+  main .page-view .bg-surface-container-lowest.rounded-xl,
+  main .page-view .bg-surface-container-lowest.rounded-2xl { background: rgb(255 255 255) !important; }
+  .shell-top { background: rgb(241 241 243 / .96) !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .dash-card, .dash-stat, .dash-panel, .shell-rail, .shell-drawer, .shell-tabs, .shell-search,
+  .shell-icon-btn, .sync-pill, .shell-role, .dash-btn, .ui-btn, .stage-step,
+  main .page-view .bg-surface-container-lowest.rounded-xl,
+  main .page-view .bg-surface-container-lowest.rounded-2xl {
+    background: rgb(255 255 255) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .shell-top { background: rgb(241 241 243) !important; }
+  body::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+@media print { body::before { display: none; } }
+
+/* ---------------------------------------------- Fields inside glass cards -- */
+/* Grey insets would vanish into frosted cards: give them a bright frosted fill and a fine outline. */
+main .page-view :is(.bg-surface-container-low, .bg-surface-container, .bg-slate-50, .bg-slate-100) {
+  background-color: rgb(255 255 255 / .6) !important;
+}
+main .page-view :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(.excel-cell-input):not(.bg-transparent), select:not(.bg-transparent), textarea:not(.bg-transparent)) {
+  background-color: rgb(255 255 255 / .78) !important;
+  box-shadow: inset 0 0 0 1px rgb(20 20 22 / .1);
+}
+main .page-view :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgb(var(--gold) / .22), inset 0 0 0 1px rgb(var(--gold)) !important; }
+@media (prefers-reduced-transparency: reduce) {
+  main .page-view :is(.bg-surface-container-low, .bg-surface-container, .bg-slate-50, .bg-slate-100) { background-color: rgb(var(--m-surface-container-low)) !important; }
+}
