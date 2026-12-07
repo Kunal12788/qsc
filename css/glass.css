@@ -212,3 +212,8 @@ main#main-content.pt-16 { padding-top: calc(var(--shell-top) + var(--shell-gap) 
 }
 body.sign-in-mode #main-wrapper::before { display: none; }
 @media print { #main-wrapper::before { display: none; } }
+
+/* ---------------------------------------------------- Hidden page scrollbar -- */
+/* The page still scrolls (wheel, trackpad, touch, keyboard); only the bar is hidden. */
+html { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; }
