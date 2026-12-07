@@ -176,6 +176,52 @@
     }
   };
 
+  // Sign-in sessions live only in this page's memory. Nothing about who is signed in is
+  // written to the device, so a refresh, a new tab or closing the browser signs the user out.
+  // The one exception is a single hand-off when the sign-in page opens the app: the session
+  // is parked in sessionStorage for a few seconds, read once by the app page, then deleted.
+  const AUTH_HANDOFF_KEY = 'ssr_auth_handoff';
+  const AUTH_HANDOFF_MAX_AGE_MS = 30000;
+  const memoryAuthStore = {};
+  const memoryAuthStorage = {
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(memoryAuthStore, k) ? memoryAuthStore[k] : null),
+    setItem: (k, v) => { memoryAuthStore[k] = String(v); },
+    removeItem: (k) => { delete memoryAuthStore[k]; }
+  };
+  function sessionStore() {
+    try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch (e) { return null; }
+  }
+  (function claimAuthHandoff() {
+    const ss = sessionStore();
+    if (!ss) return;
+    let raw = null;
+    try { raw = ss.getItem(AUTH_HANDOFF_KEY); ss.removeItem(AUTH_HANDOFF_KEY); } catch (e) { return; }
+    if (!raw) return;
+    try {
+      const h = JSON.parse(raw);
+      if (h && h.items && typeof h.t === 'number' && Date.now() - h.t >= 0 && Date.now() - h.t < AUTH_HANDOFF_MAX_AGE_MS) {
+        Object.keys(h.items).forEach((k) => { memoryAuthStore[k] = String(h.items[k]); });
+      }
+    } catch (e) {}
+  })();
+  // Called by the sign-in page right before it opens the app.
+  function handOffSession() {
+    const ss = sessionStore();
+    if (!ss || !Object.keys(memoryAuthStore).length) return false;
+    try { ss.setItem(AUTH_HANDOFF_KEY, JSON.stringify({ t: Date.now(), items: memoryAuthStore })); return true; } catch (e) { return false; }
+  }
+  // Remove sign-in data that older versions of the app kept on the device.
+  (function purgeStoredSignIn() {
+    ['ssr_authenticated', 'ssr_active_user', 'supabase_active_role'].forEach((k) => storage.remove(k));
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach((k) => {
+          if (/^sb-.*-auth-token(-code-verifier)?$/.test(k)) localStorage.removeItem(k);
+        });
+      }
+    } catch (e) {}
+  })();
+
   // Strictly enforce security: proactively purge any plain-text Supabase credentials from browser localStorage
   storage.remove('supabase_url');
   storage.remove('supabase_anon_key');
@@ -198,10 +244,7 @@
       delivery: false,
       deliveryAssay: false
     },
-    currentRole: (function () {
-      const saved = storage.get('supabase_active_role', 'SUPER ADMIN');
-      return LAB_ROLES.includes(saved) ? saved : 'SUPER ADMIN';
-    })(),
+    currentRole: 'SUPER ADMIN',
     syncStats: {
       syncedBatches: 0,
       syncedCustomers: 0,
@@ -300,6 +343,7 @@
       state.client = createClientFn(state.url.trim(), state.anonKey.trim(), {
         auth: {
           persistSession: true,
+          storage: memoryAuthStorage,
           autoRefreshToken: true,
           detectSessionInUrl: true
         }
@@ -350,8 +394,6 @@
     } else if (event === 'SIGNED_OUT') {
       state.currentUser = null;
       state.accessToken = null;
-      storage.remove('ssr_authenticated');
-      storage.remove('ssr_active_user');
       notifyListeners('auth_change', { event, user: null, session: null });
     }
   }
@@ -377,9 +419,6 @@
     };
     state.currentRole = role;
 
-    storage.set('ssr_authenticated', 'true');
-    storage.set('ssr_active_user', user.email || 'operator');
-    storage.set('supabase_active_role', role);
 
     updateUIElements();
   }
@@ -648,8 +687,8 @@
 
     state.currentUser = null;
     state.accessToken = null;
-    storage.remove('ssr_authenticated');
-    storage.remove('ssr_active_user');
+    Object.keys(memoryAuthStore).forEach((k) => { delete memoryAuthStore[k]; });
+    try { const ss = sessionStore(); if (ss) ss.removeItem(AUTH_HANDOFF_KEY); } catch (e) {}
     try {
       if (typeof localStorage !== 'undefined') {
         Object.keys(localStorage).forEach(k => {
@@ -1682,6 +1721,7 @@
     signUp,
     signOut,
     getSession,
+    handOffSession,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,
     getCurrentRole: () => state.currentRole,

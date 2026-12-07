@@ -16579,9 +16579,8 @@
       }
     }
 
+    if (pwdInput) pwdInput.value = '';
     setTimeout(() => {
-      localStorage.setItem('ssr_authenticated', 'true');
-      localStorage.setItem('ssr_active_user', uid);
       if (btnText) btnText.textContent = 'ACCESS GRANTED • OPENING WORKSPACE';
       if (btnIcon) {
         btnIcon.classList.remove('animate-spin');
@@ -16607,8 +16606,12 @@
     }, 600);
   }
 
-  function signOut() {
-    localStorage.removeItem('ssr_authenticated');
+  async function signOut() {
+    try {
+      if (window.LabSupabase && typeof window.LabSupabase.signOut === 'function') {
+        await window.LabSupabase.signOut();
+      }
+    } catch (_) {}
     showToast('Logged out of laboratory session.', 'info');
     window.location.href = 'signin.html';
   }

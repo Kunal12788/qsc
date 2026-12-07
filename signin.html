@@ -260,8 +260,8 @@
   .field.bad .err { display: block; }
 
   .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .25rem 0 1.5rem; font-size: .875rem; }
-  .check { display: inline-flex; align-items: center; gap: .5rem; color: var(--steel); cursor: pointer; }
-  .check input { width: 1.0625rem; height: 1.0625rem; accent-color: var(--gold); }
+  .check { color: var(--steel); font-size: .8125rem; line-height: 1.35; }
+  .row .link { white-space: nowrap; }
   .link { border: 0; background: none; padding: 0; color: var(--gold-ink); font-weight: 550; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(var(--gold-rgb) / .4); text-underline-offset: 3px; }
   .link:hover { text-decoration-color: currentColor; }
 
@@ -568,11 +568,11 @@
         <h1 data-reveal>Sign in</h1>
         <p class="sub" data-reveal>Use your staff ID or email and the password your lab superintendent gave you.</p>
 
-        <form id="f" novalidate>
+        <form id="f" novalidate autocomplete="off">
           <div class="field" id="g-user" data-reveal>
             <label for="user">Staff ID or email</label>
             <div class="control">
-              <input id="user" type="text" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@ssrbullion.in" required aria-describedby="e-user">
+              <input id="user" name="ssr-staff-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@ssrbullion.in" required aria-describedby="e-user">
             </div>
             <div class="err" id="e-user">Enter your staff ID or email.</div>
           </div>
@@ -580,14 +580,14 @@
           <div class="field" id="g-pass" data-reveal>
             <label for="pass">Password</label>
             <div class="control">
-              <input id="pass" type="password" autocomplete="current-password" placeholder="Your password" required aria-describedby="e-pass">
+              <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Your password" required aria-describedby="e-pass">
               <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
             <div class="err" id="e-pass">Enter your password.</div>
           </div>
 
           <div class="row" data-reveal>
-            <label class="check"><input type="checkbox" id="rem"> Keep me signed in</label>
+            <span class="check">Refreshing the page signs you out.</span>
             <button type="button" class="link" id="forgot">Forgot password?</button>
           </div>
 
@@ -604,7 +604,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js"></script>
+<script src="js/supabase-client.js?v=3.2"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -654,6 +654,7 @@
     try {
       if (window.LabSupabase) {
         var res = await window.LabSupabase.signIn(u, p);
+        user.value = ''; pass.value = ''; p = '';
         sb.disabled=false; sb.classList.remove('loading'); sbt.textContent='Sign in';
         var roleTitle = (res.user && res.user.role) ? res.user.role : 'Staff';
         say('ok', 'Signed in as ' + roleTitle + '. Opening your workspace.');
@@ -666,6 +667,8 @@
           } else if (res.user && res.user.role === 'PAYMENT') {
             dest = 'index.html#/bill-generation';
           }
+          // Pass the session to the app page once; nothing is saved on the device.
+          if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
           go(dest);
         }, 1400);
         return;
@@ -682,10 +685,6 @@
       say('ok','Signed in. Opening your workspace.');
       if(bench()) bench().success();
       document.dispatchEvent(new CustomEvent('ssr:hallmarked'));
-      try {
-        localStorage.setItem('ssr_authenticated', 'true');
-        localStorage.setItem('ssr_active_user', u);
-      } catch(e) {}
       setTimeout(function(){ go('index.html#/dashboard'); }, 1400);
     },900);
   });

@@ -321,7 +321,11 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   });
   assert.strictEqual(signupRes.success, true, 'FAIL: Sign up should succeed');
   assert.strictEqual(LabSupabase.getCurrentRole(), 'ASSAY CENTER RECEIVE', 'FAIL: Role should be ASSAY CENTER RECEIVE');
-  assert.strictEqual(localStorage.getItem('ssr_authenticated'), 'true', 'FAIL: ssr_authenticated flag missing');
+  // Sign-in lives only in memory: nothing about the session is written to the device
+  assert.strictEqual(localStorage.getItem('ssr_authenticated'), null, 'FAIL: sign-in flag must not be saved on the device');
+  assert.strictEqual(localStorage.getItem('ssr_active_user'), null, 'FAIL: signed-in user must not be saved on the device');
+  assert.strictEqual(localStorage.getItem('supabase_active_role'), null, 'FAIL: role must not be saved on the device');
+  assert.strictEqual(typeof LabSupabase.handOffSession, 'function', 'FAIL: handOffSession must exist for the sign-in hand-off');
   console.log('  ✓ Supabase staff registration and role assignment verified (ASSAY CENTER RECEIVE).');
 
   // 3. A role comes only from the signed-in account: there is no way to switch it in the browser
@@ -403,7 +407,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   // 7. Sign Out
   await LabSupabase.signOut();
   assert.strictEqual(LabSupabase.getCurrentUser(), null, 'FAIL: Current user should be cleared on sign out');
-  assert.strictEqual(localStorage.getItem('ssr_authenticated'), null, 'FAIL: Auth token should be cleared');
+  assert.strictEqual(localStorage.getItem('ssr_authenticated'), null, 'FAIL: No sign-in flag may remain on the device');
   console.log('  ✓ Supabase Sign-Out tears down session and clears local tokens.');
 
   // 5. Sign In with password
