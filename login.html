@@ -17,7 +17,7 @@
     --porcelain: #f1f1f3;
     --paper: #ffffff;
     --navy: #141416;      /* ink */
-    --steel: #565860;
+    --steel: #484A52;
     --hairline: #e9e9ec;
     --gold: #ea580c;      /* accent (orange) */
     --gold-ink: #b84008;
@@ -33,7 +33,7 @@
     background-color: var(--porcelain);
     background-image:
       radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
-      radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%);
+      radial-gradient(farthest-corner at 86% 8%, rgb(234 88 12 / .16), rgb(234 88 12 / .11) 50%, rgb(234 88 12 / .08) 100%);
     background-attachment: fixed;
     color: var(--navy);
     -webkit-font-smoothing: antialiased;
@@ -46,7 +46,7 @@
      stays smooth and cheap. */
   body::after {
     content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
-    background: radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .22), rgb(234 88 12 / .1) 40%, rgb(234 88 12 / .03) 62%, transparent 74%);
+    background: radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .2), rgb(234 88 12 / .1) 45%, transparent 80%);
     transform-origin: 86% 8%;
     animation: glowBreathe 12s ease-in-out infinite;
     will-change: transform, opacity;

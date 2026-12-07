@@ -14,7 +14,7 @@
   --card: 255 255 255;            /* cards             #FFFFFF */
   --card-2: 247 247 248;          /* inset / fields    #F7F7F8 */
   --ink: 20 20 22;                /* primary text      #141416 */
-  --ink-2: 86 88 96;              /* secondary text    #565860 */
+  --ink-2: 72 74 82;              /* secondary text    #484A52 */
   --ink-3: 104 106 114;           /* tertiary text     #686A72 (AA on white and canvas) */
   --line: 233 233 236;            /* hairlines         #E9E9EC */
   --line-strong: 214 215 220;     /*                   #D6D7DC */
@@ -30,7 +30,7 @@
   --rail: 255 255 255;
   --rail-2: 244 244 246;
   --rail-ink: 20 20 22;
-  --rail-ink-2: 86 88 96;
+  --rail-ink-2: 72 74 82;
   --rail-line: 236 236 239;
 
   /* ---- Material (Stitch) tokens used across existing markup ---- */
@@ -43,7 +43,7 @@
   --m-surface-container-high: 232 232 235;
   --m-surface-container-highest: 224 224 228;
   --m-on-surface: 20 20 22;
-  --m-on-surface-variant: 86 88 96;
+  --m-on-surface-variant: 72 74 82;
   --m-inverse-surface: 20 20 22;
   --m-inverse-on-surface: 244 244 246;
   --m-outline: 104 106 114;
