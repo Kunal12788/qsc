@@ -70,7 +70,7 @@ module.exports = {
     extend: {
       screens: { '3xl': '1920px', '4xl': '2560px' },
       borderRadius: {
-        DEFAULT: '0.375rem', sm: '0.25rem', md: '0.5rem', lg: '0.625rem', xl: '0.75rem', '2xl': '1rem', full: '9999px'
+        DEFAULT: '0.5rem', sm: '0.375rem', md: '0.625rem', lg: '0.875rem', xl: '1.125rem', '2xl': '1.5rem', '3xl': '2rem', full: '9999px'
       },
       spacing: {
         margin: '1rem', 'margin-tablet': '1.5rem', 'margin-desktop': '2rem',

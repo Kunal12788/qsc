@@ -167,7 +167,7 @@ export function mountMarkingBench(container, opts = {}) {
   // ---------------------------------------------------------------- Laser head
   const contactLocal = new Vector3(0, 0, R + 0.004);           // front of the band, mid height (ring space)
   const head = new Group();
-  const steel = new MeshStandardMaterial({ color: 0x2a3442, metalness: 0.7, roughness: 0.35 });
+  const steel = new MeshStandardMaterial({ color: 0x2b2b30, metalness: 0.7, roughness: 0.35 });
   const body = new Mesh(new CylinderGeometry(0.17, 0.17, 0.62, 48), steel);
   const nozzle = new Mesh(new CylinderGeometry(0.07, 0.11, 0.16, 32), new MeshStandardMaterial({ color: 0x111820, metalness: 0.8, roughness: 0.25 }));
   nozzle.position.y = -0.38;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in · SSR Bullion</title>
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-<meta name="theme-color" content="#f3f5f8">
+<meta name="theme-color" content="#f1f1f3">
 <meta name="color-scheme" content="light">
 <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -14,13 +14,13 @@
 <style>
   /* The sign-in page is light only: a porcelain marking bench. */
   :root {
-    --porcelain: #f3f5f8;
+    --porcelain: #f1f1f3;
     --paper: #ffffff;
-    --navy: #0e1c2f;
-    --steel: #5f6b80;
-    --hairline: #dde3ec;
-    --gold: #b8892b;
-    --gold-ink: #7a5812;
+    --navy: #141416;      /* ink */
+    --steel: #565860;
+    --hairline: #e9e9ec;
+    --gold: #ea580c;      /* accent (orange) */
+    --gold-ink: #b84008;
     --laser: #e0362c;
     --ok: #1f7a55;
     color-scheme: light;
@@ -61,30 +61,30 @@
   .field label .hint { font-weight: 450; color: var(--steel); }
   .control { position: relative; }
   .control input {
-    width: 100%; height: 3.125rem; padding: 0 1rem;
-    border: 1px solid #c9d2df; border-radius: .75rem;
+    width: 100%; height: 3.25rem; padding: 0 1.125rem;
+    border: 1px solid transparent; border-radius: .875rem;
     background: var(--paper);
     font-size: 1rem;
     transition: border-color .2s, box-shadow .2s;
   }
-  .control input::placeholder { color: #8792a6; }
-  .control input:hover { border-color: #94a0b4; }
-  .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(184 137 43 / .2); }
+  .control input::placeholder { color: #8a8b93; }
+  .control input:hover { border-color: #d6d7dc; }
+  .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(234 88 12 / .2); }
   .control input#pass { padding-right: 4.5rem; }
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
     height: 2.375rem; padding: 0 .75rem; border: 0; border-radius: .5rem; background: transparent;
     font-size: .8125rem; font-weight: 550; color: var(--steel); cursor: pointer;
   }
-  .toggle:hover { background: rgb(14 28 47 / .06); color: var(--navy); }
+  .toggle:hover { background: rgb(20 20 22 / .06); color: var(--navy); }
   .err { display: none; margin-top: .4375rem; font-size: .8125rem; color: #b4232f; }
   .field.bad input { border-color: #b4232f; box-shadow: 0 0 0 3px rgb(180 35 47 / .12); }
   .field.bad .err { display: block; }
 
   .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .25rem 0 1.5rem; font-size: .875rem; }
   .check { display: inline-flex; align-items: center; gap: .5rem; color: var(--steel); cursor: pointer; }
-  .check input { width: 1.0625rem; height: 1.0625rem; accent-color: var(--navy); }
-  .link { border: 0; background: none; padding: 0; color: var(--gold-ink); font-weight: 550; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(184 137 43 / .4); text-underline-offset: 3px; }
+  .check input { width: 1.0625rem; height: 1.0625rem; accent-color: var(--gold); }
+  .link { border: 0; background: none; padding: 0; color: var(--gold-ink); font-weight: 550; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(234 88 12 / .4); text-underline-offset: 3px; }
   .link:hover { text-decoration-color: currentColor; }
 
   .alert { display: none; margin-bottom: 1rem; padding: .75rem .875rem; border-radius: .75rem; font-size: .875rem; line-height: 1.45; background: var(--paper); }
@@ -94,18 +94,14 @@
   .alert.info { color: var(--steel); box-shadow: inset 3px 0 0 var(--gold), 0 0 0 1px var(--hairline); }
 
   .submit {
-    position: relative; width: 100%; height: 3.25rem; border: 0; border-radius: .75rem; cursor: pointer;
+    position: relative; width: 100%; height: 3.25rem; border: 0; border-radius: 999px; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; gap: .625rem;
     background: var(--navy); color: #fff;
     font-size: 1rem; font-weight: 600; letter-spacing: -.01em;
-    box-shadow: 0 12px 24px -14px rgb(14 28 47 / .7);
+    box-shadow: 0 12px 24px -14px rgb(20 20 22 / .7);
     transition: transform .12s, box-shadow .2s;
   }
-  .submit::after { /* the gold line of a hallmark punch */
-    content: ""; position: absolute; left: 1.25rem; right: 1.25rem; bottom: .55rem; height: 1px;
-    background: linear-gradient(90deg, transparent, rgb(226 182 90 / .7), transparent);
-  }
-  .submit:hover { box-shadow: 0 16px 30px -14px rgb(14 28 47 / .8), 0 0 0 1px rgb(184 137 43 / .55); }
+  .submit:hover { box-shadow: 0 16px 30px -14px rgb(20 20 22 / .85); }
   .submit:active { transform: scale(.985); }
   .submit:disabled { cursor: progress; opacity: .88; }
   .spinner { display: none; width: 1.125rem; height: 1.125rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
@@ -121,7 +117,7 @@
     padding: clamp(1.5rem, 4vw, 3.5rem);
     background:
       radial-gradient(60% 55% at 55% 58%, #ffffff 0%, rgb(255 255 255 / 0) 70%),
-      linear-gradient(180deg, #eef1f6 0%, #f3f5f8 100%);
+      linear-gradient(180deg, #ececef 0%, #f1f1f3 100%);
     border-left: 1px solid var(--hairline);
   }
   .bench-copy { position: relative; z-index: 2; max-width: 34rem; }
@@ -139,29 +135,29 @@
     width: min(100%, 44rem);
     background: rgb(255 255 255 / .86);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--hairline); border-radius: 1.125rem;
-    box-shadow: 0 1px 2px rgb(14 28 47 / .04), 0 24px 48px -28px rgb(14 28 47 / .35);
+    border: 0; border-radius: 1.5rem;
+    box-shadow: 0 1px 2px rgb(20 20 22 / .04), 0 24px 48px -28px rgb(20 20 22 / .3);
   }
   .part { display: flex; flex-direction: column; gap: .5rem; padding: 1rem 1.25rem; min-width: 0; }
   .part + .part { border-left: 1px solid var(--hairline); }
   .part-head { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; font-weight: 550; color: var(--steel); white-space: nowrap; }
-  .state { width: .5rem; height: .5rem; border-radius: 50%; background: #c9d2df; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
+  .state { width: .5rem; height: .5rem; border-radius: 50%; background: #d6d7dc; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
   .part[data-state="marking"] .state { background: var(--laser); box-shadow: 0 0 0 4px rgb(224 54 44 / .18); }
-  .part[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(184 137 43 / .18); }
+  .part[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(234 88 12 / .18); }
   .part-value { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
   .part-value svg { width: 1.875rem; height: 1.875rem; }
   .part[data-state="pending"] .part-value { opacity: .35; }
   .huid { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3125rem; max-width: 17rem; }
   .huid span {
     display: grid; place-items: center; height: 2.25rem; border-radius: .5rem;
-    border: 1px dashed #c9d2df; background: var(--paper);
+    border: 1px dashed #d6d7dc; background: #f7f7f8;
     font: 600 1.0625rem/1 'Geist Mono', ui-monospace, monospace; color: var(--navy);
     transition: border-color .25s, background-color .25s, transform .25s;
   }
   .huid span[data-s="marking"] { border-style: solid; border-color: var(--laser); background: #fff6f5; }
-  .huid span[data-s="done"] { border-style: solid; border-color: rgb(184 137 43 / .55); background: #fdf8ec; }
+  .huid span[data-s="done"] { border-style: solid; border-color: rgb(234 88 12 / .5); background: #ffede0; }
   .huid-help { font-size: .75rem; color: var(--steel); }
-  .readout[data-complete="true"] { border-color: rgb(184 137 43 / .6); box-shadow: 0 0 0 4px rgb(184 137 43 / .12), 0 24px 48px -28px rgb(14 28 47 / .35); }
+  .readout[data-complete="true"] { box-shadow: 0 0 0 2px rgb(234 88 12 / .55), 0 24px 48px -28px rgb(20 20 22 / .3); }
 
   /* ---------------------------------------------------------------- responsive */
   @media (max-width: 1023px) {
