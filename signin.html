@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="js/guard.js?v=1.0"></script>
+<script src="js/net-status.js?v=1.1" defer></script>
 <script>try { if (localStorage.getItem('ssr_accent') === 'green') document.documentElement.setAttribute('data-accent', 'green'); } catch (_) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in · SSR Bullion</title>
@@ -706,13 +707,6 @@
     }
   } catch (e) {}
 
-  // Connection: say so straight away, and clear the message when it comes back.
-  function offlineMsg(){ say('error', 'No internet connection. You can sign in once you are back online.'); }
-  window.addEventListener('offline', offlineMsg);
-  window.addEventListener('online', function(){
-    if (al.classList.contains('error') && /internet/.test(al.textContent)) say('ok', 'Back online. You can sign in now.');
-  });
-  if (navigator.onLine === false) offlineMsg();
 })();
 </script>
 

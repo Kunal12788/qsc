@@ -437,24 +437,6 @@ main#main-content > div { max-width: var(--page-max); margin-inline: auto; }
 html:not(.icons-ready) .material-symbols-outlined { color: transparent !important; }
 
 /* ------------------------------------------------------------------ */
-/* Connection banner                                                   */
-/* ------------------------------------------------------------------ */
-.net-status {
-  position: fixed; z-index: 90; left: 50%; top: 5.75rem; transform: translateX(-50%);
-  display: flex; align-items: center; gap: .625rem;
-  width: max-content; max-width: calc(100vw - 2rem);
-  padding: .625rem 1rem .625rem .875rem; border-radius: 1rem;
-  font-size: .875rem; line-height: 1.4; color: #fff;
-  box-shadow: 0 14px 32px -14px rgb(15 23 42 / .55);
-  animation: netIn .25s ease-out;
-}
-.net-status[hidden] { display: none; }
-.net-status .material-symbols-outlined { font-size: 1.25rem; flex: none; }
-.net-status--offline { background: rgb(var(--bad)); }
-.net-status--online { background: rgb(var(--ok)); }
-@keyframes netIn { from { opacity: 0; transform: translate(-50%, -.5rem); } to { opacity: 1; transform: translate(-50%, 0); } }
-
-/* ------------------------------------------------------------------ */
 /* Inactivity sign-out dialog                                          */
 /* ------------------------------------------------------------------ */
 .idle-backdrop {

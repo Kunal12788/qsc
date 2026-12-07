@@ -1,8 +1,5 @@
-/* Session watch
-   1. Connection: shows a banner the moment the device goes offline, and when it comes back
-      reloads the latest data so work carries on.
-   2. Inactivity: after 4 minutes without use, a dialog counts down the last minute;
-      at 5 minutes the user is signed out. */
+/* Session watch: after 4 minutes without use, a dialog counts down the last minute;
+   at 5 minutes the user is signed out. (The connection popup lives in net-status.js.) */
 (function () {
   'use strict';
   if (window.__ssrSessionWatch) return;
@@ -10,7 +7,6 @@
 
   var IDLE_LIMIT_MS = 5 * 60 * 1000;   // sign out after 5 minutes without use
   var WARN_AT_MS = 4 * 60 * 1000;      // start the countdown at 4 minutes
-  var BACK_ONLINE_MS = 3500;           // how long "Back online" stays up
 
   function el(tag, attrs, html) {
     var n = document.createElement(tag);
@@ -18,40 +14,6 @@
     if (html != null) n.innerHTML = html;
     return n;
   }
-
-  // ---------------------------------------------------------------- connection
-  var net = el('div', { id: 'net-status', 'class': 'net-status', role: 'status', 'aria-live': 'assertive', hidden: '' });
-  var netTimer = null;
-
-  function showOffline() {
-    clearTimeout(netTimer);
-    net.className = 'net-status net-status--offline';
-    net.innerHTML =
-      '<span class="material-symbols-outlined" aria-hidden="true">wifi_off</span>' +
-      '<span><strong>No internet connection.</strong> Changes can\'t be saved until you\'re back online. ' +
-      'Keep this page open; it will reconnect by itself.</span>';
-    net.hidden = false;
-    document.body.classList.add('is-offline');
-  }
-
-  function showOnline() {
-    clearTimeout(netTimer);
-    net.className = 'net-status net-status--online';
-    net.innerHTML =
-      '<span class="material-symbols-outlined" aria-hidden="true">wifi</span>' +
-      '<span><strong>Back online.</strong> Loading the latest data.</span>';
-    net.hidden = false;
-    document.body.classList.remove('is-offline');
-    try {
-      if (typeof window.ssrResync === 'function') {
-        Promise.resolve(window.ssrResync()).catch(function () {});
-      }
-    } catch (e) { /* the next sync will catch up */ }
-    netTimer = setTimeout(function () { net.hidden = true; }, BACK_ONLINE_MS);
-  }
-
-  window.addEventListener('offline', showOffline);
-  window.addEventListener('online', showOnline);
 
   // ---------------------------------------------------------------- inactivity
   var lastActive = Date.now();
@@ -139,7 +101,6 @@
   }
 
   function start() {
-    document.body.appendChild(net);
     document.body.appendChild(dlg);
     document.getElementById('idle-stay').addEventListener('click', closeWarning);
     document.getElementById('idle-out').addEventListener('click', signOutForInactivity);
@@ -155,7 +116,6 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
     setInterval(tick, 1000);
 
-    if (navigator.onLine === false) showOffline();
   }
 
   // Exposed for testing.
