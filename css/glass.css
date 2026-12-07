@@ -171,3 +171,44 @@ main .page-view :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgb(v
 @media (prefers-reduced-transparency: reduce) {
   main .page-view :is(.bg-surface-container-low, .bg-surface-container, .bg-slate-50, .bg-slate-100) { background-color: rgb(var(--m-surface-container-low)) !important; }
 }
+
+/* ------------------------------------------------------ Floating top bar -- */
+/* The top bar floats like the sidebar: same gap from the window edges and from
+   the sidebar, same rounded glass, top edges aligned. */
+#app-header.shell-top {
+  top: var(--shell-gap);
+  left: var(--shell-gap);
+  right: var(--shell-gap);
+  height: var(--shell-top);
+  padding: 0 .625rem 0 .75rem;
+  border-radius: var(--radius-card);
+  background: rgb(var(--glass-bg)) !important;
+  border: 1px solid rgb(var(--glass-border)) !important;
+  border-bottom: 1px solid rgb(var(--glass-border)) !important;
+  box-shadow: var(--glass-shadow);
+}
+@media (min-width: 1024px) {
+  #app-header.shell-top { left: calc(var(--shell-rail) + var(--shell-gap) * 2); padding: 0 .75rem 0 1rem; }
+  body.sidebar-collapsed #app-header.shell-top { left: calc(var(--shell-rail-collapsed) + var(--shell-gap) * 2) !important; }
+}
+/* Controls inside the floating bar sit on its glass, so they need less chrome. */
+#app-header .shell-search,
+#app-header .shell-icon-btn,
+#app-header .sync-pill,
+#app-header .shell-role { box-shadow: none; }
+#app-header .shell-icon-btn,
+#app-header .sync-pill,
+#app-header .shell-role,
+#app-header .shell-search { height: 2.75rem; }
+/* Content starts below the floating bar. */
+main#main-content.pt-16 { padding-top: calc(var(--shell-top) + var(--shell-gap) * 2 + .5rem) !important; }
+/* Scrolled content fades out under the floating bar instead of showing in the gap above it. */
+#main-wrapper::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; z-index: 39; pointer-events: none;
+  height: calc(var(--shell-top) + var(--shell-gap) * 2);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+body.sign-in-mode #main-wrapper::before { display: none; }
+@media print { #main-wrapper::before { display: none; } }
