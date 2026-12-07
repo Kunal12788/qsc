@@ -203,6 +203,16 @@
   .readout { background: rgb(255 255 255 / .58); border: 1px solid rgb(255 255 255 / .75); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
   @media (max-width: 1023px) { .form-wrap { padding: 1.5rem; } }
   @media (prefers-reduced-transparency: reduce) { .form-wrap, .readout { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  /* ----------------------------------------------------------- neumorphic controls */
+  .control input { background: rgb(245 243 242) !important; border-color: transparent !important; box-shadow: inset 3px 3px 7px rgb(160 144 132 / .36), inset -3px -3px 7px rgb(255 255 255 / .92); }
+  .control input:focus { box-shadow: inset 3px 3px 7px rgb(160 144 132 / .36), inset -3px -3px 7px rgb(255 255 255 / .92), 0 0 0 3px rgb(234 88 12 / .3); }
+  .toggle { background: rgb(245 243 242); box-shadow: 3px 3px 7px rgb(160 144 132 / .32), -3px -3px 7px rgb(255 255 255 / .95); }
+  .toggle:active { box-shadow: inset 2px 2px 5px rgb(160 144 132 / .32), inset -2px -2px 5px rgb(255 255 255 / .9); }
+  .submit { box-shadow: 6px 6px 14px rgb(20 20 22 / .35), -5px -5px 12px rgb(255 255 255 / .9); }
+  .submit:hover { box-shadow: 8px 8px 18px rgb(20 20 22 / .4), -6px -6px 14px rgb(255 255 255 / .95); }
+  .submit:active { transform: none; box-shadow: inset 3px 3px 8px rgb(0 0 0 / .45), inset -2px -2px 6px rgb(255 255 255 / .08); }
+  .huid span { background: rgb(245 243 242); border-color: transparent; box-shadow: inset 2px 2px 5px rgb(160 144 132 / .32), inset -2px -2px 5px rgb(255 255 255 / .9); }
+  .huid span[data-s="done"] { background: rgb(255 237 224); box-shadow: 3px 3px 7px rgb(184 64 8 / .25), -3px -3px 7px rgb(255 255 255 / .95); }
 </style>
 </head>
 <body>
