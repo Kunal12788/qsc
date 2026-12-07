@@ -16,7 +16,7 @@
     "test:supabase": "node test_supabase_integration.js",
     "test:tag-printing": "node test_tag_printing.js",
     "test:custody": "node test_visual_custody_chain.js",
-    "build:3d": "esbuild js/src/ingot-scene.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=js/vendor/ingot-scene.min.js",
+    "build:3d": "esbuild js/src/ingot-scene.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=js/vendor/ingot-scene.min.js && esbuild js/src/marking-scene.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=js/vendor/marking-scene.min.js",
     "build:assets": "npm run build:palette && npm run vendor && npm run build:3d && npm run build:css"
   },
   "dependencies": {
