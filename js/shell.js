@@ -183,7 +183,7 @@
       b.addEventListener('click', () => { if (b.dataset.go !== route && window.navigateTo) window.navigateTo(b.dataset.go); });
     });
     const cur = host.querySelector('[aria-current]');
-    if (cur && host.scrollWidth - host.clientWidth > 8) host.scrollLeft = cur.offsetLeft - 16; else host.scrollLeft = 0;
+    if (cur && host.scrollWidth > host.clientWidth) host.scrollLeft = cur.offsetLeft - 16;
   }
 
   /* --------------------------------------------------------- Lifecycle -- */
