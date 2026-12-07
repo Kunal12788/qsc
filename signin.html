@@ -697,6 +697,22 @@
   document.getElementById('forgot').addEventListener('click',function(){
     say('info','Ask your lab superintendent to reset your password from Settings.');
   });
+
+  // Why the user landed here: signed out after 5 minutes without use.
+  try {
+    if (sessionStorage.getItem('ssr_signout_reason') === 'idle') {
+      sessionStorage.removeItem('ssr_signout_reason');
+      say('info', 'You were signed out because the app was not used for 5 minutes. Sign in again to continue.');
+    }
+  } catch (e) {}
+
+  // Connection: say so straight away, and clear the message when it comes back.
+  function offlineMsg(){ say('error', 'No internet connection. You can sign in once you are back online.'); }
+  window.addEventListener('offline', offlineMsg);
+  window.addEventListener('online', function(){
+    if (al.classList.contains('error') && /internet/.test(al.textContent)) say('ok', 'Back online. You can sign in now.');
+  });
+  if (navigator.onLine === false) offlineMsg();
 })();
 </script>
 

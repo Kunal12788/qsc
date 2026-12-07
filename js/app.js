@@ -12496,6 +12496,8 @@
         if (typeof renderAdminWorkflowMonitor === 'function') {
           renderAdminWorkflowMonitor();
         }
+        // Lets the connection banner reload data when the device comes back online.
+        window.ssrResync = () => hydrateAppStateFromBackend({ userId: sessionUserId });
         if (typeof hydrateAppStateFromBackend === 'function') {
           await hydrateAppStateFromBackend({ userId: sessionUserId });
         }

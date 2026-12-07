@@ -653,6 +653,13 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   console.log('  ✓ Supabase JavaScript SDK bundled, Staff Auth Modal & Workstation Banners preserved.');
 
   // 6. Signin.html & Login.html integration
+  // Every inline script on the pages must parse, or the page stops working
+  for (const [name, html] of [['index.html', indexHtml], ['signin.html', signinHtml], ['login.html', fs.readFileSync('./login.html', 'utf8')]]) {
+    const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; let m;
+    while ((m = re.exec(html))) { assert.doesNotThrow(() => new Function(m[1]), `FAIL: inline script in ${name} has a syntax error`); }
+  }
+  assert.strictEqual(indexHtml.includes('js/session-watch.js'), true, 'FAIL: session-watch.js (offline banner, idle sign-out) missing in index.html');
+  assert.strictEqual(indexHtml.includes('js/guard.js'), true, 'FAIL: guard.js missing in index.html');
   assert.strictEqual(signinHtml.includes('js/supabase-client.js'), true, 'FAIL: supabase-client.js missing in signin.html');
   assert.strictEqual(loginHtml.includes('js/supabase-client.js'), true, 'FAIL: supabase-client.js missing in login.html');
   assert.strictEqual(signinHtml.includes('LabSupabase.signIn'), true, 'FAIL: LabSupabase.signIn missing in signin.html');
