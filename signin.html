@@ -64,64 +64,77 @@
     display: flex; flex-direction: column; gap: .75rem;
     padding: clamp(1.25rem, 3vw, 2.25rem);
     background:
-      radial-gradient(70% 60% at 50% 42%, rgb(255 255 255 / .8), rgb(255 255 255 / 0) 72%),
+      radial-gradient(70% 60% at 50% 45%, rgb(255 255 255 / .8), rgb(255 255 255 / 0) 72%),
       var(--gold-soft);
   }
   .howto-title { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; }
   .howto-sub { margin: .25rem 0 0; font-size: .875rem; color: var(--steel); }
-  .flow { flex: 1; min-height: 15rem; width: 100%; display: block; overflow: visible; }
+  .lab { flex: 1; min-height: 15rem; width: 100%; display: block; }
 
-  .track { fill: none; stroke: #fff; stroke-width: 16; stroke-linecap: round; }
-  .belt { fill: none; stroke: rgb(var(--gold-rgb) / .45); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 12; animation: belt 1.4s linear infinite; }
-  @keyframes belt { to { stroke-dashoffset: -28; } }
+  /* flat illustration palette */
+  .lab .coat { fill: #fff; stroke: #d9dade; stroke-width: 2; stroke-linejoin: round; }
+  .lab .fold { fill: none; stroke: #e3e4e8; stroke-width: 2; stroke-linecap: round; }
+  .lab .shirt { fill: var(--gold); }
+  .lab .skin { fill: #c58a5e; }
+  .lab .skin-dark { fill: #b07a50; }
+  .lab .hair { fill: #2a2220; }
+  .lab .lens { fill: rgb(214 232 255 / .55); stroke: var(--navy); stroke-width: 2.6; }
+  .lab .ink { fill: var(--navy); }
+  .lab .ink-line { fill: none; stroke: var(--navy); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .lab .badge { fill: var(--gold); }
+  .lab .bench-top { fill: #fff; }
+  .lab .bench-front { fill: #e6e6ea; }
+  .lab .bench-shadow { fill: rgb(20 20 22 / .08); }
+  .lab .machine { fill: #e9e9ee; stroke: #d3d4da; stroke-width: 2; }
+  .lab .screen { fill: #1d2130; }
+  .lab .screen-text { fill: #fff; font: 600 11px 'Geist Mono', ui-monospace, monospace; }
+  .lab .screen-accent { fill: #ffcf8a; font: 600 11px 'Geist Mono', ui-monospace, monospace; }
+  html[data-accent="green"] .lab .screen-accent { fill: #9fe0b6; }
+  .lab .metal { fill: #2b2b31; }
+  .lab .arm-out { fill: none; stroke: #d9dade; stroke-width: 19; stroke-linecap: round; stroke-linejoin: round; }
+  .lab .arm-in { fill: none; stroke: #fff; stroke-width: 15; stroke-linecap: round; stroke-linejoin: round; }
+  .lab .glove { fill: var(--gold); }
+  .lab .ring-band { fill: none; stroke: url(#ringGold); stroke-width: 5; }
+  .lab .ring-mark { fill: none; stroke: #5a3d07; stroke-width: 1.3; stroke-linejoin: round; opacity: 0; transition: opacity .4s; }
+  .lab[data-step="2"] .ring-mark, .lab[data-step="3"] .ring-mark { opacity: 1; }
+  .lab[data-step="4"] #ring { opacity: 0; }
+  #ring { transition: opacity .35s; }
 
-  .st .bg { fill: #fff; transition: fill .45s; }
-  .st .halo { fill: none; stroke: var(--gold); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
-  .st .ico { fill: none; stroke: var(--navy); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .45s, opacity .3s; }
-  .st .num { fill: var(--steel); font: 600 11px Geist, system-ui, sans-serif; transition: fill .45s; }
-  .st .numbg { fill: #f1f1f3; transition: fill .45s; }
-  .st .lbl { fill: var(--navy); font: 600 15px Geist, system-ui, sans-serif; letter-spacing: -.01em; }
-  .st.done .bg { fill: var(--gold); }
-  .st.done .ico { stroke: #fff; }
-  .st.done .numbg { fill: var(--navy); }
-  .st.done .num { fill: #fff; }
-  .st.now .bg { fill: #fff; }
-  .st.now .ico { opacity: 0; }
-  .st.now .numbg { fill: var(--gold); }
-  .st.now .num { fill: #fff; }
-  .st.now .halo { animation: halo 1.6s ease-out infinite; }
-  @keyframes halo { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
-  .shadow { filter: drop-shadow(0 10px 14px rgb(20 20 22 / .16)); }
-
-  /* the piece travelling through the centre */
-  .piece .band { fill: none; stroke: url(#ringGold); stroke-width: 6.5; }
-  .piece .shine { fill: none; stroke: #fff6d8; stroke-width: 1.6; stroke-linecap: round; opacity: .85; }
-  .piece .stamp { fill: none; stroke: #5a3d07; stroke-width: 1.4; stroke-linejoin: round; opacity: 0; transition: opacity .4s; }
-  .piece.marked .stamp { opacity: 1; }
-  .glow { fill: url(#glowGrad); opacity: 0; transition: opacity .3s; }
-
-  /* station effects */
-  .fx { opacity: 0; transition: opacity .25s; pointer-events: none; }
-  .flow[data-fx="scan"] .fx-scan, .flow[data-fx="laser"] .fx-laser, .flow[data-fx="check"] .fx-check, .flow[data-fx="laser"] .glow { opacity: .5; }
-  .fx-scan rect { fill: rgb(var(--gold-rgb) / .28); }
-  .fx-scan .beam { fill: var(--gold); animation: scan 1.1s ease-in-out infinite alternate; transform-box: view-box; }
-  @keyframes scan { from { transform: translateX(-22px); } to { transform: translateX(22px); } }
-  .fx-laser line { stroke: var(--laser); stroke-width: 2.4; stroke-linecap: round; animation: flicker .12s steps(2) infinite; }
-  .fx-laser circle { fill: #ffd27a; transform-box: fill-box; transform-origin: center; animation: spark .7s ease-out infinite; }
-  .fx-laser circle:nth-of-type(2) { animation-delay: .18s; } .fx-laser circle:nth-of-type(3) { animation-delay: .36s; } .fx-laser circle:nth-of-type(4) { animation-delay: .54s; }
-  @keyframes flicker { 50% { opacity: .55; } }
+  /* props fade in for their step */
+  .prop { opacity: 0; transition: opacity .45s ease; }
+  .lab[data-step="0"] .p0, .lab[data-step="1"] .p1, .lab[data-step="2"] .p2, .lab[data-step="3"] .p3, .lab[data-step="4"] .p4 { opacity: 1; }
+  .xrf-beam { fill: var(--gold); animation: xrf 1.2s ease-in-out infinite alternate; }
+  @keyframes xrf { from { transform: translateY(0); } to { transform: translateY(38px); } }
+  .laser-beam { stroke: var(--laser); stroke-width: 2.6; stroke-linecap: round; animation: flicker .12s steps(2) infinite; }
+  .spark { fill: #ffd27a; transform-box: fill-box; transform-origin: center; animation: spark .7s ease-out infinite; }
+  .spark:nth-of-type(2) { animation-delay: .2s; } .spark:nth-of-type(3) { animation-delay: .4s; } .spark:nth-of-type(4) { animation-delay: .55s; }
+  @keyframes flicker { 50% { opacity: .5; } }
   @keyframes spark { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(.3); } }
-  .fx-check circle { fill: var(--ok); }
-  .fx-check path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-  .flow[data-fx="check"] .fx-check { animation: pop .45s cubic-bezier(.34, 1.56, .64, 1); transform-box: fill-box; transform-origin: center; }
-  @keyframes pop { from { transform: scale(.3); } to { transform: scale(1); } }
+  .tick { fill: var(--ok); }
+  .pouch { fill: var(--gold); }
+  .pouch-dark { fill: rgb(0 0 0 / .18); }
+  .tag { fill: #fff; stroke: #d3d4da; stroke-width: 1.5; }
+  .tag-text { fill: var(--navy); font: 700 9px Geist, system-ui, sans-serif; }
 
-  /* the step card under the figure */
+  /* the technician's face */
+  .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.2s infinite; }
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  .mouth-open { opacity: 0; }
+  .lab.talk .mouth-open { animation: talk .26s steps(1) 6; }
+  .lab.talk .mouth-smile { animation: talk-hide .26s steps(1) 6; }
+  @keyframes talk { 0% { opacity: 1; } 50% { opacity: 0; } }
+  @keyframes talk-hide { 0% { opacity: 0; } 50% { opacity: 1; } }
+
+  /* the step card is the technician's speech bubble */
   .step-card {
     position: relative; z-index: 2; padding: 1rem 1.125rem; border-radius: 1.125rem; background: var(--paper);
     box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 18px 36px -22px rgb(20 20 22 / .35);
   }
-  .step-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .375rem; }
+  .step-card::before {
+    content: ""; position: absolute; top: -9px; left: 58%; width: 20px; height: 20px; border-radius: 3px;
+    background: var(--paper); transform: rotate(45deg);
+  }
+  .step-top { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .375rem; }
   .step-no { font-size: .75rem; font-weight: 550; color: var(--steel); }
   .dots { display: flex; gap: .375rem; }
   .dots button {
@@ -217,7 +230,7 @@
   /* ---------------------------------------------------------------- responsive */
   @media (max-width: 1023px) {
     .card { grid-template-columns: 1fr; min-height: 0; width: min(100%, 34rem); }
-    .flow { min-height: 0; height: clamp(13rem, 40vw, 17rem); }
+    .lab { min-height: 0; height: clamp(14rem, 44vw, 18rem); }
     .form-wrap { padding: 1.5rem 0 1.75rem; }
   }
   @media (max-width: 479px) {
@@ -225,18 +238,16 @@
     .card { border-radius: 1.375rem; }
     .howto { padding: 1.125rem; gap: .5rem; }
     .howto-sub { display: none; }
-    .flow { height: 11.5rem; }
+    .lab { height: 12.5rem; }
     .step-card { padding: .875rem; }
     .dots button { width: 1.5rem; height: 1.5rem; }
     .huid { grid-template-columns: repeat(6, 1.375rem); }
     .huid span { height: 1.625rem; font-size: .8125rem; }
-    .st .lbl { font-size: 22px; }
-    .st .num { font-size: 14px; }
   }
   @media (min-width: 1920px) { html { font-size: 18px; } }
   @media (min-width: 2560px) { html { font-size: 22px; } }
   @media (prefers-reduced-motion: reduce) {
-    .belt, .st.now .halo, .fx-scan .beam, .fx-laser line, .fx-laser circle { animation: none; }
+    .xrf-beam, .laser-beam, .spark, .eyes { animation: none; }
     .spinner { animation-duration: 1.6s; }
   }
 </style>
@@ -270,28 +281,99 @@
         <p class="howto-sub">Every article takes the same five steps through the centre.</p>
       </div>
 
-      <svg class="flow" id="flow" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <svg class="lab" id="lab" data-step="0" viewBox="102 88 408 280" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#f7dea5"/><stop offset=".5" stop-color="#d9a73f"/><stop offset="1" stop-color="#8a6417"/>
           </linearGradient>
-          <radialGradient id="glowGrad"><stop offset="0" stop-color="#ffcf73" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf73" stop-opacity="0"/></radialGradient>
+          <clipPath id="xrfWin"><rect x="222" y="246" width="66" height="50" rx="6"/></clipPath>
         </defs>
-        <path id="route" class="track" d="M 70 95 C 170 20, 240 150, 320 95 S 520 35, 525 150 S 400 245, 300 245 S 85 250, 95 330 S 330 400, 530 345"/>
-        <path class="belt" d="M 70 95 C 170 20, 240 150, 320 95 S 520 35, 525 150 S 400 245, 300 245 S 85 250, 95 330 S 330 400, 530 345"/>
-        <g id="stations"></g>
-        <g class="fx fx-scan" id="fx-scan"><rect x="-26" y="-26" width="52" height="52" rx="26"/><rect class="beam" x="-1.5" y="-28" width="3" height="56" rx="1.5"/></g>
-        <circle class="glow" id="glow" r="30"/>
-        <g id="piece" class="piece">
-          <circle class="band" r="14"/>
-          <path class="shine" d="M -9 -8 A 12 12 0 0 1 4 -12.5"/>
-          <path class="stamp" d="M 0 8.5 L 3.4 14.2 H -3.4 Z"/>
+
+        <!-- laser marker column (behind the technician) -->
+        <g class="prop p2">
+          <rect class="metal" x="193" y="176" width="12" height="124" rx="4"/>
+          <rect class="metal" x="193" y="172" width="78" height="14" rx="5"/>
+          <rect class="ink" x="238" y="184" width="34" height="34" rx="6"/>
+          <rect class="badge" x="238" y="196" width="34" height="5"/>
+          <rect class="metal" x="249" y="218" width="12" height="10" rx="2"/>
         </g>
-        <g class="fx fx-laser" id="fx-laser">
-          <line x1="22" y1="-78" x2="0" y2="-4"/>
-          <circle r="2.4" style="--sx:16px;--sy:-10px"/><circle r="2" style="--sx:-14px;--sy:-12px"/><circle r="2.2" style="--sx:12px;--sy:10px"/><circle r="1.8" style="--sx:-12px;--sy:9px"/>
+
+        <!-- technician: body, neck, head -->
+        <g id="tech">
+          <path class="coat" d="M 290 188 Q 330 176 372 188 L 392 300 H 270 Z"/>
+          <path class="shirt" d="M 318 182 L 331 214 L 344 182 Z"/>
+          <path class="fold" d="M 318 182 L 307 236 M 344 182 L 355 236"/>
+          <circle class="badge" cx="360" cy="232" r="0"/>
+          <rect class="skin-dark" x="322" y="160" width="18" height="24" rx="6"/>
+          <circle class="skin" cx="303" cy="138" r="7"/>
+          <circle class="skin" cx="359" cy="138" r="7"/>
+          <circle class="skin" cx="331" cy="134" r="29"/>
+          <path class="hair" d="M 302 132 Q 300 98 333 100 Q 362 101 361 128 Q 352 114 333 116 Q 314 117 302 132 Z"/>
+          <g class="eyes"><circle class="ink" id="eyeL" cx="320" cy="136" r="3"/><circle class="ink" id="eyeR" cx="343" cy="136" r="3"/></g>
+          <rect class="lens" x="309" y="127" width="20" height="17" rx="6"/>
+          <rect class="lens" x="333" y="127" width="20" height="17" rx="6"/>
+          <path class="ink-line" d="M 329 133 H 333"/>
+          <path class="ink-line mouth-smile" d="M 323 151 Q 331 158 340 151"/>
+          <ellipse class="ink mouth-open" cx="331" cy="153" rx="5.5" ry="4.5"/>
         </g>
-        <g class="fx fx-check" id="fx-check"><circle r="11"/><path d="M -4.5 0.5 L -1.2 3.8 L 5 -3"/></g>
+
+        <!-- workbench -->
+        <ellipse class="bench-shadow" cx="305" cy="364" rx="196" ry="5"/>
+        <rect class="bench-front" x="120" y="306" width="370" height="56" rx="6"/>
+        <rect class="bench-top" x="110" y="296" width="390" height="14" rx="7"/>
+
+        <!-- 1. scale -->
+        <g class="prop p0">
+          <rect class="machine" x="216" y="290" width="78" height="9" rx="3"/>
+          <ellipse fill="#c9cad0" cx="255" cy="290" rx="32" ry="4.5"/>
+          <rect class="screen" x="150" y="266" width="58" height="30" rx="6"/>
+          <text class="screen-accent" x="179" y="285" text-anchor="middle">4.250 g</text>
+        </g>
+        <!-- 2. purity tester (XRF) -->
+        <g class="prop p1">
+          <rect class="machine" x="204" y="214" width="104" height="88" rx="10"/>
+          <rect class="screen" x="216" y="222" width="80" height="18" rx="4"/>
+          <text class="screen-accent" x="256" y="235" text-anchor="middle">Au 91.6%</text>
+          <rect class="screen" x="222" y="246" width="66" height="50" rx="6"/>
+        </g>
+
+        <!-- the piece -->
+        <g id="ring">
+          <ellipse class="ring-band" cx="255" cy="284" rx="13" ry="6.5"/>
+          <path class="ring-mark" d="M 255 285 L 258.4 290.4 H 251.6 Z"/>
+        </g>
+
+        <g class="prop p1" clip-path="url(#xrfWin)"><rect class="xrf-beam" x="222" y="250" width="66" height="3" rx="1.5"/></g>
+        <g class="prop p2">
+          <line class="laser-beam" x1="255" y1="228" x2="255" y2="283"/>
+          <circle class="spark" cx="255" cy="286" r="2.4" style="--sx:14px;--sy:-9px"/><circle class="spark" cx="255" cy="286" r="2" style="--sx:-13px;--sy:-11px"/><circle class="spark" cx="255" cy="286" r="2.2" style="--sx:11px;--sy:6px"/><circle class="spark" cx="255" cy="286" r="1.8" style="--sx:-11px;--sy:5px"/>
+        </g>
+        <!-- 4. tablet the technician holds -->
+        <g class="prop p3" transform="translate(422 236) rotate(-8)">
+          <rect class="ink" x="-30" y="-38" width="60" height="76" rx="8"/>
+          <rect fill="#fff" x="-25" y="-32" width="50" height="64" rx="4"/>
+          <circle class="tick" cx="0" cy="-10" r="11"/>
+          <path d="M -5 -10 L -1.5 -6.5 L 5.5 -13.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <text class="tag-text" x="0" y="12" text-anchor="middle">HUID</text>
+          <text class="tag-text" x="0" y="23" text-anchor="middle">registered</text>
+        </g>
+        <!-- 5. pouch with tag -->
+        <g class="prop p4">
+          <path class="pouch" d="M 236 296 Q 226 296 228 284 Q 232 266 246 262 L 264 262 Q 278 266 282 284 Q 284 296 274 296 Z"/>
+          <path class="pouch-dark" d="M 244 262 L 266 262 L 263 268 L 247 268 Z"/>
+          <path class="ink-line" d="M 246 264 Q 255 258 264 264" stroke-width="1.6"/>
+          <path class="ink-line" d="M 246 264 L 224 254" stroke-width="1.2"/>
+          <rect class="tag" x="186" y="244" width="38" height="18" rx="3" transform="rotate(10 205 253)"/>
+          <text class="tag-text" x="205" y="256" text-anchor="middle" transform="rotate(10 205 253)">22K916</text>
+        </g>
+
+        <!-- arms (drawn by the script) and the magnifier the left hand holds -->
+        <g id="armA"><path class="arm-out"/><path class="arm-in"/><circle class="glove" r="9"/></g>
+        <g id="armB"><path class="arm-out"/><path class="arm-in"/><circle class="glove" r="9"/></g>
+        <g class="prop p3" id="loupe">
+          <path class="ink-line" d="M 0 0 L -2 16" stroke-width="4"/>
+          <circle cx="-4" cy="26" r="13" fill="rgb(214 232 255 / .45)" stroke="#141416" stroke-width="3"/>
+        </g>
       </svg>
 
       <div class="step-card" id="step-card" data-step="0" data-reveal>
@@ -300,7 +382,7 @@
           <div class="dots" id="dots" role="group" aria-label="Hallmarking steps"></div>
         </div>
         <h3 class="step-title" id="step-title">Receive</h3>
-        <p class="step-text" id="step-text">The jeweller hands in the articles. Each piece is counted, weighed and logged.</p>
+        <p class="step-text" id="step-text">I take in the jeweller’s articles, then count, weigh and log every piece.</p>
         <div class="hallmark" aria-label="The three parts of the hallmark">
           <svg aria-hidden="true"><use href="#bis-mark"/></svg>
           <b>22K916</b>
@@ -310,10 +392,10 @@
       </div>
 
       <ol class="sr-only">
-        <li>Receive: the jeweller hands in the articles. Each piece is counted, weighed and logged.</li>
+        <li>Receive: the technician takes in the jeweller’s articles, then counts, weighs and logs every piece.</li>
         <li>Assay: a sample is tested by XRF and fire assay to confirm the purity.</li>
         <li>Mark: a laser marks the three parts of the hallmark: the BIS logo, the purity and a six-character HUID.</li>
-        <li>Verify: each HUID is registered with BIS and every piece is checked again.</li>
+        <li>Verify: the technician registers each HUID with BIS and checks every piece again.</li>
         <li>Deliver: the pieces go back to the jeweller with printed tags and the bill.</li>
       </ol>
     </section>
@@ -469,91 +551,94 @@
   gsap.timeline({ defaults: { ease: 'expo.out' } })
     .from('.card', { y: 24, autoAlpha: 0, duration: 1, clearProps: 'transform,opacity,visibility' })
     .from('[data-reveal]', { y: 12, autoAlpha: 0, duration: .8, stagger: .06, clearProps: 'transform,opacity,visibility' }, .25)
-    .from('#flow', { autoAlpha: 0, duration: 1.1, clearProps: 'opacity,visibility' }, .35);
+    .from('#lab', { autoAlpha: 0, duration: 1.1, clearProps: 'opacity,visibility' }, .35);
 })();
 </script>
 
-<!-- ================= Hallmarking process figure ================= -->
+<!-- ================= Hallmarking process figure (lab technician) ================= -->
 <script>
 (function () {
   var STEPS = [
-    { name: 'Receive', text: 'The jeweller hands in the articles. Each piece is counted, weighed and logged.', fx: '', d: 'M5 10h14l-1.6 9.5H6.6z M9 10V7.5a3 3 0 0 1 6 0V10' },
-    { name: 'Assay', text: 'A sample is tested by XRF and fire assay to confirm the gold purity.', fx: 'scan', d: 'M9.5 3.5h5 M10.5 3.5v6l-5 8.7a1.6 1.6 0 0 0 1.4 2.3h10.2a1.6 1.6 0 0 0 1.4-2.3l-5-8.7v-6 M8 15h8' },
-    { name: 'Mark', text: 'A laser marks the three parts of the hallmark into the piece:', fx: 'laser', d: 'M12 3.5v4 M12 16.5v4 M3.5 12h4 M16.5 12h4 M14 12a2 2 0 1 1-4 0a2 2 0 0 1 4 0' },
-    { name: 'Verify', text: 'Each HUID is registered with BIS and every piece is checked again.', fx: 'check', d: 'M12 3.5l7 2.8v5.4c0 4.1-2.9 7.3-7 8.8c-4.1-1.5-7-4.7-7-8.8V6.3z M9 12l2.2 2.2L15.3 10' },
-    { name: 'Deliver', text: 'The pieces go back to the jeweller with printed tags and the bill.', fx: '', d: 'M4 12.5V5h7.5l8.5 8.5l-7.5 7.5z M8 8.6h.01' }
+    { name: 'Receive', text: 'I take in the jeweller\u2019s articles, then count, weigh and log every piece.' },
+    { name: 'Assay', text: 'A sample goes through XRF and fire assay to confirm the gold purity.' },
+    { name: 'Mark', text: 'The laser marks the three parts of the hallmark into the piece:' },
+    { name: 'Verify', text: 'I register each HUID with BIS and check every piece again.' },
+    { name: 'Deliver', text: 'The pieces go back to the jeweller with printed tags and the bill.' }
   ];
-  var AT = [0, .235, .47, .735, 1];           // where each station sits along the route
-  var TRAVEL = 1500, DWELL = 2300, REST = 2600;
-  var NS = 'http://www.w3.org/2000/svg';
-  var flow = document.getElementById('flow'), route = document.getElementById('route');
-  var piece = document.getElementById('piece'), glow = document.getElementById('glow');
-  var fxEls = [document.getElementById('fx-scan'), document.getElementById('fx-laser'), document.getElementById('fx-check')];
-  var card = document.getElementById('step-card'), dots = document.getElementById('dots');
-  if (!flow || !route.getTotalLength) return;
-  var len = route.getTotalLength();
-  var pts = AT.map(function (a) { return route.getPointAtLength(a * len); });
+  // Hand targets for each step: A = arm on the viewer's left, B = arm on the right.
+  var REST_A = { x: 286, y: 300 }, REST_B = { x: 398, y: 300 };
+  var POSE = [
+    [{ x: 259, y: 279 }, REST_B],          // place the piece on the scale
+    [{ x: 286, y: 214 }, REST_B],          // close the tester lid
+    [REST_A, { x: 392, y: 288 }],          // stand back while the laser marks
+    [{ x: 262, y: 246 }, { x: 414, y: 262 }], // magnifier + tablet
+    [{ x: 280, y: 284 }, REST_B]           // slide the pouch across
+  ];
+  var SA = { x: 300, y: 194 }, SB = { x: 362, y: 194 }, L1 = 62, L2 = 58;
+  var DWELL = 3800;
 
-  // stations
-  var host = document.getElementById('stations'), st = [];
+  var lab = document.getElementById('lab'), card = document.getElementById('step-card'), dots = document.getElementById('dots');
+  if (!lab) return;
+  var arms = ['armA', 'armB'].map(function (id) { var g = document.getElementById(id); return { out: g.children[0], inn: g.children[1], hand: g.children[2] }; });
+  var loupe = document.getElementById('loupe'), eyeL = document.getElementById('eyeL'), eyeR = document.getElementById('eyeR');
+  var cur = [{ x: REST_A.x, y: REST_A.y }, { x: REST_B.x, y: REST_B.y }], goal = POSE[0];
+
+  function ik(S, T, outward) {
+    var dx = T.x - S.x, dy = T.y - S.y, d = Math.min(Math.hypot(dx, dy), L1 + L2 - .5);
+    var a = Math.atan2(dy, dx), c = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+    var e1 = { x: S.x + L1 * Math.cos(a + c), y: S.y + L1 * Math.sin(a + c) }, e2 = { x: S.x + L1 * Math.cos(a - c), y: S.y + L1 * Math.sin(a - c) };
+    var E = e1.y > e2.y ? e1 : e2;
+    var H = { x: S.x + d * Math.cos(a), y: S.y + d * Math.sin(a) };
+    return { E: E, H: H };
+  }
+  function draw(t) {
+    [[SA, -1], [SB, 1]].forEach(function (pair, i) {
+      var wob = t ? Math.sin(t / 380 + i * 2) * 1.2 : 0;
+      var r = ik(pair[0], { x: cur[i].x, y: cur[i].y + wob }, pair[1]);
+      var d = 'M ' + pair[0].x + ' ' + pair[0].y + ' L ' + r.E.x.toFixed(1) + ' ' + r.E.y.toFixed(1) + ' L ' + r.H.x.toFixed(1) + ' ' + r.H.y.toFixed(1);
+      arms[i].out.setAttribute('d', d); arms[i].inn.setAttribute('d', d);
+      arms[i].hand.setAttribute('cx', r.H.x.toFixed(1)); arms[i].hand.setAttribute('cy', r.H.y.toFixed(1));
+      if (i === 0) loupe.setAttribute('transform', 'translate(' + r.H.x.toFixed(1) + ' ' + r.H.y.toFixed(1) + ')');
+    });
+    // eyes follow the work (the piece on the bench, or the tablet when verifying)
+    var look = step === 3 ? { x: 300, y: 270 } : { x: 255, y: 284 };
+    var ang = Math.atan2(look.y - 136, look.x - 331);
+    eyeL.setAttribute('cx', (320 + Math.cos(ang) * 2.6).toFixed(1)); eyeL.setAttribute('cy', (136 + Math.sin(ang) * 2.2).toFixed(1));
+    eyeR.setAttribute('cx', (343 + Math.cos(ang) * 2.6).toFixed(1)); eyeR.setAttribute('cy', (136 + Math.sin(ang) * 2.2).toFixed(1));
+  }
+
   STEPS.forEach(function (s, i) {
-    var p = pts[i], g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', 'st'); g.setAttribute('transform', 'translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')');
-    var below = i === 1 ? -50 : 54; // keep the Assay label clear of the curve
-    g.innerHTML =
-      '<circle class="halo" r="31"/>' +
-      '<g class="shadow"><circle class="bg" r="31"/></g>' +
-      '<g class="ico" transform="translate(-14 -14) scale(1.17)"><path d="' + s.d + '"/></g>' +
-      '<circle class="numbg" cx="23" cy="-23" r="10"/><text class="num" x="23" y="-19.2" text-anchor="middle">' + (i + 1) + '</text>' +
-      '<text class="lbl" y="' + below + '" text-anchor="middle">' + s.name + '</text>';
-    host.appendChild(g); st.push(g);
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = String(i + 1); b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.name);
-    b.addEventListener('click', function () { jump(i, true); });
+    b.addEventListener('click', function () { go(i, true); });
     dots.appendChild(b);
   });
   var dotEls = dots.querySelectorAll('button');
 
-  function place(p) {
-    var t = 'translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')';
-    piece.setAttribute('transform', t); glow.setAttribute('transform', t);
-    fxEls.forEach(function (e) { e.setAttribute('transform', t); });
-  }
-  function show(i, arrived) {
-    st.forEach(function (g, k) { g.setAttribute('class', 'st' + (k < i || (k === i && !arrived) ? '' : '') + (k < i ? ' done' : '') + (k === i && arrived ? ' now' : '')); });
-    flow.setAttribute('data-fx', arrived ? STEPS[i].fx : '');
-    piece.setAttribute('class', 'piece' + (i > 2 || (i === 2 && arrived) ? ' marked' : ''));
-    card.setAttribute('data-step', String(i));
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var step = 0, t0 = 0, hold = 0;
+  function go(i, byUser) {
+    step = i; goal = POSE[i]; t0 = performance.now();
+    if (byUser) hold = t0 + 9000;
+    lab.setAttribute('data-step', String(i)); card.setAttribute('data-step', String(i));
     document.getElementById('step-no').textContent = 'Step ' + (i + 1) + ' of 5';
     document.getElementById('step-title').textContent = STEPS[i].name;
     document.getElementById('step-text').textContent = STEPS[i].text;
     dotEls.forEach(function (d, k) { if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
+    if (!reduced) { lab.classList.remove('talk'); void lab.getBoundingClientRect(); lab.classList.add('talk'); }
+    else { cur = [{ x: goal[0].x, y: goal[0].y }, { x: goal[1].x, y: goal[1].y }]; draw(0); }
   }
-
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var cur = 0, t0 = 0, phase = 'dwell', hold = 0, raf = 0;
-  function ease(x) { return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
-  function jump(i, byUser) {
-    cur = i; phase = 'dwell'; t0 = performance.now(); place(pts[i]); show(i, true);
-    if (byUser) hold = t0 + 9000; // a tap pauses the tour on that step for a while
-  }
+  var last = 0;
   function tick(now) {
-    raf = requestAnimationFrame(tick);
-    if (document.hidden || now < hold) { if (now < hold) t0 = now; return; }
-    var el = now - t0;
-    if (phase === 'dwell') {
-      if (el > (cur === 4 ? REST : DWELL)) {
-        if (cur === 4) { jump(0); return; }
-        phase = 'travel'; t0 = now; st[cur].setAttribute('class', 'st done'); flow.setAttribute('data-fx', '');
-      }
-    } else {
-      var k = Math.min(1, el / TRAVEL), a = AT[cur] + (AT[cur + 1] - AT[cur]) * ease(k);
-      place(route.getPointAtLength(a * len));
-      if (k >= 1) { cur += 1; phase = 'dwell'; t0 = now; show(cur, true); }
-    }
+    requestAnimationFrame(tick);
+    if (document.hidden) { last = now; return; }
+    var dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+    for (var i = 0; i < 2; i++) { var k = Math.min(1, dt * 5.5); cur[i].x += (goal[i].x - cur[i].x) * k; cur[i].y += (goal[i].y - cur[i].y) * k; }
+    draw(now);
+    if (now > hold && now - t0 > DWELL) go((step + 1) % STEPS.length);
   }
-  jump(0);
-  if (!reduced) raf = requestAnimationFrame(tick);
+  go(0);
+  if (reduced) draw(0); else requestAnimationFrame(tick);
 
   // The HUID in the Mark step is built from the staff ID being typed.
   var ALPHA = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -568,7 +653,7 @@
 
   // Hooks used by the sign-in form.
   window.ssrBench = {
-    success: function () { hold = Infinity; jump(4); st.forEach(function (g) { g.setAttribute('class', 'st done'); }); },
+    success: function () { hold = Infinity; go(4); },
     error: function () { card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); }
   };
 })();
