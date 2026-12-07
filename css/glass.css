@@ -25,31 +25,14 @@ body { background: rgb(241 241 243) !important; }
 body::before {
   content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
-    radial-gradient(farthest-corner at 86% 8%, rgb(234 88 12 / .16), rgb(234 88 12 / .11) 50%, rgb(234 88 12 / .08) 100%),
-    radial-gradient(30% 34% at 70% 96%, rgb(251 146 60 / .16), transparent 70%);
+    radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%),
+    radial-gradient(40% 44% at 88% 10%, rgb(255 255 255 / .7), transparent 70%);
   animation: glassDrift 38s ease-in-out infinite alternate;
 }
 @keyframes glassDrift {
   from { transform: translate3d(0, 0, 0) scale(1); }
   to   { transform: translate3d(-2%, 1.5%, 0) scale(1.04); }
 }
-/* The orange glow breathes: it spreads wide, draws back toward the top-right
-   corner, then spreads again (12 s loop). Only transform/opacity animate, so it
-   stays smooth and cheap. */
-body::after {
-  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
-  background: radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .2), rgb(234 88 12 / .1) 45%, transparent 80%);
-  transform-origin: 86% 8%;
-  animation: glowBreathe 12s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-@keyframes glowBreathe {
-  0%, 100% { transform: scale(1.12); opacity: 1; }
-  50%      { transform: scale(.5);   opacity: .85; }
-}
-@media (prefers-reduced-motion: reduce) { body::after { animation: none; transform: none; } }
-@media print { body::after { display: none; } }
 /* Children of the wrapper must sit above the backdrop layer. */
 #main-wrapper, .shell-rail, .shell-drawer { isolation: isolate; }
 
