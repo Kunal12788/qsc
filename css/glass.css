@@ -43,8 +43,7 @@ body::before {
 .shell-tabs,
 .shell-search,
 .shell-icon-btn:not(.shell-icon-btn--rail),
-.sync-pill,
-.shell-role,
+.shell-date,
 .dash-card,
 .dash-stat,
 .dash-panel,
@@ -96,8 +95,7 @@ main .page-view .bg-surface-container-lowest.rounded-2xl {
 /* Small controls */
 .shell-search,
 .shell-icon-btn:not(.shell-icon-btn--rail),
-.sync-pill,
-.shell-role,
+.shell-date,
 .dash-btn:not(.dash-btn--primary):not(.dash-btn--block),
 .ui-btn:not(.ui-btn--primary),
 .stage-step:not([aria-current]) {
@@ -144,7 +142,7 @@ main .page-view .bg-surface-container-lowest.rounded-2xl {
 }
 @media (prefers-reduced-transparency: reduce) {
   .dash-card, .dash-stat, .dash-panel, .shell-rail, .shell-drawer, .shell-tabs, .shell-search,
-  .shell-icon-btn, .sync-pill, .shell-role, .dash-btn, .ui-btn, .stage-step,
+  .shell-icon-btn, .shell-date, .dash-btn, .ui-btn, .stage-step,
   main .page-view .bg-surface-container-lowest.rounded-xl,
   main .page-view .bg-surface-container-lowest.rounded-2xl {
     background: rgb(255 255 255) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
@@ -191,11 +189,9 @@ main .page-view :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgb(v
 /* Controls inside the floating bar sit on its glass, so they need less chrome. */
 #app-header .shell-search,
 #app-header .shell-icon-btn,
-#app-header .sync-pill,
-#app-header .shell-role { box-shadow: none; }
+#app-header .shell-date { box-shadow: none; }
 #app-header .shell-icon-btn,
-#app-header .sync-pill,
-#app-header .shell-role,
+#app-header .shell-date,
 #app-header .shell-search { height: 2.75rem; }
 /* Content starts below the floating bar. */
 main#main-content.pt-16 { padding-top: calc(var(--shell-top) + var(--shell-gap) * 2 + .5rem) !important; }

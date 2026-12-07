@@ -662,43 +662,6 @@
     return { success: true };
   }
 
-  // Switch or Override Laboratory Role (Strictly restricted to explicit local demo / unconfigured mode)
-  async function switchRole(newRole) {
-    if (!LAB_ROLES.includes(newRole)) {
-      throw new Error(`Invalid laboratory role: ${newRole}. Allowed: ${LAB_ROLES.join(', ')}`);
-    }
-
-    // Security guard: prevent frontend role switching from bypassing backend authorization in production
-    if (isConfigured() || state.accessToken) {
-      throw new Error('Role switching is disabled in production/authenticated mode. Sign in with an authorized account.');
-    }
-
-    state.currentRole = newRole;
-    storage.set('supabase_active_role', newRole);
-
-    if (state.currentUser) {
-      state.currentUser.role = newRole;
-    }
-
-    // In local/test mode with a custom mock client, keep mock metadata in sync
-    if (state.client && state.client.auth && typeof state.client.auth.updateUser === 'function') {
-      try {
-        await state.client.auth.updateUser({
-          data: { role: newRole }
-        });
-        if (state.currentUser && state.currentUser.id && state.client.from) {
-          await state.client.from('user_profiles').update({ role: newRole }).eq('id', state.currentUser.id);
-        }
-      } catch (err) {
-        console.warn('Role update to cloud skipped:', err);
-      }
-    }
-
-    notifyListeners('role_changed', { role: newRole });
-    updateUIElements();
-    return newRole;
-  }
-
   // ==========================================================================
   // STORAGE PHOTO PIPELINE
   // ==========================================================================
@@ -1718,7 +1681,6 @@
     signInWithOAuth,
     signUp,
     signOut,
-    switchRole,
     getSession,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,

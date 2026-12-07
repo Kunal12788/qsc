@@ -324,18 +324,20 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(localStorage.getItem('ssr_authenticated'), 'true', 'FAIL: ssr_authenticated flag missing');
   console.log('  ✓ Supabase staff registration and role assignment verified (ASSAY CENTER RECEIVE).');
 
-  // 3. Role switching across all 4 roles
+  // 3. A role comes only from the signed-in account: there is no way to switch it in the browser
+  assert.strictEqual(typeof LabSupabase.switchRole, 'undefined', 'FAIL: LabSupabase.switchRole must not exist');
+  assert.strictEqual(typeof window.handleRoleSwitch, 'undefined', 'FAIL: window.handleRoleSwitch must not exist');
+  const signInAs = (r) => LabSupabase.signUp(`${r.toLowerCase().replace(/[^a-z]+/g, '.')}@ssrhallmark.com`, 'SecurePass123', { fullName: r, role: r });
   for (const r of ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'PAYMENT']) {
-    await LabSupabase.switchRole(r);
-    assert.strictEqual(LabSupabase.getCurrentRole(), r, `FAIL: Role should be switched to ${r}`);
-    assert.strictEqual(localStorage.getItem('supabase_active_role'), r, 'FAIL: Active role should persist');
+    await signInAs(r);
+    assert.strictEqual(LabSupabase.getCurrentRole(), r, `FAIL: Signing in as a ${r} account should give role ${r}`);
   }
-  console.log('  ✓ Role switcher dynamically updates authorization across all 4 roles.');
+  console.log('  ✓ Role switcher removed; each role is reached only by signing in with that account.');
 
   // 4. Rejection of invalid roles
   let caughtRoleErr = false;
   try {
-    await LabSupabase.switchRole('Quality Auditor');
+    await signInAs('Quality Auditor');
   } catch (e) {
     caughtRoleErr = true;
   }
@@ -375,14 +377,14 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   console.log('  ✓ Role-based workstation navigation filtering and route permission rules verified.');
 
   // 6. Security Interception & Access Restricted View Guards
-  await LabSupabase.switchRole('ASSAY CENTER RECEIVE');
+  await signInAs('ASSAY CENTER RECEIVE');
   window.navigateTo('settings');
   assert.strictEqual(window.location.hash, '#/access-restricted', 'FAIL: Restricted route must navigate to #/access-restricted');
   assert.strictEqual(getOrCreateEl('view-access-restricted').classList.contains('hidden'), false, 'FAIL: Access restricted view must be visible');
   assert.strictEqual(getOrCreateEl('restricted-role-name').textContent, 'ASSAY CENTER RECEIVE', 'FAIL: Role name mismatch on restricted view');
   assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Assay Center Receive', 'FAIL: Return label mismatch');
 
-  await LabSupabase.switchRole('PAYMENT');
+  await signInAs('PAYMENT');
   window.navigateTo('assay_center_receive');
   assert.strictEqual(window.location.hash, '#/access-restricted', 'FAIL: Restricted route must navigate to #/access-restricted');
   assert.strictEqual(getOrCreateEl('restricted-role-name').textContent, 'PAYMENT', 'FAIL: Role name mismatch on restricted view for PAYMENT');
@@ -392,20 +394,11 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   window.navigateTo('access-restricted');
   assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Bill Generation');
 
-  // Dynamic Workstation Role Switching & Modal Dismissal
-  await window.handleRoleSwitch('ASSAY CENTER RECEIVE');
-  assert.strictEqual(LabSupabase.getCurrentRole(), 'ASSAY CENTER RECEIVE');
-  assert.strictEqual(window.location.hash, '#/assay_center_receive');
-  assert.strictEqual(getOrCreateEl('lab-auth-modal').classList.contains('hidden'), true, 'FAIL: Modal should close after switching role');
-
-  await window.handleRoleSwitch('PAYMENT');
-  assert.strictEqual(LabSupabase.getCurrentRole(), 'PAYMENT');
-  assert.strictEqual(window.location.hash, '#/bill-generation');
-  assert.strictEqual(getOrCreateEl('lab-auth-modal').classList.contains('hidden'), true, 'FAIL: Modal should close after switching role');
-
-  await window.handleRoleSwitch('SUPER ADMIN');
+  // Leaving a restricted screen means signing in with another account, not switching role
+  assert.strictEqual(indexHtml.includes('Switch Role'), false, 'FAIL: No "Switch Role" button may remain');
+  await signInAs('SUPER ADMIN');
   assert.strictEqual(LabSupabase.getCurrentRole(), 'SUPER ADMIN');
-  console.log('  ✓ Security interception, access-restricted guard, and dynamic workstation transitions verified.');
+  console.log('  ✓ Security interception and access-restricted guard verified.');
 
   // 7. Sign Out
   await LabSupabase.signOut();
@@ -598,13 +591,11 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   console.log('\n[Suite 6] DOM Structure, Security Sanitization & Vercel Env Management:');
 
   // 1. Header controls in index.html (Read-Only Status Pill)
-  assert.strictEqual(indexHtml.includes('id="supabase-status-pill"'), true, 'FAIL: Header #supabase-status-pill missing');
-  assert.strictEqual(indexHtml.includes('id="supabase-status-dot"'), true, 'FAIL: Header #supabase-status-dot missing');
-  assert.strictEqual(indexHtml.includes('id="supabase-status-label"'), true, 'FAIL: Header #supabase-status-label missing');
-  assert.strictEqual(indexHtml.includes('id="header-role-indicator"'), true, 'FAIL: Header #header-role-indicator missing');
-  assert.strictEqual(indexHtml.includes('id="header-role-text"'), true, 'FAIL: Header #header-role-text missing');
+  assert.strictEqual(indexHtml.includes('id="supabase-status-pill"'), false, 'FAIL: Header sync pill must be removed');
+  assert.strictEqual(indexHtml.includes('id="header-role-indicator"'), false, 'FAIL: Header role switcher button must be removed');
+  assert.strictEqual(indexHtml.includes('id="header-live-date"'), true, 'FAIL: Header date chip missing');
   assert.strictEqual(indexHtml.includes('openSupabaseQuickModal()'), false, 'FAIL: Header status pill must NOT trigger modal or expose credentials');
-  console.log('  ✓ Header Supabase Status Pill is read-only and Role Badges verified.');
+  console.log('  ✓ Header has no sync pill or role switcher; date chip present.');
 
   // 2. Settings 5th Tab and Credential Inputs completely removed from website UI
   assert.strictEqual(indexHtml.includes('switchSettingsTab(4)'), false, 'FAIL: 5th tab switchSettingsTab(4) must be removed from website');
@@ -647,10 +638,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
 
   // 5. Staff Auth Profile Modal and JavaScript SDKs preserved
   assert.strictEqual(indexHtml.includes('id="lab-auth-modal"'), true, 'FAIL: #lab-auth-modal missing');
-  assert.strictEqual(indexHtml.includes("handleRoleSwitch('SUPER ADMIN')"), true, 'FAIL: SUPER ADMIN role switch button missing');
-  assert.strictEqual(indexHtml.includes("handleRoleSwitch('ADMIN')"), true, 'FAIL: ADMIN role switch button missing');
-  assert.strictEqual(indexHtml.includes("handleRoleSwitch('ASSAY CENTER RECEIVE')"), true, 'FAIL: ASSAY CENTER RECEIVE role switch button missing');
-  assert.strictEqual(indexHtml.includes("handleRoleSwitch('PAYMENT')"), true, 'FAIL: PAYMENT role switch button missing');
+  assert.strictEqual(indexHtml.includes('handleRoleSwitch('), false, 'FAIL: Role switch buttons must be removed');
   assert.strictEqual(indexHtml.includes('id="workstation-header-banner"'), true, 'FAIL: #workstation-header-banner missing in index.html');
   assert.strictEqual(indexHtml.includes('id="view-access-restricted"'), true, 'FAIL: #view-access-restricted missing in index.html');
   assert.strictEqual(indexHtml.includes('id="sidebar-user-role"'), true, 'FAIL: #sidebar-user-role element missing in index.html');
@@ -685,7 +673,6 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
     'handleLabAuthSignIn',
     'handleLabAuthSignUp',
     'handleLabAuthSignOut',
-    'handleRoleSwitch',
     'applyRolePermissions',
     'isRoutePermittedForRole',
     'copySupabaseSchemaSql',
@@ -695,7 +682,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   expectedExports.forEach(fnName => {
     assert.strictEqual(typeof window[fnName], 'function', `FAIL: window.${fnName} not exported in app.js`);
   });
-  console.log('  ✓ All 19 Supabase & Role Controller functions properly exported to window.');
+  console.log('  ✓ All 18 Supabase & Role Controller functions properly exported to window.');
 
   // 7. Security Hardening: Ensure credentials are never leaked to localStorage or wiped by UI fallbacks
   assert.strictEqual(!localStorage.getItem('supabase_url'), true, 'FAIL: supabase_url must NOT be stored in localStorage');

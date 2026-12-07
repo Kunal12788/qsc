@@ -17550,13 +17550,6 @@
         modalBadge.className = `px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${roleConfig.badgeClass}`;
       }
     }
-    document.querySelectorAll('.role-switch-btn').forEach(btn => {
-      if (btn.textContent.trim().toUpperCase() === role.toUpperCase()) {
-        btn.classList.add('ring-2', 'ring-primary', 'font-black', 'bg-surface-container-high');
-      } else {
-        btn.classList.remove('ring-2', 'ring-primary', 'font-black', 'bg-surface-container-high');
-      }
-    });
 
     // 4. Update Header Indicator
     const roleDot = document.getElementById('header-role-dot');
@@ -17597,30 +17590,6 @@
     }
 
     return roleConfig;
-  }
-
-  async function handleRoleSwitch(roleName) {
-    if (typeof window === 'undefined' || !window.LabSupabase) return;
-    try {
-      await window.LabSupabase.switchRole(roleName);
-      applyRolePermissions(roleName);
-
-      // Dedicated Workstation Redirection upon role switch
-      if (roleName === 'ASSAY CENTER RECEIVE') {
-        navigateTo('assay_center_receive');
-      } else if (roleName === 'PAYMENT') {
-        navigateTo('bill-generation');
-      } else {
-        if (state.currentRoute === 'access-restricted') {
-          navigateTo('dashboard');
-        }
-      }
-
-      closeAuthProfileModal();
-      showToast(`Active role switched to: ${roleName}`, 'success');
-    } catch (err) {
-      showToast('Could not switch role: ' + err.message, 'error');
-    }
   }
 
   // Subscribe to LabSupabase state transitions
@@ -17688,7 +17657,6 @@
   window.handleLabAuthSignIn = handleLabAuthSignIn;
   window.handleLabAuthSignUp = handleLabAuthSignUp;
   window.handleLabAuthSignOut = handleLabAuthSignOut;
-  window.handleRoleSwitch = handleRoleSwitch;
   window.applyRolePermissions = applyRolePermissions;
   window.isRoutePermittedForRole = isRoutePermittedForRole;
   window.copySupabaseSchemaSql = copySupabaseSchemaSql;

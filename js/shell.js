@@ -72,7 +72,15 @@
   function setDate() {
     const el = $('header-live-date');
     if (!el) return;
-    el.textContent = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    const now = new Date();
+    const day = $('header-date-day');
+    const weekday = $('header-date-weekday');
+    const month = $('header-date-month');
+    if (day) day.textContent = String(now.getDate());
+    if (weekday) weekday.textContent = now.toLocaleDateString('en-IN', { weekday: 'long' });
+    if (month) month.textContent = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    el.setAttribute('datetime', now.toISOString().slice(0, 10));
+    el.setAttribute('aria-label', now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
   }
 
   /* ----------------------------------------------------------- Avatars -- */
@@ -215,6 +223,7 @@
   function init() {
     revealIcons();
     setDate();
+    setInterval(setDate, 60000); // keeps the date right on screens left open past midnight
     applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
     const tbtn = $('theme-toggle');
     if (tbtn) tbtn.addEventListener('click', toggleTheme);
