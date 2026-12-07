@@ -221,23 +221,6 @@ function createMockSupabaseClient() {
         return { error: null };
       },
       signInWithOAuth: async ({ provider }) => ({ data: { provider, url: 'https://accounts.google.com/o/oauth2/auth' }, error: null }),
-      _otpSent: [],
-      signInWithOtp: async function ({ email, options }) {
-        this._otpSent.push({ email, shouldCreateUser: options && options.shouldCreateUser });
-        return { data: {}, error: null };
-      },
-      verifyOtp: async ({ email, token, type }) => {
-        if (type !== 'email' || token !== '246810') {
-          return { data: { user: null, session: null }, error: new Error('Token has expired or is invalid') };
-        }
-        mockUser = {
-          id: 'usr-otp-' + Date.now(),
-          email: email,
-          last_sign_in_at: new Date().toISOString(),
-          user_metadata: { full_name: 'Receive Desk', role: 'RECEIVE BATCH' }
-        };
-        return { data: { user: mockUser, session: { access_token: 'otp-jwt-token' } }, error: null };
-      },
       updateUser: async ({ data }) => {
         if (mockUser) {
           mockUser.user_metadata = Object.assign(mockUser.user_metadata || {}, data);
@@ -433,35 +416,50 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(LabSupabase.getCurrentUser().email, 'sarah.jenkins@ssrhallmark.com');
   console.log('  ✓ Supabase Sign-In establishes session for Sarah Jenkins.');
 
-  // 5b. Shared work account: password, then emailed code, with the employee ID recorded
-  await assert.rejects(() => LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'DeskPass#1', ''), /employee ID/i,
-    'FAIL: a code must not be sent without an employee ID');
-  await assert.rejects(() => LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'WrongPass', 'SSR-0142'), /Invalid login/,
-    'FAIL: a code must not be sent when the password is wrong');
-  assert.strictEqual(mockClient.auth._otpSent.length, 0, 'FAIL: no code may be sent after failed checks');
-  const sent = await LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'DeskPass#1', 'ssr-0142');
-  assert.strictEqual(sent.sent, true, 'FAIL: code should be sent after the password check');
-  assert.deepStrictEqual(mockClient.auth._otpSent.pop(), { email: 'desk@ssrhallmark.com', shouldCreateUser: false },
-    'FAIL: code must go to the work email and never create a new account');
-  assert.strictEqual(LabSupabase.getCurrentUser(), null, 'FAIL: the password alone must not sign the user in');
-  await assert.rejects(() => LabSupabase.verifySignInCode('desk@ssrhallmark.com', '111111', 'SSR-0142'), /invalid/i,
-    'FAIL: a wrong code must be rejected');
-  assert.strictEqual(LabSupabase.getCurrentUser(), null, 'FAIL: a wrong code must not sign the user in');
-  const auditCalls = [];
+  // 5b. Shared role account: role password, then a code emailed by our server to the employee
+  const apiCalls = [];
   const realFetch = global.fetch;
-  global.fetch = async (url, opts) => { auditCalls.push({ url, opts }); return { ok: true, status: 201, json: async () => ({ ok: true }) }; };
-  const verified = await LabSupabase.verifySignInCode('desk@ssrhallmark.com', '246 810', 'ssr-0142');
-  global.fetch = realFetch;
-  assert.strictEqual(verified.success, true, 'FAIL: the right code should sign the user in');
-  assert.strictEqual(LabSupabase.getCurrentUser().employeeId, 'SSR-0142', 'FAIL: employee ID should be kept with the session');
+  global.fetch = async (url, opts) => {
+    const body = opts && opts.body ? JSON.parse(opts.body) : {};
+    apiCalls.push({ url, headers: (opts && opts.headers) || {}, body });
+    if (url === '/api/auth/otp-send') {
+      return { ok: true, status: 200, json: async () => ({ sent: true, sentTo: 'pr•••@gmail.com', expiresInSeconds: 600 }) };
+    }
+    if (url === '/api/auth/otp-verify') {
+      if (body.code !== '246810') return { ok: false, status: 400, json: async () => ({ error: 'That code is wrong. 4 tries left.' }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, staffSession: 'v1.pass.sig', employee: { id: body.employeeId, name: 'Priya Sharma' } }) };
+    }
+    if (url === '/api/stages/bootstrap') return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  await LabSupabase.cancelSignIn();
+  await assert.rejects(() => LabSupabase.requestSignInCode('receive@ssrhallmark.com', 'DeskPass#1', ''), /employee ID/i,
+    'FAIL: a code must not be sent without an employee ID');
+  await assert.rejects(() => LabSupabase.requestSignInCode('receive@ssrhallmark.com', 'WrongPass', 'SSR-0142'), /Invalid login/,
+    'FAIL: a code must not be sent when the role password is wrong');
+  assert.strictEqual(apiCalls.length, 0, 'FAIL: no code request after failed checks');
+  const sent = await LabSupabase.requestSignInCode('receive@ssrhallmark.com', 'DeskPass#1', 'ssr-0142');
+  assert.strictEqual(sent.sent, true);
+  assert.strictEqual(sent.sentTo, 'pr•••@gmail.com', 'FAIL: the page shows where the code went');
+  assert.strictEqual(apiCalls[0].url, '/api/auth/otp-send');
+  assert.deepStrictEqual(apiCalls[0].body, { employeeId: 'SSR-0142' });
+  assert.ok(/^Bearer /.test(apiCalls[0].headers.Authorization), 'FAIL: code request carries the role account token');
+  assert.strictEqual(LabSupabase.getStaffSession(), '', 'FAIL: no employee pass before the code');
+  await assert.rejects(() => LabSupabase.verifySignInCode('receive@ssrhallmark.com', '111111', 'SSR-0142'), /wrong/i);
+  assert.strictEqual(LabSupabase.getStaffSession(), '', 'FAIL: a wrong code gives no pass');
+  const verified = await LabSupabase.verifySignInCode('receive@ssrhallmark.com', '246 810', 'ssr-0142');
+  assert.strictEqual(verified.success, true);
+  assert.strictEqual(LabSupabase.getStaffSession(), 'v1.pass.sig');
   assert.strictEqual(LabSupabase.getEmployeeId(), 'SSR-0142');
-  assert.strictEqual(auditCalls.length, 1, 'FAIL: the sign-in must be recorded on the server');
-  assert.strictEqual(auditCalls[0].url, '/api/auth/staff-access');
-  assert.strictEqual(auditCalls[0].opts.headers.Authorization, 'Bearer otp-jwt-token');
-  assert.deepStrictEqual(JSON.parse(auditCalls[0].opts.body), { employeeId: 'SSR-0142' });
-  assert.strictEqual(verified.accessRecorded, true);
-  assert.strictEqual(localStorage.getItem('ssr_employee_id'), null, 'FAIL: employee ID must not be saved on the device');
-  console.log('  ✓ Shared-account sign-in: password check, emailed code, employee ID recorded on the server.');
+  assert.strictEqual(LabSupabase.getCurrentUser().employeeName, 'Priya Sharma');
+  await LabSupabase.fetchBootstrapData().catch(() => {});
+  const later = apiCalls.filter((c) => c.url === '/api/stages/bootstrap')[0];
+  assert.ok(later && later.headers['X-Staff-Session'] === 'v1.pass.sig', 'FAIL: later API calls carry the employee pass');
+  ['ssr_employee_id', 'ssr_staff_session', 'ssr_employee_name'].forEach((k) => {
+    assert.strictEqual(localStorage.getItem(k), null, 'FAIL: ' + k + ' must not be saved on the device');
+  });
+  global.fetch = realFetch;
+  console.log('  ✓ Shared role account: role password, code to the employee’s email, employee pass on every API call.');
 
   // 6. Supabase OAuth provider verification
   const oauthRes = await LabSupabase.signInWithOAuth('google');

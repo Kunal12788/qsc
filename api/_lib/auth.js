@@ -2,6 +2,7 @@
 // Central authentication, role-based authorization, rate limiting, and input validation helpers.
 
 const { getProjectClient } = require('./supabase-clients');
+const { getSecret: getStaffSecret, verifyStaffSession } = require('./staff-session');
 
 const ALL_ROLES = [
   'SUPER ADMIN',
@@ -26,7 +27,8 @@ const STAGE_PERMISSIONS = {
   'delivery-assay': ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)'],
   'bootstrap': ALL_ROLES,
   'signed-url': ALL_ROLES,
-  'staff-access': ALL_ROLES,
+  'staff-otp': ALL_ROLES,
+  'manage-employees': ['SUPER ADMIN'],
   'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
   'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']
 };
@@ -68,7 +70,7 @@ function checkRateLimit(key, { windowMs = 60000, maxRequests = 120 } = {}) {
 function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', methods);
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key, X-Staff-Session');
   res.setHeader('Content-Type', 'application/json; charset=UTF-8');
 }
 
@@ -204,11 +206,35 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     return { ok: false };
   }
 
+  // Shared role accounts: the password alone isn't enough. Every request must also carry the
+  // signed pass issued after the employee confirmed the code emailed to them. Only the two
+  // sign-in code endpoints run before that pass exists.
+  let staff = null;
+  if (!options.allowWithoutStaffSession) {
+    if (!getStaffSecret()) {
+      res.status(503).json({
+        error: 'Employee sign-in is not configured on the server (STAFF_SESSION_SECRET).',
+        code: 'STAFF_SESSION_NOT_CONFIGURED'
+      });
+      return { ok: false };
+    }
+    const raw = req.headers && (req.headers['x-staff-session'] || req.headers['X-Staff-Session']);
+    staff = verifyStaffSession(Array.isArray(raw) ? raw[0] : raw, user.id);
+    if (!staff) {
+      res.status(401).json({
+        error: 'Sign in again with your employee ID and the code from your email.',
+        code: 'STAFF_VERIFICATION_REQUIRED'
+      });
+      return { ok: false };
+    }
+  }
+
   return {
     ok: true,
     user,
     profile: profile || { id: user.id, email: user.email, role: resolvedRole, full_name: user.email },
     role: resolvedRole,
+    employee: staff ? { id: staff.emp, name: staff.name } : null,
     mainClient: mainConn.client
   };
 }

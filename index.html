@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="css/app.css?v=4.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.0"/>
   <link rel="stylesheet" href="css/shell.css?v=4.5"/>
-  <link rel="stylesheet" href="css/pages.css?v=4.3"/>
+  <link rel="stylesheet" href="css/pages.css?v=4.4"/>
   <link rel="stylesheet" href="css/glass.css?v=5.2"/>
 </head>
 
@@ -5036,6 +5036,48 @@
 
               <!-- Section 4: Security (Hidden initially) -->
               <div class="settings-section hidden bg-surface-container-lowest rounded-xl p-4 sm:p-space-lg shadow-sm flex flex-col gap-space-md">
+                <section class="emp-admin" id="emp-admin" aria-labelledby="emp-admin-title">
+                  <div class="emp-admin__head">
+                    <div>
+                      <h2 id="emp-admin-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Employees</h2>
+                      <p class="font-body-sm text-on-surface-variant">Staff share one email and password per role. To sign in they also type their employee ID, and a code goes to the personal email set here.</p>
+                    </div>
+                    <span class="emp-admin__count" id="emp-count" aria-live="polite"></span>
+                  </div>
+
+                  <p class="emp-admin__locked" id="emp-locked" hidden>Only the super admin can add or change employees.</p>
+
+                  <form class="emp-form" id="emp-form" novalidate hidden>
+                    <div class="emp-field">
+                      <label for="emp-new-id">Employee ID</label>
+                      <input id="emp-new-id" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SSR-0142" required>
+                    </div>
+                    <div class="emp-field">
+                      <label for="emp-new-name">Full name</label>
+                      <input id="emp-new-name" type="text" maxlength="120" autocomplete="off" placeholder="Priya Sharma" required>
+                    </div>
+                    <div class="emp-field emp-field--wide">
+                      <label for="emp-new-email">Personal email <span>Sign-in codes go here</span></label>
+                      <input id="emp-new-email" type="email" autocomplete="off" spellcheck="false" placeholder="priya.sharma@gmail.com" required>
+                    </div>
+                    <button type="submit" class="dash-btn dash-btn--primary emp-form__add" id="emp-add">Add employee</button>
+                    <p class="emp-msg" id="emp-msg" role="status" aria-live="polite"></p>
+                  </form>
+
+                  <div class="emp-table-wrap" id="emp-table-wrap" hidden>
+                    <table class="emp-table">
+                      <caption class="sr-only">Registered employees</caption>
+                      <thead><tr><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">Personal email</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <tbody id="emp-rows"></tbody>
+                    </table>
+                  </div>
+
+                  <div class="emp-recent" id="emp-recent-wrap" hidden>
+                    <h3 class="emp-recent__title">Recent sign-ins</h3>
+                    <ol class="emp-recent__list" id="emp-recent"></ol>
+                  </div>
+                </section>
+
                 <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Security & Key Cryptography</h2>
                 <p class="font-body-sm text-on-surface-variant">Hardware security module (HSM) tokens for permanent audit trail sealing.</p>
                 <div class="p-4 bg-surface-container-low rounded-lg flex items-center justify-between">
@@ -6280,9 +6322,10 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.7"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=4.4"></script>
+  <script src="js/app.js?v=4.5"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.1"></script>
+  <script src="js/employees.js?v=1.0"></script>
 </body>
 </html>
 

@@ -213,8 +213,16 @@
   function isValidEmployeeId(value) {
     return EMPLOYEE_ID_PATTERN.test(normalizeEmployeeId(value));
   }
+  const STAFF_SESSION_KEY = 'ssr_staff_session';
+  const EMPLOYEE_NAME_KEY = 'ssr_employee_name';
   function getEmployeeId() {
     return memoryAuthStorage.getItem(EMPLOYEE_ID_KEY) || '';
+  }
+  function getEmployeeName() {
+    return memoryAuthStorage.getItem(EMPLOYEE_NAME_KEY) || '';
+  }
+  function getStaffSession() {
+    return memoryAuthStorage.getItem(STAFF_SESSION_KEY) || '';
   }
   function setEmployeeId(value) {
     const id = normalizeEmployeeId(value);
@@ -435,6 +443,7 @@
       role: role,
       phone: metadata.phone || '',
       employeeId: getEmployeeId(),
+      employeeName: getEmployeeName(),
       lastSignIn: user.last_sign_in_at
     };
     state.currentRole = role;
@@ -596,20 +605,21 @@
   }
 
   // ==========================================================================
-  // Two-step sign-in for shared work accounts
-  // Step 1: check email + password, then email a one-time code to that work email.
-  // Step 2: the code signs the user in, and the employee ID is recorded on the server
-  //         so every use of a shared account can be traced to the staff member.
+  // Employee sign-in on shared role accounts
+  // Each role has one email + password that several employees share. To know exactly who
+  // is working, every sign-in also needs the employee's own ID and a 6-digit code that our
+  // server emails (Gmail SMTP) to that employee's personal email, set by the super admin.
+  // Step 1: password check on the role account, then POST /api/auth/otp-send.
+  // Step 2: POST /api/auth/otp-verify -> the server records the sign-in and returns a
+  //         signed employee pass that every later /api request carries.
   // ==========================================================================
   function hasCloudAuth() {
-    return Boolean(state.client && state.client.auth &&
-      typeof state.client.auth.signInWithOtp === 'function' &&
-      typeof state.client.auth.verifyOtp === 'function');
+    return Boolean(state.client && state.client.auth && typeof state.client.auth.signInWithPassword === 'function');
   }
 
   async function requestSignInCode(email, password, employeeId) {
     const mail = String(email || '').trim();
-    if (!mail || !password) throw new Error('Enter the work email and password.');
+    if (!mail || !password) throw new Error('Enter the role email and password.');
     if (!isValidEmployeeId(employeeId)) {
       throw new Error('Enter your employee ID: 2 to 32 letters or numbers.');
     }
@@ -620,60 +630,56 @@
       return { sent: false, mode: 'local' };
     }
 
-    // 1. The password must be right before any code is sent.
-    const { error: pwErr } = await state.client.auth.signInWithPassword({ email: mail, password: password });
-    if (pwErr) throw pwErr;
-    // 2. Access only starts once the code is confirmed, so drop this first session.
-    try { await state.client.auth.signOut({ scope: 'local' }); } catch (e) {}
-    state.currentUser = null;
-    state.accessToken = null;
-    // 3. Email the one-time code to the work account.
-    const { error: otpErr } = await state.client.auth.signInWithOtp({
-      email: mail,
-      options: { shouldCreateUser: false }
-    });
-    if (otpErr) throw otpErr;
-    return { sent: true, mode: 'cloud' };
-  }
-
-  async function recordStaffAccess(employeeId) {
-    const token = state.accessToken;
-    if (!token || typeof fetch !== 'function') return { recorded: false };
-    try {
-      const res = await fetch('/api/auth/staff-access', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ employeeId: normalizeEmployeeId(employeeId) })
-      });
-      return { recorded: res.ok, status: res.status };
-    } catch (e) {
-      return { recorded: false, error: e };
+    // 1. The role account's password must be right (skipped when resending a code).
+    if (!state.accessToken || !state.currentUser || state.currentUser.email !== mail) {
+      const { data, error: pwErr } = await state.client.auth.signInWithPassword({ email: mail, password: password });
+      if (pwErr) throw pwErr;
+      if (data && data.user) applyUserSession(data.user, data.session);
     }
+    // 2. Our server emails the code to the employee's personal email.
+    const res = await apiRequest('POST', '/api/auth/otp-send', { employeeId: normalizeEmployeeId(employeeId) });
+    if (!res.success) {
+      throw new Error(res.error || 'Could not send the code. Try again.');
+    }
+    return { sent: true, mode: 'cloud', sentTo: res.sentTo || '', expiresInSeconds: res.expiresInSeconds || 600 };
   }
 
   async function verifySignInCode(email, code, employeeId) {
-    const mail = String(email || '').trim();
     const token = String(code || '').replace(/\D/g, '');
-    if (token.length < 6) throw new Error('Enter the code from the email.');
+    if (token.length !== 6) throw new Error('Enter the 6-digit code from the email.');
     if (!isValidEmployeeId(employeeId)) throw new Error('Enter your employee ID.');
-    if (!hasCloudAuth()) throw new Error('Sign-in codes need the cloud connection.');
+    if (!hasCloudAuth() || !state.accessToken) throw new Error('Start again: enter the role email and password.');
 
-    const { data, error } = await state.client.auth.verifyOtp({ email: mail, token: token, type: 'email' });
-    if (error) throw error;
-    if (!data || !data.user) throw new Error('That code did not work. Request a new one.');
-
+    const res = await apiRequest('POST', '/api/auth/otp-verify', { employeeId: normalizeEmployeeId(employeeId), code: token });
+    if (!res.success || !res.staffSession) {
+      throw new Error(res.error || 'That code did not work.');
+    }
+    memoryAuthStorage.setItem(STAFF_SESSION_KEY, res.staffSession);
+    memoryAuthStorage.setItem(EMPLOYEE_NAME_KEY, (res.employee && res.employee.name) || '');
     setEmployeeId(employeeId);
-    applyUserSession(data.user, data.session);
-    const audit = await recordStaffAccess(employeeId);
+    if (state.currentUser) state.currentUser.employeeName = getEmployeeName();
+    updateUIElements();
     return {
       success: true,
       user: state.currentUser,
       accessToken: state.accessToken,
-      session: data.session || null,
-      accessRecorded: audit.recorded,
+      employee: res.employee || null,
       mode: 'cloud'
     };
   }
+
+  // Leaves the code step: drops the half-finished sign-in on the role account.
+  async function cancelSignIn() {
+    try { if (state.client && state.client.auth) await state.client.auth.signOut({ scope: 'local' }); } catch (e) {}
+    Object.keys(memoryAuthStore).forEach((k) => { delete memoryAuthStore[k]; });
+    state.currentUser = null;
+    state.accessToken = null;
+  }
+
+  // Super admin: employees who may sign in, and where their codes go.
+  function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
+  function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
+  function updateEmployee(changes) { return apiRequest('PATCH', '/api/admin/employees', changes || {}); }
 
   // Register New Laboratory Operator
   async function signUp(email, password, profileData = {}) {
@@ -1596,6 +1602,10 @@
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
+    const staffPass = getStaffSession();
+    if (staffPass) {
+      headers['X-Staff-Session'] = staffPass;
+    }
 
     let requestBody = body;
     if (body && typeof body === 'object' && !(typeof FormData !== 'undefined' && body instanceof FormData)) {
@@ -1825,7 +1835,13 @@
     requestSignInCode,
     verifySignInCode,
     getEmployeeId,
+    getEmployeeName,
+    getStaffSession,
     setEmployeeId,
+    cancelSignIn,
+    listEmployees,
+    addEmployee,
+    updateEmployee,
     isValidEmployeeId,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,

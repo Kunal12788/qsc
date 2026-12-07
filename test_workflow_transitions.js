@@ -17,7 +17,16 @@ const {
   transitionWorkflow
 } = require('./api/_lib/workflow-engine');
 
+process.env.STAFF_SESSION_SECRET = process.env.STAFF_SESSION_SECRET || 'test-secret-for-staff-sessions-0123456789';
 const authLib = require('./api/_lib/auth');
+const staffSessionLib = require('./api/_lib/staff-session');
+// Every API call needs the Supabase token plus the employee pass issued after the emailed code.
+// Test users are user-<i> with token-<i>.
+function authHeaders(token) {
+  const uid = 'user-' + String(token).replace(/^token-/, '');
+  const pass = staffSessionLib.signStaffSession({ userId: uid, employeeId: 'EMP-' + uid.toUpperCase(), employeeName: 'Test ' + uid });
+  return { authorization: `Bearer ${token}`, 'x-staff-session': pass.token };
+}
 const clientsLib = require('./api/_lib/supabase-clients');
 
 // ---------------------------------------------------------------------------
@@ -307,16 +316,16 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   assert.strictEqual(authLib.ALL_ROLES.length, 10, 'ALL_ROLES must contain 10 roles');
 
   const expectedMatrix = {
-    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
-    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync'],
-    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url'],
-    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url'],
-    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url'],
-    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url'],
-    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url'],
-    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url'],
-    'DELIVERY': ['delivery', 'bootstrap', 'signed-url'],
-    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url']
+    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'manage-employees'],
+    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp'],
+    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url', 'staff-otp'],
+    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url', 'staff-otp'],
+    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url', 'staff-otp'],
+    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url', 'staff-otp'],
+    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp'],
+    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp'],
+    'DELIVERY': ['delivery', 'bootstrap', 'signed-url', 'staff-otp'],
+    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url', 'staff-otp']
   };
 
   const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);
@@ -363,6 +372,28 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(res.statusCode, 401);
   }
 
+  // Shared role accounts: a valid Supabase token without the employee pass -> 401
+  {
+    const { req, res } = createMockReqRes({ method: 'GET', headers: { authorization: 'Bearer token-0' } });
+    const out = await patchedAuth.authenticateAndAuthorize(req, res, 'bootstrap');
+    assert.strictEqual(out.ok, false);
+    assert.strictEqual(res.statusCode, 401);
+  }
+  // A pass issued to a different user -> 401
+  {
+    const other = staffSessionLib.signStaffSession({ userId: 'user-1', employeeId: 'EMP-1' }).token;
+    const { req, res } = createMockReqRes({ method: 'GET', headers: { authorization: 'Bearer token-0', 'x-staff-session': other } });
+    const out = await patchedAuth.authenticateAndAuthorize(req, res, 'bootstrap');
+    assert.strictEqual(out.ok, false);
+    assert.strictEqual(res.statusCode, 401);
+  }
+  // The sign-in code endpoints work before the pass exists
+  {
+    const { req, res } = createMockReqRes({ method: 'POST', headers: { authorization: 'Bearer token-0' } });
+    const out = await patchedAuth.authenticateAndAuthorize(req, res, 'staff-otp', { allowWithoutStaffSession: true });
+    assert.strictEqual(out.ok, true);
+  }
+
   // Every one of the 10 roles verified via authenticateAndAuthorize
   for (let i = 0; i < authLib.ALL_ROLES.length; i++) {
     const role = authLib.ALL_ROLES[i];
@@ -371,7 +402,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     for (const op of ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'admin-monitor']) {
       const { req, res } = createMockReqRes({
         method: 'GET',
-        headers: { authorization: `Bearer ${token}` }
+        headers: authHeaders(token)
       });
       const out = await patchedAuth.authenticateAndAuthorize(req, res, op);
       if (allowedOps.includes(op)) {
@@ -413,7 +444,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   {
     const { req, res } = createMockReqRes({
       method: 'POST',
-      headers: { authorization: `Bearer ${billToken}` },
+      headers: authHeaders(billToken),
       body: {
         workflowId: wfBillId,
         billNo: 'SSR-BILL-1001',
@@ -439,7 +470,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(idemCheck.duplicate, true);
     const { req, res } = createMockReqRes({
       method: 'POST',
-      headers: { authorization: `Bearer ${billToken}` },
+      headers: authHeaders(billToken),
       body: {
         workflowId: wfBillId,
         billNo: 'SSR-BILL-1001',
@@ -458,7 +489,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   {
     const { req, res } = createMockReqRes({
       method: 'POST',
-      headers: { authorization: `Bearer ${billToken}` },
+      headers: authHeaders(billToken),
       body: {
         workflowId: wfBillId,
         billNo: 'SSR-BILL-1002',
@@ -488,7 +519,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   {
     const { req, res } = createMockReqRes({
       method: 'POST',
-      headers: { authorization: `Bearer ${billToken}` },
+      headers: authHeaders(billToken),
       body: {
         workflowId: wfBillId2,
         billNo: 'SSR-BILL-1003',

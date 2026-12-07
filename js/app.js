@@ -11574,6 +11574,7 @@
 
   // --- SETTINGS MODULE ---
   function switchSettingsTab(tabIndex) {
+    if (tabIndex === 3 && window.SSREmployees) window.SSREmployees.load();
     const tabs = document.querySelectorAll('.settings-tab-btn');
     const sections = document.querySelectorAll('.settings-section');
 
@@ -12475,7 +12476,9 @@
 
         updateSupabaseModeIndicator(mainConfigured, statusRes && statusRes.projects);
 
-        if (mainConfigured && !hasSession) {
+        // Shared role accounts: the app also needs the employee pass from the emailed code.
+        const hasEmployeePass = Boolean(window.LabSupabase.getStaffSession && window.LabSupabase.getStaffSession());
+        if (mainConfigured && (!hasSession || !hasEmployeePass)) {
           window.location.href = 'login.html';
           return;
         }

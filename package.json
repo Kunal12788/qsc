@@ -10,17 +10,19 @@
     "watch:css": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --watch",
     "vendor": "node scripts/vendor.js",
     "start": "node server.js",
-    "test": "node test_assay_center_receive_form.js && node test_delivery_assay.js && node test_interval_autocapture.js && node test_supabase_integration.js && node test_tag_printing.js && node test_visual_custody_chain.js",
+    "test": "node test_assay_center_receive_form.js && node test_delivery_assay.js && node test_interval_autocapture.js && node test_supabase_integration.js && node test_tag_printing.js && node test_visual_custody_chain.js && node test_staff_otp.js && node test_workflow_transitions.js",
     "test:assay-receive": "node test_assay_center_receive_form.js",
     "test:delivery-assay": "node test_delivery_assay.js",
     "test:supabase": "node test_supabase_integration.js",
     "test:tag-printing": "node test_tag_printing.js",
     "test:custody": "node test_visual_custody_chain.js",
     "build:3d": "esbuild js/src/marking-scene.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=js/vendor/marking-scene.min.js",
-    "build:assets": "npm run build:palette && npm run vendor && npm run build:3d && npm run build:css"
+    "build:assets": "npm run build:palette && npm run vendor && npm run build:3d && npm run build:css",
+    "test:staff-otp": "node test_staff_otp.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0"
+    "@supabase/supabase-js": "^2.49.0",
+    "nodemailer": "^10.6.4"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "^5.3.1",

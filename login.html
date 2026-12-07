@@ -579,28 +579,28 @@
 
       <div class="form-wrap">
         <h1 data-reveal>Sign in</h1>
-        <p class="sub" data-reveal>Use the work email and password for your desk, plus your own employee ID. We email a code to finish signing in.</p>
+        <p class="sub" data-reveal>Enter your role's email and password and your own employee ID. We'll send a code to your personal email.</p>
 
         <form id="f" novalidate autocomplete="off">
           <div class="field" id="g-user" data-reveal>
-            <label for="user">Work email</label>
+            <label for="user">Role email</label>
             <div class="control">
-              <input id="user" name="ssr-staff-id" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="desk@ssrbullion.in" required aria-describedby="e-user">
+              <input id="user" name="ssr-staff-id" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="receive@ssrbullion.in" required aria-describedby="e-user">
             </div>
-            <div class="err" id="e-user">Enter the work email.</div>
+            <div class="err" id="e-user">Enter the role email.</div>
           </div>
 
           <div class="field" id="g-pass" data-reveal>
-            <label for="pass">Password</label>
+            <label for="pass">Role password</label>
             <div class="control">
-              <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Work account password" required aria-describedby="e-pass">
+              <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Password for this role" required aria-describedby="e-pass">
               <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
             <div class="err" id="e-pass">Enter the password.</div>
           </div>
 
           <div class="field" id="g-emp" data-reveal>
-            <label for="emp">Employee ID <span class="hint">Your own, for the record</span></label>
+            <label for="emp">Employee ID <span class="hint">Your own ID</span></label>
             <div class="control">
               <input id="emp" name="ssr-employee-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="For example SSR-0142" required aria-describedby="e-emp">
             </div>
@@ -608,16 +608,16 @@
           </div>
 
           <div class="field otp" id="g-otp" hidden>
-            <label for="otp">Code from the email <span class="hint" id="otp-to"></span></label>
+            <label for="otp">Code from your email <span class="hint" id="otp-to"></span></label>
             <div class="control">
-              <input id="otp" name="ssr-one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" placeholder="••••••" aria-describedby="e-otp otp-help">
+              <input id="otp" name="ssr-one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-describedby="e-otp otp-help">
             </div>
-            <div class="err" id="e-otp">Enter the code from the email.</div>
+            <div class="err" id="e-otp">Enter the 6-digit code from your email.</div>
             <div class="otp-meta">
               <button type="button" class="link" id="otp-resend" disabled>Resend code</button>
               <button type="button" class="link" id="otp-back">Change details</button>
             </div>
-            <span class="sr-only" id="otp-help">The code is valid for a few minutes.</span>
+            <span class="sr-only" id="otp-help">The code works for 10 minutes.</span>
           </div>
 
           <div class="row" data-reveal>
@@ -679,7 +679,6 @@
   var EMP_RE=/^[A-Z0-9][A-Z0-9._\/-]{1,31}$/;
   function empValue(){ return emp.value.trim().toUpperCase().replace(/\s+/g,''); }
   function busy(on,label){ sb.disabled=on; sb.classList.toggle('loading',on); sbt.textContent=label; }
-  function maskEmail(m){ var p=m.split('@'); if(p.length!==2) return m; return p[0].slice(0,2)+'•••@'+p[1]; }
 
   function startCooldown(){
     var left=60; clearInterval(cooldown); resend.disabled=true;
@@ -689,14 +688,15 @@
       resend.textContent='Resend code in '+left+'s';
     },1000);
   }
-  function toCodeStep(mail){
+  function toCodeStep(sentTo){
     step='code';
     [user,pass,emp].forEach(function(i){ i.readOnly=true; });
-    gOtp.hidden=false; otp.value=''; otpTo.textContent='Sent to '+maskEmail(mail);
+    gOtp.hidden=false; otp.value=''; otpTo.textContent=sentTo?'Sent to '+sentTo:'';
     busy(false,'Sign in'); startCooldown(); otp.focus();
   }
   function toDetailsStep(){
     step='details'; clearInterval(cooldown);
+    if (window.LabSupabase && typeof window.LabSupabase.cancelSignIn === 'function') window.LabSupabase.cancelSignIn();
     [user,pass,emp].forEach(function(i){ i.readOnly=false; });
     gOtp.hidden=true; otp.value=''; mark(otp,'g-otp',false);
     busy(false,'Send code'); al.className='alert'; emp.focus();
@@ -740,8 +740,8 @@
         signedIn(res);
         return;
       }
-      toCodeStep(u);
-      say('info','We emailed a code to '+maskEmail(u)+'. It can take a minute to arrive.');
+      toCodeStep(r.sentTo);
+      say('info','We emailed a code to '+(r.sentTo?'your personal email, '+r.sentTo:'your personal email')+'. It can take a minute to arrive.');
     } catch(err) {
       busy(false,'Send code');
       if(bench()) bench().error();
@@ -751,8 +751,8 @@
 
   async function confirmCode(){
     var code=otp.value.replace(/\D/g,'');
-    mark(otp,'g-otp',code.length<6);
-    if(code.length<6){ otp.focus(); if(bench()) bench().error(); return; }
+    mark(otp,'g-otp',code.length!==6);
+    if(code.length!==6){ otp.focus(); if(bench()) bench().error(); return; }
     busy(true,'Signing in');
     try {
       var res = await window.LabSupabase.verifySignInCode(user.value.trim(), code, empValue());
@@ -761,7 +761,7 @@
       busy(false,'Sign in');
       if(bench()) bench().error();
       otp.select();
-      say('error', /expired|invalid/i.test(err.message||'') ? 'That code is wrong or has expired. Check the latest email, or resend the code.' : (err.message || 'That code did not work.'));
+      say('error', err.message || 'That code did not work.');
     }
   }
 
@@ -785,7 +785,7 @@
   back.addEventListener('click',toDetailsStep);
 
   otp.addEventListener('input',function(){
-    var d=otp.value.replace(/\D/g,'').slice(0,8);
+    var d=otp.value.replace(/\D/g,'').slice(0,6);
     if(otp.value!==d) otp.value=d;
     mark(otp,'g-otp',false);
   });
