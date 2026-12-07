@@ -32,7 +32,6 @@
     font-family: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     background-color: var(--porcelain);
     background-image:
-      radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .22), rgb(234 88 12 / .1) 40%, rgb(234 88 12 / .03) 62%, transparent 74%),
       radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
       radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%);
     background-attachment: fixed;
@@ -42,6 +41,22 @@
   }
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* The orange glow breathes: it spreads wide, draws back toward the top-right
+     corner, then spreads again (12 s loop). Only transform/opacity animate, so it
+     stays smooth and cheap. */
+  body::after {
+    content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+    background: radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .22), rgb(234 88 12 / .1) 40%, rgb(234 88 12 / .03) 62%, transparent 74%);
+    transform-origin: 86% 8%;
+    animation: glowBreathe 12s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  @keyframes glowBreathe {
+    0%, 100% { transform: scale(1.12); opacity: 1; }
+    50%      { transform: scale(.5);   opacity: .85; }
+  }
+  @media (prefers-reduced-motion: reduce) { body::after { animation: none; transform: none; } }
+  @media print { body::after { display: none; } }
 
   .frame { display: grid; grid-template-columns: minmax(24rem, 32rem) 1fr; min-height: 100dvh; }
 
