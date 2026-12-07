@@ -814,7 +814,7 @@
       const isActive = idx === activePurityIndex;
       return `
         <div
-          class="purity-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-[#ea580c]' : ''}"
+          class="purity-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
           data-value="${opt.value}"
           onclick="selectPurityOption(${idx})"
@@ -7875,7 +7875,7 @@
       const isActive = idx === activeDepositorIndex;
       return `
         <div
-          class="depositor-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-[#ea580c]' : ''}"
+          class="depositor-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
           data-value="${opt.value}"
           onclick="selectDepositorOption(${idx})"
@@ -7968,7 +7968,7 @@
       const isActive = idx === activeReceiverIndex;
       return `
         <div
-          class="receiver-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-[#ea580c]' : ''}"
+          class="receiver-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
           data-value="${opt.value}"
           onclick="selectReceiverOption(${idx})"
@@ -8348,7 +8348,7 @@
 
     content.innerHTML = `
       <!-- Top Summary Banner -->
-      <div class="p-3 bg-primary-container/10 border border-[#ea580c]/40 rounded-xl flex items-center justify-between">
+      <div class="p-3 bg-primary-container/10 border border-gold/40 rounded-xl flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <span class="material-symbols-outlined text-amber-500 text-[22px]">assignment_turned_in</span>
           <div>
@@ -8356,7 +8356,7 @@
             <div class="text-[11px] text-slate-500 font-medium">Please confirm entered details according to BIS guidelines</div>
           </div>
         </div>
-        <div class="px-2.5 py-1 bg-primary-container text-[#ffd2b8] text-[11px] font-mono font-bold rounded-lg border border-[#ea580c]/50">
+        <div class="px-2.5 py-1 bg-primary-container text-secondary-fixed text-[11px] font-mono font-bold rounded-lg border border-gold/50">
           ${escapeHtmlStr(batch.receiptNo || 'REC-10948')}
         </div>
       </div>
@@ -15435,7 +15435,7 @@
           onclick="selectCenterImageReceiveBatch('${escapeHtmlStr(b.jobDocket)}')"
           class="p-3 rounded-xl border transition-all cursor-pointer ${
             isSelected
-              ? 'bg-primary-container text-secondary-fixed border-[#ea580c]/40 shadow-sm'
+              ? 'bg-primary-container text-secondary-fixed border-gold/40 shadow-sm'
               : 'bg-surface-container-low/70 hover:bg-surface-container border-surface-container text-on-surface'
           }"
         >
@@ -15628,11 +15628,11 @@
       if (canConfirm) {
         btnComplete.disabled = false;
         btnComplete.classList.remove('bg-slate-300', 'text-slate-500', 'cursor-not-allowed');
-        btnComplete.classList.add('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-[#ea580c]/40', 'shadow-sm');
+        btnComplete.classList.add('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-gold/40', 'shadow-sm');
       } else {
         btnComplete.disabled = true;
         btnComplete.classList.add('bg-slate-300', 'text-slate-500', 'cursor-not-allowed');
-        btnComplete.classList.remove('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-[#ea580c]/40', 'shadow-sm');
+        btnComplete.classList.remove('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-gold/40', 'shadow-sm');
       }
     }
   }

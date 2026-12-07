@@ -270,7 +270,31 @@
     requestAnimationFrame(placeRailIndicator);
   }
 
-  window.SSRShell = { onRoute, applyTheme, toggleTheme, ROUTES };
+  /* ------------------------------------------------------- App colour -- */
+  // Picked in Settings → Company Logo & Branding, saved on this device.
+  const ACCENTS = ['orange', 'green'];
+  function getAccent() {
+    let a = null;
+    try { a = localStorage.getItem('ssr_accent'); } catch (e) { /* ignore */ }
+    return ACCENTS.includes(a) ? a : 'orange';
+  }
+  function syncAccentPicker(accent) {
+    document.querySelectorAll('input[name="app-accent"]').forEach((r) => { r.checked = r.value === accent; });
+  }
+  function setAccent(accent) {
+    if (!ACCENTS.includes(accent)) accent = 'orange';
+    if (accent === 'orange') document.documentElement.removeAttribute('data-accent');
+    else document.documentElement.setAttribute('data-accent', accent);
+    try { localStorage.setItem('ssr_accent', accent); } catch (e) { /* ignore */ }
+    syncAccentPicker(accent);
+    window.dispatchEvent(new CustomEvent('ssr:accent', { detail: { accent } }));
+  }
+  window.setAccent = setAccent;
+  document.addEventListener('DOMContentLoaded', () => syncAccentPicker(getAccent()));
+  // Another tab (or the sign-in page) changed it: follow along.
+  window.addEventListener('storage', (e) => { if (e.key === 'ssr_accent') setAccent(e.newValue); });
+
+  window.SSRShell = { onRoute, applyTheme, toggleTheme, setAccent, getAccent, ROUTES };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

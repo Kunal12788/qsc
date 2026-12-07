@@ -2,6 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
+<script>try { if (localStorage.getItem('ssr_accent') === 'green') document.documentElement.setAttribute('data-accent', 'green'); } catch (_) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in · SSR Bullion</title>
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
@@ -21,10 +22,14 @@
     --hairline: #e9e9ec;
     --gold: #ea580c;      /* accent (orange) */
     --gold-ink: #b84008;
+    --gold-rgb: 234 88 12;
+    --gold-soft: #ffede0;
     --laser: #e0362c;
     --ok: #1f7a55;
     color-scheme: light;
   }
+  /* App colour picked in Settings (forest green option). */
+  html[data-accent="green"] { --gold: #1f6b45; --gold-ink: #185838; --gold-rgb: 31 107 69; --gold-soft: #e3f2e8; }
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   html { scrollbar-width: none; } html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; }
@@ -73,7 +78,7 @@
   }
   .control input::placeholder { color: #8a8b93; }
   .control input:hover { border-color: #d6d7dc; }
-  .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(234 88 12 / .2); }
+  .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--gold-rgb) / .2); }
   .control input#pass { padding-right: 4.5rem; }
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
@@ -88,7 +93,7 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .25rem 0 1.5rem; font-size: .875rem; }
   .check { display: inline-flex; align-items: center; gap: .5rem; color: var(--steel); cursor: pointer; }
   .check input { width: 1.0625rem; height: 1.0625rem; accent-color: var(--gold); }
-  .link { border: 0; background: none; padding: 0; color: var(--gold-ink); font-weight: 550; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(234 88 12 / .4); text-underline-offset: 3px; }
+  .link { border: 0; background: none; padding: 0; color: var(--gold-ink); font-weight: 550; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(var(--gold-rgb) / .4); text-underline-offset: 3px; }
   .link:hover { text-decoration-color: currentColor; }
 
   .alert { display: none; margin-bottom: 1rem; padding: .75rem .875rem; border-radius: .75rem; font-size: .875rem; line-height: 1.45; background: var(--paper); }
@@ -146,7 +151,7 @@
   .part-head { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; font-weight: 550; color: var(--steel); white-space: nowrap; }
   .state { width: .5rem; height: .5rem; border-radius: 50%; background: #d6d7dc; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
   .part[data-state="marking"] .state { background: var(--laser); box-shadow: 0 0 0 4px rgb(224 54 44 / .18); }
-  .part[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(234 88 12 / .18); }
+  .part[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(var(--gold-rgb) / .18); }
   .part-value { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
   .part-value svg { width: 1.875rem; height: 1.875rem; }
   .part[data-state="pending"] .part-value { opacity: .35; }
@@ -158,9 +163,9 @@
     transition: border-color .25s, background-color .25s, transform .25s;
   }
   .huid span[data-s="marking"] { border-style: solid; border-color: var(--laser); background: #fff6f5; }
-  .huid span[data-s="done"] { border-style: solid; border-color: rgb(234 88 12 / .5); background: #ffede0; }
+  .huid span[data-s="done"] { border-style: solid; border-color: rgb(var(--gold-rgb) / .5); background: var(--gold-soft); }
   .huid-help { font-size: .75rem; color: var(--steel); }
-  .readout[data-complete="true"] { box-shadow: 0 0 0 2px rgb(234 88 12 / .55), 0 24px 48px -28px rgb(20 20 22 / .3); }
+  .readout[data-complete="true"] { box-shadow: 0 0 0 2px rgb(var(--gold-rgb) / .55), 0 24px 48px -28px rgb(20 20 22 / .3); }
 
   /* ---------------------------------------------------------------- responsive */
   @media (max-width: 1023px) {

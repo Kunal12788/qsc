@@ -21,6 +21,8 @@
   --gold: 234 88 12;              /* accent fill       #EA580C (orange) */
   --gold-ink: 184 64 8;           /* accent as text    #B84008 (AA on white) */
   --gold-soft: 255 237 224;       /* accent wash       #FFEDE0 */
+  --gold-btn: 201 69 12;          /* solid accent button #C9450C (white text 4.8:1) */
+  --gold-btn-hover: 184 60 8;
   --ok: 22 128 74;                /* completed         #16804A */
   --warn: 176 98 8;               /* pending           #B06208 */
   --bad: 196 38 38;               /* failed / error    #C42626 */
@@ -108,6 +110,26 @@
   --shell-rail-collapsed: 4.75rem;
   --shell-top: 4.5rem;
   --page-max: 1680px;
+}
+
+/* ---- Accent colours the user can pick in Settings (stored per device) ----
+   Orange is the default above. Each option swaps only the accent tokens;
+   status colours (ok/warn/bad) and gold-metal amber stay the same. */
+:root[data-accent="green"] {
+  --gold: 31 107 69;              /* accent fill       #1F6B45 (forest green) */
+  --gold-ink: 24 88 56;           /* accent as text    #185838 */
+  --gold-soft: 227 242 232;       /* accent wash       #E3F2E8 */
+  --gold-btn: 31 107 69;
+  --gold-btn-hover: 24 88 56;
+  --focus: 31 107 69;
+  --m-inverse-primary: 143 212 167;
+  --m-secondary: 24 88 56;
+  --m-secondary-container: 227 242 232;
+  --m-on-secondary-container: 18 72 45;
+  --m-secondary-fixed: 143 212 167;      /* accent on dark surfaces #8FD4A7 (mint) */
+  --m-secondary-fixed-dim: 110 192 140;
+  --m-on-secondary-fixed: 10 40 24;
+  --m-on-secondary-fixed-variant: 18 72 45;
 }
 
 /* Large displays & TV walls: scale the whole rem system smoothly. */
