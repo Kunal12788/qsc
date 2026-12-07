@@ -29,7 +29,12 @@
   html, body { margin: 0; height: 100%; }
   body {
     font-family: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    background: var(--porcelain);
+    background-color: var(--porcelain);
+    background-image:
+      radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .22), rgb(234 88 12 / .1) 40%, rgb(234 88 12 / .03) 62%, transparent 74%),
+      radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
+      radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%);
+    background-attachment: fixed;
     color: var(--navy);
     -webkit-font-smoothing: antialiased;
     font-feature-settings: 'ss01' 1;
@@ -44,7 +49,7 @@
     display: flex; flex-direction: column;
     padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.5rem, 4vw, 3.5rem);
     padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
-    background: var(--porcelain);
+    background: transparent;
     position: relative; z-index: 2;
   }
   .brand { display: flex; align-items: center; gap: .75rem; }
@@ -116,8 +121,7 @@
     display: grid; grid-template-rows: auto 1fr auto;
     padding: clamp(1.5rem, 4vw, 3.5rem);
     background:
-      radial-gradient(60% 55% at 55% 58%, #ffffff 0%, rgb(255 255 255 / 0) 70%),
-      linear-gradient(180deg, #ececef 0%, #f1f1f3 100%);
+      radial-gradient(48% 44% at 55% 60%, rgb(255 255 255 / .7) 0%, rgb(255 255 255 / 0) 70%);
     border-left: 1px solid var(--hairline);
   }
   .bench-copy { position: relative; z-index: 2; max-width: 34rem; }
@@ -186,12 +190,7 @@
   @media (min-width: 2560px) { html { font-size: 22px; } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.6s; } }
   /* ---------------------------------------------------------------- glass */
-  .panel {
-    background:
-      radial-gradient(60% 45% at 0% 100%, rgb(253 186 116 / .35), transparent 70%),
-      radial-gradient(50% 40% at 100% 0%, rgb(234 88 12 / .14), transparent 70%),
-      var(--porcelain);
-  }
+  .panel { background: transparent; }
   .form-wrap {
     padding: 2rem 2rem 2.25rem; border-radius: 1.75rem;
     background: rgb(255 255 255 / .55);

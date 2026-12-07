@@ -25,7 +25,8 @@ body { background: rgb(241 241 243) !important; }
 body::before {
   content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(38% 42% at 86% 8%, rgb(234 88 12 / .22), transparent 70%),
+    /* The orange glow: same colour and strength, spread to cover about 60% of the page. */
+    radial-gradient(112% 118% at 86% 8%, rgb(234 88 12 / .22), rgb(234 88 12 / .1) 40%, rgb(234 88 12 / .03) 62%, transparent 74%),
     radial-gradient(34% 40% at 8% 92%, rgb(253 186 116 / .34), transparent 70%),
     radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%),
     radial-gradient(30% 34% at 70% 96%, rgb(251 146 60 / .16), transparent 70%);
