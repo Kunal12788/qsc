@@ -13,9 +13,10 @@
 <link rel="stylesheet" href="css/fonts.css?v=3.4">
 <link rel="stylesheet" href="css/theme.css?v=3.5">
 <style>
-  /* The sign-in page is light only: a porcelain marking bench. */
+  /* Sign in: one centred split card. Left, the marking bench with floating
+     hallmark cards; right, a clean form. Light only. */
   :root {
-    --porcelain: #f1f1f3;
+    --canvas: #ececef;
     --paper: #ffffff;
     --navy: #141416;      /* ink */
     --steel: #484A52;
@@ -24,21 +25,20 @@
     --gold-ink: #b84008;
     --gold-rgb: 234 88 12;
     --gold-soft: #ffede0;
+    --gold-btn: #c9450c;  /* solid button: white text 4.8:1 */
+    --gold-btn-hover: #b83c08;
     --laser: #e0362c;
     --ok: #1f7a55;
     color-scheme: light;
   }
   /* App colour picked in Settings (forest green option). */
-  html[data-accent="green"] { --gold: #1f6b45; --gold-ink: #185838; --gold-rgb: 31 107 69; --gold-soft: #e3f2e8; }
+  :root[data-accent="green"] { --gold: #1f6b45; --gold-ink: #185838; --gold-rgb: 31 107 69; --gold-soft: #e3f2e8; --gold-btn: #1f6b45; --gold-btn-hover: #185838; }
   *, *::before, *::after { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; min-height: 100%; }
   html { scrollbar-width: none; } html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; }
   body {
     font-family: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    background-color: var(--porcelain);
-    background-image:
-      radial-gradient(42% 46% at 48% 54%, rgb(203 213 225 / .45), transparent 72%);
-    background-attachment: fixed;
+    background: var(--canvas);
     color: var(--navy);
     -webkit-font-smoothing: antialiased;
     font-feature-settings: 'ss01' 1;
@@ -46,43 +46,101 @@
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-  .frame { display: grid; grid-template-columns: minmax(24rem, 32rem) 1fr; min-height: 100dvh; }
-
-  /* ---------------------------------------------------------------- form */
-  .panel {
-    display: flex; flex-direction: column;
-    padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.5rem, 4vw, 3.5rem);
-    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
-    background: transparent;
-    position: relative; z-index: 2;
+  .page {
+    min-height: 100dvh; display: grid; place-items: center;
+    padding: clamp(.75rem, 3vw, 2.5rem);
+    padding-bottom: max(clamp(.75rem, 3vw, 2.5rem), env(safe-area-inset-bottom));
   }
-  .brand { display: flex; align-items: center; gap: .75rem; }
-  .brand svg { width: 2.25rem; height: 2.25rem; }
-  .brand b { display: block; font-size: 1rem; font-weight: 650; letter-spacing: -.02em; }
-  .brand small { display: block; font-size: .8125rem; color: var(--steel); }
+  .card {
+    display: grid; grid-template-columns: 1.12fr 1fr;
+    width: min(100%, 72rem); min-height: min(44rem, calc(100dvh - 5rem));
+    background: var(--paper); border-radius: 1.75rem; overflow: hidden;
+    box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 40px 80px -40px rgb(20 20 22 / .35);
+  }
 
-  .form-wrap { margin: auto 0; padding: 2.5rem 0; width: 100%; max-width: 24rem; }
-  h1 { margin: 0; font-size: clamp(2.125rem, 3vw, 2.625rem); line-height: 1.04; font-weight: 600; letter-spacing: -.04em; }
-  .sub { margin: .75rem 0 2rem; color: var(--steel); font-size: .9375rem; line-height: 1.55; max-width: 22rem; }
+  /* ---------------------------------------------------------------- bench (left) */
+  .bench {
+    position: relative; overflow: hidden; isolation: isolate;
+    background:
+      radial-gradient(60% 55% at 50% 52%, rgb(255 255 255 / .85), rgb(255 255 255 / 0) 72%),
+      var(--gold-soft);
+  }
+  .scene { position: absolute; inset: 0; --bench-dist: 7.6; --bench-look-y: .1; }
+  .scene-fallback { display: none; }
+  .bench.no-webgl .scene-fallback { display: grid; place-items: center; position: absolute; inset: 0; }
+  .bench.no-webgl .scene-fallback svg { width: min(40%, 14rem); }
 
-  .field { margin-bottom: 1.125rem; }
+  /* Floating hallmark cards: the three parts of a BIS hallmark, filled in as you sign in. */
+  .chip {
+    position: absolute; z-index: 2;
+    display: flex; flex-direction: column; gap: .375rem;
+    padding: .75rem .875rem; border-radius: 1rem;
+    background: var(--paper);
+    box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 18px 36px -20px rgb(20 20 22 / .35);
+    animation: drift 7s ease-in-out infinite;
+  }
+  .chip-head { display: flex; align-items: center; gap: .5rem; font-size: .75rem; font-weight: 550; color: var(--steel); white-space: nowrap; }
+  .state { width: .5rem; height: .5rem; border-radius: 50%; background: #d6d7dc; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
+  .chip[data-state="marking"] .state { background: var(--laser); box-shadow: 0 0 0 4px rgb(224 54 44 / .18); }
+  .chip[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(var(--gold-rgb) / .18); }
+  .chip-value { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; transition: opacity .3s; }
+  .chip-value svg { width: 1.5rem; height: 1.5rem; }
+  .chip[data-state="pending"] .chip-value { opacity: .35; }
+  #part-bis { top: 9%; left: 7%; }
+  #part-purity { top: 16%; right: 7%; animation-delay: -2.3s; }
+  #part-huid { bottom: 8%; left: 50%; translate: -50% 0; animation-delay: -4.6s; }
+  .huid { display: grid; grid-template-columns: repeat(6, 2rem); gap: .3125rem; }
+  .huid span {
+    display: grid; place-items: center; height: 2.125rem; border-radius: .5rem;
+    border: 1px dashed #d6d7dc; background: #f7f7f8;
+    font: 600 1rem/1 'Geist Mono', ui-monospace, monospace; color: var(--navy);
+    transition: border-color .25s, background-color .25s;
+  }
+  .huid span[data-s="marking"] { border-style: solid; border-color: var(--laser); background: #fff6f5; }
+  .huid span[data-s="done"] { border-style: solid; border-color: rgb(var(--gold-rgb) / .5); background: var(--gold-soft); }
+  .readout[data-complete="true"] #part-huid { box-shadow: 0 0 0 2px rgb(var(--gold-rgb) / .55), 0 18px 36px -20px rgb(20 20 22 / .35); }
+  /* Round seal: turns into a tick once all three parts are marked. */
+  .seal {
+    position: absolute; z-index: 2; bottom: 30%; left: 8%;
+    display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%;
+    background: var(--paper); color: #b9bac1;
+    box-shadow: 0 18px 36px -20px rgb(20 20 22 / .35);
+    animation: drift 7s ease-in-out infinite; animation-delay: -1.2s;
+    transition: background-color .4s, color .4s;
+  }
+  .seal svg { width: 1.5rem; height: 1.5rem; }
+  .readout[data-complete="true"] .seal { background: var(--gold); color: #fff; }
+  @keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+
+  /* ---------------------------------------------------------------- form (right) */
+  .panel {
+    display: flex; flex-direction: column; align-items: center;
+    padding: clamp(1.75rem, 4vw, 3rem) clamp(1.5rem, 4.5vw, 3.75rem);
+  }
+  .brand { display: flex; align-items: center; gap: .625rem; }
+  .brand svg { width: 2rem; height: 2rem; }
+  .brand b { font-size: 1rem; font-weight: 650; letter-spacing: -.02em; }
+  .form-wrap { margin: auto 0; padding: 2rem 0; width: 100%; max-width: 22.5rem; }
+  h1 { margin: 0; text-align: center; font-size: clamp(1.75rem, 2.4vw, 2.125rem); line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
+  .sub { margin: .625rem auto 1.75rem; text-align: center; color: var(--steel); font-size: .9375rem; line-height: 1.5; max-width: 20rem; }
+
+  .field { margin-bottom: 1rem; }
   .field label { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .4375rem; font-size: .8125rem; font-weight: 550; }
   .field label .hint { font-weight: 450; color: var(--steel); }
   .control { position: relative; }
   .control input {
-    width: 100%; height: 3.25rem; padding: 0 1.125rem;
-    border: 1px solid transparent; border-radius: .875rem;
-    background: var(--paper);
-    font-size: 1rem;
+    width: 100%; height: 3rem; padding: 0 1rem;
+    border: 1px solid #d6d7dc; border-radius: .75rem;
+    background: var(--paper); font-size: 1rem;
     transition: border-color .2s, box-shadow .2s;
   }
   .control input::placeholder { color: #8a8b93; }
-  .control input:hover { border-color: #d6d7dc; }
+  .control input:hover { border-color: #b9bac1; }
   .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--gold-rgb) / .2); }
   .control input#pass { padding-right: 4.5rem; }
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
-    height: 2.375rem; padding: 0 .75rem; border: 0; border-radius: .5rem; background: transparent;
+    height: 2.25rem; padding: 0 .75rem; border: 0; border-radius: .5rem; background: transparent;
     font-size: .8125rem; font-weight: 550; color: var(--steel); cursor: pointer;
   }
   .toggle:hover { background: rgb(20 20 22 / .06); color: var(--navy); }
@@ -103,109 +161,47 @@
   .alert.info { color: var(--steel); box-shadow: inset 3px 0 0 var(--gold), 0 0 0 1px var(--hairline); }
 
   .submit {
-    position: relative; width: 100%; height: 3.25rem; border: 0; border-radius: 999px; cursor: pointer;
+    position: relative; width: 100%; height: 3rem; border: 0; border-radius: .75rem; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; gap: .625rem;
-    background: var(--navy); color: #fff;
+    background: var(--gold-btn); color: #fff;
     font-size: 1rem; font-weight: 600; letter-spacing: -.01em;
-    box-shadow: 0 12px 24px -14px rgb(20 20 22 / .7);
-    transition: transform .12s, box-shadow .2s;
+    box-shadow: 0 12px 24px -14px rgb(var(--gold-rgb) / .8);
+    transition: transform .12s, background-color .2s, box-shadow .2s;
   }
-  .submit:hover { box-shadow: 0 16px 30px -14px rgb(20 20 22 / .85); }
+  .submit:hover { background: var(--gold-btn-hover); }
   .submit:active { transform: scale(.985); }
   .submit:disabled { cursor: progress; opacity: .88; }
   .spinner { display: none; width: 1.125rem; height: 1.125rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
   .submit.loading .spinner { display: block; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .foot { font-size: .8125rem; color: var(--steel); line-height: 1.5; }
-
-  /* ---------------------------------------------------------------- bench */
-  .bench {
-    position: relative; overflow: hidden;
-    display: grid; grid-template-rows: auto 1fr auto;
-    padding: clamp(1.5rem, 4vw, 3.5rem);
-    background:
-      radial-gradient(48% 44% at 55% 60%, rgb(255 255 255 / .7) 0%, rgb(255 255 255 / 0) 70%);
-    border-left: 1px solid var(--hairline);
-  }
-  .bench-copy { position: relative; z-index: 2; max-width: 34rem; }
-  .bench-title { margin: 0; font-size: clamp(2.25rem, 4.2vw, 4.25rem); line-height: .98; font-weight: 600; letter-spacing: -.05em; }
-  .bench-note { margin: 1rem 0 0; max-width: 30rem; font-size: .9375rem; line-height: 1.55; color: var(--steel); }
-  .scene { position: absolute; inset: 0; --bench-dist: 7.4; --bench-look-y: .2; }
-  .scene-fallback { display: none; }
-  .bench.no-webgl .scene-fallback { display: grid; place-items: center; position: absolute; inset: 0; }
-  .bench.no-webgl .scene-fallback svg { width: min(40%, 18rem); }
-
-  /* The readout: the three parts of a BIS hallmark, in the order they are applied. */
-  .readout {
-    position: relative; z-index: 2; justify-self: center; align-self: end; grid-row: 3;
-    display: grid; grid-template-columns: auto auto 1fr; align-items: stretch;
-    width: min(100%, 44rem);
-    background: rgb(255 255 255 / .86);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 0; border-radius: 1.5rem;
-    box-shadow: 0 1px 2px rgb(20 20 22 / .04), 0 24px 48px -28px rgb(20 20 22 / .3);
-  }
-  .part { display: flex; flex-direction: column; gap: .5rem; padding: 1rem 1.25rem; min-width: 0; }
-  .part + .part { border-left: 1px solid var(--hairline); }
-  .part-head { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; font-weight: 550; color: var(--steel); white-space: nowrap; }
-  .state { width: .5rem; height: .5rem; border-radius: 50%; background: #d6d7dc; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
-  .part[data-state="marking"] .state { background: var(--laser); box-shadow: 0 0 0 4px rgb(224 54 44 / .18); }
-  .part[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(var(--gold-rgb) / .18); }
-  .part-value { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
-  .part-value svg { width: 1.875rem; height: 1.875rem; }
-  .part[data-state="pending"] .part-value { opacity: .35; }
-  .huid { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3125rem; max-width: 17rem; }
-  .huid span {
-    display: grid; place-items: center; height: 2.25rem; border-radius: .5rem;
-    border: 1px dashed #d6d7dc; background: #f7f7f8;
-    font: 600 1.0625rem/1 'Geist Mono', ui-monospace, monospace; color: var(--navy);
-    transition: border-color .25s, background-color .25s, transform .25s;
-  }
-  .huid span[data-s="marking"] { border-style: solid; border-color: var(--laser); background: #fff6f5; }
-  .huid span[data-s="done"] { border-style: solid; border-color: rgb(var(--gold-rgb) / .5); background: var(--gold-soft); }
-  .huid-help { font-size: .75rem; color: var(--steel); }
-  .readout[data-complete="true"] { box-shadow: 0 0 0 2px rgb(var(--gold-rgb) / .55), 0 24px 48px -28px rgb(20 20 22 / .3); }
+  .foot { margin: 0; text-align: center; font-size: .8125rem; color: var(--steel); line-height: 1.5; }
 
   /* ---------------------------------------------------------------- responsive */
   @media (max-width: 1023px) {
-    .frame { grid-template-columns: 1fr; grid-template-rows: auto auto; }
-    .bench { order: -1; min-height: 30rem; height: 62dvh; max-height: 40rem; border-left: 0; border-bottom: 1px solid var(--hairline); }
-    .bench-note { display: none; }
-    .scene { --bench-dist: 7; --bench-look-y: 0; }
-    .panel { padding-top: 1.5rem; }
-    .form-wrap { margin: 0 auto; padding: 1.75rem 0 2rem; }
-    .brand, .foot { max-width: 24rem; margin-inline: auto; width: 100%; }
+    .card { grid-template-columns: 1fr; min-height: 0; width: min(100%, 34rem); }
+    .bench { height: clamp(19rem, 46dvh, 24rem); }
+    .scene { --bench-dist: 7.4; --bench-look-y: 0; }
+    .form-wrap { padding: 1.5rem 0 1.75rem; }
   }
-  @media (max-width: 639px) {
-    .bench { padding: 1.25rem; min-height: 25rem; height: 54dvh; }
-    .bench-copy { max-width: 66%; }
-    .bench-title { font-size: 1.875rem; }
-    .bench-title br { display: none; }
-    .scene { --bench-dist: 7.6; --bench-look-y: -.15; }
-    .huid span { height: 2rem; font-size: .9375rem; }
-    .part-value svg { width: 1.5rem; height: 1.5rem; }
-    .readout { grid-template-columns: 1fr 1fr; }
-    .part { padding: .75rem .875rem; }
-    .part-value { font-size: 1.125rem; }
-    .part-huid { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--hairline); }
+  @media (max-width: 479px) {
+    .page { padding: .5rem; }
+    .card { border-radius: 1.375rem; }
+    .bench { height: 18rem; }
+    .scene { --bench-dist: 8; }
+    .chip { padding: .5rem .625rem; border-radius: .75rem; }
+    .chip-value { font-size: 1rem; min-height: 1.5rem; }
+    .chip-value svg { width: 1.25rem; height: 1.25rem; }
+    .huid { grid-template-columns: repeat(6, 1.625rem); gap: .25rem; }
+    .huid span { height: 1.75rem; font-size: .875rem; }
+    #part-bis { top: 6%; left: 5%; }
+    #part-purity { top: 6%; right: 5%; }
+    #part-huid { bottom: 5%; }
+    .seal { display: none; }
   }
   @media (min-width: 1920px) { html { font-size: 18px; } }
   @media (min-width: 2560px) { html { font-size: 22px; } }
-  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.6s; } }
-  /* ---------------------------------------------------------------- glass */
-  .panel { background: transparent; }
-  .form-wrap {
-    padding: 2rem 2rem 2.25rem; border-radius: 1.75rem;
-    background: rgb(255 255 255 / .55);
-    border: 1px solid rgb(255 255 255 / .75);
-    -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 24px 48px -28px rgb(20 20 22 / .28);
-  }
-  .control input { background: rgb(255 255 255 / .8); }
-  .readout { background: rgb(255 255 255 / .58); border: 1px solid rgb(255 255 255 / .75); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
-  @media (max-width: 1023px) { .form-wrap { padding: 1.5rem; } }
-  @media (prefers-reduced-transparency: reduce) { .form-wrap, .readout { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .chip, .seal { animation: none; } .spinner { animation-duration: 1.6s; } }
 </style>
 </head>
 <body>
@@ -229,72 +225,71 @@
   </symbol>
 </svg>
 
-<div class="frame">
-  <main class="panel">
-    <div class="brand" data-reveal>
-      <svg aria-hidden="true"><use href="#ssr-mark"/></svg>
-      <span><b>SSR Bullion</b><small>Hallmark &amp; Assay Centre</small></span>
-    </div>
+<div class="page">
+  <div class="card">
+    <section class="bench readout" id="bench" aria-label="Hallmarking bench">
+      <div class="scene" id="scene" aria-hidden="true"></div>
+      <div class="scene-fallback" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#ssr-mark"/></svg></div>
 
-    <div class="form-wrap">
-      <h1 data-reveal>Sign in</h1>
-      <p class="sub" data-reveal>Use your staff ID or email and the password your lab superintendent gave you.</p>
+      <div id="readout" class="readout-live" role="status" aria-live="polite" aria-label="Hallmark progress">
+        <div class="chip" id="part-bis" data-state="pending">
+          <span class="chip-head"><span class="state"></span>BIS logo</span>
+          <span class="chip-value"><svg aria-hidden="true"><use href="#bis-mark"/></svg></span>
+        </div>
+        <div class="chip" id="part-purity" data-state="pending">
+          <span class="chip-head"><span class="state"></span>Purity</span>
+          <span class="chip-value">22K 916</span>
+        </div>
+        <div class="chip" id="part-huid" data-state="pending">
+          <span class="chip-head"><span class="state"></span>HUID from your staff ID</span>
+          <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        </div>
+        <span class="seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      </div>
+    </section>
 
-      <form id="f" novalidate>
-        <div class="field" id="g-user" data-reveal>
-          <label for="user">Staff ID or email <span class="hint">Completes the HUID</span></label>
-          <div class="control">
-            <input id="user" type="text" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@ssrbullion.in" required aria-describedby="e-user">
+    <main class="panel">
+      <div class="brand" data-reveal>
+        <svg aria-hidden="true"><use href="#ssr-mark"/></svg>
+        <b>SSR Bullion</b>
+      </div>
+
+      <div class="form-wrap">
+        <h1 data-reveal>Sign in</h1>
+        <p class="sub" data-reveal>Use your staff ID or email and the password your lab superintendent gave you.</p>
+
+        <form id="f" novalidate>
+          <div class="field" id="g-user" data-reveal>
+            <label for="user">Staff ID or email</label>
+            <div class="control">
+              <input id="user" type="text" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@ssrbullion.in" required aria-describedby="e-user">
+            </div>
+            <div class="err" id="e-user">Enter your staff ID or email.</div>
           </div>
-          <div class="err" id="e-user">Enter your staff ID or email.</div>
-        </div>
 
-        <div class="field" id="g-pass" data-reveal>
-          <label for="pass">Password</label>
-          <div class="control">
-            <input id="pass" type="password" autocomplete="current-password" placeholder="Your password" required aria-describedby="e-pass">
-            <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
+          <div class="field" id="g-pass" data-reveal>
+            <label for="pass">Password</label>
+            <div class="control">
+              <input id="pass" type="password" autocomplete="current-password" placeholder="Your password" required aria-describedby="e-pass">
+              <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+            <div class="err" id="e-pass">Enter your password.</div>
           </div>
-          <div class="err" id="e-pass">Enter your password.</div>
-        </div>
 
-        <div class="row" data-reveal>
-          <label class="check"><input type="checkbox" id="rem"> Keep me signed in</label>
-          <button type="button" class="link" id="forgot">Forgot password?</button>
-        </div>
+          <div class="row" data-reveal>
+            <label class="check"><input type="checkbox" id="rem"> Keep me signed in</label>
+            <button type="button" class="link" id="forgot">Forgot password?</button>
+          </div>
 
-        <div class="alert" id="al" role="alert"></div>
+          <div class="alert" id="al" role="alert"></div>
 
-        <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Sign in</span></button>
-      </form>
-    </div>
-
-    <p class="foot" data-reveal>For SSR Bullion staff only. Every sign-in is recorded.</p>
-  </main>
-
-  <section class="bench" id="bench" aria-label="Hallmarking bench">
-    <div class="bench-copy">
-      <h2 class="bench-title" id="bench-title">Every piece leaves <br>with its mark.</h2>
-      <p class="bench-note">A BIS hallmark has three parts: the BIS logo, the purity grade and a six-character HUID. This bench marks the first two; your staff ID completes the third.</p>
-    </div>
-    <div class="scene" id="scene" aria-hidden="true"></div>
-    <div class="scene-fallback" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#ssr-mark"/></svg></div>
-
-    <div class="readout" id="readout" role="status" aria-live="polite" aria-label="Hallmark progress">
-      <div class="part" id="part-bis" data-state="pending">
-        <span class="part-head"><span class="state"></span>BIS logo</span>
-        <span class="part-value"><svg aria-hidden="true"><use href="#bis-mark"/></svg></span>
+          <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Sign in</span></button>
+        </form>
       </div>
-      <div class="part" id="part-purity" data-state="pending">
-        <span class="part-head"><span class="state"></span>Purity</span>
-        <span class="part-value">22K 916</span>
-      </div>
-      <div class="part part-huid" id="part-huid" data-state="pending">
-        <span class="part-head"><span class="state"></span>HUID</span>
-        <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
-      </div>
-    </div>
-  </section>
+
+      <p class="foot" data-reveal>No account? Ask your lab superintendent.<br>Every sign-in is recorded.</p>
+    </main>
+  </div>
 </div>
 
 <!-- ================= Supabase Client ================= -->
@@ -402,10 +397,9 @@
   if (reduced || !window.gsap) return;
   gsap.ticker.lagSmoothing(0); // never leave the form hidden on slow devices
   gsap.timeline({ defaults: { ease: 'expo.out' } })
-    .from('#bench-title', { y: 24, autoAlpha: 0, duration: 1.1, delay: .2 })
-    .from('[data-reveal]', { y: 12, autoAlpha: 0, duration: .8, stagger: .06, clearProps: 'transform,opacity,visibility' }, .1)
-    .from('.bench-note', { autoAlpha: 0, y: 10, duration: .8 }, .5)
-    .from('#readout', { y: 30, autoAlpha: 0, duration: 1, clearProps: 'transform,opacity,visibility' }, .6);
+    .from('.card', { y: 24, autoAlpha: 0, duration: 1, clearProps: 'transform,opacity,visibility' })
+    .from('[data-reveal]', { y: 12, autoAlpha: 0, duration: .8, stagger: .06, clearProps: 'transform,opacity,visibility' }, .25)
+    .from('.chip, .seal', { scale: .85, autoAlpha: 0, duration: .9, stagger: .12, clearProps: 'scale,opacity,visibility' }, .45);
 })();
 </script>
 
@@ -414,7 +408,7 @@
   const benchEl = document.getElementById('bench');
   const userEl = document.getElementById('user');
   const passEl = document.getElementById('pass');
-  const readout = document.getElementById('readout');
+  const readout = document.getElementById('bench');
   const parts = { bis: document.getElementById('part-bis'), purity: document.getElementById('part-purity'), huid: document.getElementById('part-huid') };
   const cells = [...document.querySelectorAll('#huid span')];
 
