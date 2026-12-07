@@ -26,6 +26,7 @@ const STAGE_PERMISSIONS = {
   'delivery-assay': ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)'],
   'bootstrap': ALL_ROLES,
   'signed-url': ALL_ROLES,
+  'staff-access': ALL_ROLES,
   'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
   'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']
 };

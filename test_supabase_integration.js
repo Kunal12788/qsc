@@ -221,6 +221,23 @@ function createMockSupabaseClient() {
         return { error: null };
       },
       signInWithOAuth: async ({ provider }) => ({ data: { provider, url: 'https://accounts.google.com/o/oauth2/auth' }, error: null }),
+      _otpSent: [],
+      signInWithOtp: async function ({ email, options }) {
+        this._otpSent.push({ email, shouldCreateUser: options && options.shouldCreateUser });
+        return { data: {}, error: null };
+      },
+      verifyOtp: async ({ email, token, type }) => {
+        if (type !== 'email' || token !== '246810') {
+          return { data: { user: null, session: null }, error: new Error('Token has expired or is invalid') };
+        }
+        mockUser = {
+          id: 'usr-otp-' + Date.now(),
+          email: email,
+          last_sign_in_at: new Date().toISOString(),
+          user_metadata: { full_name: 'Receive Desk', role: 'RECEIVE BATCH' }
+        };
+        return { data: { user: mockUser, session: { access_token: 'otp-jwt-token' } }, error: null };
+      },
       updateUser: async ({ data }) => {
         if (mockUser) {
           mockUser.user_metadata = Object.assign(mockUser.user_metadata || {}, data);
@@ -415,6 +432,36 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(signinRes.success, true, 'FAIL: Sign-in should succeed');
   assert.strictEqual(LabSupabase.getCurrentUser().email, 'sarah.jenkins@ssrhallmark.com');
   console.log('  ✓ Supabase Sign-In establishes session for Sarah Jenkins.');
+
+  // 5b. Shared work account: password, then emailed code, with the employee ID recorded
+  await assert.rejects(() => LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'DeskPass#1', ''), /employee ID/i,
+    'FAIL: a code must not be sent without an employee ID');
+  await assert.rejects(() => LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'WrongPass', 'SSR-0142'), /Invalid login/,
+    'FAIL: a code must not be sent when the password is wrong');
+  assert.strictEqual(mockClient.auth._otpSent.length, 0, 'FAIL: no code may be sent after failed checks');
+  const sent = await LabSupabase.requestSignInCode('desk@ssrhallmark.com', 'DeskPass#1', 'ssr-0142');
+  assert.strictEqual(sent.sent, true, 'FAIL: code should be sent after the password check');
+  assert.deepStrictEqual(mockClient.auth._otpSent.pop(), { email: 'desk@ssrhallmark.com', shouldCreateUser: false },
+    'FAIL: code must go to the work email and never create a new account');
+  assert.strictEqual(LabSupabase.getCurrentUser(), null, 'FAIL: the password alone must not sign the user in');
+  await assert.rejects(() => LabSupabase.verifySignInCode('desk@ssrhallmark.com', '111111', 'SSR-0142'), /invalid/i,
+    'FAIL: a wrong code must be rejected');
+  assert.strictEqual(LabSupabase.getCurrentUser(), null, 'FAIL: a wrong code must not sign the user in');
+  const auditCalls = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => { auditCalls.push({ url, opts }); return { ok: true, status: 201, json: async () => ({ ok: true }) }; };
+  const verified = await LabSupabase.verifySignInCode('desk@ssrhallmark.com', '246 810', 'ssr-0142');
+  global.fetch = realFetch;
+  assert.strictEqual(verified.success, true, 'FAIL: the right code should sign the user in');
+  assert.strictEqual(LabSupabase.getCurrentUser().employeeId, 'SSR-0142', 'FAIL: employee ID should be kept with the session');
+  assert.strictEqual(LabSupabase.getEmployeeId(), 'SSR-0142');
+  assert.strictEqual(auditCalls.length, 1, 'FAIL: the sign-in must be recorded on the server');
+  assert.strictEqual(auditCalls[0].url, '/api/auth/staff-access');
+  assert.strictEqual(auditCalls[0].opts.headers.Authorization, 'Bearer otp-jwt-token');
+  assert.deepStrictEqual(JSON.parse(auditCalls[0].opts.body), { employeeId: 'SSR-0142' });
+  assert.strictEqual(verified.accessRecorded, true);
+  assert.strictEqual(localStorage.getItem('ssr_employee_id'), null, 'FAIL: employee ID must not be saved on the device');
+  console.log('  ✓ Shared-account sign-in: password check, emailed code, employee ID recorded on the server.');
 
   // 6. Supabase OAuth provider verification
   const oauthRes = await LabSupabase.signInWithOAuth('google');

@@ -204,6 +204,25 @@
       }
     } catch (e) {}
   })();
+  // The employee who is using a shared work account. Kept with the session in memory only.
+  const EMPLOYEE_ID_KEY = 'ssr_employee_id';
+  const EMPLOYEE_ID_PATTERN = /^[A-Z0-9][A-Z0-9._/-]{1,31}$/;
+  function normalizeEmployeeId(value) {
+    return String(value == null ? '' : value).trim().toUpperCase().replace(/\s+/g, '');
+  }
+  function isValidEmployeeId(value) {
+    return EMPLOYEE_ID_PATTERN.test(normalizeEmployeeId(value));
+  }
+  function getEmployeeId() {
+    return memoryAuthStorage.getItem(EMPLOYEE_ID_KEY) || '';
+  }
+  function setEmployeeId(value) {
+    const id = normalizeEmployeeId(value);
+    if (id) memoryAuthStorage.setItem(EMPLOYEE_ID_KEY, id);
+    else memoryAuthStorage.removeItem(EMPLOYEE_ID_KEY);
+    if (state && state.currentUser) state.currentUser.employeeId = id;
+  }
+
   // Called by the sign-in page right before it opens the app.
   function handOffSession() {
     const ss = sessionStore();
@@ -415,6 +434,7 @@
       fullName: fullName,
       role: role,
       phone: metadata.phone || '',
+      employeeId: getEmployeeId(),
       lastSignIn: user.last_sign_in_at
     };
     state.currentRole = role;
@@ -573,6 +593,86 @@
     });
 
     return { success: true, user: state.currentUser, accessToken: null, mode: 'local_fallback' };
+  }
+
+  // ==========================================================================
+  // Two-step sign-in for shared work accounts
+  // Step 1: check email + password, then email a one-time code to that work email.
+  // Step 2: the code signs the user in, and the employee ID is recorded on the server
+  //         so every use of a shared account can be traced to the staff member.
+  // ==========================================================================
+  function hasCloudAuth() {
+    return Boolean(state.client && state.client.auth &&
+      typeof state.client.auth.signInWithOtp === 'function' &&
+      typeof state.client.auth.verifyOtp === 'function');
+  }
+
+  async function requestSignInCode(email, password, employeeId) {
+    const mail = String(email || '').trim();
+    if (!mail || !password) throw new Error('Enter the work email and password.');
+    if (!isValidEmployeeId(employeeId)) {
+      throw new Error('Enter your employee ID: 2 to 32 letters or numbers.');
+    }
+    if (!state.client && typeof window !== 'undefined' && window.location && String(window.location.protocol).startsWith('http')) {
+      try { await loadVercelEnvConfig(); } catch (e) {}
+    }
+    if (!hasCloudAuth()) {
+      return { sent: false, mode: 'local' };
+    }
+
+    // 1. The password must be right before any code is sent.
+    const { error: pwErr } = await state.client.auth.signInWithPassword({ email: mail, password: password });
+    if (pwErr) throw pwErr;
+    // 2. Access only starts once the code is confirmed, so drop this first session.
+    try { await state.client.auth.signOut({ scope: 'local' }); } catch (e) {}
+    state.currentUser = null;
+    state.accessToken = null;
+    // 3. Email the one-time code to the work account.
+    const { error: otpErr } = await state.client.auth.signInWithOtp({
+      email: mail,
+      options: { shouldCreateUser: false }
+    });
+    if (otpErr) throw otpErr;
+    return { sent: true, mode: 'cloud' };
+  }
+
+  async function recordStaffAccess(employeeId) {
+    const token = state.accessToken;
+    if (!token || typeof fetch !== 'function') return { recorded: false };
+    try {
+      const res = await fetch('/api/auth/staff-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ employeeId: normalizeEmployeeId(employeeId) })
+      });
+      return { recorded: res.ok, status: res.status };
+    } catch (e) {
+      return { recorded: false, error: e };
+    }
+  }
+
+  async function verifySignInCode(email, code, employeeId) {
+    const mail = String(email || '').trim();
+    const token = String(code || '').replace(/\D/g, '');
+    if (token.length < 6) throw new Error('Enter the code from the email.');
+    if (!isValidEmployeeId(employeeId)) throw new Error('Enter your employee ID.');
+    if (!hasCloudAuth()) throw new Error('Sign-in codes need the cloud connection.');
+
+    const { data, error } = await state.client.auth.verifyOtp({ email: mail, token: token, type: 'email' });
+    if (error) throw error;
+    if (!data || !data.user) throw new Error('That code did not work. Request a new one.');
+
+    setEmployeeId(employeeId);
+    applyUserSession(data.user, data.session);
+    const audit = await recordStaffAccess(employeeId);
+    return {
+      success: true,
+      user: state.currentUser,
+      accessToken: state.accessToken,
+      session: data.session || null,
+      accessRecorded: audit.recorded,
+      mode: 'cloud'
+    };
   }
 
   // Register New Laboratory Operator
@@ -1722,6 +1822,11 @@
     signOut,
     getSession,
     handOffSession,
+    requestSignInCode,
+    verifySignInCode,
+    getEmployeeId,
+    setEmployeeId,
+    isValidEmployeeId,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,
     getCurrentRole: () => state.currentRole,

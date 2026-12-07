@@ -251,6 +251,17 @@
   .control input:hover { border-color: #b9bac1; }
   .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--gold-rgb) / .2); }
   .control input#pass { padding-right: 4.5rem; }
+  .control input#emp { text-transform: uppercase; }
+  .control input#emp::placeholder { text-transform: none; }
+  .control input:read-only:not(#otp) { background: #f4f4f6; color: #55565e; border-color: #e2e3e7; }
+  .field.otp[hidden] { display: none; }
+  .field.otp { animation: otpIn .3s ease-out; }
+  .control input#otp { height: 3.5rem; font-size: 1.5rem; font-weight: 650; letter-spacing: .5em; text-align: center; padding-left: .5em; font-variant-numeric: tabular-nums; }
+  .control input#otp::placeholder { letter-spacing: .35em; font-weight: 450; color: #b4b5bc; }
+  .otp-meta { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; font-size: .8125rem; color: var(--steel); }
+  .otp-meta .link:disabled { color: var(--steel); text-decoration: none; cursor: default; }
+  @keyframes otpIn { from { opacity: 0; transform: translateY(-.375rem); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .field.otp { animation: none; } }
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
     height: 2.25rem; padding: 0 .75rem; border: 0; border-radius: .5rem; background: transparent;
@@ -547,7 +558,7 @@
           <svg aria-hidden="true"><use href="#bis-mark"/></svg>
           <b>22K916</b>
           <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
-          <span class="huid-help" id="huid-help">HUID: type your staff ID</span>
+          <span class="huid-help" id="huid-help">HUID: type your employee ID</span>
         </div>
       </div>
 
@@ -568,24 +579,45 @@
 
       <div class="form-wrap">
         <h1 data-reveal>Sign in</h1>
-        <p class="sub" data-reveal>Use your staff ID or email and the password your lab superintendent gave you.</p>
+        <p class="sub" data-reveal>Use the work email and password for your desk, plus your own employee ID. We email a code to finish signing in.</p>
 
         <form id="f" novalidate autocomplete="off">
           <div class="field" id="g-user" data-reveal>
-            <label for="user">Staff ID or email</label>
+            <label for="user">Work email</label>
             <div class="control">
-              <input id="user" name="ssr-staff-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@ssrbullion.in" required aria-describedby="e-user">
+              <input id="user" name="ssr-staff-id" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="desk@ssrbullion.in" required aria-describedby="e-user">
             </div>
-            <div class="err" id="e-user">Enter your staff ID or email.</div>
+            <div class="err" id="e-user">Enter the work email.</div>
           </div>
 
           <div class="field" id="g-pass" data-reveal>
             <label for="pass">Password</label>
             <div class="control">
-              <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Your password" required aria-describedby="e-pass">
+              <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Work account password" required aria-describedby="e-pass">
               <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
-            <div class="err" id="e-pass">Enter your password.</div>
+            <div class="err" id="e-pass">Enter the password.</div>
+          </div>
+
+          <div class="field" id="g-emp" data-reveal>
+            <label for="emp">Employee ID <span class="hint">Your own, for the record</span></label>
+            <div class="control">
+              <input id="emp" name="ssr-employee-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="For example SSR-0142" required aria-describedby="e-emp">
+            </div>
+            <div class="err" id="e-emp">Enter your employee ID: 2 to 32 letters or numbers.</div>
+          </div>
+
+          <div class="field otp" id="g-otp" hidden>
+            <label for="otp">Code from the email <span class="hint" id="otp-to"></span></label>
+            <div class="control">
+              <input id="otp" name="ssr-one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" placeholder="••••••" aria-describedby="e-otp otp-help">
+            </div>
+            <div class="err" id="e-otp">Enter the code from the email.</div>
+            <div class="otp-meta">
+              <button type="button" class="link" id="otp-resend" disabled>Resend code</button>
+              <button type="button" class="link" id="otp-back">Change details</button>
+            </div>
+            <span class="sr-only" id="otp-help">The code is valid for a few minutes.</span>
           </div>
 
           <div class="row" data-reveal>
@@ -595,7 +627,7 @@
 
           <div class="alert" id="al" role="alert"></div>
 
-          <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Sign in</span></button>
+          <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Send code</span></button>
         </form>
       </div>
 
@@ -606,7 +638,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=3.2"></script>
+<script src="js/supabase-client.js?v=3.3"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -641,58 +673,125 @@
     }
   }
 
-  f.addEventListener('submit',async function(e){
-    e.preventDefault(); al.className='alert';
-    var u=user.value.trim(), p=pass.value;
-    mark(user,'g-user',!u); mark(pass,'g-pass',!p);
-    if(!u||!p){
-      (!u?user:pass).focus();
+  var emp=document.getElementById('emp'), otp=document.getElementById('otp'), gOtp=document.getElementById('g-otp'),
+      resend=document.getElementById('otp-resend'), back=document.getElementById('otp-back'), otpTo=document.getElementById('otp-to');
+  var step='details', cooldown=null;
+  var EMP_RE=/^[A-Z0-9][A-Z0-9._\/-]{1,31}$/;
+  function empValue(){ return emp.value.trim().toUpperCase().replace(/\s+/g,''); }
+  function busy(on,label){ sb.disabled=on; sb.classList.toggle('loading',on); sbt.textContent=label; }
+  function maskEmail(m){ var p=m.split('@'); if(p.length!==2) return m; return p[0].slice(0,2)+'•••@'+p[1]; }
+
+  function startCooldown(){
+    var left=60; clearInterval(cooldown); resend.disabled=true;
+    resend.textContent='Resend code in '+left+'s';
+    cooldown=setInterval(function(){
+      left--; if(left<=0){ clearInterval(cooldown); resend.disabled=false; resend.textContent='Resend code'; return; }
+      resend.textContent='Resend code in '+left+'s';
+    },1000);
+  }
+  function toCodeStep(mail){
+    step='code';
+    [user,pass,emp].forEach(function(i){ i.readOnly=true; });
+    gOtp.hidden=false; otp.value=''; otpTo.textContent='Sent to '+maskEmail(mail);
+    busy(false,'Sign in'); startCooldown(); otp.focus();
+  }
+  function toDetailsStep(){
+    step='details'; clearInterval(cooldown);
+    [user,pass,emp].forEach(function(i){ i.readOnly=false; });
+    gOtp.hidden=true; otp.value=''; mark(otp,'g-otp',false);
+    busy(false,'Send code'); al.className='alert'; emp.focus();
+  }
+
+  function signedIn(res){
+    user.value=''; pass.value=''; otp.value='';
+    busy(false,'Sign in');
+    var roleTitle = (res.user && res.user.role) ? res.user.role : 'Staff';
+    say('ok', 'Signed in as ' + roleTitle + '. Opening your workspace.');
+    if(bench()) bench().success();
+    document.dispatchEvent(new CustomEvent('ssr:hallmarked'));
+    setTimeout(function(){
+      var dest = 'index.html#/dashboard';
+      if (res.user && res.user.role === 'ASSAY CENTER RECEIVE') {
+        dest = 'index.html#/assay_center_receive';
+      } else if (res.user && res.user.role === 'PAYMENT') {
+        dest = 'index.html#/bill-generation';
+      }
+      // Pass the session to the app page once; nothing is saved on the device.
+      if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
+      go(dest);
+    }, 1400);
+  }
+
+  async function sendCode(){
+    var u=user.value.trim(), p=pass.value, id=empValue();
+    mark(user,'g-user',!u); mark(pass,'g-pass',!p); mark(emp,'g-emp',!EMP_RE.test(id));
+    if(!u||!p||!EMP_RE.test(id)){
+      (!u?user:(!p?pass:emp)).focus();
       if(bench()) bench().error();
       return;
     }
-
-    sb.disabled=true; sb.classList.add('loading'); sbt.textContent='Signing in';
-
+    busy(true,'Sending code');
     try {
-      if (window.LabSupabase) {
+      var r = await window.LabSupabase.requestSignInCode(u, p, id);
+      if (r && r.mode === 'local') {
+        // No cloud connection configured (local copy only): codes can't be emailed.
         var res = await window.LabSupabase.signIn(u, p);
-        user.value = ''; pass.value = ''; p = '';
-        sb.disabled=false; sb.classList.remove('loading'); sbt.textContent='Sign in';
-        var roleTitle = (res.user && res.user.role) ? res.user.role : 'Staff';
-        say('ok', 'Signed in as ' + roleTitle + '. Opening your workspace.');
-        if(bench()) bench().success();
-        document.dispatchEvent(new CustomEvent('ssr:hallmarked'));
-        setTimeout(function(){
-          var dest = 'index.html#/dashboard';
-          if (res.user && res.user.role === 'ASSAY CENTER RECEIVE') {
-            dest = 'index.html#/assay_center_receive';
-          } else if (res.user && res.user.role === 'PAYMENT') {
-            dest = 'index.html#/bill-generation';
-          }
-          // Pass the session to the app page once; nothing is saved on the device.
-          if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
-          go(dest);
-        }, 1400);
+        window.LabSupabase.setEmployeeId(id);
+        signedIn(res);
         return;
       }
+      toCodeStep(u);
+      say('info','We emailed a code to '+maskEmail(u)+'. It can take a minute to arrive.');
     } catch(err) {
-      sb.disabled=false; sb.classList.remove('loading'); sbt.textContent='Sign in';
+      busy(false,'Send code');
       if(bench()) bench().error();
       say('error', err.message || 'Email or password is incorrect. Check both and try again.');
-      return;
     }
+  }
 
-    setTimeout(function(){
-      sb.disabled=false; sb.classList.remove('loading'); sbt.textContent='Sign in';
-      say('ok','Signed in. Opening your workspace.');
-      if(bench()) bench().success();
-      document.dispatchEvent(new CustomEvent('ssr:hallmarked'));
-      setTimeout(function(){ go('index.html#/dashboard'); }, 1400);
-    },900);
+  async function confirmCode(){
+    var code=otp.value.replace(/\D/g,'');
+    mark(otp,'g-otp',code.length<6);
+    if(code.length<6){ otp.focus(); if(bench()) bench().error(); return; }
+    busy(true,'Signing in');
+    try {
+      var res = await window.LabSupabase.verifySignInCode(user.value.trim(), code, empValue());
+      signedIn(res);
+    } catch(err) {
+      busy(false,'Sign in');
+      if(bench()) bench().error();
+      otp.select();
+      say('error', /expired|invalid/i.test(err.message||'') ? 'That code is wrong or has expired. Check the latest email, or resend the code.' : (err.message || 'That code did not work.'));
+    }
+  }
+
+  f.addEventListener('submit',function(e){
+    e.preventDefault(); al.className='alert';
+    if (!window.LabSupabase) { say('error','Sign-in is not available right now. Reload the page.'); return; }
+    if (step==='code') confirmCode(); else sendCode();
   });
 
-  [user,pass].forEach(function(i){
-    i.addEventListener('input',function(){ mark(i,i===user?'g-user':'g-pass',false); });
+  resend.addEventListener('click',async function(){
+    al.className='alert'; resend.disabled=true;
+    try {
+      await window.LabSupabase.requestSignInCode(user.value.trim(), pass.value, empValue());
+      startCooldown(); otp.value=''; otp.focus();
+      say('info','A new code is on its way. Use the latest email.');
+    } catch(err) {
+      resend.disabled=false;
+      say('error', err.message || 'Could not send a new code. Try again in a minute.');
+    }
+  });
+  back.addEventListener('click',toDetailsStep);
+
+  otp.addEventListener('input',function(){
+    var d=otp.value.replace(/\D/g,'').slice(0,8);
+    if(otp.value!==d) otp.value=d;
+    mark(otp,'g-otp',false);
+  });
+  [user,pass,emp].forEach(function(i){
+    var g = i===user?'g-user':(i===pass?'g-pass':'g-emp');
+    i.addEventListener('input',function(){ mark(i,g,false); });
   });
 
   document.getElementById('forgot').addEventListener('click',function(){
@@ -914,12 +1013,12 @@
 
   // The HUID in the Mark step is built from the staff ID being typed.
   var ALPHA = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  var cells = document.querySelectorAll('#huid span'), user = $('user');
+  var cells = document.querySelectorAll('#huid span'), user = $('emp');
   function huidFrom(s) { return Array.prototype.slice.call(s.slice(0, 6)).map(function (ch, i) { return ALPHA[(ch.charCodeAt(0) * 31 + i * 17 + 7) % ALPHA.length]; }).join(''); }
   function syncHuid() {
     var h = huidFrom(user.value.trim());
     cells.forEach(function (c, i) { c.textContent = h[i] || ''; });
-    $('huid-help').textContent = h.length ? 'HUID from your staff ID' : 'HUID: type your staff ID';
+    $('huid-help').textContent = h.length ? 'HUID from your employee ID' : 'HUID: type your employee ID';
   }
   if (user) { user.addEventListener('input', syncHuid); syncHuid(); }
 
