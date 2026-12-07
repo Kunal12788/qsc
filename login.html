@@ -58,59 +58,96 @@
     box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 40px 80px -40px rgb(20 20 22 / .35);
   }
 
-  /* ---------------------------------------------------------------- bench (left) */
-  .bench {
+  /* ---------------------------------------------------------------- process figure (left) */
+  .howto {
     position: relative; overflow: hidden; isolation: isolate;
+    display: flex; flex-direction: column; gap: .75rem;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
     background:
-      radial-gradient(60% 55% at 50% 52%, rgb(255 255 255 / .85), rgb(255 255 255 / 0) 72%),
+      radial-gradient(70% 60% at 50% 42%, rgb(255 255 255 / .8), rgb(255 255 255 / 0) 72%),
       var(--gold-soft);
   }
-  .scene { position: absolute; inset: 0; --bench-dist: 7.6; --bench-look-y: .1; }
-  .scene-fallback { display: none; }
-  .bench.no-webgl .scene-fallback { display: grid; place-items: center; position: absolute; inset: 0; }
-  .bench.no-webgl .scene-fallback svg { width: min(40%, 14rem); }
+  .howto-title { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; }
+  .howto-sub { margin: .25rem 0 0; font-size: .875rem; color: var(--steel); }
+  .flow { flex: 1; min-height: 15rem; width: 100%; display: block; overflow: visible; }
 
-  /* Floating hallmark cards: the three parts of a BIS hallmark, filled in as you sign in. */
-  .chip {
-    position: absolute; z-index: 2;
-    display: flex; flex-direction: column; gap: .375rem;
-    padding: .75rem .875rem; border-radius: 1rem;
-    background: var(--paper);
-    box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 18px 36px -20px rgb(20 20 22 / .35);
-    animation: drift 7s ease-in-out infinite;
+  .track { fill: none; stroke: #fff; stroke-width: 16; stroke-linecap: round; }
+  .belt { fill: none; stroke: rgb(var(--gold-rgb) / .45); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 12; animation: belt 1.4s linear infinite; }
+  @keyframes belt { to { stroke-dashoffset: -28; } }
+
+  .st .bg { fill: #fff; transition: fill .45s; }
+  .st .halo { fill: none; stroke: var(--gold); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .st .ico { fill: none; stroke: var(--navy); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .45s, opacity .3s; }
+  .st .num { fill: var(--steel); font: 600 11px Geist, system-ui, sans-serif; transition: fill .45s; }
+  .st .numbg { fill: #f1f1f3; transition: fill .45s; }
+  .st .lbl { fill: var(--navy); font: 600 15px Geist, system-ui, sans-serif; letter-spacing: -.01em; }
+  .st.done .bg { fill: var(--gold); }
+  .st.done .ico { stroke: #fff; }
+  .st.done .numbg { fill: var(--navy); }
+  .st.done .num { fill: #fff; }
+  .st.now .bg { fill: #fff; }
+  .st.now .ico { opacity: 0; }
+  .st.now .numbg { fill: var(--gold); }
+  .st.now .num { fill: #fff; }
+  .st.now .halo { animation: halo 1.6s ease-out infinite; }
+  @keyframes halo { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
+  .shadow { filter: drop-shadow(0 10px 14px rgb(20 20 22 / .16)); }
+
+  /* the piece travelling through the centre */
+  .piece .band { fill: none; stroke: url(#ringGold); stroke-width: 6.5; }
+  .piece .shine { fill: none; stroke: #fff6d8; stroke-width: 1.6; stroke-linecap: round; opacity: .85; }
+  .piece .stamp { fill: none; stroke: #5a3d07; stroke-width: 1.4; stroke-linejoin: round; opacity: 0; transition: opacity .4s; }
+  .piece.marked .stamp { opacity: 1; }
+  .glow { fill: url(#glowGrad); opacity: 0; transition: opacity .3s; }
+
+  /* station effects */
+  .fx { opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .flow[data-fx="scan"] .fx-scan, .flow[data-fx="laser"] .fx-laser, .flow[data-fx="check"] .fx-check, .flow[data-fx="laser"] .glow { opacity: .5; }
+  .fx-scan rect { fill: rgb(var(--gold-rgb) / .28); }
+  .fx-scan .beam { fill: var(--gold); animation: scan 1.1s ease-in-out infinite alternate; transform-box: view-box; }
+  @keyframes scan { from { transform: translateX(-22px); } to { transform: translateX(22px); } }
+  .fx-laser line { stroke: var(--laser); stroke-width: 2.4; stroke-linecap: round; animation: flicker .12s steps(2) infinite; }
+  .fx-laser circle { fill: #ffd27a; transform-box: fill-box; transform-origin: center; animation: spark .7s ease-out infinite; }
+  .fx-laser circle:nth-of-type(2) { animation-delay: .18s; } .fx-laser circle:nth-of-type(3) { animation-delay: .36s; } .fx-laser circle:nth-of-type(4) { animation-delay: .54s; }
+  @keyframes flicker { 50% { opacity: .55; } }
+  @keyframes spark { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(.3); } }
+  .fx-check circle { fill: var(--ok); }
+  .fx-check path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .flow[data-fx="check"] .fx-check { animation: pop .45s cubic-bezier(.34, 1.56, .64, 1); transform-box: fill-box; transform-origin: center; }
+  @keyframes pop { from { transform: scale(.3); } to { transform: scale(1); } }
+
+  /* the step card under the figure */
+  .step-card {
+    position: relative; z-index: 2; padding: 1rem 1.125rem; border-radius: 1.125rem; background: var(--paper);
+    box-shadow: 0 1px 2px rgb(20 20 22 / .05), 0 18px 36px -22px rgb(20 20 22 / .35);
   }
-  .chip-head { display: flex; align-items: center; gap: .5rem; font-size: .75rem; font-weight: 550; color: var(--steel); white-space: nowrap; }
-  .state { width: .5rem; height: .5rem; border-radius: 50%; background: #d6d7dc; flex-shrink: 0; transition: background-color .3s, box-shadow .3s; }
-  .chip[data-state="marking"] .state { background: var(--laser); box-shadow: 0 0 0 4px rgb(224 54 44 / .18); }
-  .chip[data-state="done"] .state { background: var(--gold); box-shadow: 0 0 0 4px rgb(var(--gold-rgb) / .18); }
-  .chip-value { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -.02em; transition: opacity .3s; }
-  .chip-value svg { width: 1.5rem; height: 1.5rem; }
-  .chip[data-state="pending"] .chip-value { opacity: .35; }
-  #part-bis { top: 9%; left: 7%; }
-  #part-purity { top: 16%; right: 7%; animation-delay: -2.3s; }
-  #part-huid { bottom: 8%; left: 50%; translate: -50% 0; animation-delay: -4.6s; }
-  .huid { display: grid; grid-template-columns: repeat(6, 2rem); gap: .3125rem; }
+  .step-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .375rem; }
+  .step-no { font-size: .75rem; font-weight: 550; color: var(--steel); }
+  .dots { display: flex; gap: .375rem; }
+  .dots button {
+    width: 1.75rem; height: 1.75rem; border: 0; border-radius: 999px; padding: 0; cursor: pointer;
+    display: grid; place-items: center; background: #f1f1f3; color: var(--steel);
+    font-size: .75rem; font-weight: 600; transition: background-color .25s, color .25s;
+  }
+  .dots button:hover { background: #e4e4e8; color: var(--navy); }
+  .dots button[aria-current="step"] { background: var(--gold-btn); color: #fff; }
+  .step-title { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.015em; }
+  .step-text { margin: .25rem 0 0; font-size: .875rem; line-height: 1.5; color: var(--steel); min-height: 2.625rem; }
+  .hallmark { display: flex; visibility: hidden; align-items: center; gap: .625rem; margin-top: .625rem; flex-wrap: wrap; }
+  .step-card[data-step="2"] .hallmark { visibility: visible; }
+  .hallmark svg { width: 1.375rem; height: 1.375rem; }
+  .hallmark b { font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+  .huid { display: grid; grid-template-columns: repeat(6, 1.625rem); gap: .25rem; }
   .huid span {
-    display: grid; place-items: center; height: 2.125rem; border-radius: .5rem;
-    border: 1px dashed #d6d7dc; background: #f7f7f8;
-    font: 600 1rem/1 'Geist Mono', ui-monospace, monospace; color: var(--navy);
-    transition: border-color .25s, background-color .25s;
+    display: grid; place-items: center; height: 1.875rem; border-radius: .4375rem;
+    border: 1px dashed #c9cad0; background: #f7f7f8;
+    font: 600 .875rem/1 'Geist Mono', ui-monospace, monospace; color: var(--navy);
   }
-  .huid span[data-s="marking"] { border-style: solid; border-color: var(--laser); background: #fff6f5; }
-  .huid span[data-s="done"] { border-style: solid; border-color: rgb(var(--gold-rgb) / .5); background: var(--gold-soft); }
-  .readout[data-complete="true"] #part-huid { box-shadow: 0 0 0 2px rgb(var(--gold-rgb) / .55), 0 18px 36px -20px rgb(20 20 22 / .35); }
-  /* Round seal: turns into a tick once all three parts are marked. */
-  .seal {
-    position: absolute; z-index: 2; bottom: 30%; left: 8%;
-    display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%;
-    background: var(--paper); color: #b9bac1;
-    box-shadow: 0 18px 36px -20px rgb(20 20 22 / .35);
-    animation: drift 7s ease-in-out infinite; animation-delay: -1.2s;
-    transition: background-color .4s, color .4s;
-  }
-  .seal svg { width: 1.5rem; height: 1.5rem; }
-  .readout[data-complete="true"] .seal { background: var(--gold); color: #fff; }
-  @keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  .huid span:not(:empty) { border-style: solid; border-color: rgb(var(--gold-rgb) / .5); background: var(--gold-soft); }
+  .huid-help { font-size: .75rem; color: var(--steel); }
+  .step-card.shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
   /* ---------------------------------------------------------------- form (right) */
   .panel {
@@ -180,28 +217,28 @@
   /* ---------------------------------------------------------------- responsive */
   @media (max-width: 1023px) {
     .card { grid-template-columns: 1fr; min-height: 0; width: min(100%, 34rem); }
-    .bench { height: clamp(19rem, 46dvh, 24rem); }
-    .scene { --bench-dist: 7.4; --bench-look-y: 0; }
+    .flow { min-height: 0; height: clamp(13rem, 40vw, 17rem); }
     .form-wrap { padding: 1.5rem 0 1.75rem; }
   }
   @media (max-width: 479px) {
     .page { padding: .5rem; }
     .card { border-radius: 1.375rem; }
-    .bench { height: 18rem; }
-    .scene { --bench-dist: 8; }
-    .chip { padding: .5rem .625rem; border-radius: .75rem; }
-    .chip-value { font-size: 1rem; min-height: 1.5rem; }
-    .chip-value svg { width: 1.25rem; height: 1.25rem; }
-    .huid { grid-template-columns: repeat(6, 1.625rem); gap: .25rem; }
-    .huid span { height: 1.75rem; font-size: .875rem; }
-    #part-bis { top: 6%; left: 5%; }
-    #part-purity { top: 6%; right: 5%; }
-    #part-huid { bottom: 5%; }
-    .seal { display: none; }
+    .howto { padding: 1.125rem; gap: .5rem; }
+    .howto-sub { display: none; }
+    .flow { height: 11.5rem; }
+    .step-card { padding: .875rem; }
+    .dots button { width: 1.5rem; height: 1.5rem; }
+    .huid { grid-template-columns: repeat(6, 1.375rem); }
+    .huid span { height: 1.625rem; font-size: .8125rem; }
+    .st .lbl { font-size: 22px; }
+    .st .num { font-size: 14px; }
   }
   @media (min-width: 1920px) { html { font-size: 18px; } }
   @media (min-width: 2560px) { html { font-size: 22px; } }
-  @media (prefers-reduced-motion: reduce) { .chip, .seal { animation: none; } .spinner { animation-duration: 1.6s; } }
+  @media (prefers-reduced-motion: reduce) {
+    .belt, .st.now .halo, .fx-scan .beam, .fx-laser line, .fx-laser circle { animation: none; }
+    .spinner { animation-duration: 1.6s; }
+  }
 </style>
 </head>
 <body>
@@ -227,25 +264,58 @@
 
 <div class="page">
   <div class="card">
-    <section class="bench readout" id="bench" aria-label="Hallmarking bench">
-      <div class="scene" id="scene" aria-hidden="true"></div>
-      <div class="scene-fallback" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#ssr-mark"/></svg></div>
-
-      <div id="readout" class="readout-live" role="status" aria-live="polite" aria-label="Hallmark progress">
-        <div class="chip" id="part-bis" data-state="pending">
-          <span class="chip-head"><span class="state"></span>BIS logo</span>
-          <span class="chip-value"><svg aria-hidden="true"><use href="#bis-mark"/></svg></span>
-        </div>
-        <div class="chip" id="part-purity" data-state="pending">
-          <span class="chip-head"><span class="state"></span>Purity</span>
-          <span class="chip-value">22K 916</span>
-        </div>
-        <div class="chip" id="part-huid" data-state="pending">
-          <span class="chip-head"><span class="state"></span>HUID from your staff ID</span>
-          <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
-        </div>
-        <span class="seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+    <section class="howto" aria-labelledby="howto-title">
+      <div data-reveal>
+        <h2 class="howto-title" id="howto-title">How a piece is hallmarked</h2>
+        <p class="howto-sub">Every article takes the same five steps through the centre.</p>
       </div>
+
+      <svg class="flow" id="flow" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f7dea5"/><stop offset=".5" stop-color="#d9a73f"/><stop offset="1" stop-color="#8a6417"/>
+          </linearGradient>
+          <radialGradient id="glowGrad"><stop offset="0" stop-color="#ffcf73" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf73" stop-opacity="0"/></radialGradient>
+        </defs>
+        <path id="route" class="track" d="M 70 95 C 170 20, 240 150, 320 95 S 520 35, 525 150 S 400 245, 300 245 S 85 250, 95 330 S 330 400, 530 345"/>
+        <path class="belt" d="M 70 95 C 170 20, 240 150, 320 95 S 520 35, 525 150 S 400 245, 300 245 S 85 250, 95 330 S 330 400, 530 345"/>
+        <g id="stations"></g>
+        <g class="fx fx-scan" id="fx-scan"><rect x="-26" y="-26" width="52" height="52" rx="26"/><rect class="beam" x="-1.5" y="-28" width="3" height="56" rx="1.5"/></g>
+        <circle class="glow" id="glow" r="30"/>
+        <g id="piece" class="piece">
+          <circle class="band" r="14"/>
+          <path class="shine" d="M -9 -8 A 12 12 0 0 1 4 -12.5"/>
+          <path class="stamp" d="M 0 8.5 L 3.4 14.2 H -3.4 Z"/>
+        </g>
+        <g class="fx fx-laser" id="fx-laser">
+          <line x1="22" y1="-78" x2="0" y2="-4"/>
+          <circle r="2.4" style="--sx:16px;--sy:-10px"/><circle r="2" style="--sx:-14px;--sy:-12px"/><circle r="2.2" style="--sx:12px;--sy:10px"/><circle r="1.8" style="--sx:-12px;--sy:9px"/>
+        </g>
+        <g class="fx fx-check" id="fx-check"><circle r="11"/><path d="M -4.5 0.5 L -1.2 3.8 L 5 -3"/></g>
+      </svg>
+
+      <div class="step-card" id="step-card" data-step="0" data-reveal>
+        <div class="step-top">
+          <span class="step-no" id="step-no">Step 1 of 5</span>
+          <div class="dots" id="dots" role="group" aria-label="Hallmarking steps"></div>
+        </div>
+        <h3 class="step-title" id="step-title">Receive</h3>
+        <p class="step-text" id="step-text">The jeweller hands in the articles. Each piece is counted, weighed and logged.</p>
+        <div class="hallmark" aria-label="The three parts of the hallmark">
+          <svg aria-hidden="true"><use href="#bis-mark"/></svg>
+          <b>22K916</b>
+          <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+          <span class="huid-help" id="huid-help">HUID: type your staff ID</span>
+        </div>
+      </div>
+
+      <ol class="sr-only">
+        <li>Receive: the jeweller hands in the articles. Each piece is counted, weighed and logged.</li>
+        <li>Assay: a sample is tested by XRF and fire assay to confirm the purity.</li>
+        <li>Mark: a laser marks the three parts of the hallmark: the BIS logo, the purity and a six-character HUID.</li>
+        <li>Verify: each HUID is registered with BIS and every piece is checked again.</li>
+        <li>Deliver: the pieces go back to the jeweller with printed tags and the bill.</li>
+      </ol>
     </section>
 
     <main class="panel">
@@ -399,53 +469,109 @@
   gsap.timeline({ defaults: { ease: 'expo.out' } })
     .from('.card', { y: 24, autoAlpha: 0, duration: 1, clearProps: 'transform,opacity,visibility' })
     .from('[data-reveal]', { y: 12, autoAlpha: 0, duration: .8, stagger: .06, clearProps: 'transform,opacity,visibility' }, .25)
-    .from('.chip, .seal', { scale: .85, autoAlpha: 0, duration: .9, stagger: .12, clearProps: 'scale,opacity,visibility' }, .45);
+    .from('#flow', { autoAlpha: 0, duration: 1.1, clearProps: 'opacity,visibility' }, .35);
 })();
 </script>
 
-<!-- ================= Laser-marking bench ================= -->
-<script type="module">
-  const benchEl = document.getElementById('bench');
-  const userEl = document.getElementById('user');
-  const passEl = document.getElementById('pass');
-  const readout = document.getElementById('bench');
-  const parts = { bis: document.getElementById('part-bis'), purity: document.getElementById('part-purity'), huid: document.getElementById('part-huid') };
-  const cells = [...document.querySelectorAll('#huid span')];
+<!-- ================= Hallmarking process figure ================= -->
+<script>
+(function () {
+  var STEPS = [
+    { name: 'Receive', text: 'The jeweller hands in the articles. Each piece is counted, weighed and logged.', fx: '', d: 'M5 10h14l-1.6 9.5H6.6z M9 10V7.5a3 3 0 0 1 6 0V10' },
+    { name: 'Assay', text: 'A sample is tested by XRF and fire assay to confirm the gold purity.', fx: 'scan', d: 'M9.5 3.5h5 M10.5 3.5v6l-5 8.7a1.6 1.6 0 0 0 1.4 2.3h10.2a1.6 1.6 0 0 0 1.4-2.3l-5-8.7v-6 M8 15h8' },
+    { name: 'Mark', text: 'A laser marks the three parts of the hallmark into the piece:', fx: 'laser', d: 'M12 3.5v4 M12 16.5v4 M3.5 12h4 M16.5 12h4 M14 12a2 2 0 1 1-4 0a2 2 0 0 1 4 0' },
+    { name: 'Verify', text: 'Each HUID is registered with BIS and every piece is checked again.', fx: 'check', d: 'M12 3.5l7 2.8v5.4c0 4.1-2.9 7.3-7 8.8c-4.1-1.5-7-4.7-7-8.8V6.3z M9 12l2.2 2.2L15.3 10' },
+    { name: 'Deliver', text: 'The pieces go back to the jeweller with printed tags and the bill.', fx: '', d: 'M4 12.5V5h7.5l8.5 8.5l-7.5 7.5z M8 8.6h.01' }
+  ];
+  var AT = [0, .235, .47, .735, 1];           // where each station sits along the route
+  var TRAVEL = 1500, DWELL = 2300, REST = 2600;
+  var NS = 'http://www.w3.org/2000/svg';
+  var flow = document.getElementById('flow'), route = document.getElementById('route');
+  var piece = document.getElementById('piece'), glow = document.getElementById('glow');
+  var fxEls = [document.getElementById('fx-scan'), document.getElementById('fx-laser'), document.getElementById('fx-check')];
+  var card = document.getElementById('step-card'), dots = document.getElementById('dots');
+  if (!flow || !route.getTotalLength) return;
+  var len = route.getTotalLength();
+  var pts = AT.map(function (a) { return route.getPointAtLength(a * len); });
 
-  function render(state) {
-    parts.bis.dataset.state = state.bis;
-    parts.purity.dataset.state = state.purity;
-    const huid = state.huid || [];
-    const anyMarking = huid.some((h) => h.marking);
-    const doneCount = huid.filter((h) => h.done).length;
-    parts.huid.dataset.state = doneCount === 6 ? 'done' : anyMarking || doneCount ? 'marking' : 'pending';
-    cells.forEach((c, i) => {
-      const h = huid[i] || {};
-      c.textContent = h.done || h.marking ? h.ch : '';
-      c.dataset.s = h.done ? 'done' : h.marking ? 'marking' : '';
-    });
-    readout.dataset.complete = String(state.bis === 'done' && state.purity === 'done' && doneCount === 6);
+  // stations
+  var host = document.getElementById('stations'), st = [];
+  STEPS.forEach(function (s, i) {
+    var p = pts[i], g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'st'); g.setAttribute('transform', 'translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')');
+    var below = i === 1 ? -50 : 54; // keep the Assay label clear of the curve
+    g.innerHTML =
+      '<circle class="halo" r="31"/>' +
+      '<g class="shadow"><circle class="bg" r="31"/></g>' +
+      '<g class="ico" transform="translate(-14 -14) scale(1.17)"><path d="' + s.d + '"/></g>' +
+      '<circle class="numbg" cx="23" cy="-23" r="10"/><text class="num" x="23" y="-19.2" text-anchor="middle">' + (i + 1) + '</text>' +
+      '<text class="lbl" y="' + below + '" text-anchor="middle">' + s.name + '</text>';
+    host.appendChild(g); st.push(g);
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = String(i + 1); b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.name);
+    b.addEventListener('click', function () { jump(i, true); });
+    dots.appendChild(b);
+  });
+  var dotEls = dots.querySelectorAll('button');
+
+  function place(p) {
+    var t = 'translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')';
+    piece.setAttribute('transform', t); glow.setAttribute('transform', t);
+    fxEls.forEach(function (e) { e.setAttribute('transform', t); });
+  }
+  function show(i, arrived) {
+    st.forEach(function (g, k) { g.setAttribute('class', 'st' + (k < i || (k === i && !arrived) ? '' : '') + (k < i ? ' done' : '') + (k === i && arrived ? ' now' : '')); });
+    flow.setAttribute('data-fx', arrived ? STEPS[i].fx : '');
+    piece.setAttribute('class', 'piece' + (i > 2 || (i === 2 && arrived) ? ' marked' : ''));
+    card.setAttribute('data-step', String(i));
+    document.getElementById('step-no').textContent = 'Step ' + (i + 1) + ' of 5';
+    document.getElementById('step-title').textContent = STEPS[i].name;
+    document.getElementById('step-text').textContent = STEPS[i].text;
+    dotEls.forEach(function (d, k) { if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
   }
 
-  try {
-    const { mountMarkingBench, huidFrom } = await import('./js/vendor/marking-scene.min.js');
-    const bench = mountMarkingBench(document.getElementById('scene'), { onState: render });
-    if (!bench) throw new Error('no webgl');
-    window.ssrBench = bench;
-    const sync = () => bench.setHuid(huidFrom(userEl.value.trim()));
-    userEl.addEventListener('input', sync);
-    passEl.addEventListener('focus', () => bench.arm(true));
-    passEl.addEventListener('blur', () => bench.arm(false));
-    if (userEl.value) sync();
-  } catch (e) {
-    benchEl.classList.add('no-webgl');
-    // Without WebGL the readout still tells the story.
-    const ALPHA = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const huidFrom = (s) => [...s.slice(0, 6)].map((ch, i) => ALPHA[(ch.charCodeAt(0) * 31 + i * 17 + 7) % ALPHA.length]).join('');
-    const sync = () => { const h = huidFrom(userEl.value.trim()); render({ bis: 'done', purity: 'done', huid: [...Array(6)].map((_, i) => ({ ch: h[i] || '', done: Boolean(h[i]) })) }); };
-    userEl.addEventListener('input', sync);
-    sync();
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var cur = 0, t0 = 0, phase = 'dwell', hold = 0, raf = 0;
+  function ease(x) { return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+  function jump(i, byUser) {
+    cur = i; phase = 'dwell'; t0 = performance.now(); place(pts[i]); show(i, true);
+    if (byUser) hold = t0 + 9000; // a tap pauses the tour on that step for a while
   }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (document.hidden || now < hold) { if (now < hold) t0 = now; return; }
+    var el = now - t0;
+    if (phase === 'dwell') {
+      if (el > (cur === 4 ? REST : DWELL)) {
+        if (cur === 4) { jump(0); return; }
+        phase = 'travel'; t0 = now; st[cur].setAttribute('class', 'st done'); flow.setAttribute('data-fx', '');
+      }
+    } else {
+      var k = Math.min(1, el / TRAVEL), a = AT[cur] + (AT[cur + 1] - AT[cur]) * ease(k);
+      place(route.getPointAtLength(a * len));
+      if (k >= 1) { cur += 1; phase = 'dwell'; t0 = now; show(cur, true); }
+    }
+  }
+  jump(0);
+  if (!reduced) raf = requestAnimationFrame(tick);
+
+  // The HUID in the Mark step is built from the staff ID being typed.
+  var ALPHA = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  var cells = document.querySelectorAll('#huid span'), user = document.getElementById('user');
+  function huidFrom(s) { return Array.prototype.slice.call(s.slice(0, 6)).map(function (ch, i) { return ALPHA[(ch.charCodeAt(0) * 31 + i * 17 + 7) % ALPHA.length]; }).join(''); }
+  function syncHuid() {
+    var h = huidFrom(user.value.trim());
+    cells.forEach(function (c, i) { c.textContent = h[i] || ''; });
+    document.getElementById('huid-help').textContent = h.length ? 'HUID from your staff ID' : 'HUID: type your staff ID';
+  }
+  if (user) { user.addEventListener('input', syncHuid); syncHuid(); }
+
+  // Hooks used by the sign-in form.
+  window.ssrBench = {
+    success: function () { hold = Infinity; jump(4); st.forEach(function (g) { g.setAttribute('class', 'st done'); }); },
+    error: function () { card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); }
+  };
+})();
 </script>
 </body>
 </html>
