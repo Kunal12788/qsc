@@ -44,11 +44,7 @@ function buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl }) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td width="40" valign="middle"><img src="${escapeHtml(logoUrl)}" width="36" height="36" alt="SSR" style="display:block;border:0;border-radius:50%;background:#ffffff"></td>
         <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;color:#ffffff">
-          <div style="font-size:16px;font-weight:700;line-height:1.2">SSR Bullion</div>
-          <div style="font-size:12px;line-height:1.3;color:#FFE2CC">Hallmark &amp; Assay Centre</div>
-        </td>
-        <td align="right" valign="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;color:#ffffff">
-          <span style="display:inline-block;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.18)">Sign-in code</span>
+          <div style="font-size:17px;font-weight:700;line-height:1.2;letter-spacing:.4px;white-space:nowrap">SSR HALLMARK CENTER</div>
         </td>
       </tr></table>
     </td></tr>
