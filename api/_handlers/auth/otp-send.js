@@ -106,7 +106,6 @@ module.exports = async (req, res) => {
     sendLoginCode({
       to: employee.personal_email,
       employeeName: employee.full_name,
-      employeeId,
       code,
       role: auth.role,
       minutes: Math.round(CODE_TTL_MS / 60000)

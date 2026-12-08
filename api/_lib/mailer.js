@@ -18,6 +18,8 @@ const WARM_MAX_AGE_MS = 30 * 1000;
 // and send over a fresh connection.
 const WARM_SEND_TIMEOUT_MS = 4000;
 
+const { buildLoginCodeEmail } = require('./email-templates');
+
 let transport = null;
 let testTransport = null;
 let warm = null; // { conn, ready: Promise<conn>, createdAt }
@@ -120,26 +122,14 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function sendLoginCode({ to, employeeName, employeeId, code, role, minutes }) {
+async function sendLoginCode({ to, employeeName, code, role, minutes }) {
   const fromName = process.env.MAIL_FROM_NAME || 'SSR Bullion';
   const fromAddress = process.env.GMAIL_USER || 'no-reply@localhost';
   const from = `"${fromName.replace(/"/g, '')}" <${fromAddress}>`;
-  const who = employeeName ? employeeName.split(' ')[0] : 'there';
-  const text =
-    `Hi ${who},\n\n` +
-    `Your SSR Bullion sign-in code is ${code}\n\n` +
-    `It was requested for employee ID ${employeeId} on the ${role} account and works for ${minutes} minutes.\n` +
-    `If you didn't try to sign in, tell your super admin straight away.\n`;
-  const html =
-    `<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#16181d">` +
-      `<p style="margin:0 0 16px">Hi ${escapeHtml(who)},</p>` +
-      `<p style="margin:0 0 8px">Your SSR Bullion sign-in code is</p>` +
-      `<p style="margin:0 0 20px;font-size:32px;font-weight:700;letter-spacing:8px">${escapeHtml(code)}</p>` +
-      `<p style="margin:0 0 8px;color:#484a52">Requested for employee ID <b>${escapeHtml(employeeId)}</b> on the ` +
-        `<b>${escapeHtml(role)}</b> account. It works for ${minutes} minutes.</p>` +
-      `<p style="margin:0;color:#484a52">If you didn't try to sign in, tell your super admin straight away.</p>` +
-    `</div>`;
-  const message = { from, to, subject: `${code} is your SSR Bullion sign-in code`, text, html };
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || 'qsc147.vercel.app';
+  const logoUrl = process.env.MAIL_LOGO_URL || ('https://' + host + '/assets/ssr-logo.jpg');
+  const email = buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl });
+  const message = { from, to, subject: email.subject, text: email.text, html: email.html };
 
   const started = Date.now();
   const done = (how, info) => Object.assign({ how, ms: Date.now() - started }, info || {});
