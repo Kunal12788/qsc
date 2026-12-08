@@ -250,7 +250,7 @@
   .control input::placeholder { color: #8a8b93; }
   .control input:hover { border-color: #b9bac1; }
   .control input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--gold-rgb) / .2); }
-  .control input#pass { padding-right: 4.5rem; }
+  .control input#pass, .control input#emp { padding-right: 4.5rem; }
   .control input#emp { text-transform: uppercase; }
   .control input#emp::placeholder { text-transform: none; }
   .control input:read-only:not(#otp) { background: #f4f4f6; color: #55565e; border-color: #e2e3e7; }
@@ -569,7 +569,7 @@
           <svg aria-hidden="true"><use href="#bis-mark"/></svg>
           <b>22K916</b>
           <span class="huid" id="huid"><span></span><span></span><span></span><span></span><span></span><span></span></span>
-          <span class="huid-help" id="huid-help">HUID: type your employee ID</span>
+          <span class="huid-help" id="huid-help">Sample HUID</span>
         </div>
       </div>
 
@@ -618,7 +618,8 @@
           <div class="field" id="g-emp" data-reveal>
             <label for="emp">Employee ID <span class="hint">Your own ID</span></label>
             <div class="control">
-              <input id="emp" name="ssr-employee-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="For example SSR-0142" required aria-describedby="e-emp">
+              <input id="emp" name="ssr-employee-id" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Your employee ID" required aria-describedby="e-emp">
+              <button type="button" class="toggle" id="tg-emp" aria-label="Show employee ID" aria-pressed="false">Show</button>
             </div>
             <div class="err" id="e-emp">Enter the employee ID the super admin gave you.</div>
           </div>
@@ -664,6 +665,14 @@
       tg=document.getElementById('tg'), sb=document.getElementById('sb'), sbt=document.getElementById('sbt'), al=document.getElementById('al');
   var bench = function(){ return window.ssrBench || null; };
 
+  var tgEmp=document.getElementById('tg-emp'), empIn=document.getElementById('emp');
+  tgEmp.addEventListener('click',function(){
+    var show=empIn.type==='password';
+    empIn.type=show?'text':'password';
+    tgEmp.textContent=show?'Hide':'Show';
+    tgEmp.setAttribute('aria-pressed',show);
+    tgEmp.setAttribute('aria-label',show?'Hide employee ID':'Show employee ID');
+  });
   tg.addEventListener('click',function(){
     var show=pass.type==='password';
     pass.type=show?'text':'password';
@@ -732,8 +741,9 @@
     prepareApp();
     [user,pass,emp].forEach(function(i){ i.readOnly=true; });
     fForm.classList.add('step-code');
-    acctEmp.textContent='Employee '+empValue();
-    acctEmail.textContent=user.value.trim();
+    acctEmp.textContent=user.value.trim();
+    acctEmail.textContent='Role account';
+    empIn.type='password'; tgEmp.textContent='Show'; tgEmp.setAttribute('aria-pressed','false');
     siTitle.textContent='Enter your code';
     siSub.textContent='We emailed a 6-digit code'+(sentTo?' to '+sentTo:'')+'. Enter it below to finish signing in.';
     otpTo.textContent='';
@@ -1075,14 +1085,11 @@
 
   // The HUID in the Mark step is built from the staff ID being typed.
   var ALPHA = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  var cells = document.querySelectorAll('#huid span'), user = $('emp');
-  function huidFrom(s) { return Array.prototype.slice.call(s.slice(0, 6)).map(function (ch, i) { return ALPHA[(ch.charCodeAt(0) * 31 + i * 17 + 7) % ALPHA.length]; }).join(''); }
-  function syncHuid() {
-    var h = huidFrom(user.value.trim());
-    cells.forEach(function (c, i) { c.textContent = h[i] || ''; });
-    $('huid-help').textContent = h.length ? 'HUID from your employee ID' : 'HUID: type your employee ID';
-  }
-  if (user) { user.addEventListener('input', syncHuid); syncHuid(); }
+  // A random sample HUID (never built from anything typed on this page).
+  var cells = document.querySelectorAll('#huid span');
+  var sample = ''; for (var hi = 0; hi < 6; hi++) sample += ALPHA[Math.floor(Math.random() * ALPHA.length)];
+  cells.forEach(function (c, i) { c.textContent = sample[i]; });
+  $('huid-help').textContent = 'Sample HUID';
 
   // Hooks used by the sign-in form.
   window.ssrBench = {
