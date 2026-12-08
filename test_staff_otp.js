@@ -193,7 +193,7 @@ function lastCode() {
   assert.ok(/Receive Batch/.test(sentMail[0].text), 'FAIL: email names the role account');
   assert.ok(!/SSR-0142/.test(sentMail[0].text + sentMail[0].html), 'FAIL: the email must not show the employee ID');
   assert.ok(/^\d{6} is your SSR Bullion sign-in code$/.test(sentMail[0].subject), 'FAIL: the code is in the subject');
-  assert.ok(sentMail[0].html.includes('/assets/ssr-logo-white.png'), 'FAIL: the email shows the SSR logo');
+  assert.ok(sentMail[0].html.includes('cid:') && sentMail[0].attachments && sentMail[0].attachments[0].cid && !/src="https?:/.test(sentMail[0].html), 'FAIL: the logo is carried inside the email, no outside pictures');
   assert.ok(sentMail[0].html.includes('#EA580C'), 'FAIL: the email uses the app orange');
   const code = lastCode();
   const stored = mainDb._db.staff_login_codes[0];

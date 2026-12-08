@@ -19,6 +19,7 @@ const WARM_MAX_AGE_MS = 30 * 1000;
 const WARM_SEND_TIMEOUT_MS = 4000;
 
 const { buildLoginCodeEmail } = require('./email-templates');
+const LOGO = require('./email-logo');
 
 let transport = null;
 let testTransport = null;
@@ -126,10 +127,13 @@ async function sendLoginCode({ to, employeeName, code, role, minutes }) {
   const fromName = process.env.MAIL_FROM_NAME || 'SSR Bullion';
   const fromAddress = process.env.GMAIL_USER || 'no-reply@localhost';
   const from = `"${fromName.replace(/"/g, '')}" <${fromAddress}>`;
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || 'qsc147.vercel.app';
-  const logoUrl = process.env.MAIL_LOGO_URL || ('https://' + host + '/assets/ssr-logo-white.png');
-  const email = buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl });
-  const message = { from, to, subject: email.subject, text: email.text, html: email.html };
+  // The logo travels inside the email (inline attachment), so no picture is loaded from
+  // another website: outside pictures in a sign-in email make Gmail file it as spam.
+  const email = buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl: 'cid:' + LOGO.CID });
+  const message = {
+    from, to, subject: email.subject, text: email.text, html: email.html,
+    attachments: [{ filename: LOGO.filename, content: Buffer.from(LOGO.base64, 'base64'), contentType: 'image/png', cid: LOGO.CID, contentDisposition: 'inline' }]
+  };
 
   const started = Date.now();
   const done = (how, info) => Object.assign({ how, ms: Date.now() - started }, info || {});

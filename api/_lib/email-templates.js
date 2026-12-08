@@ -40,7 +40,7 @@ function buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl }) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff">
 <tr><td align="center" style="padding:8px 8px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;border-radius:18px;overflow:hidden;background:#ffffff;border:1px solid #F3D9C6">
-    <tr><td style="background:${ORANGE};background-image:linear-gradient(135deg,${ORANGE} 0%,${ORANGE_DEEP} 100%);padding:14px 18px">
+    <tr><td style="background:${ORANGE};padding:14px 18px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td width="46" valign="middle"><img src="${escapeHtml(logoUrl)}" width="46" height="46" alt="SSR" style="display:block;border:0"></td>
         <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;color:#ffffff">
