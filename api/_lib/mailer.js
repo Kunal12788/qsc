@@ -15,8 +15,11 @@ function getTransport() {
   if (testTransport) return testTransport;
   if (!transport) {
     const nodemailer = require('nodemailer');
+    // pool: a warm server instance reuses its open Gmail connection for the next code.
     transport = nodemailer.createTransport({
       service: 'gmail',
+      pool: true,
+      maxConnections: 1,
       auth: {
         user: process.env.GMAIL_USER,
         pass: String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '')
@@ -48,18 +51,28 @@ async function sendLoginCode({ to, employeeName, employeeId, code, role, minutes
         `<b>${escapeHtml(role)}</b> account. It works for ${minutes} minutes.</p>` +
       `<p style="margin:0;color:#484a52">If you didn't try to sign in, tell your super admin straight away.</p>` +
     `</div>`;
-  return getTransport().sendMail({
-    from,
-    to,
-    subject: `${code} is your SSR Bullion sign-in code`,
-    text,
-    html
-  });
+  const message = { from, to, subject: `${code} is your SSR Bullion sign-in code`, text, html };
+  try {
+    return await getTransport().sendMail(message);
+  } catch (err) {
+    // A pooled connection can go stale while the server sleeps: start fresh and try once more.
+    if (testTransport) throw err;
+    try { if (transport) transport.close(); } catch (e) {}
+    transport = null;
+    return getTransport().sendMail(message);
+  }
+}
+
+// Loads the mail library and sets up the transport ahead of time (no email is sent).
+async function warmUp() {
+  if (!isMailConfigured()) return;
+  getTransport();
 }
 
 module.exports = {
   isMailConfigured,
   sendLoginCode,
+  warmUp,
   // Tests swap in a fake transport.
   _setTestTransport(t) { testTransport = t; }
 };

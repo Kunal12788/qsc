@@ -638,7 +638,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=3.4"></script>
+<script src="js/supabase-client.js?v=3.5"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -719,7 +719,7 @@
       // Pass the session to the app page once; nothing is saved on the device.
       if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
       go(dest);
-    }, 1400);
+    }, 450);
   }
 
   async function sendCode(){
@@ -797,6 +797,20 @@
   document.getElementById('forgot').addEventListener('click',function(){
     say('info','Ask your lab superintendent to reset your password from Settings.');
   });
+
+  // Speed: while the person types, load the settings, open the connection to the database
+  // and wake the sign-in-code server, so "Send code" doesn't wait for any of that.
+  (function warmUp(){
+    if (!window.LabSupabase || !/^https?:/.test(location.protocol)) return;
+    Promise.resolve(window.LabSupabase.loadVercelEnvConfig && window.LabSupabase.loadVercelEnvConfig()).then(function(cfg){
+      var url = cfg && (cfg.mainSupabaseUrl || cfg.supabaseUrl);
+      if (url && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
+        var l = document.createElement('link'); l.rel = 'preconnect'; l.href = url; l.crossOrigin = 'anonymous';
+        document.head.appendChild(l);
+      }
+    }).catch(function(){});
+    try { fetch('/api/auth/otp-send', { method: 'OPTIONS' }).catch(function(){}); } catch (e) {}
+  })();
 
   // Why the user landed here: signed out after 5 minutes without use.
   try {

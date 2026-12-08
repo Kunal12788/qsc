@@ -65,13 +65,23 @@ function createDb(seed) {
     from: query,
     auth: {
       getUser: async (token) => {
-        const u = { 'tok-receive': { id: 'uid-receive', email: 'receive@ssr.test', user_metadata: { role: 'RECEIVE BATCH' } },
-                    'tok-super': { id: 'uid-super', email: 'super@ssr.test', user_metadata: { role: 'SUPER ADMIN' } } }[token];
+        const users = { 'tok-receive': { id: 'uid-receive', email: 'receive@ssr.test', user_metadata: { role: 'RECEIVE BATCH' } },
+                        'tok-super': { id: 'uid-super', email: 'super@ssr.test', user_metadata: { role: 'SUPER ADMIN' } } };
+        users[JWT_RECEIVE] = users['tok-receive'];
+        users[JWT_FORGED] = users['tok-receive']; // real token of the receive account, but its body claims the super admin's ID
+        const u = users[token];
         return u ? { data: { user: u }, error: null } : { data: null, error: new Error('bad token') };
       }
     }
   };
 }
+
+function fakeJwt(sub, salt) {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return b({ alg: 'HS256' }) + '.' + b({ sub, role: 'authenticated' }) + '.' + salt;
+}
+const JWT_RECEIVE = fakeJwt('uid-receive', 'sig1');
+const JWT_FORGED = fakeJwt('uid-super', 'sig2');
 
 const mainDb = createDb({
   user_profiles: [],
@@ -281,6 +291,30 @@ function lastCode() {
   assert.deepStrictEqual(r.body.employees.map((e) => e.employee_id).sort(), ['A', 'PRIYA-2', 'SHOP.2/B_1-X', 'SSR-0001', 'SSR-0099']);
   assert.strictEqual(r.body.recent[0].employee_id, 'SSR-0142', 'FAIL: past sign-ins keep the ID used at the time');
   console.log('  ✓ Super admin chooses IDs, edits, renames, suspends (takes effect at once) and removes employees.');
+
+  // 6. Speed paths: lookups start in parallel from the ID claimed in the token
+  r = await apiCall(JWT_RECEIVE, staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token);
+  assert.strictEqual(r.ok, true, 'FAIL: parallel path should accept a genuine token + pass');
+  // A token whose body claims someone else's ID must not borrow their profile, role or employee
+  r = await apiCall(JWT_FORGED, staff.signStaffSession({ userId: 'uid-super', employeeId: 'SSR-0001' }).token);
+  assert.strictEqual(r.status, 401, 'FAIL: a pass for the claimed (not real) user must be refused');
+  r = await call(employees, { method: 'GET', token: JWT_FORGED, pass: staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token });
+  assert.strictEqual(r.status, 403, 'FAIL: the real account’s role decides, not the claimed ID');
+  console.log('  ✓ Parallel lookups are only trusted after the token is confirmed.');
+
+  // 7. The email goes out after the answer; if it fails, the code check says so
+  mailer._setTestTransport({ sendMail: async () => { throw new Error('535 bad credentials'); } });
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 200, 'FAIL: the page gets its answer without waiting for Gmail');
+  await new Promise((done) => setTimeout(done, 20));
+  r = await call(otpVerify, { token: 'tok-receive', body: { employeeId: 'PRIYA-2', code: '123456' } });
+  assert.strictEqual(r.status, 502, 'FAIL: a failed email must be reported at the code step');
+  assert.strictEqual(r.body.code, 'MAIL_FAILED');
+  mailer._setTestTransport({ sendMail: async (m) => { sentMail.push(m); return { messageId: 'y' }; } });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 200, 'FAIL: after a failed email a new code can be asked for at once');
+  console.log('  ✓ Email is sent in the background; a failed email is reported and can be retried at once.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

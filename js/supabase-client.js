@@ -183,6 +183,7 @@
   const AUTH_HANDOFF_KEY = 'ssr_auth_handoff';
   const AUTH_HANDOFF_MAX_AGE_MS = 30000;
   const memoryAuthStore = {};
+  let handedOffConfig = null; // public settings (/api/config) passed from the sign-in page
   const memoryAuthStorage = {
     getItem: (k) => (Object.prototype.hasOwnProperty.call(memoryAuthStore, k) ? memoryAuthStore[k] : null),
     setItem: (k, v) => { memoryAuthStore[k] = String(v); },
@@ -201,6 +202,7 @@
       const h = JSON.parse(raw);
       if (h && h.items && typeof h.t === 'number' && Date.now() - h.t >= 0 && Date.now() - h.t < AUTH_HANDOFF_MAX_AGE_MS) {
         Object.keys(h.items).forEach((k) => { memoryAuthStore[k] = String(h.items[k]); });
+        if (h.cfg && typeof h.cfg === 'object') handedOffConfig = h.cfg;
       }
     } catch (e) {}
   })();
@@ -236,7 +238,9 @@
   function handOffSession() {
     const ss = sessionStore();
     if (!ss || !Object.keys(memoryAuthStore).length) return false;
-    try { ss.setItem(AUTH_HANDOFF_KEY, JSON.stringify({ t: Date.now(), items: memoryAuthStore })); return true; } catch (e) { return false; }
+    let cfg = null;
+    try { cfg = cachedVercelConfig || null; } catch (e) { cfg = null; }
+    try { ss.setItem(AUTH_HANDOFF_KEY, JSON.stringify({ t: Date.now(), items: memoryAuthStore, cfg: cfg })); return true; } catch (e) { return false; }
   }
   // Remove sign-in data that older versions of the app kept on the device.
   (function purgeStoredSignIn() {
@@ -1478,6 +1482,25 @@
   async function loadVercelEnvConfig(forceRefresh = false) {
     if (!forceRefresh && cachedVercelConfig) return cachedVercelConfig;
     if (!forceRefresh && configLoadPromise) return configLoadPromise;
+    // Settings handed over by the sign-in page: use them instead of asking the server again.
+    if (!forceRefresh && handedOffConfig) {
+      const cfg = handedOffConfig;
+      handedOffConfig = null;
+      const url = cfg.mainSupabaseUrl || cfg.supabaseUrl || '';
+      const key = cfg.mainSupabaseAnonKey || cfg.supabaseAnonKey || '';
+      if (url && key) {
+        cachedVercelConfig = cfg;
+        if (cfg.projects && typeof cfg.projects === 'object') {
+          state.projectStatus = Object.assign({}, state.projectStatus, cfg.projects);
+        } else {
+          state.projectStatus.main = true;
+        }
+        state.url = url;
+        state.anonKey = key;
+        if (!state.client) init();
+        return cfg;
+      }
+    }
 
     configLoadPromise = (async () => {
       try {

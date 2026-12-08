@@ -126,6 +126,20 @@ function hasRolePermission(role, operationKey) {
   return allowed.includes(normalized);
 }
 
+// Reads the user ID ("sub") from a JWT without checking it. Only used to start lookups early;
+// getUser() is what proves the token is real.
+function jwtSubject(token) {
+  try {
+    const part = String(token).split('.')[1];
+    if (!part) return null;
+    const json = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    const sub = JSON.parse(json).sub;
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   const rateMax = options.maxRequests || 120;
   const ip = getClientIp(req);
@@ -157,7 +171,31 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     return { ok: false };
   }
 
-  const { data: userData, error: authErr } = await mainConn.client.auth.getUser(token);
+  // Speed: the token check, the profile and the employee lookups run at the same time.
+  // The profile/employee lookups use the user ID *claimed* in the token; their results are
+  // only used once getUser has confirmed that ID (otherwise they are looked up again).
+  const claimedUserId = jwtSubject(token);
+  const wantStaff = !options.allowWithoutStaffSession;
+  const rawPass = req.headers && (req.headers['x-staff-session'] || req.headers['X-Staff-Session']);
+  const passToken = Array.isArray(rawPass) ? rawPass[0] : rawPass;
+  const claimedStaff = wantStaff && claimedUserId && getStaffSecret() ? verifyStaffSession(passToken, claimedUserId) : null;
+  const profileQuery = (col, val) => mainConn.client
+    .from('user_profiles')
+    .select('id, email, full_name, role, badge_number, phone')
+    .eq(col, val)
+    .maybeSingle();
+  const employeeQuery = (empId) => mainConn.client
+    .from('staff_employees')
+    .select('employee_id, active')
+    .eq('employee_id', empId)
+    .maybeSingle();
+
+  const [userRes, earlyProfile, earlyEmployee] = await Promise.all([
+    mainConn.client.auth.getUser(token),
+    claimedUserId ? profileQuery('id', claimedUserId) : null,
+    claimedStaff ? employeeQuery(claimedStaff.emp) : null
+  ]);
+  const { data: userData, error: authErr } = userRes || {};
   if (authErr || !userData || !userData.user) {
     res.status(401).json({
       error: 'Invalid or expired authentication token.',
@@ -167,13 +205,10 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   }
 
   const user = userData.user;
+  const claimConfirmed = claimedUserId === user.id;
   let profile = null;
 
-  const { data: byId, error: profErr } = await mainConn.client
-    .from('user_profiles')
-    .select('id, email, full_name, role, badge_number, phone')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { data: byId, error: profErr } = (claimConfirmed && earlyProfile) ? earlyProfile : await profileQuery('id', user.id);
 
   if (!profErr && byId) {
     profile = byId;
@@ -218,8 +253,7 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       });
       return { ok: false };
     }
-    const raw = req.headers && (req.headers['x-staff-session'] || req.headers['X-Staff-Session']);
-    staff = verifyStaffSession(Array.isArray(raw) ? raw[0] : raw, user.id);
+    staff = verifyStaffSession(passToken, user.id);
     if (!staff) {
       res.status(401).json({
         error: 'Sign in again with your employee ID and the code from your email.',
@@ -228,11 +262,9 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       return { ok: false };
     }
     // Suspending, removing or renaming an employee takes effect on their very next request.
-    const { data: emp, error: empErr } = await mainConn.client
-      .from('staff_employees')
-      .select('employee_id, active')
-      .eq('employee_id', staff.emp)
-      .maybeSingle();
+    const { data: emp, error: empErr } = (claimConfirmed && earlyEmployee && claimedStaff && claimedStaff.emp === staff.emp)
+      ? earlyEmployee
+      : await employeeQuery(staff.emp);
     if (empErr) {
       res.status(500).json({ error: 'Could not check the employee ID. Try again.', code: 'STAFF_LOOKUP_FAILED' });
       return { ok: false };

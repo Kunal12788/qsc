@@ -30,22 +30,34 @@ module.exports = async (req, res) => {
 
   const db = auth.mainClient;
   const nowIso = new Date().toISOString();
-  const { data: rows, error: findErr } = await db
-    .from('staff_login_codes')
-    .select('id, code_hash, attempts, expires_at, sent_to')
-    .eq('user_id', auth.user.id)
-    .eq('employee_id', employeeId)
-    .is('used_at', null)
-    .gt('expires_at', nowIso)
-    .order('created_at', { ascending: false })
-    .limit(1);
-  if (findErr) {
-    console.error('otp-verify lookup failed:', findErr.message);
+  // The latest unused code and the employee are looked up together.
+  const [codeRes, empRes] = await Promise.all([
+    db.from('staff_login_codes')
+      .select('id, code_hash, attempts, expires_at, sent_to')
+      .eq('user_id', auth.user.id)
+      .eq('employee_id', employeeId)
+      .is('used_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1),
+    db.from('staff_employees')
+      .select('employee_id, full_name, active')
+      .eq('employee_id', employeeId)
+      .maybeSingle()
+  ]);
+  if (codeRes.error) {
+    console.error('otp-verify lookup failed:', codeRes.error.message);
     return res.status(500).json({ error: 'Could not check the code. Try again.', code: 'LOOKUP_FAILED' });
   }
-  const entry = rows && rows[0];
-  if (!entry) {
+  const entry = codeRes.data && codeRes.data[0];
+  if (entry && entry.sent_to === 'MAIL_FAILED') {
+    return res.status(502).json({ error: 'The email with your code could not be sent. Ask for a new code.', code: 'MAIL_FAILED' });
+  }
+  if (!entry || Date.parse(entry.expires_at) <= Date.now()) {
     return res.status(400).json({ error: 'This code has expired. Ask for a new one.', code: 'CODE_EXPIRED' });
+  }
+  const employee = empRes.data;
+  if (!employee || !employee.active) {
+    return res.status(403).json({ error: 'This employee ID has been suspended or removed. Ask the super admin.', code: 'EMPLOYEE_INACTIVE' });
   }
   if (entry.attempts >= CODE_MAX_ATTEMPTS) {
     return res.status(429).json({ error: 'Too many wrong tries. Ask for a new code.', code: 'TOO_MANY_ATTEMPTS' });
@@ -71,15 +83,6 @@ module.exports = async (req, res) => {
     .select('id');
   if (useErr || !claimed || !claimed.length) {
     return res.status(400).json({ error: 'This code was already used. Ask for a new one.', code: 'CODE_USED' });
-  }
-
-  const { data: employee } = await db
-    .from('staff_employees')
-    .select('employee_id, full_name, active')
-    .eq('employee_id', employeeId)
-    .maybeSingle();
-  if (!employee || !employee.active) {
-    return res.status(403).json({ error: 'This employee ID has been switched off. Ask the super admin.', code: 'EMPLOYEE_INACTIVE' });
   }
 
   const fwd = req.headers && (req.headers['x-forwarded-for'] || req.headers['x-real-ip']);

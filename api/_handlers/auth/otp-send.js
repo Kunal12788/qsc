@@ -1,18 +1,29 @@
-// api/auth/otp-send.js
+// api/auth/otp-send (handler)
 // Step 1 of employee sign-in. The caller has already signed in to the shared role account
 // (Supabase token). This looks up the typed employee ID, creates a 6-digit code and emails it
 // through Gmail SMTP to that employee's personal email, set by the super admin.
+// Speed: the lookups run together, and the email is sent in the background after the browser
+// has its answer (Gmail takes 1-2 seconds). If the email fails, the code is voided and marked,
+// and the code check tells the user to ask for a new one.
 
 const { setCorsHeaders, authenticateAndAuthorize, checkRateLimit } = require('../../_lib/auth');
 const {
   CODE_TTL_MS, CODE_RESEND_MS,
   getSecret, normalizeEmployeeId, isValidEmployeeId, maskEmail, generateCode, hashCode
 } = require('../../_lib/staff-session');
-const { isMailConfigured, sendLoginCode } = require('../../_lib/mailer');
+const { isMailConfigured, sendLoginCode, warmUp } = require('../../_lib/mailer');
+const { runInBackground } = require('../../_lib/background');
+
+const MAIL_FAILED = 'MAIL_FAILED';
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'POST, OPTIONS');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+  if (req.method === 'OPTIONS') {
+    // The sign-in page calls this while the user is typing, so the function is already
+    // loaded and the mail connection open when they press "Send code".
+    if (isMailConfigured()) runInBackground(warmUp());
+    return res.status(200).end();
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   if (!getSecret() || !isMailConfigured()) {
@@ -37,30 +48,31 @@ module.exports = async (req, res) => {
   }
 
   const db = auth.mainClient;
-  const { data: employee, error: empErr } = await db
-    .from('staff_employees')
-    .select('employee_id, full_name, personal_email, active')
-    .eq('employee_id', employeeId)
-    .maybeSingle();
-  if (empErr) {
-    console.error('otp-send lookup failed:', empErr.message);
+  const [empRes, recentRes] = await Promise.all([
+    db.from('staff_employees')
+      .select('employee_id, full_name, personal_email, active')
+      .eq('employee_id', employeeId)
+      .maybeSingle(),
+    db.from('staff_login_codes')
+      .select('created_at, sent_to')
+      .eq('user_id', auth.user.id)
+      .eq('employee_id', employeeId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+  ]);
+  if (empRes.error) {
+    console.error('otp-send lookup failed:', empRes.error.message);
     return res.status(500).json({ error: 'Could not check the employee ID. Try again.', code: 'LOOKUP_FAILED' });
   }
+  const employee = empRes.data;
   if (!employee || !employee.active) {
     return res.status(404).json({
       error: 'This employee ID is not registered or is switched off. Ask the super admin.',
       code: 'EMPLOYEE_NOT_FOUND'
     });
   }
-
-  const { data: recent } = await db
-    .from('staff_login_codes')
-    .select('created_at')
-    .eq('user_id', auth.user.id)
-    .eq('employee_id', employeeId)
-    .order('created_at', { ascending: false })
-    .limit(1);
-  if (recent && recent[0] && Date.now() - Date.parse(recent[0].created_at) < CODE_RESEND_MS) {
+  const last = recentRes.data && recentRes.data[0];
+  if (last && last.sent_to !== MAIL_FAILED && Date.now() - Date.parse(last.created_at) < CODE_RESEND_MS) {
     return res.status(429).json({ error: 'A code was just sent. Wait a minute before asking for another.', code: 'RESEND_TOO_SOON' });
   }
 
@@ -81,20 +93,22 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: 'Could not create a code. Try again.', code: 'CODE_CREATE_FAILED' });
   }
 
-  try {
-    await sendLoginCode({
+  runInBackground(
+    sendLoginCode({
       to: employee.personal_email,
       employeeName: employee.full_name,
       employeeId,
       code,
       role: auth.role,
       minutes: Math.round(CODE_TTL_MS / 60000)
-    });
-  } catch (mailErr) {
-    console.error('otp-send mail failed:', mailErr && mailErr.message);
-    await db.from('staff_login_codes').delete().eq('id', row.id);
-    return res.status(502).json({ error: 'The email could not be sent. Try again in a minute.', code: 'MAIL_FAILED' });
-  }
+    }).catch(async (mailErr) => {
+      console.error('otp-send mail failed:', mailErr && mailErr.message);
+      // Void the code and leave a mark so the code check can say what happened.
+      await db.from('staff_login_codes')
+        .update({ sent_to: MAIL_FAILED, expires_at: new Date().toISOString() })
+        .eq('id', row.id);
+    })
+  );
 
   return res.status(200).json({
     sent: true,
@@ -102,3 +116,5 @@ module.exports = async (req, res) => {
     expiresInSeconds: Math.round(CODE_TTL_MS / 1000)
   });
 };
+
+module.exports.MAIL_FAILED = MAIL_FAILED;
