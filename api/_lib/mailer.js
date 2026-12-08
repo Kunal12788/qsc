@@ -127,7 +127,7 @@ async function sendLoginCode({ to, employeeName, code, role, minutes }) {
   const fromAddress = process.env.GMAIL_USER || 'no-reply@localhost';
   const from = `"${fromName.replace(/"/g, '')}" <${fromAddress}>`;
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || 'qsc147.vercel.app';
-  const logoUrl = process.env.MAIL_LOGO_URL || ('https://' + host + '/assets/ssr-logo.jpg');
+  const logoUrl = process.env.MAIL_LOGO_URL || ('https://' + host + '/assets/ssr-logo-white.png');
   const email = buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl });
   const message = { from, to, subject: email.subject, text: email.text, html: email.html };
 

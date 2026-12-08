@@ -42,7 +42,7 @@ function buildLoginCodeEmail({ employeeName, code, role, minutes, logoUrl }) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;border-radius:18px;overflow:hidden;background:#ffffff;border:1px solid #F3D9C6">
     <tr><td style="background:${ORANGE};background-image:linear-gradient(135deg,${ORANGE} 0%,${ORANGE_DEEP} 100%);padding:14px 18px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td width="40" valign="middle"><img src="${escapeHtml(logoUrl)}" width="36" height="36" alt="SSR" style="display:block;border:0;border-radius:50%;background:#ffffff"></td>
+        <td width="46" valign="middle"><img src="${escapeHtml(logoUrl)}" width="46" height="46" alt="SSR" style="display:block;border:0"></td>
         <td valign="middle" style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;color:#ffffff">
           <div style="font-size:17px;font-weight:700;line-height:1.2;letter-spacing:.4px;white-space:nowrap">SSR HALLMARK CENTER</div>
         </td>
