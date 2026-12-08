@@ -42,13 +42,16 @@ function createDb(seed) {
       }
       let hit = rows.filter((r) => filters.every((f) => f(r)));
       if (mode === 'update') {
+        if (name === 'staff_employees' && payload.employee_id && rows.some((r) => r.employee_id === payload.employee_id && !hit.includes(r))) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+        }
         hit.forEach((r) => Object.assign(r, payload));
         if (single) return { data: hit[0] || null, error: null };
         return { data: wantRows ? hit : null, error: null };
       }
       if (mode === 'delete') {
         db[name] = rows.filter((r) => !hit.includes(r));
-        return { data: null, error: null };
+        return { data: wantRows ? hit : null, error: null };
       }
       if (order) hit = hit.slice().sort((a, b) => (a[order.c] > b[order.c] ? 1 : -1) * (order.asc ? 1 : -1));
       if (limit != null) hit = hit.slice(0, limit);
@@ -92,6 +95,22 @@ const staff = require('./api/_lib/staff-session');
 const otpSend = require('./api/auth/otp-send');
 const otpVerify = require('./api/auth/otp-verify');
 const employees = require('./api/admin/employees');
+const authLib = require('./api/_lib/auth');
+
+// Any protected API call, e.g. loading the app's data
+function apiCall(token, pass) {
+  return new Promise((resolve) => {
+    const headers = { authorization: 'Bearer ' + token, 'x-forwarded-for': '10.1.1.' + Math.floor(Math.random() * 250) };
+    if (pass) headers['x-staff-session'] = pass;
+    const res = {
+      statusCode: 200, setHeader() {},
+      status(c) { this.statusCode = c; return this; },
+      json(b) { this.body = b; return this; }
+    };
+    authLib.authenticateAndAuthorize({ method: 'GET', headers, socket: {} }, res, 'bootstrap')
+      .then((out) => resolve({ ok: out.ok, status: out.ok ? 200 : res.statusCode, body: res.body }));
+  });
+}
 
 function call(handler, { method = 'POST', token, pass, body, ip = '10.0.0.' + Math.floor(Math.random() * 250) } = {}) {
   return new Promise((resolve) => {
@@ -188,29 +207,80 @@ function lastCode() {
   assert.strictEqual(r.status, 429, 'FAIL: after 5 wrong tries even the right code is refused');
   console.log('  ✓ Five wrong tries void the code.');
 
-  // 5. Super admin's employee list
+  // 5. Super admin: free-form IDs, add, edit, rename, suspend, remove
   const superPass = staff.signStaffSession({ userId: 'uid-super', employeeId: 'SSR-0001', employeeName: 'Super Admin' }).token;
+  const asSuper = (method, body) => call(employees, { method, token: 'tok-super', pass: superPass, body });
   r = await call(employees, { method: 'GET', token: 'tok-receive', pass });
   assert.strictEqual(r.status, 403, 'FAIL: only the super admin manages employees');
   r = await call(employees, { method: 'GET', token: 'tok-super' });
   assert.strictEqual(r.status, 401, 'FAIL: super admin also needs the employee pass');
-  r = await call(employees, { method: 'POST', token: 'tok-super', pass: superPass, body: { employeeId: 'ssr-0200', fullName: ' Ravi  Kumar ', personalEmail: 'Ravi.K@Gmail.com' } });
-  assert.strictEqual(r.status, 201, JSON.stringify(r.body));
-  assert.deepStrictEqual([r.body.employee.employee_id, r.body.employee.full_name, r.body.employee.personal_email], ['SSR-0200', 'Ravi Kumar', 'ravi.k@gmail.com']);
-  r = await call(employees, { method: 'POST', token: 'tok-super', pass: superPass, body: { employeeId: 'SSR-0200', fullName: 'X', personalEmail: 'x@y.in' } });
+
+  for (const [typed, stored] of [['ravi7', 'RAVI7'], ['a', 'A'], ['Shop.2/B_1-x', 'SHOP.2/B_1-X']]) {
+    r = await asSuper('POST', { employeeId: typed, fullName: ' Name  ' + typed, personalEmail: 'P.' + typed.replace(/[^a-z0-9]/gi, '') + '@Gmail.com' });
+    assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+    assert.strictEqual(r.body.employee.employee_id, stored, 'FAIL: the super admin chooses any ID');
+  }
+  for (const badId of ['---', 'x;y', 'A'.repeat(33)]) {
+    r = await asSuper('POST', { employeeId: badId, fullName: 'X', personalEmail: 'x@y.in' });
+    assert.strictEqual(r.status, 400, 'FAIL: invalid ID ' + badId + ' must be refused');
+  }
+  r = await asSuper('POST', { employeeId: 'RAVI7', fullName: 'X', personalEmail: 'x@y.in' });
   assert.strictEqual(r.status, 409, 'FAIL: duplicate employee ID -> 409');
-  r = await call(employees, { method: 'POST', token: 'tok-super', pass: superPass, body: { employeeId: 'SSR-0201', fullName: 'X', personalEmail: 'not-an-email' } });
+  r = await asSuper('POST', { employeeId: 'NEW1', fullName: 'X', personalEmail: 'not-an-email' });
   assert.strictEqual(r.status, 400);
-  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass, body: { employeeId: 'SSR-0200', active: false } });
+
+  // The signed-in employee can use the app...
+  r = await apiCall('tok-receive', pass);
+  assert.strictEqual(r.ok, true, 'FAIL: active employee with a pass can use the API');
+  // ...suspend stops them on their very next request...
+  r = await asSuper('PATCH', { employeeId: 'SSR-0142', active: false });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body.employee.active, false);
-  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass, body: { employeeId: 'SSR-0001', active: false } });
-  assert.strictEqual(r.status, 400, 'FAIL: super admin cannot switch off their own ID');
-  r = await call(employees, { method: 'GET', token: 'tok-super', pass: superPass });
+  r = await apiCall('tok-receive', pass);
+  assert.strictEqual(r.status, 401, 'FAIL: a suspended employee is stopped at once');
+  assert.strictEqual(r.body.code, 'STAFF_ACCESS_REVOKED');
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'SSR-0142' } });
+  assert.strictEqual(r.status, 404, 'FAIL: a suspended employee gets no code');
+  // ...and allowing again lets them back in.
+  r = await asSuper('PATCH', { employeeId: 'SSR-0142', active: true });
+  r = await apiCall('tok-receive', pass);
+  assert.strictEqual(r.ok, true, 'FAIL: allowing sign-in again works');
+
+  // Rename: the old ID stops working, the new one gets codes
+  r = await asSuper('PATCH', { employeeId: 'SSR-0142', newEmployeeId: 'priya-2', fullName: 'Priya S', personalEmail: 'priya.new@gmail.com' });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.employee.employee_id, 'PRIYA-2');
+  assert.strictEqual(r.body.employee.personal_email, 'priya.new@gmail.com');
+  r = await apiCall('tok-receive', pass);
+  assert.strictEqual(r.status, 401, 'FAIL: after a rename the old pass stops working');
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'SSR-0142' } });
+  assert.strictEqual(r.status, 404, 'FAIL: the old ID gets no code');
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 200, 'FAIL: the new ID gets a code: ' + JSON.stringify(r.body));
+  assert.strictEqual(sentMail[sentMail.length - 1].to, 'priya.new@gmail.com');
+  r = await asSuper('PATCH', { employeeId: 'RAVI7', newEmployeeId: 'A' });
+  assert.strictEqual(r.status, 409, 'FAIL: renaming to an ID in use -> 409');
+
+  // Remove
+  r = await asSuper('DELETE', { employeeId: 'ravi7' });
   assert.strictEqual(r.status, 200);
-  assert.strictEqual(r.body.employees.length, 4);
-  assert.strictEqual(r.body.recent[0].employee_id, 'SSR-0142');
-  console.log('  ✓ Super admin adds, edits and switches off employees; others are refused.');
+  r = await asSuper('DELETE', { employeeId: 'RAVI7' });
+  assert.strictEqual(r.status, 404, 'FAIL: removed employee is gone');
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'RAVI7' } });
+  assert.strictEqual(r.status, 404, 'FAIL: a removed employee gets no code');
+
+  // The super admin can't lock themselves out
+  for (const [method, body] of [['PATCH', { employeeId: 'SSR-0001', active: false }], ['PATCH', { employeeId: 'SSR-0001', newEmployeeId: 'BOSS' }], ['DELETE', { employeeId: 'SSR-0001' }]]) {
+    r = await asSuper(method, body);
+    assert.strictEqual(r.status, 400, 'FAIL: super admin cannot suspend, rename or remove their own ID: ' + JSON.stringify(body));
+  }
+
+  r = await asSuper('GET');
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.body.employees.map((e) => e.employee_id).sort(), ['A', 'PRIYA-2', 'SHOP.2/B_1-X', 'SSR-0001', 'SSR-0099']);
+  assert.strictEqual(r.body.recent[0].employee_id, 'SSR-0142', 'FAIL: past sign-ins keep the ID used at the time');
+  console.log('  ✓ Super admin chooses IDs, edits, renames, suspends (takes effect at once) and removes employees.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

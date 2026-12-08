@@ -206,12 +206,13 @@
   })();
   // The employee who is using a shared work account. Kept with the session in memory only.
   const EMPLOYEE_ID_KEY = 'ssr_employee_id';
-  const EMPLOYEE_ID_PATTERN = /^[A-Z0-9][A-Z0-9._/-]{1,31}$/;
+  const EMPLOYEE_ID_PATTERN = /^[A-Z0-9_./-]{1,32}$/;
   function normalizeEmployeeId(value) {
     return String(value == null ? '' : value).trim().toUpperCase().replace(/\s+/g, '');
   }
   function isValidEmployeeId(value) {
-    return EMPLOYEE_ID_PATTERN.test(normalizeEmployeeId(value));
+    const id = normalizeEmployeeId(value);
+    return EMPLOYEE_ID_PATTERN.test(id) && /[A-Z0-9]/.test(id);
   }
   const STAFF_SESSION_KEY = 'ssr_staff_session';
   const EMPLOYEE_NAME_KEY = 'ssr_employee_name';
@@ -621,7 +622,7 @@
     const mail = String(email || '').trim();
     if (!mail || !password) throw new Error('Enter the role email and password.');
     if (!isValidEmployeeId(employeeId)) {
-      throw new Error('Enter your employee ID: 2 to 32 letters or numbers.');
+      throw new Error('Enter your employee ID.');
     }
     if (!state.client && typeof window !== 'undefined' && window.location && String(window.location.protocol).startsWith('http')) {
       try { await loadVercelEnvConfig(); } catch (e) {}
@@ -680,6 +681,7 @@
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
   function updateEmployee(changes) { return apiRequest('PATCH', '/api/admin/employees', changes || {}); }
+  function removeEmployee(employeeId) { return apiRequest('DELETE', '/api/admin/employees', { employeeId: employeeId }); }
 
   // Register New Laboratory Operator
   async function signUp(email, password, profileData = {}) {
@@ -1842,6 +1844,7 @@
     listEmployees,
     addEmployee,
     updateEmployee,
+    removeEmployee,
     isValidEmployeeId,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,

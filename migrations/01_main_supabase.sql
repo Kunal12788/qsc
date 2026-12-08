@@ -1,6 +1,12 @@
 -- ============================================================================
--- MIGRATION 01: MAIN SUPABASE (CENTRAL AUTHORITY)
--- Non-destructive, idempotent migration preserving all existing tables/data.
+-- MAIN SUPABASE PROJECT (CENTRAL AUTHORITY): COMPLETE SETUP
+-- Run this whole file in the MAIN project's SQL Editor. It is non-destructive and
+-- safe to run again: it keeps all existing tables and data.
+-- Includes the employee sign-in tables (staff_employees, staff_login_codes,
+-- staff_access_log) at the end.
+-- The other four files are for the other four Supabase projects:
+--   02 -> Assay Centre Receive, 03 -> Center Image, 04 -> Delivery,
+--   05 -> Delivery (Assay Centre).
 -- ============================================================================
 
 create extension if not exists "uuid-ossp";
@@ -589,3 +595,106 @@ create policy "Role update ssr_tags" on public.ssr_tags
 grant usage on schema public to service_role, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
+
+
+-- ============================================================================
+-- EMPLOYEE SIGN-IN ON SHARED ROLE ACCOUNTS
+-- Each role has one email + password that several employees share. To sign in,
+-- an employee also types the employee ID the super admin gave them, and our server
+-- emails a 6-digit code (Gmail SMTP) to that employee's personal email.
+-- The super admin adds, edits (including the ID), suspends and removes employees
+-- from Settings in the app.
+-- None of these tables can be read or written from the browser: row level security
+-- is on with no policies, so only the server (service key) can use them.
+-- Safe to run more than once.
+-- ============================================================================
+
+-- A. Employees (managed by the super admin)
+create table if not exists public.staff_employees (
+    employee_id text primary key,
+    full_name text not null,
+    personal_email text not null,
+    active boolean not null default true,
+    created_by text,
+    created_at timestamp with time zone not null default timezone('utc'::text, now()),
+    updated_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+-- Employee ID: chosen by the super admin, 1 to 32 letters, numbers, - _ . /
+-- with at least one letter or number. Stored in capitals by the app.
+alter table public.staff_employees drop constraint if exists staff_employees_id_format;
+alter table public.staff_employees add constraint staff_employees_id_format
+    check (employee_id ~ '^[A-Z0-9_./-]{1,32}$' and employee_id ~ '[A-Z0-9]');
+alter table public.staff_employees drop constraint if exists staff_employees_name_length;
+alter table public.staff_employees add constraint staff_employees_name_length
+    check (char_length(full_name) between 1 and 120);
+alter table public.staff_employees drop constraint if exists staff_employees_email_format;
+alter table public.staff_employees add constraint staff_employees_email_format
+    check (personal_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
+alter table public.staff_employees enable row level security;
+
+-- B. One-time sign-in codes (only a keyed hash of each code is stored)
+create table if not exists public.staff_login_codes (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null,
+    employee_id text not null,
+    code_hash text not null,
+    sent_to text not null,
+    attempts integer not null default 0,
+    expires_at timestamp with time zone not null,
+    used_at timestamp with time zone,
+    created_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+-- Renaming an employee ID carries their codes along; removing an employee deletes them.
+alter table public.staff_login_codes drop constraint if exists staff_login_codes_employee_id_fkey;
+alter table public.staff_login_codes add constraint staff_login_codes_employee_id_fkey
+    foreign key (employee_id) references public.staff_employees(employee_id)
+    on update cascade on delete cascade;
+create index if not exists idx_staff_login_codes_lookup on public.staff_login_codes (user_id, employee_id, created_at desc);
+alter table public.staff_login_codes enable row level security;
+
+-- C. Sign-in record: who signed in, on which role account, and when.
+--    Append-only. Keeps the employee ID used at the time, even after a rename or removal.
+create table if not exists public.staff_access_log (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null,
+    account_email text not null,
+    role text not null,
+    employee_id text not null,
+    employee_name text,
+    code_sent_to text,
+    ip_address text,
+    user_agent text,
+    signed_in_at timestamp with time zone not null,
+    recorded_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+alter table public.staff_access_log add column if not exists employee_name text;
+alter table public.staff_access_log add column if not exists code_sent_to text;
+create index if not exists idx_staff_access_log_employee on public.staff_access_log (employee_id, signed_in_at desc);
+create index if not exists idx_staff_access_log_account on public.staff_access_log (account_email, signed_in_at desc);
+alter table public.staff_access_log enable row level security;
+
+create or replace function public.prevent_staff_access_log_mutation()
+returns trigger as $$
+begin
+    raise exception 'staff_access_log is an append-only record and cannot be modified or deleted';
+end;
+$$ language plpgsql;
+
+drop trigger if exists trg_prevent_staff_access_log_change on public.staff_access_log;
+create trigger trg_prevent_staff_access_log_change
+    before update or delete on public.staff_access_log
+    for each row execute function public.prevent_staff_access_log_mutation();
+
+-- D. Server only: browsers (anon / signed-in users) get no access at all.
+revoke all on public.staff_employees, public.staff_login_codes, public.staff_access_log from anon, authenticated;
+grant all on public.staff_employees, public.staff_login_codes, public.staff_access_log to service_role;
+
+-- ============================================================================
+-- FIRST EMPLOYEE (do this once, separately)
+-- Nobody can sign in until at least one employee exists, so add yourself first.
+-- Copy the two lines below into a new query, remove the "-- " at the start,
+-- put in your own ID, name and personal email, and run it:
+--
+-- insert into public.staff_employees (employee_id, full_name, personal_email, created_by)
+-- values ('ADMIN1', 'Your Name', 'your.personal@gmail.com', 'setup') on conflict (employee_id) do nothing;
+-- ============================================================================

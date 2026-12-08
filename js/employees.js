@@ -1,10 +1,10 @@
 /* Settings > User Profile & Team Security > Employees (super admin only).
-   Add employees, change their name or personal email, switch them off and on,
-   and see the latest sign-ins. Talks to /api/admin/employees. */
+   The super admin chooses each employee ID, and can add, edit (including the ID),
+   suspend, allow again and remove employees, and see the latest sign-ins.
+   Talks to /api/admin/employees. */
 (function () {
   'use strict';
 
-  var ID_RE = /^[A-Z0-9][A-Z0-9._/-]{1,31}$/;
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   var editing = null;   // employee ID being edited, or null when adding
   var loading = false;
@@ -16,7 +16,10 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function normId(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ''); }
+  function validId(v) { return /^[A-Z0-9_./-]{1,32}$/.test(v) && /[A-Z0-9]/.test(v); }
   function lab() { return window.LabSupabase || null; }
+  function myId() { var L = lab(); return (L && L.getEmployeeId && L.getEmployeeId()) || ''; }
   function isSuperAdmin() {
     var L = lab();
     return Boolean(L && L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN');
@@ -42,17 +45,23 @@
   function renderRows(list) {
     var rows = $('emp-rows');
     if (!rows) return;
+    var me = myId();
     rows.innerHTML = list.map(function (e) {
       var on = e.active !== false;
+      var self = me && e.employee_id === me;
+      var name = esc(e.full_name);
+      var id = esc(e.employee_id);
       return '<tr class="' + (on ? '' : 'is-off') + '">' +
-        '<td>' + esc(e.employee_id) + '</td>' +
-        '<td>' + esc(e.full_name) + '</td>' +
+        '<td>' + id + (self ? ' <span class="emp-you">You</span>' : '') + '</td>' +
+        '<td>' + name + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
-        '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Switched off') + '</span></td>' +
+        '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Suspended') + '</span></td>' +
         '<td><div class="emp-actions">' +
-          '<button type="button" data-act="edit" data-id="' + esc(e.employee_id) + '" aria-label="Edit ' + esc(e.full_name) + '">Edit</button>' +
-          '<button type="button" data-act="' + (on ? 'off' : 'on') + '" data-id="' + esc(e.employee_id) + '" aria-label="' +
-            (on ? 'Switch off ' : 'Switch on ') + esc(e.full_name) + '">' + (on ? 'Switch off' : 'Switch on') + '</button>' +
+          '<button type="button" data-act="edit" data-id="' + id + '" aria-label="Edit ' + name + '">Edit</button>' +
+          (self ? '' :
+            '<button type="button" data-act="' + (on ? 'off' : 'on') + '" data-id="' + id + '" aria-label="' +
+              (on ? 'Suspend ' : 'Allow sign-in for ') + name + '">' + (on ? 'Suspend' : 'Allow sign-in') + '</button>' +
+            '<button type="button" data-act="remove" data-id="' + id + '" aria-label="Remove ' + name + '">Remove</button>') +
         '</div></td>' +
       '</tr>';
     }).join('');
@@ -100,7 +109,7 @@
 
   function resetForm() {
     editing = null;
-    $('emp-new-id').value = ''; $('emp-new-id').readOnly = false;
+    $('emp-new-id').value = '';
     $('emp-new-name').value = '';
     $('emp-new-email').value = '';
     $('emp-add').textContent = 'Add employee';
@@ -113,7 +122,7 @@
     var e = cache.find(function (x) { return x.employee_id === id; });
     if (!e) return;
     editing = id;
-    $('emp-new-id').value = e.employee_id; $('emp-new-id').readOnly = true;
+    $('emp-new-id').value = e.employee_id;
     $('emp-new-name').value = e.full_name;
     $('emp-new-email').value = e.personal_email;
     $('emp-add').textContent = 'Save changes';
@@ -123,17 +132,20 @@
       c.addEventListener('click', function () { resetForm(); msg(''); });
       $('emp-add').insertAdjacentElement('afterend', c);
     }
-    msg('Editing ' + e.employee_id + '. The employee ID can’t be changed.', '');
-    $('emp-new-name').focus();
+    msg(id === myId()
+      ? 'Editing your own details. Your employee ID can’t be changed while you’re signed in with it.'
+      : 'Editing ' + e.employee_id + '. You can change the ID, name or personal email.', '');
+    $('emp-form').scrollIntoView({ block: 'nearest' });
+    $('emp-new-id').focus();
   }
 
   async function submit(ev) {
     ev.preventDefault();
-    var id = $('emp-new-id').value.trim().toUpperCase().replace(/\s+/g, '');
+    var id = normId($('emp-new-id').value);
     var name = $('emp-new-name').value.trim();
     var email = $('emp-new-email').value.trim();
     var bad = [];
-    if (!ID_RE.test(id)) bad.push(['emp-new-id', 'Employee ID must be 2 to 32 letters or numbers.']);
+    if (!validId(id)) bad.push(['emp-new-id', 'Employee ID can be up to 32 letters or numbers, and - _ . /']);
     if (!name) bad.push(['emp-new-name', 'Enter the full name.']);
     if (!EMAIL_RE.test(email)) bad.push(['emp-new-email', 'Enter a valid personal email.']);
     ['emp-new-id', 'emp-new-name', 'emp-new-email'].forEach(function (f) { $(f).removeAttribute('aria-invalid'); });
@@ -145,20 +157,37 @@
     }
     var btn = $('emp-add');
     btn.disabled = true;
-    var res = editing
-      ? await lab().updateEmployee({ employeeId: id, fullName: name, personalEmail: email })
-      : await lab().addEmployee({ employeeId: id, fullName: name, personalEmail: email });
+    var res;
+    if (editing) {
+      var change = { employeeId: editing, fullName: name, personalEmail: email };
+      if (id !== editing) change.newEmployeeId = id;
+      res = await lab().updateEmployee(change);
+    } else {
+      res = await lab().addEmployee({ employeeId: id, fullName: name, personalEmail: email });
+    }
     btn.disabled = false;
     if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }
-    msg(editing ? 'Saved changes for ' + id + '.' : 'Added ' + id + '. They can sign in now.', 'ok');
+    if (editing && id !== editing) msg('Changed ' + editing + ' to ' + id + '. They now sign in with ' + id + '.', 'ok');
+    else msg(editing ? 'Saved changes for ' + id + '.' : 'Added ' + id + '. They can sign in now.', 'ok');
     resetForm();
     load();
   }
 
-  async function toggle(id, on) {
+  async function setActive(id, on) {
     var res = await lab().updateEmployee({ employeeId: id, active: on });
     if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }
-    msg(on ? id + ' can sign in again.' : id + ' is switched off and can no longer sign in.', 'ok');
+    msg(on ? id + ' can sign in again.' : id + ' is suspended. They’re signed out and can’t sign in until you allow it again.', 'ok');
+    load();
+  }
+
+  async function remove(id) {
+    var e = cache.find(function (x) { return x.employee_id === id; });
+    var who = e ? e.full_name + ' (' + id + ')' : id;
+    if (!window.confirm('Remove ' + who + '?\n\nThey’ll be signed out and can’t sign in again. Their past sign-ins stay in the record. To stop them only for a while, use Suspend instead.')) return;
+    var res = await lab().removeEmployee(id);
+    if (!res || !res.success) { msg((res && res.error) || 'Could not remove.', 'error'); return; }
+    if (editing === id) resetForm();
+    msg('Removed ' + id + '.', 'ok');
     load();
   }
 
@@ -170,7 +199,8 @@
       if (!b) return;
       var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
       if (act === 'edit') startEdit(id);
-      else toggle(id, act === 'on');
+      else if (act === 'remove') remove(id);
+      else setActive(id, act === 'on');
     });
     var maybeLoad = function () { if (/^#\/settings/.test(location.hash)) load(); };
     window.addEventListener('hashchange', maybeLoad);

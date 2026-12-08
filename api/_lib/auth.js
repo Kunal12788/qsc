@@ -227,6 +227,23 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       });
       return { ok: false };
     }
+    // Suspending, removing or renaming an employee takes effect on their very next request.
+    const { data: emp, error: empErr } = await mainConn.client
+      .from('staff_employees')
+      .select('employee_id, active')
+      .eq('employee_id', staff.emp)
+      .maybeSingle();
+    if (empErr) {
+      res.status(500).json({ error: 'Could not check the employee ID. Try again.', code: 'STAFF_LOOKUP_FAILED' });
+      return { ok: false };
+    }
+    if (!emp || !emp.active) {
+      res.status(401).json({
+        error: 'Your employee ID has been suspended or changed. Ask the super admin.',
+        code: 'STAFF_ACCESS_REVOKED'
+      });
+      return { ok: false };
+    }
   }
 
   return {

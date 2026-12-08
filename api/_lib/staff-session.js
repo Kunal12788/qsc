@@ -8,7 +8,10 @@
 
 const crypto = require('crypto');
 
-const EMPLOYEE_ID_PATTERN = /^[A-Z0-9][A-Z0-9._/-]{1,31}$/;
+// Chosen by the super admin: 1 to 32 letters, numbers, - _ . / with at least one letter or number.
+// Capital and small letters count as the same (stored in capitals).
+const EMPLOYEE_ID_PATTERN = /^[A-Z0-9_./-]{1,32}$/;
+const HAS_LETTER_OR_NUMBER = /[A-Z0-9]/;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const CODE_TTL_MS = 10 * 60 * 1000;          // a code works for 10 minutes
 const CODE_RESEND_MS = 60 * 1000;            // one new code per minute
@@ -25,7 +28,8 @@ function normalizeEmployeeId(value) {
 }
 
 function isValidEmployeeId(value) {
-  return EMPLOYEE_ID_PATTERN.test(normalizeEmployeeId(value));
+  const id = normalizeEmployeeId(value);
+  return EMPLOYEE_ID_PATTERN.test(id) && HAS_LETTER_OR_NUMBER.test(id);
 }
 
 function isValidEmail(value) {

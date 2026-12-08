@@ -341,3 +341,6 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
   .emp-form { grid-template-columns: 1fr; }
   .emp-admin__head { flex-direction: column; }
 }
+.emp-you { margin-left: .375rem; padding: .0625rem .5rem; border-radius: 999px; background: rgb(var(--gold-soft)); color: rgb(var(--gold-ink)); font-size: .6875rem; font-weight: 650; }
+.emp-actions button[data-act="remove"] { color: rgb(var(--bad)); border-color: rgb(var(--bad) / .35); }
+.emp-actions button[data-act="off"] { color: rgb(var(--warn)); }

@@ -354,6 +354,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   });
 
   const authMockClient = createInMemorySupabase({ usersByToken, profiles });
+  // Each test user signs in as an active employee
+  authMockClient._db.staff_employees = authLib.ALL_ROLES.map((r, i) => ({ employee_id: 'EMP-USER-' + i, full_name: 'Test user-' + i, active: true }));
   const origGetProjectClient = clientsLib.getProjectClient;
   clientsLib.getProjectClient = (key) => {
     if (key === 'main') return { configured: true, project: 'main', url: 'https://mock.supabase.co', client: authMockClient };

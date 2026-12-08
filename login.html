@@ -604,7 +604,7 @@
             <div class="control">
               <input id="emp" name="ssr-employee-id" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="For example SSR-0142" required aria-describedby="e-emp">
             </div>
-            <div class="err" id="e-emp">Enter your employee ID: 2 to 32 letters or numbers.</div>
+            <div class="err" id="e-emp">Enter the employee ID the super admin gave you.</div>
           </div>
 
           <div class="field otp" id="g-otp" hidden>
@@ -638,7 +638,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=3.3"></script>
+<script src="js/supabase-client.js?v=3.4"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -676,7 +676,7 @@
   var emp=document.getElementById('emp'), otp=document.getElementById('otp'), gOtp=document.getElementById('g-otp'),
       resend=document.getElementById('otp-resend'), back=document.getElementById('otp-back'), otpTo=document.getElementById('otp-to');
   var step='details', cooldown=null;
-  var EMP_RE=/^[A-Z0-9][A-Z0-9._\/-]{1,31}$/;
+  var EMP_RE={ test:function(v){ return /^[A-Z0-9_.\/-]{1,32}$/.test(v) && /[A-Z0-9]/.test(v); } };
   function empValue(){ return emp.value.trim().toUpperCase().replace(/\s+/g,''); }
   function busy(on,label){ sb.disabled=on; sb.classList.toggle('loading',on); sbt.textContent=label; }
 
