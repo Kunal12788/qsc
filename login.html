@@ -13,7 +13,7 @@
 <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css?v=3.4">
-<link rel="stylesheet" href="css/theme.css?v=3.5">
+<link rel="stylesheet" href="css/theme.css?v=4.3">
 <style>
   /* Sign in: one centred split card. Left, the marking bench with floating
      hallmark cards; right, a clean form. Light only. */
@@ -688,8 +688,29 @@
       resend.textContent='Resend code in '+left+'s';
     },1000);
   }
+  // Speed: while the person waits for the email, wake the app's data server and download
+  // the app page and its files, so opening the app after the code is near instant.
+  var appPrepared=false;
+  function prepareApp(){
+    if (appPrepared || !/^https?:/.test(location.protocol)) return; appPrepared=true;
+    try { fetch('/api/stages/bootstrap', { method: 'OPTIONS' }).catch(function(){}); } catch (e) {}
+    function prefetch(href, as){
+      var l=document.createElement('link'); l.rel='prefetch'; l.href=href; if(as) l.as=as; document.head.appendChild(l);
+    }
+    fetch('index.html', { credentials: 'same-origin' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(html){
+      if (!html) return;
+      prefetch('index.html', 'document');
+      var re=/<(?:script[^>]+src|link[^>]+href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g, m, seen={};
+      while ((m=re.exec(html))) {
+        var u=m[1]; if (seen[u] || /^https?:\/\//.test(u) && u.indexOf(location.origin)!==0 && !/cdn\.jsdelivr\.net/.test(u)) continue;
+        seen[u]=1; prefetch(u, /\.css(\?|$)/.test(u) ? 'style' : 'script');
+      }
+    }).catch(function(){});
+  }
+
   function toCodeStep(sentTo){
     step='code';
+    prepareApp();
     [user,pass,emp].forEach(function(i){ i.readOnly=true; });
     gOtp.hidden=false; otp.value=''; otpTo.textContent=sentTo?'Sent to '+sentTo:'';
     busy(false,'Sign in'); startCooldown(); otp.focus();
@@ -719,7 +740,7 @@
       // Pass the session to the app page once; nothing is saved on the device.
       if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
       go(dest);
-    }, 450);
+    }, 120);
   }
 
   async function sendCode(){

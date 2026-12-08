@@ -1,0 +1,74 @@
+{
+  "css/app.css": {
+    "v": "4.1",
+    "hash": "76fcb1e518e7cf43"
+  },
+  "css/fonts.css": {
+    "v": "3.4",
+    "hash": "d07fea078a0284f3"
+  },
+  "css/glass.css": {
+    "v": "5.2",
+    "hash": "ef484326326decd4"
+  },
+  "css/pages.css": {
+    "v": "4.5",
+    "hash": "5af849aa577e57ae"
+  },
+  "css/palette.css": {
+    "v": "4.0",
+    "hash": "d663383cfa045941"
+  },
+  "css/shell.css": {
+    "v": "4.5",
+    "hash": "c55a61915c2df3eb"
+  },
+  "css/styles.css": {
+    "v": "4.0",
+    "hash": "0bcadd8a4d414d09"
+  },
+  "css/theme.css": {
+    "v": "4.3",
+    "hash": "1d0ade3d8e5601a5"
+  },
+  "js/app.js": {
+    "v": "4.5",
+    "hash": "372c6dfe96cea54c"
+  },
+  "js/dashboard.js": {
+    "v": "4.1",
+    "hash": "cb3a0f441bd532ab"
+  },
+  "js/employees.js": {
+    "v": "1.2",
+    "hash": "403dfe04c1eaee04"
+  },
+  "js/guard.js": {
+    "v": "1.0",
+    "hash": "85e22817985e959b"
+  },
+  "js/motion.js": {
+    "v": "3.1",
+    "hash": "ac7b50fb85a46191"
+  },
+  "js/net-status.js": {
+    "v": "1.1",
+    "hash": "4c39fc77f762e69a"
+  },
+  "js/session-watch.js": {
+    "v": "1.1",
+    "hash": "1936ba6b543b7cb7"
+  },
+  "js/shell.js": {
+    "v": "3.7",
+    "hash": "09be68d845a894fe"
+  },
+  "js/supabase-client.js": {
+    "v": "3.5",
+    "hash": "528a37c0c00a983c"
+  },
+  "js/workflow.js": {
+    "v": "3.2",
+    "hash": "c226cf96ae7da3b6"
+  }
+}

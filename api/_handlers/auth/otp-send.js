@@ -11,7 +11,7 @@ const {
   CODE_TTL_MS, CODE_RESEND_MS,
   getSecret, normalizeEmployeeId, isValidEmployeeId, maskEmail, generateCode, hashCode
 } = require('../../_lib/staff-session');
-const { isMailConfigured, sendLoginCode, warmUp } = require('../../_lib/mailer');
+const { isMailConfigured, sendLoginCode, warmUp, preconnect } = require('../../_lib/mailer');
 const { runInBackground } = require('../../_lib/background');
 
 const MAIL_FAILED = 'MAIL_FAILED';
@@ -32,6 +32,9 @@ module.exports = async (req, res) => {
       code: 'OTP_NOT_CONFIGURED'
     });
   }
+
+  // Start connecting to Gmail now, while the checks below talk to the database.
+  runInBackground(preconnect());
 
   const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 20, allowWithoutStaffSession: true });
   if (!auth.ok) return;
