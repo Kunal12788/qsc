@@ -284,7 +284,10 @@
   .splash.is-gone { display: none; }
   .seal { position: relative; width: min(66vw, 46vh); aspect-ratio: 1; margin-top: -4vh; }
   .splash-name { font: 700 min(6vw, 2.5rem)/1.1 Arial, Helvetica, sans-serif; letter-spacing: .16em; text-indent: .16em; white-space: nowrap; color: #fff; }
-  .seal-logo { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; transform: translate(-50%, -50%); }
+  .seal-logo { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; transform: translate(-50%, -50%); animation: sealFadeIn 1s cubic-bezier(.45, 0, .55, 1) .15s both; }
+  @keyframes sealFadeIn { from { opacity: 0; } }
+  .splash-name, .splash-foot { opacity: 0; }
+  .splash.css-fallback .splash-name, .splash.css-fallback .splash-foot { opacity: 1; transition: opacity .6s ease .9s; }
   .seal-logo img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 18px rgb(110 30 0 / .45)); }
   .seal-shine {
     position: absolute; inset: 0; pointer-events: none;
@@ -295,6 +298,7 @@
   /* No-JS fallback: the screen still gets out of the way */
   .splash.css-fallback { animation: splashOut .5s ease 1.6s forwards; }
   @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .seal-logo { animation-duration: .35s; animation-delay: 0s; } }
 
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
@@ -999,19 +1003,16 @@
 
   if (reduced) {
     gsap.timeline({ onComplete: done })
-      .from('.seal, .splash-foot', { autoAlpha: 0, duration: .35 })
+      .to('.splash-name, .splash-foot', { autoAlpha: 1, duration: .35 })
       .to(splash, { autoAlpha: 0, duration: .45 }, '+=.7');
     return;
   }
 
   tl = gsap.timeline({ onComplete: done });
-  // 1. The hallmark is stamped: the logo drops in with a firm press.
-  tl.from('.seal-logo', { scale: 1.6, autoAlpha: 0, duration: .55, ease: 'power3.in' })
-    .to('.seal', { scale: .96, duration: .09, ease: 'power1.out' })
-    .to('.seal', { scale: 1, duration: .45, ease: 'back.out(3)' })
-    // 2. The brand name rises in under the logo.
-    .from('.splash-name', { autoAlpha: 0, y: 10, duration: .6, ease: 'power2.out' }, '<.1')
-    .from('.splash-foot', { autoAlpha: 0, y: 8, duration: .6, ease: 'power2.out' }, '<')
+  // 1. The logo fades in by itself in CSS (.seal-logo), from the very first paint.
+  // 2. The brand name rises in under the logo.
+  tl.fromTo('.splash-name', { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: .6, ease: 'power2.out' }, .8)
+    .fromTo('.splash-foot', { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: .6, ease: 'power2.out' }, '<')
     .to('.seal-shine', { backgroundPosition: '160% 0', duration: .9, ease: 'power2.inOut' }, '<.1')
     // 3. Fade out: the seal swells slightly as the orange fades away, and the sign-in card rises in.
     .addLabel('open', '+=.2')
