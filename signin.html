@@ -278,22 +278,15 @@
   .splash {
     position: fixed; inset: 0; z-index: 9999; overflow: hidden; color: #fff;
     display: grid; place-items: center;
-    background:
-      radial-gradient(60% 42% at 50% 44%, rgb(255 168 102 / .55) 0%, rgb(255 168 102 / 0) 70%),
-      linear-gradient(170deg, #F26B1D 0%, #EA580C 45%, #C9450C 100%);
-    will-change: transform;
+    background: #EA580C; /* the app's orange, solid */
+    will-change: opacity;
   }
   .splash.is-gone { display: none; }
-  /* faint engraved guilloche lines, like the back of a certificate */
-  .splash::before {
-    content: ""; position: absolute; inset: -20%; pointer-events: none; opacity: .09;
-    background: repeating-radial-gradient(circle at 50% 44%, #fff 0 1px, transparent 1px 22px);
-  }
-  .seal { position: relative; width: clamp(12rem, min(64vw, 38vh), 22rem); aspect-ratio: 1; margin-top: -6vh; }
+  .seal { position: relative; width: min(88vw, 68vh); aspect-ratio: 1; margin-top: -4vh; }
   .seal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .seal-text { font: 700 12.5px/1 Arial, Helvetica, sans-serif; letter-spacing: .5px; fill: #fff; }
   .seal-spin { transform-origin: 100px 100px; animation: sealSpin 24s linear infinite; }
-  .seal-logo { position: absolute; left: 50%; top: 50%; width: 46%; aspect-ratio: 1; transform: translate(-50%, -50%); }
+  .seal-logo { position: absolute; left: 50%; top: 50%; width: 54%; aspect-ratio: 1; transform: translate(-50%, -50%); }
   .seal-logo img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 18px rgb(110 30 0 / .45)); }
   .seal-shine {
     position: absolute; inset: 0; pointer-events: none;
@@ -1041,13 +1034,12 @@
     .from('.seal-text', { autoAlpha: 0, duration: .6 }, '<.25')
     .from('.splash-foot', { autoAlpha: 0, y: 8, duration: .6, ease: 'power2.out' }, '<')
     .to('.seal-shine', { backgroundPosition: '160% 0', duration: .9, ease: 'power2.inOut' }, '<.1')
-    // 3. Curtain: the orange lifts away (the seal rises faster), the sign-in card rises in.
-    .addLabel('open', '+=.15')
-    .to('.seal', { y: function(){ return -window.innerHeight * .35; }, scale: .8, autoAlpha: 0, duration: .7, ease: 'power3.in' }, 'open')
-    .to('.splash-foot', { autoAlpha: 0, duration: .3 }, 'open')
-    .to(splash, { yPercent: -100, duration: .85, ease: 'power4.inOut' }, 'open+=.1')
-    .add(entrance(), 'open+=.45')
-    .call(done, null, 'open+=.95');
+    // 3. Fade out: the seal swells slightly as the orange fades away, and the sign-in card rises in.
+    .addLabel('open', '+=.2')
+    .to('.seal', { scale: 1.06, duration: .8, ease: 'power2.inOut' }, 'open')
+    .to(splash, { autoAlpha: 0, duration: .8, ease: 'power2.inOut' }, 'open')
+    .add(entrance(), 'open+=.3')
+    .call(done, null, 'open+=.8');
 })();
 </script>
 
