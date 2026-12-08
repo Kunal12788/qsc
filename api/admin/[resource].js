@@ -4,5 +4,6 @@ const { createDispatcher } = require('../_lib/dispatch');
 
 module.exports = createDispatcher('resource', {
   'employees': () => require('../_handlers/admin/employees'),
+  'lab-hours': () => require('../_handlers/admin/lab-hours'),
   'workflows': () => require('../_handlers/admin/workflows'),
 });

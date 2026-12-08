@@ -344,3 +344,19 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .emp-you { margin-left: .375rem; padding: .0625rem .5rem; border-radius: 999px; background: rgb(var(--gold-soft)); color: rgb(var(--gold-ink)); font-size: .6875rem; font-weight: 650; }
 .emp-actions button[data-act="remove"] { color: rgb(var(--bad)); border-color: rgb(var(--bad) / .35); }
 .emp-actions button[data-act="off"] { color: rgb(var(--warn)); }
+
+/* Settings: working hours switch (super admin) */
+.lab-hours { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1.125rem 1.25rem; margin-bottom: 1.25rem; border-radius: 1rem; background: rgb(var(--card-2)); }
+.lab-hours[hidden] { display: none; }
+.lab-hours__text p { margin-top: .25rem; max-width: 36rem; }
+.lab-hours__control { display: flex; align-items: center; gap: .875rem; flex: none; }
+.lab-hours__state { font-size: .875rem; font-weight: 650; }
+.lab-hours__state.is-open { color: rgb(var(--ok)); }
+.lab-hours__state.is-closed { color: rgb(var(--bad)); }
+.lab-switch { position: relative; width: 3.25rem; height: 1.875rem; border-radius: 999px; border: 0; background: rgb(var(--ok)); cursor: pointer; transition: background-color .2s; }
+.lab-switch[aria-checked="false"] { background: rgb(var(--bad)); }
+.lab-switch__knob { position: absolute; top: .1875rem; left: .1875rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .2s; }
+.lab-switch[aria-checked="true"] .lab-switch__knob { transform: translateX(1.375rem); }
+.lab-switch:disabled { opacity: .6; cursor: progress; }
+.lab-switch:focus-visible { outline: 3px solid rgb(var(--focus)); outline-offset: 2px; }
+@media (max-width: 640px) { .lab-hours { flex-direction: column; align-items: flex-start; } }

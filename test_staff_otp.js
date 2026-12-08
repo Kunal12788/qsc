@@ -19,6 +19,7 @@ function createDb(seed) {
     const q = {
       select() { wantRows = true; return q; },
       insert(row) { mode = 'insert'; payload = row; return q; },
+      upsert(row) { mode = 'upsert'; payload = row; return q; },
       update(row) { mode = 'update'; payload = row; return q; },
       delete() { mode = 'delete'; return q; },
       eq(c, v) { filters.push((r) => r[c] === v); return q; },
@@ -32,6 +33,12 @@ function createDb(seed) {
     };
     function run() {
       const rows = table(name);
+      if (mode === 'upsert') {
+        const existing = rows.find((r) => r.id === payload.id);
+        const row = existing ? Object.assign(existing, payload) : Object.assign({}, payload);
+        if (!existing) rows.push(row);
+        return { data: single ? row : [row], error: null };
+      }
       if (mode === 'insert') {
         if (name === 'staff_employees' && rows.some((r) => r.employee_id === payload.employee_id)) {
           return { data: null, error: { message: 'duplicate key value violates unique constraint' } };
@@ -119,6 +126,8 @@ const staff = require('./api/_lib/staff-session');
 const otpSend = require('./api/_handlers/auth/otp-send');
 const otpVerify = require('./api/_handlers/auth/otp-verify');
 const employees = require('./api/_handlers/admin/employees');
+const labHours = require('./api/_handlers/admin/lab-hours');
+const labStatus = require('./api/_handlers/auth/lab-status');
 const authLib = require('./api/_lib/auth');
 
 // Any protected API call, e.g. loading the app's data
@@ -348,6 +357,39 @@ function lastCode() {
   r = await apiCall(JWT_SESS_B, passA);
   assert.strictEqual(r.status, 401, 'FAIL: the pass must not work with another sign-in on the same shared account');
   console.log('  ✓ Roles only from profiles; employee pass and database access are tied to one sign-in session.');
+
+  // 9. Working hours
+  const superPass9 = staff.signStaffSession({ userId: 'uid-super', employeeId: 'SSR-0001' }).token;
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(labStatus, { method: 'GET' });
+  assert.deepStrictEqual(r.body, { closed: false }, 'FAIL: open by default (no row yet)');
+  r = await call(labHours, { method: 'POST', token: 'tok-receive', pass, body: { closed: true } });
+  assert.strictEqual(r.status, 403, 'FAIL: only the super admin may switch working hours');
+  r = await call(labHours, { method: 'POST', token: 'tok-super', pass: superPass9, body: { closed: 'yes' } });
+  assert.strictEqual(r.status, 400);
+  r = await call(labHours, { method: 'POST', token: 'tok-super', pass: superPass9, body: { closed: true } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.closed, true);
+  assert.strictEqual(r.body.updatedBy, 'SSR-0001');
+  r = await call(labStatus, { method: 'GET' });
+  assert.strictEqual(r.body.closed, true, 'FAIL: the sign-in page can see that the lab is closed');
+  // staff: no sign-in code, and a signed-in staff session is refused
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 403, 'FAIL: staff get no code while closed');
+  assert.strictEqual(r.body.code, 'LAB_CLOSED');
+  r = await apiCall('tok-receive', pass);
+  assert.strictEqual(r.status, 403, 'FAIL: signed-in staff are refused while closed');
+  // super admin: always allowed
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
+  assert.strictEqual(r.status, 200, 'FAIL: the super admin can always get a code: ' + JSON.stringify(r.body));
+  r = await call(labHours, { method: 'GET', token: 'tok-super', pass: superPass9 });
+  assert.strictEqual(r.body.closed, true);
+  // open again
+  r = await call(labHours, { method: 'POST', token: 'tok-super', pass: superPass9, body: { closed: false } });
+  assert.strictEqual(r.body.closed, false);
+  r = await apiCall('tok-receive', pass);
+  assert.notStrictEqual(r.status, 403, 'FAIL: staff are let in again once open');
+  console.log('  ✓ Working hours: closed refuses staff sign-in and requests, the super admin always gets in.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

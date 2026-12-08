@@ -100,7 +100,25 @@
     else if (document.activeElement !== a && document.activeElement !== b) { e.preventDefault(); b.focus(); }
   }
 
+  // Working hours: every minute, staff (not the super admin) check whether the lab was
+  // closed; if so they are signed out with that reason.
+  function checkLabHours() {
+    var L = window.LabSupabase;
+    if (!L || !L.getLabStatus || signingOut || document.hidden) return;
+    if (L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN') return;
+    if (!(L.getStaffSession && L.getStaffSession())) return;
+    L.getLabStatus().then(function (s) {
+      if (s && s.closed && !signingOut) {
+        signingOut = true;
+        try { sessionStorage.setItem('ssr_signout_reason', 'closed'); } catch (e) {}
+        if (typeof window.signOut === 'function') window.signOut(); else window.location.replace('signin.html');
+      }
+    });
+  }
+
   function start() {
+    setInterval(checkLabHours, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) checkLabHours(); });
     document.body.appendChild(dlg);
     document.getElementById('idle-stay').addEventListener('click', closeWarning);
     document.getElementById('idle-out').addEventListener('click', signOutForInactivity);

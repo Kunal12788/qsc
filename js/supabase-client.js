@@ -709,6 +709,17 @@
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
   function updateEmployee(changes) { return apiRequest('PATCH', '/api/admin/employees', changes || {}); }
+  // Working hours (super admin): read or switch.
+  function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
+  function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
+  // Public: is the lab open? Used by the sign-in page and to sign staff out when it closes.
+  async function getLabStatus() {
+    try {
+      const r = await fetch('/api/auth/lab-status', { cache: 'no-store' });
+      return r.ok ? await r.json() : { closed: false };
+    } catch (e) { return { closed: false }; }
+  }
+
   function removeEmployee(employeeId) { return apiRequest('DELETE', '/api/admin/employees', { employeeId: employeeId }); }
 
   // Register New Laboratory Operator
@@ -1833,6 +1844,13 @@
       }
 
       if (!res.ok) {
+        if (res.status === 403 && data && data.code === 'LAB_CLOSED' &&
+            typeof window !== 'undefined' && typeof window.signOut === 'function' && !window.__ssrLabClosedOut) {
+          // Inside the app: working hours were closed by the super admin.
+          window.__ssrLabClosedOut = true;
+          try { sessionStorage.setItem('ssr_signout_reason', 'closed'); } catch (e) {}
+          window.signOut();
+        }
         return {
           success: false,
           status: res.status,
@@ -2048,6 +2066,9 @@
     addEmployee,
     updateEmployee,
     removeEmployee,
+    getLabHours,
+    setLabHours,
+    getLabStatus,
     isValidEmployeeId,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,

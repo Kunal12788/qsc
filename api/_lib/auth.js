@@ -3,6 +3,7 @@
 
 const { getProjectClient } = require('./supabase-clients');
 const { getSecret: getStaffSecret, verifyStaffSession } = require('./staff-session');
+const { LAB_CLOSED_MESSAGE, readLabState, isClosedResult } = require('./lab-hours');
 
 const ALL_ROLES = [
   'SUPER ADMIN',
@@ -202,10 +203,11 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     .eq('employee_id', empId)
     .maybeSingle();
 
-  const [userRes, earlyProfile, earlyEmployee] = await Promise.all([
+  const [userRes, earlyProfile, earlyEmployee, labState] = await Promise.all([
     mainConn.client.auth.getUser(token),
     claimedUserId ? profileQuery('id', claimedUserId) : null,
-    claimedStaff ? employeeQuery(claimedStaff.emp) : null
+    claimedStaff ? employeeQuery(claimedStaff.emp) : null,
+    readLabState(mainConn.client)
   ]);
   const { data: userData, error: authErr } = userRes || {};
   if (authErr || !userData || !userData.user) {
@@ -242,6 +244,13 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       error: 'User profile has no valid laboratory role assigned.',
       code: 'ROLE_MISSING'
     });
+    return { ok: false };
+  }
+
+  // Working hours: when the super admin has closed the lab, only the super admin gets in
+  // (this also refuses sign-in codes, which go through here).
+  if (resolvedRole !== 'SUPER ADMIN' && isClosedResult(labState)) {
+    res.status(403).json({ error: LAB_CLOSED_MESSAGE, code: 'LAB_CLOSED' });
     return { ok: false };
   }
 

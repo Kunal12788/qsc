@@ -712,6 +712,19 @@ create index if not exists idx_staff_access_log_session on public.staff_access_l
 -- No role is ever filled in automatically.
 alter table public.user_profiles alter column role drop default;
 
+-- Working hours: one switch, set by the super admin from Settings in the app.
+-- When closed, only the super admin can sign in or use the data; everyone else is refused.
+create table if not exists public.lab_access_settings (
+    id integer primary key default 1 check (id = 1),
+    closed boolean not null default false,
+    updated_by text,
+    updated_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+insert into public.lab_access_settings (id, closed) values (1, false) on conflict (id) do nothing;
+alter table public.lab_access_settings enable row level security;
+revoke all on public.lab_access_settings from anon, authenticated;
+grant all on public.lab_access_settings to service_role;
+
 create or replace function public.current_user_role()
 returns text
 language sql
@@ -722,6 +735,9 @@ as $$
     select p.role
     from public.user_profiles p
     where p.id = auth.uid()
+      -- outside working hours only the super admin gets a role
+      and (p.role = 'SUPER ADMIN'
+           or not exists (select 1 from public.lab_access_settings w where w.id = 1 and w.closed))
       and exists (
           select 1
           from public.staff_access_log l

@@ -298,6 +298,7 @@
   .alert.error { color: #9b1c27; box-shadow: inset 3px 0 0 #b4232f, 0 0 0 1px #f1d2d5; }
   .alert.ok { color: var(--ok); box-shadow: inset 3px 0 0 var(--ok), 0 0 0 1px #cfe8dc; }
   .alert.info { color: var(--steel); box-shadow: inset 3px 0 0 var(--gold), 0 0 0 1px var(--hairline); }
+  .alert.warn { color: #7a4b00; background: #fff6e0; box-shadow: inset 3px 0 0 #d98a00, 0 0 0 1px #f3dca8; font-weight: 550; }
 
   .submit {
     position: relative; width: 100%; height: 3rem; border: 0; border-radius: .75rem; cursor: pointer;
@@ -664,7 +665,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=3.8"></script>
+<script src="js/supabase-client.js?v=3.9"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -913,6 +914,21 @@
       say('info', 'You were signed out because the app was not used for 5 minutes. Sign in again to continue.');
     }
   } catch (e) {}
+
+  // Working hours: warn before anyone types if the super admin has closed the lab.
+  var closedReason = false;
+  try {
+    if (sessionStorage.getItem('ssr_signout_reason') === 'closed') { sessionStorage.removeItem('ssr_signout_reason'); closedReason = true; }
+  } catch (e) {}
+  if (window.LabSupabase && window.LabSupabase.getLabStatus) {
+    window.LabSupabase.getLabStatus().then(function (s) {
+      if (s && s.closed) {
+        say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only the super admin can sign in right now.');
+      } else if (closedReason) {
+        say('info', 'You were signed out because working hours were closed.');
+      }
+    });
+  }
 
 })();
 </script>

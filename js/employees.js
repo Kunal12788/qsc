@@ -80,8 +80,38 @@
     $('emp-recent-wrap').hidden = !list || list.length === 0;
   }
 
+  // Working hours switch (open = staff may sign in)
+  function renderLabHours(closed) {
+    var sw = $('lab-hours-switch'), st = $('lab-hours-state');
+    if (!sw || !st) return;
+    sw.setAttribute('aria-checked', closed ? 'false' : 'true');
+    st.textContent = closed ? 'Closed' : 'Open';
+    st.className = 'lab-hours__state ' + (closed ? 'is-closed' : 'is-open');
+  }
+  async function loadLabHours() {
+    var box = $('lab-hours');
+    if (!box) return;
+    box.hidden = !canManage();
+    if (box.hidden) return;
+    var res = await lab().getLabHours();
+    if (res && res.success) renderLabHours(res.closed);
+    else msg((res && res.error) || 'Could not read working hours.', 'error');
+  }
+  async function toggleLabHours() {
+    var sw = $('lab-hours-switch');
+    var closeNow = sw.getAttribute('aria-checked') === 'true';
+    if (closeNow && !window.confirm('Close working hours?\n\nEveryone except the super admin will be refused at sign-in, and staff who are signed in will be signed out within a minute.')) return;
+    sw.disabled = true;
+    var res = await lab().setLabHours(closeNow);
+    sw.disabled = false;
+    if (!res || !res.success) { msg((res && res.error) || 'Could not change working hours.', 'error'); return; }
+    renderLabHours(res.closed);
+    msg(res.closed ? 'Working hours closed. Only you can sign in now.' : 'Working hours open. Staff can sign in.', 'ok');
+  }
+
   async function load() {
     if (!$('emp-admin') || loading) return;
+    loadLabHours();
     var allowed = canManage();
     $('emp-form').hidden = !allowed;
     $('emp-locked').hidden = allowed;
@@ -194,6 +224,7 @@
   function init() {
     if (!$('emp-admin')) return;
     $('emp-form').addEventListener('submit', submit);
+    if ($('lab-hours-switch')) $('lab-hours-switch').addEventListener('click', toggleLabHours);
     $('emp-rows').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-act]');
       if (!b) return;
