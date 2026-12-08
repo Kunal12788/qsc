@@ -260,6 +260,17 @@
   .control input#otp::placeholder { letter-spacing: .35em; font-weight: 450; color: #b4b5bc; }
   .otp-meta { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; font-size: .8125rem; color: var(--steel); }
   .otp-meta .link:disabled { color: var(--steel); text-decoration: none; cursor: default; }
+  /* The code step hides the finished fields and shows a compact account summary. */
+  #f.step-code #g-user, #f.step-code #g-pass, #f.step-code #g-emp, #f.step-code .row { display: none; }
+  .acct { display: none; align-items: center; gap: .75rem; margin-bottom: 1.5rem; padding: .75rem .875rem; border-radius: 1rem; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); animation: otpIn .3s ease-out; }
+  #f.step-code .acct { display: flex; }
+  .acct-badge { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--gold-soft); color: var(--gold-ink); display: grid; place-items: center; }
+  .acct-badge svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .acct-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .acct-text b { font-size: .9375rem; font-weight: 650; color: var(--navy); }
+  .acct-text span { font-size: .8125rem; color: var(--steel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct .link { flex: none; }
+  .otp-meta #otp-sent { flex: 1; min-width: 0; color: var(--steel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @keyframes otpIn { from { opacity: 0; transform: translateY(-.375rem); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .field.otp { animation: none; } }
   .toggle {
@@ -578,10 +589,15 @@
       </div>
 
       <div class="form-wrap">
-        <h1 data-reveal>Sign in</h1>
-        <p class="sub" data-reveal>Enter your role's email and password and your own employee ID. We'll send a code to your personal email.</p>
+        <h1 data-reveal id="si-title">Sign in</h1>
+        <p class="sub" data-reveal id="si-sub">Enter your role's email and password and your own employee ID. We'll send a code to your personal email.</p>
 
         <form id="f" novalidate autocomplete="off">
+          <div class="acct" id="acct-summary" hidden>
+            <span class="acct-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg></span>
+            <span class="acct-text"><b id="acct-emp"></b><span id="acct-email"></span></span>
+            <button type="button" class="link" id="acct-change">Change</button>
+          </div>
           <div class="field" id="g-user" data-reveal>
             <label for="user">Role email</label>
             <div class="control">
@@ -614,8 +630,8 @@
             </div>
             <div class="err" id="e-otp">Enter the 6-digit code from your email.</div>
             <div class="otp-meta">
+              <span id="otp-sent"></span>
               <button type="button" class="link" id="otp-resend" disabled>Resend code</button>
-              <button type="button" class="link" id="otp-back">Change details</button>
             </div>
             <span class="sr-only" id="otp-help">The code works for 10 minutes.</span>
           </div>
@@ -674,7 +690,10 @@
   }
 
   var emp=document.getElementById('emp'), otp=document.getElementById('otp'), gOtp=document.getElementById('g-otp'),
-      resend=document.getElementById('otp-resend'), back=document.getElementById('otp-back'), otpTo=document.getElementById('otp-to');
+      resend=document.getElementById('otp-resend'), otpTo=document.getElementById('otp-to'), otpSent=document.getElementById('otp-sent');
+  var fForm=document.getElementById('f'), siTitle=document.getElementById('si-title'), siSub=document.getElementById('si-sub'),
+      acctEmp=document.getElementById('acct-emp'), acctEmail=document.getElementById('acct-email'), acctChange=document.getElementById('acct-change');
+  var DETAILS_TITLE=siTitle.textContent, DETAILS_SUB=siSub.textContent;
   var step='details', cooldown=null;
   var EMP_RE={ test:function(v){ return /^[A-Z0-9_.\/-]{1,32}$/.test(v) && /[A-Z0-9]/.test(v); } };
   function empValue(){ return emp.value.trim().toUpperCase().replace(/\s+/g,''); }
@@ -712,13 +731,22 @@
     step='code';
     prepareApp();
     [user,pass,emp].forEach(function(i){ i.readOnly=true; });
-    gOtp.hidden=false; otp.value=''; otpTo.textContent=sentTo?'Sent to '+sentTo:'';
+    fForm.classList.add('step-code');
+    acctEmp.textContent='Employee '+empValue();
+    acctEmail.textContent=user.value.trim();
+    siTitle.textContent='Enter your code';
+    siSub.textContent='We emailed a 6-digit code'+(sentTo?' to '+sentTo:'')+'. Enter it below to finish signing in.';
+    otpTo.textContent='';
+    otpSent.textContent=sentTo?'Sent to '+sentTo:'';
+    gOtp.hidden=false; otp.value='';
     busy(false,'Sign in'); startCooldown(); otp.focus();
   }
   function toDetailsStep(){
     step='details'; clearInterval(cooldown);
     if (window.LabSupabase && typeof window.LabSupabase.cancelSignIn === 'function') window.LabSupabase.cancelSignIn();
     [user,pass,emp].forEach(function(i){ i.readOnly=false; });
+    fForm.classList.remove('step-code');
+    siTitle.textContent=DETAILS_TITLE; siSub.textContent=DETAILS_SUB;
     gOtp.hidden=true; otp.value=''; mark(otp,'g-otp',false);
     busy(false,'Send code'); al.className='alert'; emp.focus();
   }
@@ -762,7 +790,6 @@
         return;
       }
       toCodeStep(r.sentTo);
-      say('info','We emailed a code to '+(r.sentTo?'your personal email, '+r.sentTo:'your personal email')+'. It can take a minute to arrive.');
     } catch(err) {
       busy(false,'Send code');
       if(bench()) bench().error();
@@ -803,7 +830,7 @@
       say('error', err.message || 'Could not send a new code. Try again in a minute.');
     }
   });
-  back.addEventListener('click',toDetailsStep);
+  acctChange.addEventListener('click',toDetailsStep);
 
   otp.addEventListener('input',function(){
     var d=otp.value.replace(/\D/g,'').slice(0,6);
