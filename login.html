@@ -274,45 +274,39 @@
   .otp-meta #otp-sent { flex: 1; min-width: 0; color: var(--steel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @keyframes otpIn { from { opacity: 0; transform: translateY(-.375rem); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .field.otp { animation: none; } }
-  /* ================= Opening screen ================= */
+  /* ================= Opening screen: the SSR hallmark seal ================= */
   .splash {
-    position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden;
-    background: radial-gradient(120% 90% at 50% 38%, #F47A2A 0%, #EA580C 42%, #C9450C 78%, #A8390A 100%);
-    color: #fff; clip-path: circle(150% at 50% 50%);
+    position: fixed; inset: 0; z-index: 9999; overflow: hidden; color: #fff;
+    display: grid; place-items: center;
+    background:
+      radial-gradient(60% 42% at 50% 44%, rgb(255 168 102 / .55) 0%, rgb(255 168 102 / 0) 70%),
+      linear-gradient(170deg, #F26B1D 0%, #EA580C 45%, #C9450C 100%);
+    will-change: transform;
   }
   .splash.is-gone { display: none; }
-  .splash-glow {
-    position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; left: 50%; top: 42%;
-    transform: translate(-50%, -50%); pointer-events: none;
-    background: radial-gradient(circle, rgb(255 214 170 / .55) 0%, rgb(255 214 170 / 0) 60%);
-    animation: splashBreath 3.2s ease-in-out infinite;
+  /* faint engraved guilloche lines, like the back of a certificate */
+  .splash::before {
+    content: ""; position: absolute; inset: -20%; pointer-events: none; opacity: .09;
+    background: repeating-radial-gradient(circle at 50% 44%, #fff 0 1px, transparent 1px 22px);
   }
-  .splash-ring {
-    position: absolute; left: 50%; top: 50%; width: 15rem; height: 15rem; margin: -7.5rem 0 0 -7.5rem;
-    border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .35); opacity: 0; pointer-events: none;
-  }
-  .splash-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1.375rem; }
-  .splash-logo { position: relative; width: 7.5rem; height: 7.5rem; }
-  .splash-logo img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 10px 28px rgb(122 34 0 / .45)); }
-  /* a light sweep across the logo, clipped to its shape */
-  .splash-shine {
+  .seal { position: relative; width: clamp(12rem, min(64vw, 38vh), 22rem); aspect-ratio: 1; margin-top: -6vh; }
+  .seal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .seal-text { font: 700 12.5px/1 Arial, Helvetica, sans-serif; letter-spacing: .5px; fill: #fff; }
+  .seal-spin { transform-origin: 100px 100px; animation: sealSpin 24s linear infinite; }
+  .seal-logo { position: absolute; left: 50%; top: 50%; width: 46%; aspect-ratio: 1; transform: translate(-50%, -50%); }
+  .seal-logo img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 18px rgb(110 30 0 / .45)); }
+  .seal-shine {
     position: absolute; inset: 0; pointer-events: none;
     -webkit-mask: url(assets/ssr-logo-white.png) center / contain no-repeat; mask: url(assets/ssr-logo-white.png) center / contain no-repeat;
-    background: linear-gradient(105deg, transparent 30%, rgb(255 236 200 / .95) 48%, transparent 66%) -160% 0 / 250% 100% no-repeat;
+    background: linear-gradient(105deg, transparent 32%, rgb(255 238 214 / .95) 50%, transparent 68%) -160% 0 / 250% 100% no-repeat;
   }
-  .splash-name { font-size: 1.0625rem; font-weight: 650; letter-spacing: .32em; text-indent: .32em; white-space: nowrap; }
-  .splash-line { width: 8.5rem; height: 2px; border-radius: 2px; background: rgb(255 255 255 / .25); overflow: hidden; }
-  .splash-line span { display: block; width: 100%; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
-  @keyframes splashBreath { 0%, 100% { opacity: .75; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
+  .seal-impact { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid rgb(255 255 255 / .7); opacity: 0; }
+  .splash-foot { position: absolute; left: 0; right: 0; bottom: max(2.25rem, env(safe-area-inset-bottom)); text-align: center; font: 600 .75rem/1.4 Arial, Helvetica, sans-serif; letter-spacing: .22em; color: rgb(255 255 255 / .82); }
+  @keyframes sealSpin { to { transform: rotate(360deg); } }
   /* No-JS fallback: the screen still gets out of the way */
   .splash.css-fallback { animation: splashOut .5s ease 1.6s forwards; }
   @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
-  @media (max-width: 520px) {
-    .splash-logo { width: 6rem; height: 6rem; }
-    .splash-name { font-size: .9375rem; letter-spacing: .26em; text-indent: .26em; }
-    .splash-ring { width: 12rem; height: 12rem; margin: -6rem 0 0 -6rem; }
-  }
-  @media (prefers-reduced-motion: reduce) { .splash-glow { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .seal-spin { animation: none; } }
 
   .toggle {
     position: absolute; right: .375rem; top: 50%; transform: translateY(-50%);
@@ -405,17 +399,23 @@
 </head>
 <body>
 
-<!-- ================= Opening screen ================= -->
+<!-- ================= Opening screen: the SSR hallmark seal ================= -->
 <div class="splash" id="splash" aria-hidden="true">
-  <div class="splash-glow"></div>
-  <div class="splash-ring"></div>
-  <div class="splash-ring"></div>
-  <div class="splash-inner">
-    <div class="splash-logo"><img src="assets/ssr-logo-white.png" alt="" width="120" height="120"><div class="splash-shine"></div></div>
-    <div class="splash-name">SSR HALLMARK CENTER</div>
-    <div class="splash-line"><span></span></div>
+  <div class="seal">
+    <span class="seal-impact"></span>
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <defs><path id="sealPath" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs>
+      <circle class="seal-ring seal-ring--outer" cx="100" cy="100" r="96" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.4"/>
+      <circle class="seal-ring seal-ring--inner" cx="100" cy="100" r="62" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1"/>
+      <g class="seal-spin">
+        <text class="seal-text"><textPath href="#sealPath" textLength="486" lengthAdjust="spacing">SSR HALLMARK CENTER &#183; SSR HALLMARK CENTER &#183;</textPath></text>
+      </g>
+    </svg>
+    <div class="seal-logo"><img src="assets/ssr-logo-white.png" alt="" width="120" height="120"><div class="seal-shine"></div></div>
   </div>
+  <div class="splash-foot">HALLMARKING &amp; ASSAY</div>
 </div>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="ssrGold" x1="0" y1="0" x2="1" y2="1">
@@ -1006,47 +1006,48 @@
   if (!window.gsap) { if (splash) splash.classList.add('css-fallback'); setTimeout(done, 2200); return; }
   gsap.ticker.lagSmoothing(0); // never leave the form hidden on slow devices
 
-  // The sign-in card's own entrance, played as the opening screen opens up.
+  // The sign-in card's own entrance.
   function entrance(){
     if (reduced) return gsap.timeline();
     return gsap.timeline({ defaults: { ease: 'expo.out' } })
-      .from('.card', { y: 28, scale: .975, autoAlpha: 0, duration: 1.1, clearProps: 'transform,opacity,visibility' })
-      .from('[data-reveal]', { y: 14, autoAlpha: 0, duration: .8, stagger: .06, clearProps: 'transform,opacity,visibility' }, .2)
-      .from('#lab', { autoAlpha: 0, duration: 1.1, clearProps: 'opacity,visibility' }, .3);
+      .from('.card', { y: 48, autoAlpha: 0, duration: 1, clearProps: 'transform,opacity,visibility' })
+      .from('[data-reveal]', { y: 14, autoAlpha: 0, duration: .7, stagger: .05, clearProps: 'transform,opacity,visibility' }, .12)
+      .from('#lab', { autoAlpha: 0, duration: 1, clearProps: 'opacity,visibility' }, .25);
   }
 
   if (!splash) { entrance(); return; }
 
   if (reduced) {
-    // Calm version: logo shows, then everything cross-fades.
     gsap.timeline({ onComplete: done })
-      .from('.splash-inner', { autoAlpha: 0, duration: .4 })
+      .from('.seal, .splash-foot', { autoAlpha: 0, duration: .35 })
       .to(splash, { autoAlpha: 0, duration: .45 }, '+=.7');
     return;
   }
 
-  gsap.set(page, { autoAlpha: 0 });
-  // Where the logo sits: the closing circle is centred on it.
-  var logoBox = splash.querySelector('.splash-logo').getBoundingClientRect();
-  var cx = Math.round(logoBox.left + logoBox.width / 2), cy = Math.round(logoBox.top + logoBox.height / 2);
-  var discR = Math.round(logoBox.width * 0.78);
-  var fullR = Math.ceil(Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy))) + 20;
-  gsap.set(splash, { clipPath: 'circle(' + fullR + 'px at ' + cx + 'px ' + cy + 'px)', transformOrigin: cx + 'px ' + cy + 'px' });
-  tl = gsap.timeline({ defaults: { ease: 'expo.out' }, onComplete: done });
-  tl.from('.splash-logo', { scale: .72, autoAlpha: 0, filter: 'blur(10px)', duration: 1.1 })
-    .from('.splash-name', { autoAlpha: 0, letterSpacing: '.7em', duration: 1 }, .3)
-    .to('.splash-line span', { scaleX: 1, duration: 1.1, ease: 'power2.inOut' }, .35)
-    .to('.splash-shine', { backgroundPosition: '160% 0', duration: 1, ease: 'power2.inOut' }, .7)
-    .fromTo('.splash-ring', { scale: .6, autoAlpha: .55 }, { scale: 2.4, autoAlpha: 0, duration: 1.4, ease: 'power2.out', stagger: .35 }, .55)
-    // Opening: the orange screen closes into a disc around the logo, then the disc and logo
-    // shrink away while the sign-in card rises in.
-    .addLabel('open', 1.65)
-    .to('.splash-name, .splash-line', { autoAlpha: 0, y: 6, duration: .3, ease: 'power2.in' }, 'open')
-    .to(splash, { clipPath: function(){ return 'circle(' + discR + 'px at ' + cx + 'px ' + cy + 'px)'; }, duration: .8, ease: 'power4.inOut' }, 'open')
-    .set(page, { autoAlpha: 1 }, 'open+=.15')
-    .add(entrance(), 'open+=.5')
-    .to(splash, { scale: .35, autoAlpha: 0, duration: .45, ease: 'power3.in' }, 'open+=.8')
-    .call(done, null, 'open+=1.25');
+  var outer = splash.querySelector('.seal-ring--outer'), inner = splash.querySelector('.seal-ring--inner');
+  var C1 = 2 * Math.PI * 96, C2 = 2 * Math.PI * 62;
+  gsap.set(outer, { strokeDasharray: C1, strokeDashoffset: C1 });
+  gsap.set(inner, { strokeDasharray: C2, strokeDashoffset: C2 });
+
+  tl = gsap.timeline({ onComplete: done });
+  // 1. The hallmark is stamped: the logo drops in with a firm press and an impact ring.
+  tl.from('.seal-logo', { scale: 1.6, autoAlpha: 0, duration: .55, ease: 'power3.in' })
+    .to('.seal', { scale: .96, duration: .09, ease: 'power1.out' })
+    .to('.seal', { scale: 1, duration: .45, ease: 'back.out(3)' })
+    .fromTo('.seal-impact', { scale: .5, autoAlpha: .9 }, { scale: 1.55, autoAlpha: 0, duration: .8, ease: 'power2.out' }, '<-.05')
+    // 2. The seal's rings engrave themselves and the lettering appears around it.
+    .to(outer, { strokeDashoffset: 0, duration: .9, ease: 'power2.inOut' }, '<')
+    .to(inner, { strokeDashoffset: 0, duration: .8, ease: 'power2.inOut' }, '<.1')
+    .from('.seal-text', { autoAlpha: 0, duration: .6 }, '<.25')
+    .from('.splash-foot', { autoAlpha: 0, y: 8, duration: .6, ease: 'power2.out' }, '<')
+    .to('.seal-shine', { backgroundPosition: '160% 0', duration: .9, ease: 'power2.inOut' }, '<.1')
+    // 3. Curtain: the orange lifts away (the seal rises faster), the sign-in card rises in.
+    .addLabel('open', '+=.15')
+    .to('.seal', { y: function(){ return -window.innerHeight * .35; }, scale: .8, autoAlpha: 0, duration: .7, ease: 'power3.in' }, 'open')
+    .to('.splash-foot', { autoAlpha: 0, duration: .3 }, 'open')
+    .to(splash, { yPercent: -100, duration: .85, ease: 'power4.inOut' }, 'open+=.1')
+    .add(entrance(), 'open+=.45')
+    .call(done, null, 'open+=.95');
 })();
 </script>
 
