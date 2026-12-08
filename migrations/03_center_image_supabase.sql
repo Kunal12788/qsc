@@ -1,5 +1,8 @@
 -- ============================================================================
 -- MIGRATION 03: SUPABASE 02 — CENTER IMAGE
+-- SECURITY: server-only. Only the app's server (secret service key) uses this project, so
+-- signed-in browser accounts get no access to its tables or files. The "drop policy" lines
+-- below remove the old "any signed-in user" rules when this file is run again.
 -- Operational database for Stage 2 image verification.
 -- References images stored in Supabase 01 without duplicating files.
 -- ============================================================================
@@ -56,22 +59,14 @@ create trigger update_center_image_verifications_modtime
 alter table public.center_image_verifications enable row level security;
 
 drop policy if exists "Authenticated read center_image_verifications" on public.center_image_verifications;
-create policy "Authenticated read center_image_verifications" on public.center_image_verifications
-    for select to authenticated
-    using (true);
 
 drop policy if exists "Authenticated insert center_image_verifications" on public.center_image_verifications;
-create policy "Authenticated insert center_image_verifications" on public.center_image_verifications
-    for insert to authenticated
-    with check (true);
 
 drop policy if exists "Authenticated update center_image_verifications" on public.center_image_verifications;
-create policy "Authenticated update center_image_verifications" on public.center_image_verifications
-    for update to authenticated
-    using (true);
 
 -- Ensure service_role has full access on all public tables and sequences
-grant usage on schema public to service_role, authenticated;
+grant usage on schema public to service_role;
+revoke all on all tables in schema public from anon, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
@@ -87,16 +82,7 @@ values ('center-image-captures', 'center-image-captures', false)
 on conflict (id) do update set public = false;
 
 drop policy if exists "Authenticated read center-image-captures" on storage.objects;
-create policy "Authenticated read center-image-captures" on storage.objects
-    for select to authenticated
-    using (bucket_id = 'center-image-captures');
 
 drop policy if exists "Authenticated upload center-image-captures" on storage.objects;
-create policy "Authenticated upload center-image-captures" on storage.objects
-    for insert to authenticated
-    with check (bucket_id = 'center-image-captures');
 
 drop policy if exists "Authenticated update center-image-captures" on storage.objects;
-create policy "Authenticated update center-image-captures" on storage.objects
-    for update to authenticated
-    using (bucket_id = 'center-image-captures');

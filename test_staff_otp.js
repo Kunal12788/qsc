@@ -66,7 +66,11 @@ function createDb(seed) {
     auth: {
       getUser: async (token) => {
         const users = { 'tok-receive': { id: 'uid-receive', email: 'receive@ssr.test', user_metadata: { role: 'RECEIVE BATCH' } },
-                        'tok-super': { id: 'uid-super', email: 'super@ssr.test', user_metadata: { role: 'SUPER ADMIN' } } };
+                        'tok-super': { id: 'uid-super', email: 'super@ssr.test', user_metadata: { role: 'SUPER ADMIN' } },
+                        // a stranger who registered and wrote SUPER ADMIN into their own metadata
+                        'tok-stranger': { id: 'uid-stranger', email: 'evil@x.in', user_metadata: { role: 'SUPER ADMIN' } } };
+        users[JWT_SESS_A] = users['tok-receive'];
+        users[JWT_SESS_B] = users['tok-receive'];
         users[JWT_RECEIVE] = users['tok-receive'];
         users[JWT_FORGED] = users['tok-receive']; // real token of the receive account, but its body claims the super admin's ID
         const u = users[token];
@@ -82,9 +86,19 @@ function fakeJwt(sub, salt) {
 }
 const JWT_RECEIVE = fakeJwt('uid-receive', 'sig1');
 const JWT_FORGED = fakeJwt('uid-super', 'sig2');
+function fakeJwtSession(sub, sid, salt) {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return b({ alg: 'HS256' }) + '.' + b({ sub, session_id: sid }) + '.' + salt;
+}
+const JWT_SESS_A = fakeJwtSession('uid-receive', 'session-A', 'a');
+const JWT_SESS_B = fakeJwtSession('uid-receive', 'session-B', 'b');
 
 const mainDb = createDb({
-  user_profiles: [],
+  // Roles come only from profiles (user_metadata is editable by the user and never trusted)
+  user_profiles: [
+    { id: 'uid-receive', email: 'receive@ssr.test', full_name: 'Receive desk', role: 'RECEIVE BATCH' },
+    { id: 'uid-super', email: 'super@ssr.test', full_name: 'Super', role: 'SUPER ADMIN' }
+  ],
   staff_employees: [
     { employee_id: 'SSR-0142', full_name: 'Priya Sharma', personal_email: 'priya@gmail.com', active: true },
     { employee_id: 'SSR-0099', full_name: 'Old Staff', personal_email: 'old@gmail.com', active: false },
@@ -315,6 +329,25 @@ function lastCode() {
   r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
   assert.strictEqual(r.status, 200, 'FAIL: after a failed email a new code can be asked for at once');
   console.log('  ✓ Email is sent in the background; a failed email is reported and can be retried at once.');
+
+  // 8. Security hardening
+  r = await call(otpSend, { token: 'tok-stranger', body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 403, 'FAIL: a role written into user_metadata must not be trusted');
+  // The code is confirmed in session A: the log records it and the pass only works in session A
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: JWT_SESS_A, body: { employeeId: 'PRIYA-2' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  r = await call(otpVerify, { token: JWT_SESS_A, body: { employeeId: 'PRIYA-2', code: lastCode() } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.role, 'RECEIVE BATCH', 'FAIL: the app gets the role from the server');
+  const logA = mainDb._db.staff_access_log[mainDb._db.staff_access_log.length - 1];
+  assert.strictEqual(logA.session_id, 'session-A', 'FAIL: the sign-in record keeps the session the code was confirmed in');
+  const passA = r.body.staffSession;
+  r = await apiCall(JWT_SESS_A, passA);
+  assert.strictEqual(r.ok, true, 'FAIL: the pass works in its own session');
+  r = await apiCall(JWT_SESS_B, passA);
+  assert.strictEqual(r.status, 401, 'FAIL: the pass must not work with another sign-in on the same shared account');
+  console.log('  ✓ Roles only from profiles; employee pass and database access are tied to one sign-in session.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

@@ -98,7 +98,9 @@ module.exports = async (req, res) => {
     code_sent_to: entry.sent_to,
     ip_address: sanitizeString(ip, 64),
     user_agent: sanitizeString((req.headers && req.headers['user-agent']) || '', 400),
-    signed_in_at: nowIso
+    signed_in_at: nowIso,
+    // The database only answers this exact sign-in session (see current_user_role()).
+    session_id: auth.sessionId || null
   });
   if (logErr) {
     // No record, no access: the whole point is knowing who signed in.
@@ -107,6 +109,7 @@ module.exports = async (req, res) => {
   }
 
   const pass = signStaffSession({
+    sessionId: auth.sessionId || null,
     userId: auth.user.id,
     employeeId,
     employeeName: employee.full_name,
@@ -121,6 +124,7 @@ module.exports = async (req, res) => {
     ok: true,
     staffSession: pass.token,
     expiresAt: new Date(pass.payload.exp).toISOString(),
-    employee: { id: employeeId, name: employee.full_name }
+    employee: { id: employeeId, name: employee.full_name },
+    role: auth.role
   });
 };

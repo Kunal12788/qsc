@@ -218,6 +218,7 @@
   }
   const STAFF_SESSION_KEY = 'ssr_staff_session';
   const EMPLOYEE_NAME_KEY = 'ssr_employee_name';
+  const VERIFIED_ROLE_KEY = 'ssr_verified_role';
   function getEmployeeId() {
     return memoryAuthStorage.getItem(EMPLOYEE_ID_KEY) || '';
   }
@@ -437,7 +438,9 @@
       state.accessToken = session.access_token;
     }
     const metadata = user.user_metadata || {};
-    let role = metadata.role || state.currentRole || 'SUPER ADMIN';
+    // Prefer the role the server confirmed at sign-in (from the profile only the super admin
+    // can change). The server and database enforce it either way; this keeps the screens in line.
+    let role = memoryAuthStorage.getItem(VERIFIED_ROLE_KEY) || metadata.role || state.currentRole || 'SUPER ADMIN';
     if (!LAB_ROLES.includes(role)) role = 'SUPER ADMIN';
     const fullName = metadata.full_name || (user.email ? user.email.split('@')[0] : 'Lab Operator');
 
@@ -677,6 +680,11 @@
     }
     memoryAuthStorage.setItem(STAFF_SESSION_KEY, res.staffSession);
     memoryAuthStorage.setItem(EMPLOYEE_NAME_KEY, (res.employee && res.employee.name) || '');
+    if (res.role && LAB_ROLES.includes(res.role)) {
+      memoryAuthStorage.setItem(VERIFIED_ROLE_KEY, res.role);
+      state.currentRole = res.role;
+      if (state.currentUser) state.currentUser.role = res.role;
+    }
     setEmployeeId(employeeId);
     if (state.currentUser) state.currentUser.employeeName = getEmployeeName();
     updateUIElements();

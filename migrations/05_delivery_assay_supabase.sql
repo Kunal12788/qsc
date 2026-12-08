@@ -1,5 +1,8 @@
 -- ============================================================================
 -- MIGRATION 05: SUPABASE 04 — DELIVERY (ASSAY CENTER)
+-- SECURITY: server-only. Only the app's server (secret service key) uses this project, so
+-- signed-in browser accounts get no access to its tables or files. The "drop policy" lines
+-- below remove the old "any signed-in user" rules when this file is run again.
 -- Operational database & private image storage for Stage 7 final completion.
 -- ============================================================================
 
@@ -56,19 +59,10 @@ create trigger update_delivery_assay_verifications_modtime
 alter table public.delivery_assay_verifications enable row level security;
 
 drop policy if exists "Authenticated read delivery_assay_verifications" on public.delivery_assay_verifications;
-create policy "Authenticated read delivery_assay_verifications" on public.delivery_assay_verifications
-    for select to authenticated
-    using (true);
 
 drop policy if exists "Authenticated insert delivery_assay_verifications" on public.delivery_assay_verifications;
-create policy "Authenticated insert delivery_assay_verifications" on public.delivery_assay_verifications
-    for insert to authenticated
-    with check (true);
 
 drop policy if exists "Authenticated update delivery_assay_verifications" on public.delivery_assay_verifications;
-create policy "Authenticated update delivery_assay_verifications" on public.delivery_assay_verifications
-    for update to authenticated
-    using (true);
 
 -- ============================================================================
 -- 3. PRIVATE STORAGE BUCKET & POLICIES (delivery-assay-images)
@@ -79,19 +73,10 @@ values ('delivery-assay-images', 'delivery-assay-images', false)
 on conflict (id) do update set public = false;
 
 drop policy if exists "Authenticated read delivery-assay-images" on storage.objects;
-create policy "Authenticated read delivery-assay-images" on storage.objects
-    for select to authenticated
-    using (bucket_id = 'delivery-assay-images');
 
 drop policy if exists "Authenticated upload delivery-assay-images" on storage.objects;
-create policy "Authenticated upload delivery-assay-images" on storage.objects
-    for insert to authenticated
-    with check (bucket_id = 'delivery-assay-images');
 
 drop policy if exists "Authenticated update delivery-assay-images" on storage.objects;
-create policy "Authenticated update delivery-assay-images" on storage.objects
-    for update to authenticated
-    using (bucket_id = 'delivery-assay-images');
 
 drop policy if exists "Service role full access delivery-assay-images" on storage.objects;
 create policy "Service role full access delivery-assay-images" on storage.objects
@@ -100,6 +85,7 @@ create policy "Service role full access delivery-assay-images" on storage.object
     with check (bucket_id = 'delivery-assay-images');
 
 -- Ensure service_role has full access on all public tables and sequences
-grant usage on schema public to service_role, authenticated;
+grant usage on schema public to service_role;
+revoke all on all tables in schema public from anon, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;

@@ -1,5 +1,8 @@
 -- ============================================================================
 -- MIGRATION 02: SUPABASE 01 — ASSAY CENTER RECEIVE
+-- SECURITY: server-only. Only the app's server (secret service key) uses this project, so
+-- signed-in browser accounts get no access to its tables or files. The "drop policy" lines
+-- below remove the old "any signed-in user" rules when this file is run again.
 -- Operational database & private image storage for Stage 1.
 -- ============================================================================
 
@@ -60,19 +63,10 @@ create trigger update_assay_receive_records_modtime
 alter table public.assay_receive_records enable row level security;
 
 drop policy if exists "Authenticated read assay_receive_records" on public.assay_receive_records;
-create policy "Authenticated read assay_receive_records" on public.assay_receive_records
-    for select to authenticated
-    using (true);
 
 drop policy if exists "Authenticated insert assay_receive_records" on public.assay_receive_records;
-create policy "Authenticated insert assay_receive_records" on public.assay_receive_records
-    for insert to authenticated
-    with check (true);
 
 drop policy if exists "Authenticated update assay_receive_records" on public.assay_receive_records;
-create policy "Authenticated update assay_receive_records" on public.assay_receive_records
-    for update to authenticated
-    using (true);
 
 -- ============================================================================
 -- 3. PRIVATE STORAGE BUCKET & POLICIES (assay-receive-images)
@@ -83,19 +77,10 @@ values ('assay-receive-images', 'assay-receive-images', false)
 on conflict (id) do update set public = false;
 
 drop policy if exists "Authenticated read assay-receive-images" on storage.objects;
-create policy "Authenticated read assay-receive-images" on storage.objects
-    for select to authenticated
-    using (bucket_id = 'assay-receive-images');
 
 drop policy if exists "Authenticated upload assay-receive-images" on storage.objects;
-create policy "Authenticated upload assay-receive-images" on storage.objects
-    for insert to authenticated
-    with check (bucket_id = 'assay-receive-images');
 
 drop policy if exists "Authenticated update assay-receive-images" on storage.objects;
-create policy "Authenticated update assay-receive-images" on storage.objects
-    for update to authenticated
-    using (bucket_id = 'assay-receive-images');
 
 drop policy if exists "Service role full access assay-receive-images" on storage.objects;
 create policy "Service role full access assay-receive-images" on storage.objects
@@ -104,6 +89,7 @@ create policy "Service role full access assay-receive-images" on storage.objects
     with check (bucket_id = 'assay-receive-images');
 
 -- Ensure service_role has full access on all public tables and sequences
-grant usage on schema public to service_role, authenticated;
+grant usage on schema public to service_role;
+revoke all on all tables in schema public from anon, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;

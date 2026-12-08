@@ -360,7 +360,7 @@
     const icon = kind === 'error' ? 'error' : kind === 'warning' ? 'warning' : 'check_circle';
     toast.innerHTML = `
       <span class="material-symbols-outlined toast-icon" aria-hidden="true">${icon}</span>
-      <div class="flex-1">${message}</div>
+      <div class="flex-1">${escapeHtmlStr(message)}</div>
       <button type="button" class="toast-close" aria-label="Dismiss">
         <span class="material-symbols-outlined text-[16px]">close</span>
       </button>
@@ -467,13 +467,13 @@
         (item, index) => `
         <div class="flex items-center justify-between p-3 rounded-lg hover:bg-surface-container cursor-pointer transition-colors search-item" data-index="${index}">
           <div class="flex items-center gap-3 min-w-0">
-            <span class="p-2 rounded bg-surface-container-low text-secondary material-symbols-outlined text-[20px]">${item.icon}</span>
+            <span class="p-2 rounded bg-surface-container-low text-secondary material-symbols-outlined text-[20px]">${escapeHtmlStr(item.icon)}</span>
             <div class="flex flex-col min-w-0">
-              <span class="font-medium text-sm text-on-surface truncate">${item.title}</span>
-              ${item.subtitle ? `<span class="text-xs text-on-surface-variant font-data-mono truncate">${item.subtitle}</span>` : ''}
+              <span class="font-medium text-sm text-on-surface truncate">${escapeHtmlStr(item.title)}</span>
+              ${item.subtitle ? `<span class="text-xs text-on-surface-variant font-data-mono truncate">${escapeHtmlStr(item.subtitle)}</span>` : ''}
             </div>
           </div>
-          <span class="text-[10px] font-data-mono px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">${item.type}</span>
+          <span class="text-[10px] font-data-mono px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">${escapeHtmlStr(item.type)}</span>
         </div>
       `
       )
@@ -816,11 +816,11 @@
         <div
           class="purity-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
-          data-value="${opt.value}"
+          data-value="${escapeHtmlStr(opt.value)}"
           onclick="selectPurityOption(${idx})"
         >
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${opt.label}</span>
+            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${escapeHtmlStr(opt.label)}</span>
           </div>
           ${isSelected ? '<span class="material-symbols-outlined text-[16px] text-primary-container font-bold">check</span>' : ''}
         </div>
@@ -1559,7 +1559,7 @@
 
       return `
         <div
-          onclick="selectTagBatch('${escapeHtmlStr(b.jobDocket)}')"
+          onclick="selectTagBatch(${jsArg(b.jobDocket)})"
           class="tag-queue-card p-3 rounded-xl bg-white ${isActive ? 'active-queue-batch' : 'hover:border-slate-300'}"
         >
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
@@ -4499,7 +4499,7 @@
 
       return `
         <div
-          onclick="selectDeliveryBatch('${escapeHtmlStr(b.jobDocket)}')"
+          onclick="selectDeliveryBatch(${jsArg(b.jobDocket)})"
           class="delivery-queue-card p-3.5 rounded-xl bg-white ${isSelected ? 'active-delivery-batch' : 'hover:border-slate-300'}"
         >
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
@@ -5372,7 +5372,7 @@
               </button>
               <button
                 type="button"
-                onclick="event.stopPropagation(); openVisualCustodyModal('${escapeHtmlStr(activeDeliveryBatch.jobDocket)}', ${Math.min((activeDeliveryBatch.visualCustody || []).length || 1, idx + 1)})"
+                onclick="event.stopPropagation(); openVisualCustodyModal(${jsArg(activeDeliveryBatch.jobDocket)}, ${Math.min((activeDeliveryBatch.visualCustody || []).length || 1, idx + 1)})"
                 class="w-7 h-7 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center cursor-pointer shadow"
                 title="View 4-Stage Custody Filmstrip"
               >
@@ -5380,7 +5380,7 @@
               </button>
               <button
                 type="button"
-                onclick="event.stopPropagation(); removePhotoFromBatch('${p.id}')"
+                onclick="event.stopPropagation(); removePhotoFromBatch(${jsArg(p.id)})"
                 class="w-7 h-7 rounded-md bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center cursor-pointer shadow"
                 title="Remove Photo"
               >
@@ -5861,7 +5861,7 @@
                 <img
                   src="${photoThumbSrc}"
                   alt="Article"
-                  onclick="openPhotoLightbox('${escapeHtmlStr(rec.gatePassNo)}')"
+                  onclick="openPhotoLightbox(${jsArg(rec.gatePassNo)})"
                   class="delivery-photo-thumb w-10 h-10 object-cover rounded-lg border border-slate-300 mx-auto cursor-pointer shadow-2xs hover:border-amber-500"
                   title="Click to view article photos (${photoCount})"
                 />
@@ -5891,7 +5891,7 @@
             </span>
           </td>
           <td class="p-3 text-right">
-            <button onclick="printDeliveryGatePassDirect('${escapeHtmlStr(rec.gatePassNo)}')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] transition-colors inline-flex items-center gap-1 cursor-pointer">
+            <button onclick="printDeliveryGatePassDirect(${jsArg(rec.gatePassNo)})" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] transition-colors inline-flex items-center gap-1 cursor-pointer">
               <span class="material-symbols-outlined text-[13px]">print</span>
               <span>SLIP</span>
             </button>
@@ -6241,8 +6241,8 @@
       <circle cx="320" cy="220" r="105" fill="none" stroke="#fef08a" stroke-width="4"/>
       <polygon points="320,135 345,175 320,215 295,175" fill="#fde047" stroke="#ca8a04" stroke-width="2"/>
       <rect x="20" y="380" width="600" height="80" rx="10" fill="#020617" fill-opacity="0.85" stroke="#334155" stroke-width="1.5"/>
-      <text x="40" y="412" font-family="monospace" font-size="16" font-weight="bold" fill="#38bdf8">PIECE #${pieceIdx} • ${mStr} ${pStr}</text>
-      <text x="40" y="442" font-family="sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">${cName} • ${time}</text>
+      <text x="40" y="412" font-family="monospace" font-size="16" font-weight="bold" fill="#38bdf8">PIECE #${pieceIdx} • ${escapeHtmlStr(mStr)} ${escapeHtmlStr(pStr)}</text>
+      <text x="40" y="442" font-family="sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">${escapeHtmlStr(cName)} • ${escapeHtmlStr(time)}</text>
       <text x="590" y="425" text-anchor="end" font-family="monospace" font-size="13" font-weight="bold" fill="#a3e635">BIS VERIFIED</text>
     </svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -6428,7 +6428,7 @@
 
       return `
         <div
-          onclick="selectDeliveryAssayBatch('${escapeHtmlStr(b.jobDocket)}')"
+          onclick="selectDeliveryAssayBatch(${jsArg(b.jobDocket)})"
           class="p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
             isSelected
               ? 'bg-amber-50/60 border-amber-500 shadow-sm ring-1 ring-amber-400'
@@ -6708,7 +6708,7 @@
 
           <!-- Photo thumbnail or placeholder: Click to view 4-stage visual custody filmstrip -->
           <div
-            onclick="openVisualCustodyModal('${escapeHtmlStr(batch.jobDocket)}', ${i})"
+            onclick="openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${i})"
             class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center relative cursor-pointer group"
             title="Click to view 4-stage visual custody chain"
           >
@@ -6719,8 +6719,8 @@
             }
           </div>
 
-          <div class="text-[9.5px] font-mono truncate text-slate-700" title="${isVerified ? v.tagCode : expectedTag}">
-            ${isVerified ? v.tagCode : expectedTag}
+          <div class="text-[9.5px] font-mono truncate text-slate-700" title="${escapeHtmlStr(isVerified ? v.tagCode : expectedTag)}">
+            ${escapeHtmlStr(isVerified ? v.tagCode : expectedTag)}
           </div>
         </div>
       `);
@@ -6751,7 +6751,7 @@
       const videoDevices = devices.filter(d => d.kind === 'videoinput');
       if (videoDevices.length > 0) {
         select.innerHTML = videoDevices.map((d, idx) => `
-          <option value="${d.deviceId}">CAMERA: ${d.label || `DEVICE ${idx + 1}`}</option>
+          <option value="${escapeHtmlStr(d.deviceId)}">CAMERA: ${d.label || `DEVICE ${idx + 1}`}</option>
         `).join('');
         if (!deliveryAssaySelectedDeviceId) {
           deliveryAssaySelectedDeviceId = videoDevices[0].deviceId;
@@ -7709,7 +7709,7 @@
           </div>
           <div class="text-right text-[11px] font-mono">
             <span class="font-bold text-slate-900 block">HANDOVER DOSSIER</span>
-            <span class="text-slate-500">REF: ${b.jobDocket}-DOSSIER</span>
+            <span class="text-slate-500">REF: ${escapeHtmlStr(b.jobDocket)}-DOSSIER</span>
           </div>
         </div>
 
@@ -7753,8 +7753,8 @@
                   <span>#${p.pieceIndex}</span>
                   <span class="text-[9px] text-emerald-700">OK</span>
                 </div>
-                <span class="text-[9px] font-mono text-slate-500 truncate" title="${p.tagCode}">${p.tagCode}</span>
-                <span class="text-[8.5px] font-mono text-slate-400">${p.timestamp || '--:--'}</span>
+                <span class="text-[9px] font-mono text-slate-500 truncate" title="${escapeHtmlStr(p.tagCode)}">${escapeHtmlStr(p.tagCode)}</span>
+                <span class="text-[8.5px] font-mono text-slate-400">${escapeHtmlStr(p.timestamp || '--:--')}</span>
               </div>
             `).join('')}
           </div>
@@ -7877,11 +7877,11 @@
         <div
           class="depositor-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
-          data-value="${opt.value}"
+          data-value="${escapeHtmlStr(opt.value)}"
           onclick="selectDepositorOption(${idx})"
         >
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${opt.label}</span>
+            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${escapeHtmlStr(opt.label)}</span>
           </div>
           ${isSelected ? '<span class="material-symbols-outlined text-[16px] text-primary-container font-bold">check</span>' : ''}
         </div>
@@ -7970,11 +7970,11 @@
         <div
           class="receiver-option-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer border-b border-surface-container/30 hover:bg-primary-container/5 transition-colors select-none ${isActive ? 'bg-primary-container/10 border-l-4 border-gold' : ''}"
           data-index="${idx}"
-          data-value="${opt.value}"
+          data-value="${escapeHtmlStr(opt.value)}"
           onclick="selectReceiverOption(${idx})"
         >
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${opt.label}</span>
+            <span class="text-xs font-bold ${isSelected ? 'text-primary-container font-extrabold' : 'text-on-surface'} uppercase">${escapeHtmlStr(opt.label)}</span>
           </div>
           ${isSelected ? '<span class="material-symbols-outlined text-[16px] text-primary-container font-bold">check</span>' : ''}
         </div>
@@ -8880,35 +8880,35 @@
         b => `
       <tr class="hover:bg-surface-container-low/40 transition-colors">
         <td class="py-3.5 px-4 font-data-mono text-data-mono font-bold text-on-surface whitespace-nowrap">
-          ${b.jobDocket}
+          ${escapeHtmlStr(b.jobDocket)}
         </td>
         <td class="py-3.5 px-4">
           <div class="flex flex-col">
-            <span class="font-semibold text-on-surface">${b.customer}</span>
-            <span class="font-data-mono text-[11px] text-outline">${b.bis}</span>
+            <span class="font-semibold text-on-surface">${escapeHtmlStr(b.customer)}</span>
+            <span class="font-data-mono text-[11px] text-outline">${escapeHtmlStr(b.bis)}</span>
           </div>
         </td>
-        <td class="py-3.5 px-4 font-data-mono text-data-mono text-on-surface-variant">${b.reqNo}</td>
+        <td class="py-3.5 px-4 font-data-mono text-data-mono text-on-surface-variant">${escapeHtmlStr(b.reqNo)}</td>
         <td class="py-3.5 px-3 font-data-mono text-data-mono text-center font-semibold">${b.pcs}</td>
         <td class="py-3.5 px-4">
           <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-data-mono font-bold bg-secondary-container/40 text-on-secondary-container">
-            ${b.purity}
+            ${escapeHtmlStr(b.purity)}
           </span>
         </td>
         <td class="py-3.5 px-3">
           <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-label-sm font-semibold ${
             b.stream === 'OFFSIDE' || b.stream === 'Another Branch' || b.stream === 'Off Side' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface'
           }">
-            ${b.stream}
+            ${escapeHtmlStr(b.stream)}
           </span>
         </td>
-        <td class="py-3.5 px-4 font-data-mono text-[12px] text-on-surface-variant">${b.tray}</td>
+        <td class="py-3.5 px-4 font-data-mono text-[12px] text-on-surface-variant">${escapeHtmlStr(b.tray)}</td>
         <td class="py-3.5 px-4 font-data-mono text-data-mono font-bold text-right text-on-surface">${b.netWt.toFixed(3)}</td>
         <td class="py-3.5 px-4 font-data-mono text-data-mono text-right text-on-surface-variant">${b.grossWt.toFixed(3)}</td>
-        <td class="py-3.5 px-4 text-on-surface whitespace-nowrap">${b.depositor}</td>
-        <td class="py-3.5 px-4 text-on-surface whitespace-nowrap">${b.receiver}</td>
+        <td class="py-3.5 px-4 text-on-surface whitespace-nowrap">${escapeHtmlStr(b.depositor)}</td>
+        <td class="py-3.5 px-4 text-on-surface whitespace-nowrap">${escapeHtmlStr(b.receiver)}</td>
         <td class="py-3.5 px-4 text-center whitespace-nowrap">
-          <button class="px-2.5 py-1 rounded bg-surface-container-low text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary-container hover:text-white transition-colors" onclick="openRecordModalForJob('${b.jobDocket}')">
+          <button class="px-2.5 py-1 rounded bg-surface-container-low text-on-surface font-label-sm text-label-sm font-semibold hover:bg-primary-container hover:text-white transition-colors" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})">
             Details
           </button>
         </td>
@@ -9443,7 +9443,7 @@
       }
 
       return `
-        <div onclick="selectVaultBox('${b.id}')" 
+        <div onclick="selectVaultBox(${jsArg(b.id)})" 
              class="tray-seat-tile ${tintClass} ${isSelected ? 'is-active' : ''} ${hasAlloc ? 'has-allocation' : ''} ${isRecommended && !hasAlloc ? 'is-suggested' : ''}" 
              title="${b.id}: ${b.capacity} Spaces (${b.status})${isRecommended ? ' • Recommended for declared pieces' : ''}">
           <div class="w-full flex items-center justify-between font-bold" style="font-size: ${fontId};">
@@ -9563,7 +9563,7 @@
           const isPre = box.status === 'pre-marking';
           slotsHtml += `
             <div class="seat-pill ${isPre ? 'seat-premarking' : 'seat-completed'}" 
-                 title="Space #${s} • Occupied (${box.job || 'Active'})">
+                 title="Space #${s} • Occupied (${escapeHtmlStr(box.job || 'Active')})">
               <span>${s}</span>
               ${hideSub ? '' : `<span class="text-[7.5px] leading-none mt-0.5">${isPre ? '✕' : '✓'}</span>`}
             </div>
@@ -9994,14 +9994,14 @@
       <div class="flex items-center justify-between p-3 rounded-lg hover:bg-surface-container-low transition-colors border border-outline-variant/30">
         <div class="flex items-center gap-3 min-w-0 pr-2">
           <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center font-bold text-secondary text-xs shrink-0">
-            ${(c.name || 'J').substring(0, 2).toUpperCase()}
+            ${escapeHtmlStr((c.name || 'J').substring(0, 2).toUpperCase())}
           </div>
           <div class="min-w-0">
-            <div class="font-semibold text-sm text-on-surface truncate">${c.name}</div>
-            <div class="text-xs font-data-mono text-on-surface-variant truncate">${c.code} • ${c.bis || 'No BIS'}</div>
+            <div class="font-semibold text-sm text-on-surface truncate">${escapeHtmlStr(c.name)}</div>
+            <div class="text-xs font-data-mono text-on-surface-variant truncate">${escapeHtmlStr(c.code)} • ${escapeHtmlStr(c.bis || 'No BIS')}</div>
           </div>
         </div>
-        <button onclick="selectCustomerToEdit('${c.id}')" class="px-3 py-1.5 rounded-lg bg-secondary/10 hover:bg-secondary text-secondary hover:text-white text-xs font-semibold transition-colors flex items-center gap-1 shrink-0 cursor-pointer" type="button">
+        <button onclick="selectCustomerToEdit(${jsArg(c.id)})" class="px-3 py-1.5 rounded-lg bg-secondary/10 hover:bg-secondary text-secondary hover:text-white text-xs font-semibold transition-colors flex items-center gap-1 shrink-0 cursor-pointer" type="button">
           <span class="material-symbols-outlined text-[14px]">edit</span>
           Edit
         </button>
@@ -10067,34 +10067,34 @@
     tbody.innerHTML = customersToRender
       .map(
         c => `
-      <tr class="hover:bg-surface-container-low/40 transition-colors group" data-id="${c.id}">
+      <tr class="hover:bg-surface-container-low/40 transition-colors group" data-id="${escapeHtmlStr(c.id)}">
         <td class="py-3.5 px-4">
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-headline-sm font-bold text-sm shrink-0">
-              ${c.name.substring(0, 2).toUpperCase()}
+              ${escapeHtmlStr(c.name.substring(0, 2).toUpperCase())}
             </div>
             <div class="flex flex-col min-w-0">
-              <span class="font-headline-sm text-headline-sm font-semibold text-on-surface leading-snug group-hover:text-secondary transition-colors truncate">${c.name}</span>
-              <span class="font-label-sm text-[11px] text-on-surface-variant">Client Since ${c.since} • Gold Bullion / 22K Hallmarking</span>
+              <span class="font-headline-sm text-headline-sm font-semibold text-on-surface leading-snug group-hover:text-secondary transition-colors truncate">${escapeHtmlStr(c.name)}</span>
+              <span class="font-label-sm text-[11px] text-on-surface-variant">Client Since ${escapeHtmlStr(c.since)} • Gold Bullion / 22K Hallmarking</span>
             </div>
           </div>
         </td>
         <td class="py-3.5 px-3">
-          <span class="font-data-mono text-data-mono px-2 py-0.5 rounded bg-surface-container-low font-semibold text-on-surface">${c.code}</span>
+          <span class="font-data-mono text-data-mono px-2 py-0.5 rounded bg-surface-container-low font-semibold text-on-surface">${escapeHtmlStr(c.code)}</span>
         </td>
-        <td class="py-3.5 px-3 text-body-sm text-on-surface-variant max-w-[200px] truncate" title="${c.address}">
-          ${c.address}
+        <td class="py-3.5 px-3 text-body-sm text-on-surface-variant max-w-[200px] truncate" title="${escapeHtmlStr(c.address)}">
+          ${escapeHtmlStr(c.address)}
         </td>
         <td class="py-3.5 px-3 font-body-sm text-on-surface whitespace-nowrap">
-          ${c.area}
+          ${escapeHtmlStr(c.area)}
         </td>
         <td class="py-3.5 px-3 font-data-mono text-data-mono text-on-surface whitespace-nowrap">
-          ${c.mobile}
+          ${escapeHtmlStr(c.mobile)}
         </td>
         <td class="py-3.5 px-3">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container/40 text-on-secondary-container font-data-mono">
             <span class="material-symbols-outlined text-[14px] text-secondary">verified</span>
-            ${c.bis}
+            ${escapeHtmlStr(c.bis)}
           </span>
         </td>
         <td class="py-3.5 px-3 text-center">
@@ -10102,13 +10102,13 @@
         </td>
         <td class="py-3.5 px-4 text-right whitespace-nowrap">
           <div class="inline-flex items-center gap-1">
-            <button class="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors cursor-pointer" onclick="viewCustomerDetails('${c.name}', '${c.code}', '${c.address}', '${c.area}', '${c.mobile}', '${c.bis}', '${c.activeJobs}')" title="View Profile">
+            <button class="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors cursor-pointer" onclick="viewCustomerDetails(${jsArg(c.name)}, ${jsArg(c.code)}, ${jsArg(c.address)}, ${jsArg(c.area)}, ${jsArg(c.mobile)}, ${jsArg(c.bis)}, ${jsArg(c.activeJobs)})" title="View Profile">
               <span class="material-symbols-outlined text-[18px]">visibility</span>
             </button>
-            <button class="p-1.5 text-on-surface-variant hover:text-secondary hover:bg-surface-container-low rounded-lg transition-colors cursor-pointer" onclick="editCustomerRow('${c.name}', '${c.code}', '${c.address}', '${c.area}', '${c.mobile}', '${c.bis}')" title="Edit Customer">
+            <button class="p-1.5 text-on-surface-variant hover:text-secondary hover:bg-surface-container-low rounded-lg transition-colors cursor-pointer" onclick="editCustomerRow(${jsArg(c.name)}, ${jsArg(c.code)}, ${jsArg(c.address)}, ${jsArg(c.area)}, ${jsArg(c.mobile)}, ${jsArg(c.bis)})" title="Edit Customer">
               <span class="material-symbols-outlined text-[18px]">edit</span>
             </button>
-            <button class="p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/30 rounded-lg transition-colors cursor-pointer" onclick="promptDeleteCustomer('${c.name}', this)" title="Delete Record">
+            <button class="p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/30 rounded-lg transition-colors cursor-pointer" onclick="promptDeleteCustomer(${jsArg(c.name)}, this)" title="Delete Record">
               <span class="material-symbols-outlined text-[18px]">delete</span>
             </button>
           </div>
@@ -10212,8 +10212,8 @@
       <tr class="hover:bg-surface-container-low/40 transition-colors" data-row-id="${idx}">
         <td class="py-2.5 px-3 text-center font-data-mono text-[12px] text-on-surface-variant">${idx + 1}</td>
         <td class="py-2.5 px-3">
-          <input class="w-full bg-transparent font-medium text-on-surface focus:outline-none focus:bg-surface-container-low rounded px-1.5 py-0.5 text-body-sm" type="text" value="${item.desc}" onchange="updateBillingItemDesc(${idx}, this.value)" />
-          <span class="block text-[10px] font-data-mono text-secondary px-1.5">${item.subtext}</span>
+          <input class="w-full bg-transparent font-medium text-on-surface focus:outline-none focus:bg-surface-container-low rounded px-1.5 py-0.5 text-body-sm" type="text" value="${escapeHtmlStr(item.desc)}" onchange="updateBillingItemDesc(${idx}, this.value)" />
+          <span class="block text-[10px] font-data-mono text-secondary px-1.5">${escapeHtmlStr(item.subtext)}</span>
         </td>
         <td class="py-2.5 px-2 text-right">
           <input class="w-14 text-right bg-surface-container-low/60 rounded px-1.5 py-1 font-data-mono text-data-mono text-on-surface focus:outline-none focus:ring-1 focus:ring-secondary/50" type="number" min="1" value="${item.qty}" oninput="updateBillingItemQty(${idx}, this.value)" />
@@ -10298,8 +10298,8 @@
         <tr>
           <td class="py-2.5 px-3 text-center font-data-mono text-[12px]">${idx + 1}</td>
           <td class="py-2.5 px-3">
-            <div class="font-medium text-on-surface">${item.desc}</div>
-            <div class="font-data-mono text-[10px] text-on-surface-variant">${item.subtext}</div>
+            <div class="font-medium text-on-surface">${escapeHtmlStr(item.desc)}</div>
+            <div class="font-data-mono text-[10px] text-on-surface-variant">${escapeHtmlStr(item.subtext)}</div>
           </td>
           <td class="py-2.5 px-2 text-right font-data-mono">${item.qty}</td>
           <td class="py-2.5 px-3 text-right font-data-mono">${item.wt.toFixed(2)}</td>
@@ -10561,7 +10561,7 @@
       const hasDateTime = !!b.billDateTime;
 
       return `
-        <div onclick="selectBillingBatch('${escapeHtmlStr(b.jobDocket)}')" class="bill-queue-card tag-queue-card p-3 rounded-xl bg-white ${
+        <div onclick="selectBillingBatch(${jsArg(b.jobDocket)})" class="bill-queue-card tag-queue-card p-3 rounded-xl bg-white ${
           isSelected 
             ? 'active-queue-batch' 
             : 'hover:border-slate-300'
@@ -11644,6 +11644,13 @@
       .replace(/'/g, '&#039;');
   }
 
+  // Text passed as an argument inside an inline handler, e.g. onclick="openX(${jsArg(name)})".
+  // JSON.stringify makes it a proper JavaScript string (quotes and backslashes escaped), and
+  // escapeHtmlStr keeps it safe inside the HTML attribute. Never use '${...}' there.
+  function jsArg(value) {
+    return escapeHtmlStr(JSON.stringify(value == null ? '' : String(value)));
+  }
+
   // Highlights matched letters in golden amber with bold underline
   function highlightCustomerMatch(text, query) {
     if (!text) return '';
@@ -12101,7 +12108,7 @@
     if (currentArticleTypeMatches.length === 0) {
       if (q) {
         html = `
-          <div class="px-3.5 py-2.5 text-xs text-on-surface-variant flex items-center justify-between hover:bg-surface-container cursor-pointer font-semibold transition-colors" onclick="selectArticleType('${escapeHtmlStr(q)}')">
+          <div class="px-3.5 py-2.5 text-xs text-on-surface-variant flex items-center justify-between hover:bg-surface-container cursor-pointer font-semibold transition-colors" onclick="selectArticleType(${jsArg(q)})">
             <span>+ Use Custom: <strong class="text-on-surface font-bold">"${escapeHtmlStr(q)}"</strong></span>
             <span class="text-[10px] text-outline uppercase font-mono">Custom</span>
           </div>
@@ -12141,7 +12148,7 @@
 
       if (q && !ARTICLE_TYPE_OPTIONS.includes(q)) {
         html += `
-          <div class="px-3.5 py-2 border-t border-surface-container text-xs hover:bg-surface-container cursor-pointer font-semibold flex items-center justify-between" onclick="selectArticleType('${escapeHtmlStr(q)}')">
+          <div class="px-3.5 py-2 border-t border-surface-container text-xs hover:bg-surface-container cursor-pointer font-semibold flex items-center justify-between" onclick="selectArticleType(${jsArg(q)})">
             <span>+ Use Custom: <strong class="text-on-surface font-bold">"${escapeHtmlStr(q)}"</strong></span>
             <span class="text-[10px] text-outline uppercase font-mono">Custom</span>
           </div>
@@ -13156,11 +13163,11 @@
     }
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"
-      data-article-type="${articleType}"
+      data-article-type="${escapeHtmlStr(articleType)}"
       data-piece-index="${pieceIdx}"
-      data-stage="${stage}"
-      data-metal="${mStr}"
-      data-purity="${pStr}"
+      data-stage="${escapeHtmlStr(stage)}"
+      data-metal="${escapeHtmlStr(mStr)}"
+      data-purity="${escapeHtmlStr(pStr)}"
       data-angle="${angle}">
       <defs>
         <radialGradient id="jewelGrad" cx="50%" cy="50%" r="50%">
@@ -13179,9 +13186,9 @@
         ${shapeSvg}
       </g>
       <rect x="20" y="375" width="600" height="85" rx="12" fill="#020617" fill-opacity="0.90" stroke="#334155" stroke-width="1.5"/>
-      <text x="35" y="405" font-family="monospace" font-size="15" font-weight="bold" fill="${stageColor}">${stageBadge} • PIECE #${pieceIdx} (${articleType})</text>
-      <text x="35" y="428" font-family="monospace" font-size="13" font-weight="bold" fill="#f8fafc">${mStr} ${pStr} • ${cName}</text>
-      <text x="35" y="448" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">${operatorStr} • ${time} (Angle: ${angle}°)</text>
+      <text x="35" y="405" font-family="monospace" font-size="15" font-weight="bold" fill="${stageColor}">${stageBadge} • PIECE #${pieceIdx} (${escapeHtmlStr(articleType)})</text>
+      <text x="35" y="428" font-family="monospace" font-size="13" font-weight="bold" fill="#f8fafc">${escapeHtmlStr(mStr)} ${escapeHtmlStr(pStr)} • ${escapeHtmlStr(cName)}</text>
+      <text x="35" y="448" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">${escapeHtmlStr(operatorStr)} • ${escapeHtmlStr(time)} (Angle: ${angle}°)</text>
       <text x="605" y="415" text-anchor="end" font-family="monospace" font-size="12" font-weight="bold" fill="#a3e635">CUSTODY VERIFIED</text>
     </svg>`;
 
@@ -14166,7 +14173,7 @@
       const opts = ['<option value="">-- Select Camera --</option>'];
       videoDevices.forEach((d, i) => {
         const selectedAttr = (prevVal && d.deviceId === prevVal) ? ' selected' : '';
-        opts.push(`<option value="${d.deviceId}"${selectedAttr}>${d.label || 'Camera ' + (i + 1)}</option>`);
+        opts.push(`<option value="${escapeHtmlStr(d.deviceId)}"${selectedAttr}>${escapeHtmlStr(d.label || 'Camera ' + (i + 1))}</option>`);
       });
       select.innerHTML = opts.join('');
 
@@ -15437,7 +15444,7 @@
 
       return `
         <div
-          onclick="selectCenterImageReceiveBatch('${escapeHtmlStr(b.jobDocket)}')"
+          onclick="selectCenterImageReceiveBatch(${jsArg(b.jobDocket)})"
           class="p-3 rounded-xl border transition-all cursor-pointer ${
             isSelected
               ? 'bg-primary-container text-secondary-fixed border-gold/40 shadow-sm'
@@ -15514,9 +15521,9 @@
         galleryEl.innerHTML = `<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">No Assay Center Receive photos captured yet for this batch.</div>`;
       } else {
         galleryEl.innerHTML = capturedPieces.map(p => `
-          <div onclick="openVisualCustodyModal('${escapeHtmlStr(batch.jobDocket)}', ${p.pieceIndex})" class="rounded-xl border border-surface-container bg-surface-container-low/60 overflow-hidden cursor-pointer hover:border-primary transition-all flex flex-col">
+          <div onclick="openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${p.pieceIndex})" class="rounded-xl border border-surface-container bg-surface-container-low/60 overflow-hidden cursor-pointer hover:border-primary transition-all flex flex-col">
             <div class="aspect-square bg-slate-900 overflow-hidden">
-              <img src="${p.stageA.photoUrl}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
+              <img src="${escapeHtmlStr(p.stageA.photoUrl)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
             </div>
             <div class="p-1.5 text-[10px] font-mono flex items-center justify-between bg-white">
               <span class="font-bold text-slate-800">#${p.pieceIndex} ${escapeHtmlStr(p.articleType || '')}</span>
@@ -15558,8 +15565,8 @@
       if (baseEmpty) baseEmpty.classList.add('hidden');
       if (baseMeta) {
         baseMeta.innerHTML = `
-          <span>Piece #${targetPiece.pieceIndex} • ${targetPiece.articleType}</span>
-          <span>Intake: ${targetPiece.stageA.timestamp || 'Recorded'}</span>
+          <span>Piece #${targetPiece.pieceIndex} • ${escapeHtmlStr(targetPiece.articleType)}</span>
+          <span>Intake: ${escapeHtmlStr(targetPiece.stageA.timestamp || 'Recorded')}</span>
         `;
       }
     } else if (baseEmpty) {
@@ -15595,7 +15602,7 @@
       if (curMeta) {
         curMeta.innerHTML = `
           <span>Piece #${targetPiece.pieceIndex} • Verified</span>
-          <span>Receipt: ${targetPiece.stageB.timestamp || 'Recorded'}</span>
+          <span>Receipt: ${escapeHtmlStr(targetPiece.stageB.timestamp || 'Recorded')}</span>
         `;
       }
       if (badge) {
@@ -15676,7 +15683,7 @@
           </div>
 
           <div
-            onclick="openVisualCustodyModal('${escapeHtmlStr(batch.jobDocket)}', ${p.pieceIndex})"
+            onclick="openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${p.pieceIndex})"
             class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center relative cursor-pointer group"
             title="Click to view 4-stage custody filmstrip"
           >
@@ -15744,7 +15751,7 @@
       const devices = await navigator.mediaDevices.enumerateDevices();
       const videoDevices = devices.filter(d => d.kind === 'videoinput');
       select.innerHTML = videoDevices.length > 0
-        ? videoDevices.map((d, i) => `<option value="${d.deviceId}">${d.label || 'Camera ' + (i + 1)}</option>`).join('')
+        ? videoDevices.map((d, i) => `<option value="${escapeHtmlStr(d.deviceId)}">${escapeHtmlStr(d.label || 'Camera ' + (i + 1))}</option>`).join('')
         : '<option value="">Default Camera</option>';
       if (videoDevices.length > 0) {
         centerImageSelectedDeviceId = videoDevices[0].deviceId;
@@ -16244,7 +16251,7 @@
       const badgeCls = isPending
         ? 'bg-amber-50 border-amber-200 hover:border-amber-400 text-slate-900 cursor-pointer'
         : 'bg-emerald-50/70 border-emerald-200 text-slate-700';
-      const clickAttr = isPending ? `onclick="loadCenterImageBatchIntoReceiveForm('${escapeHtmlStr(b.jobDocket)}')"` : '';
+      const clickAttr = isPending ? `onclick="loadCenterImageBatchIntoReceiveForm(${jsArg(b.jobDocket)})"` : '';
       return `
         <button type="button" ${clickAttr} class="shrink-0 px-2.5 py-1.5 rounded-xl border ${badgeCls} flex items-center gap-2 text-left transition-all shadow-2xs">
           <div class="flex flex-col leading-tight">
@@ -16459,7 +16466,7 @@
     if (elAudit) {
       elAudit.innerHTML = `
         <div><span>• Tag Identification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(piece.tagCode)}</span></div>
-        <div><span>• Article Classification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(piece.articleType)} (${batch.metal} ${batch.purity})</span></div>
+        <div><span>• Article Classification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(piece.articleType)} (${escapeHtmlStr(batch.metal)} ${escapeHtmlStr(batch.purity)})</span></div>
         <div><span>• Stage A Intake:</span> <span class="text-slate-900 font-bold">${isCapA ? `${timeA} • ${escapeHtmlStr(opA)} (${embA_hash})` : 'Pending Intake'}</span></div>
         <div><span>• Stage B Center Receipt:</span> <span class="text-slate-900 font-bold">${isCapB ? `${timeB} • ${escapeHtmlStr(opB)} (${isOverB ? 'Overridden: ' : 'Match: '}${scoreB}%)` : 'Pending Receipt'}</span></div>
         <div><span>• Stage C Delivery Dispatch:</span> <span class="text-slate-900 font-bold">${isCapC ? `${timeC} • ${escapeHtmlStr(opC)} (Match: ${scoreC}%)` : 'Pending Dispatch'}</span></div>
@@ -17373,7 +17380,7 @@
               <td class="dash-stage">${escapeHtmlStr(stageLabel)}</td>
               <td>${badgeHtml}</td>
               <td>
-                <button type="button" onclick="openWorkflowTimelineModal('${escapeHtmlStr(idRef)}')" class="dash-row-btn">Timeline</button>
+                <button type="button" onclick="openWorkflowTimelineModal(${jsArg(idRef)})" class="dash-row-btn">Timeline</button>
               </td>
             </tr>
           `;
@@ -17393,7 +17400,7 @@
               <span class="font-mono text-[10px] text-rose-700 ml-1">${escapeHtmlStr(item.workflow_id || '')}</span>
               <div class="text-[11px] text-rose-800 truncate">${escapeHtmlStr(item.last_error || item.status || 'Sync error')}</div>
             </div>
-            <button type="button" onclick="handleRetrySyncOutbox('${escapeHtmlStr(item.id)}')" class="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold shrink-0 cursor-pointer">
+            <button type="button" onclick="handleRetrySyncOutbox(${jsArg(item.id)})" class="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold shrink-0 cursor-pointer">
               Retry Sync
             </button>
           </div>

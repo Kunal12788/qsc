@@ -69,11 +69,15 @@ function fromB64url(str) {
   return Buffer.from(String(str).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 }
 
-function signStaffSession({ userId, employeeId, employeeName, role }, now = Date.now()) {
+// sessionId: the Supabase sign-in session (JWT "session_id") the code was confirmed in.
+// The pass only works with that same session, so it can't be reused with another sign-in
+// on the same shared account.
+function signStaffSession({ userId, employeeId, employeeName, role, sessionId }, now = Date.now()) {
   const secret = getSecret();
   if (!secret) throw new Error('STAFF_SESSION_SECRET is not set');
   const payload = {
     uid: userId,
+    sid: sessionId || null,
     emp: normalizeEmployeeId(employeeId),
     name: employeeName || '',
     role: role || '',
@@ -86,7 +90,7 @@ function signStaffSession({ userId, employeeId, employeeName, role }, now = Date
 }
 
 // Returns the payload when the pass is genuine, unexpired and belongs to this Supabase user.
-function verifyStaffSession(token, userId, now = Date.now()) {
+function verifyStaffSession(token, userId, now = Date.now(), sessionId) {
   const secret = getSecret();
   if (!secret || typeof token !== 'string') return null;
   const parts = token.split('.');
@@ -97,6 +101,8 @@ function verifyStaffSession(token, userId, now = Date.now()) {
   try { payload = JSON.parse(fromB64url(parts[1]).toString('utf8')); } catch (e) { return null; }
   if (!payload || payload.uid !== userId || !isValidEmployeeId(payload.emp)) return null;
   if (typeof payload.exp !== 'number' || now >= payload.exp) return null;
+  // Bound to a sign-in session: must be used with that same session.
+  if (sessionId !== undefined && (payload.sid || null) !== (sessionId || null)) return null;
   return payload;
 }
 

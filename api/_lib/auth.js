@@ -126,18 +126,29 @@ function hasRolePermission(role, operationKey) {
   return allowed.includes(normalized);
 }
 
-// Reads the user ID ("sub") from a JWT without checking it. Only used to start lookups early;
-// getUser() is what proves the token is real.
-function jwtSubject(token) {
+// Reads the claims of a JWT without checking its signature. Only trusted after getUser()
+// has confirmed the token is real (getUser is what proves it).
+function jwtClaims(token) {
   try {
     const part = String(token).split('.')[1];
-    if (!part) return null;
+    if (!part) return {};
     const json = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-    const sub = JSON.parse(json).sub;
-    return typeof sub === 'string' && sub ? sub : null;
+    const claims = JSON.parse(json);
+    return claims && typeof claims === 'object' ? claims : {};
   } catch (e) {
-    return null;
+    return {};
   }
+}
+
+function jwtSubject(token) {
+  const sub = jwtClaims(token).sub;
+  return typeof sub === 'string' && sub ? sub : null;
+}
+
+// The Supabase sign-in session a token belongs to (stays the same when the token refreshes).
+function jwtSessionId(token) {
+  const sid = jwtClaims(token).session_id;
+  return typeof sid === 'string' && sid ? sid : null;
 }
 
 async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
@@ -178,7 +189,8 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   const wantStaff = !options.allowWithoutStaffSession;
   const rawPass = req.headers && (req.headers['x-staff-session'] || req.headers['X-Staff-Session']);
   const passToken = Array.isArray(rawPass) ? rawPass[0] : rawPass;
-  const claimedStaff = wantStaff && claimedUserId && getStaffSecret() ? verifyStaffSession(passToken, claimedUserId) : null;
+  const tokenSessionId = jwtSessionId(token);
+  const claimedStaff = wantStaff && claimedUserId && getStaffSecret() ? verifyStaffSession(passToken, claimedUserId, Date.now(), tokenSessionId) : null;
   const profileQuery = (col, val) => mainConn.client
     .from('user_profiles')
     .select('id, email, full_name, role, badge_number, phone')
@@ -221,9 +233,9 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     if (byEmail) profile = byEmail;
   }
 
-  const resolvedRole = normalizeRole(
-    (profile && profile.role) || (user.user_metadata && user.user_metadata.role) || ''
-  );
+  // The role comes only from the profile, which only the super admin can change.
+  // (user_metadata can be edited by the user themselves, so it is never trusted for roles.)
+  const resolvedRole = normalizeRole((profile && profile.role) || '');
 
   if (!resolvedRole || !ALL_ROLES.includes(resolvedRole)) {
     res.status(403).json({
@@ -253,7 +265,7 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       });
       return { ok: false };
     }
-    staff = verifyStaffSession(passToken, user.id);
+    staff = verifyStaffSession(passToken, user.id, Date.now(), tokenSessionId);
     if (!staff) {
       res.status(401).json({
         error: 'Sign in again with your employee ID and the code from your email.',
@@ -284,6 +296,7 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     profile: profile || { id: user.id, email: user.email, role: resolvedRole, full_name: user.email },
     role: resolvedRole,
     employee: staff ? { id: staff.emp, name: staff.name } : null,
+    sessionId: tokenSessionId,
     mainClient: mainConn.client
   };
 }
@@ -301,5 +314,6 @@ module.exports = {
   extractBearerToken,
   normalizeRole,
   hasRolePermission,
+  jwtSessionId,
   authenticateAndAuthorize
 };

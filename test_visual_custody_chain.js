@@ -480,14 +480,14 @@ assert.strictEqual(
 
 // 2. Verify Delivery Assay pieces grid references openVisualCustodyModal
 assert.strictEqual(
-  appJs.includes("openVisualCustodyModal('${escapeHtmlStr(batch.jobDocket)}', ${i})"),
+  appJs.includes("openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${i})"),
   true,
   'FAIL: Delivery Assay pieces grid must call openVisualCustodyModal on piece click'
 );
 
 // 3. Verify Delivery gallery overlay includes filmstrip button
 assert.strictEqual(
-  appJs.includes("openVisualCustodyModal('${escapeHtmlStr(activeDeliveryBatch.jobDocket)}'"),
+  appJs.includes("openVisualCustodyModal(${jsArg(activeDeliveryBatch.jobDocket)}"),
   true,
   'FAIL: Delivery gallery must provide button to view visual custody filmstrip'
 );

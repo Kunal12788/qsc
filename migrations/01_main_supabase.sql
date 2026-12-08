@@ -351,10 +351,12 @@ create trigger update_ssr_tags_modtime
 -- 5. AUTHENTICATED ROLE-AWARE ROW LEVEL SECURITY (RLS)
 -- ============================================================================
 
+-- First, simple version (the policies below need it to exist). It is replaced at the end of
+-- this file by the stricter version that also requires the employee sign-in code.
 create or replace function public.current_user_role()
 returns text as $$
     select role from public.user_profiles where id = auth.uid() limit 1;
-$$ language sql stable security definer;
+$$ language sql stable security definer set search_path = public;
 
 alter table public.customers enable row level security;
 alter table public.intake_batches enable row level security;
@@ -529,15 +531,20 @@ create policy "Read own or admin user_profiles" on public.user_profiles
     for select to authenticated
     using (id = auth.uid() or public.current_user_role() in ('SUPER ADMIN', 'ADMIN'));
 
+-- Nobody can create their own profile or change their own role: only the super admin
+-- (signed in with an employee code) can add or change profiles.
 drop policy if exists "Admin insert user_profiles" on public.user_profiles;
-create policy "Admin insert user_profiles" on public.user_profiles
+drop policy if exists "Super admin insert user_profiles" on public.user_profiles;
+create policy "Super admin insert user_profiles" on public.user_profiles
     for insert to authenticated
-    with check (id = auth.uid() or public.current_user_role() in ('SUPER ADMIN', 'ADMIN'));
+    with check (public.current_user_role() = 'SUPER ADMIN');
 
 drop policy if exists "Self or admin update user_profiles" on public.user_profiles;
-create policy "Self or admin update user_profiles" on public.user_profiles
+drop policy if exists "Super admin update user_profiles" on public.user_profiles;
+create policy "Super admin update user_profiles" on public.user_profiles
     for update to authenticated
-    using (id = auth.uid() or public.current_user_role() in ('SUPER ADMIN', 'ADMIN'));
+    using (public.current_user_role() = 'SUPER ADMIN')
+    with check (public.current_user_role() = 'SUPER ADMIN');
 
 -- Central Workflow Tables policies
 drop policy if exists "Authenticated read ssr_workflows" on public.ssr_workflows;
@@ -688,6 +695,46 @@ create trigger trg_prevent_staff_access_log_change
 -- D. Server only: browsers (anon / signed-in users) get no access at all.
 revoke all on public.staff_employees, public.staff_login_codes, public.staff_access_log from anon, authenticated;
 grant all on public.staff_employees, public.staff_login_codes, public.staff_access_log to service_role;
+
+-- ============================================================================
+-- SECURITY: THE DATABASE ONLY ANSWERS SESSIONS THAT PASSED THE EMPLOYEE CODE
+-- The browser can talk to these tables directly with the role account's sign-in, so the
+-- employee code must be enforced here too, not only in the app's server. A session gets a
+-- role only if, in that same sign-in session (Supabase session_id), an employee confirmed
+-- the emailed code within the last 12 hours and is still active. So:
+--   * the shared role password alone gives no access to data,
+--   * suspending, renaming or removing an employee cuts off their session at once,
+--   * a stranger who registers an account gets nothing.
+-- ============================================================================
+alter table public.staff_access_log add column if not exists session_id text;
+create index if not exists idx_staff_access_log_session on public.staff_access_log (user_id, session_id, signed_in_at desc);
+
+-- No role is ever filled in automatically.
+alter table public.user_profiles alter column role drop default;
+
+create or replace function public.current_user_role()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select p.role
+    from public.user_profiles p
+    where p.id = auth.uid()
+      and exists (
+          select 1
+          from public.staff_access_log l
+          join public.staff_employees e on e.employee_id = l.employee_id and e.active
+          where l.user_id = auth.uid()
+            and l.session_id is not null
+            and l.session_id = (auth.jwt() ->> 'session_id')
+            and l.signed_in_at > now() - interval '12 hours'
+      )
+    limit 1;
+$$;
+revoke all on function public.current_user_role() from public, anon;
+grant execute on function public.current_user_role() to authenticated, service_role;
 
 -- ============================================================================
 -- FIRST EMPLOYEE (do this once, separately)
