@@ -10,12 +10,12 @@ const {
   parsePositiveNumber,
   parseNonNegativeNumber,
   isValidUuid
-} = require('../_lib/auth');
+} = require('../../_lib/auth');
 const {
   generateIdempotencyKey,
   checkIdempotency,
   transitionWorkflow
-} = require('../_lib/workflow-engine');
+} = require('../../_lib/workflow-engine');
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');

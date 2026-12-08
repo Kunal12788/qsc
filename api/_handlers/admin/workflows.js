@@ -8,9 +8,9 @@ const {
   authenticateAndAuthorize,
   sanitizeString,
   isValidUuid
-} = require('../_lib/auth');
-const { retryOutboxItem } = require('../_lib/workflow-engine');
-const { getQueryParam } = require('../_lib/stage-utils');
+} = require('../../_lib/auth');
+const { retryOutboxItem } = require('../../_lib/workflow-engine');
+const { getQueryParam } = require('../../_lib/stage-utils');
 
 function buildSevenStageTimeline(workflow, events = [], outboxItems = []) {
   const findEvent = (types) => events.find((e) => types.includes(e.event_type)) || null;

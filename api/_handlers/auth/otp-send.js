@@ -3,12 +3,12 @@
 // (Supabase token). This looks up the typed employee ID, creates a 6-digit code and emails it
 // through Gmail SMTP to that employee's personal email, set by the super admin.
 
-const { setCorsHeaders, authenticateAndAuthorize, checkRateLimit } = require('../_lib/auth');
+const { setCorsHeaders, authenticateAndAuthorize, checkRateLimit } = require('../../_lib/auth');
 const {
   CODE_TTL_MS, CODE_RESEND_MS,
   getSecret, normalizeEmployeeId, isValidEmployeeId, maskEmail, generateCode, hashCode
-} = require('../_lib/staff-session');
-const { isMailConfigured, sendLoginCode } = require('../_lib/mailer');
+} = require('../../_lib/staff-session');
+const { isMailConfigured, sendLoginCode } = require('../../_lib/mailer');
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'POST, OPTIONS');

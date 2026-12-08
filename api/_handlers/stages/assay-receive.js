@@ -11,14 +11,14 @@ const {
   sanitizeString,
   parseNonNegativeNumber,
   isValidUuid
-} = require('../_lib/auth');
+} = require('../../_lib/auth');
 const {
   generateIdempotencyKey,
   checkIdempotency,
   createWorkflowInMain,
   upsertOutboxEvent
-} = require('../_lib/workflow-engine');
-const { ensureOperationalClient, uploadStageImages, getQueryParam } = require('../_lib/stage-utils');
+} = require('../../_lib/workflow-engine');
+const { ensureOperationalClient, uploadStageImages, getQueryParam } = require('../../_lib/stage-utils');
 
 const BUCKET = 'assay-receive-images';
 

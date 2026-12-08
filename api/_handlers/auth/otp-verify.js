@@ -3,11 +3,11 @@
 // (public.staff_access_log) and returns the signed employee pass that every later
 // /api request must carry.
 
-const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../_lib/auth');
+const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
 const {
   CODE_MAX_ATTEMPTS,
   getSecret, normalizeEmployeeId, isValidEmployeeId, hashCode, safeEqual, signStaffSession
-} = require('../_lib/staff-session');
+} = require('../../_lib/staff-session');
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'POST, OPTIONS');

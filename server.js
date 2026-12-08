@@ -172,7 +172,17 @@ function resolveApiHandler(reqPath) {
     return null;
   }
   if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    return candidate;
+    return { file: candidate, params: {} };
+  }
+  // Dynamic segment, like Vercel: /api/stages/bootstrap -> api/stages/[stage].js with stage=bootstrap
+  const slash = rel.lastIndexOf('/');
+  const dir = path.resolve(API_DIR, slash >= 0 ? rel.slice(0, slash) : '.');
+  const last = slash >= 0 ? rel.slice(slash + 1) : rel;
+  if ((dir === API_DIR || dir.startsWith(API_DIR + path.sep)) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+    const dyn = fs.readdirSync(dir).find((n) => /^\[[A-Za-z0-9_]+\]\.js$/.test(n));
+    if (dyn) {
+      return { file: path.join(dir, dyn), params: { [dyn.slice(1, -4)]: decodeURIComponent(last) } };
+    }
   }
   return null;
 }
@@ -182,13 +192,14 @@ const server = http.createServer(async (req, res) => {
   let reqPath = parsedUrl.pathname;
 
   if (reqPath.startsWith('/api/')) {
-    const handlerPath = resolveApiHandler(reqPath);
+    const route = resolveApiHandler(reqPath);
+    const handlerPath = route && route.file;
     enhanceResponse(res);
     if (!handlerPath) {
       return res.status(404).json({ error: 'API route not found' });
     }
 
-    req.query = Object.fromEntries(parsedUrl.searchParams.entries());
+    req.query = Object.assign(Object.fromEntries(parsedUrl.searchParams.entries()), route.params);
     try {
       req.body = await parseRequestBody(req);
     } catch (err) {

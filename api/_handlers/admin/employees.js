@@ -10,8 +10,8 @@
 // (authenticateAndAuthorize checks staff_employees every time). Past sign-in records keep
 // the ID that was used at the time.
 
-const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../_lib/auth');
-const { normalizeEmployeeId, isValidEmployeeId, isValidEmail } = require('../_lib/staff-session');
+const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
+const { normalizeEmployeeId, isValidEmployeeId, isValidEmail } = require('../../_lib/staff-session');
 
 const FIELDS = 'employee_id, full_name, personal_email, active, created_at, updated_at';
 const ID_RULE = 'Employee ID can be up to 32 letters or numbers, and - _ . /';

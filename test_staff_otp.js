@@ -92,9 +92,9 @@ const mailer = require('./api/_lib/mailer');
 mailer._setTestTransport({ sendMail: async (m) => { sentMail.push(m); return { messageId: 'x' }; } });
 
 const staff = require('./api/_lib/staff-session');
-const otpSend = require('./api/auth/otp-send');
-const otpVerify = require('./api/auth/otp-verify');
-const employees = require('./api/admin/employees');
+const otpSend = require('./api/_handlers/auth/otp-send');
+const otpVerify = require('./api/_handlers/auth/otp-verify');
+const employees = require('./api/_handlers/admin/employees');
 const authLib = require('./api/_lib/auth');
 
 // Any protected API call, e.g. loading the app's data

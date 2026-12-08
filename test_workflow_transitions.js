@@ -421,8 +421,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   // -------------------------------------------------------------------------
   // 3. Idempotency-key deduplication & Stage 5 billing calculation
   // -------------------------------------------------------------------------
-  delete require.cache[require.resolve('./api/stages/bill-generation')];
-  const billHandler = require('./api/stages/bill-generation');
+  delete require.cache[require.resolve('./api/_handlers/stages/bill-generation')];
+  const billHandler = require('./api/_handlers/stages/bill-generation');
 
   const wfBillId = crypto.randomUUID();
   authMockClient._db.ssr_workflows.push({

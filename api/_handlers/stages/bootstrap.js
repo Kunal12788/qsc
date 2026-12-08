@@ -5,8 +5,8 @@
 const {
   setCorsHeaders,
   authenticateAndAuthorize
-} = require('../_lib/auth');
-const { getProjectClient } = require('../_lib/supabase-clients');
+} = require('../../_lib/auth');
+const { getProjectClient } = require('../../_lib/supabase-clients');
 
 async function safeQuery(promise) {
   try {

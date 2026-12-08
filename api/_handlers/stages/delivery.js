@@ -11,13 +11,13 @@ const {
   requireFields,
   sanitizeString,
   isValidUuid
-} = require('../_lib/auth');
+} = require('../../_lib/auth');
 const {
   generateIdempotencyKey,
   checkIdempotency,
   transitionWorkflow
-} = require('../_lib/workflow-engine');
-const { ensureOperationalClient, uploadStageImages } = require('../_lib/stage-utils');
+} = require('../../_lib/workflow-engine');
+const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
 
 const BUCKET = 'delivery-images';
 
