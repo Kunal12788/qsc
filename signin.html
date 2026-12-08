@@ -237,7 +237,7 @@
   h1 { margin: 0; text-align: center; font-size: clamp(1.75rem, 2.4vw, 2.125rem); line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
   .sub { margin: .625rem auto 1.75rem; text-align: center; color: var(--steel); font-size: .9375rem; line-height: 1.5; max-width: 20rem; }
 
-  .field { margin-bottom: 1rem; }
+  .field { position: relative; margin-bottom: 1rem; }
   .field label { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .4375rem; font-size: .8125rem; font-weight: 550; }
   .field label .hint { font-weight: 450; color: var(--steel); }
   .control { position: relative; }
@@ -279,7 +279,9 @@
     font-size: .8125rem; font-weight: 550; color: var(--steel); cursor: pointer;
   }
   .toggle:hover { background: rgb(20 20 22 / .06); color: var(--navy); }
-  .err { display: none; margin-top: .4375rem; font-size: .8125rem; color: #b4232f; }
+  /* Errors appear on the label line (right side) so the card never grows or jumps. */
+  .err { display: none; position: absolute; top: 0; right: 0; margin: 0; font-size: .8125rem; line-height: 1.5; font-weight: 550; color: #b4232f; }
+  .field.bad label .hint { visibility: hidden; }
   .field.bad input { border-color: #b4232f; box-shadow: 0 0 0 3px rgb(180 35 47 / .12); }
   .field.bad .err { display: block; }
 
@@ -290,7 +292,8 @@
   .link:hover { text-decoration-color: currentColor; }
 
   .alert { display: none; margin-bottom: 1rem; padding: .75rem .875rem; border-radius: .75rem; font-size: .875rem; line-height: 1.45; background: var(--paper); }
-  .alert.show { display: block; }
+  .alert.show { display: block; margin: 0 0 1.25rem; }
+  .form-wrap:has(.alert.show) .sub { display: none; }
   .alert.error { color: #9b1c27; box-shadow: inset 3px 0 0 #b4232f, 0 0 0 1px #f1d2d5; }
   .alert.ok { color: var(--ok); box-shadow: inset 3px 0 0 var(--ok), 0 0 0 1px #cfe8dc; }
   .alert.info { color: var(--steel); box-shadow: inset 3px 0 0 var(--gold), 0 0 0 1px var(--hairline); }
@@ -590,6 +593,7 @@
 
       <div class="form-wrap">
         <h1 data-reveal id="si-title">Sign in</h1>
+        <div class="alert" id="al" role="alert"></div>
         <p class="sub" data-reveal id="si-sub">Enter your role's email and password and your own employee ID. We'll send a code to your personal email.</p>
 
         <form id="f" novalidate autocomplete="off">
@@ -603,7 +607,7 @@
             <div class="control">
               <input id="user" name="ssr-staff-id" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="receive@ssrbullion.in" required aria-describedby="e-user">
             </div>
-            <div class="err" id="e-user">Enter the role email.</div>
+            <div class="err" id="e-user">Required</div>
           </div>
 
           <div class="field" id="g-pass" data-reveal>
@@ -612,7 +616,7 @@
               <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Password for this role" required aria-describedby="e-pass">
               <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
-            <div class="err" id="e-pass">Enter the password.</div>
+            <div class="err" id="e-pass">Required</div>
           </div>
 
           <div class="field" id="g-emp" data-reveal>
@@ -621,7 +625,7 @@
               <input id="emp" name="ssr-employee-id" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Your employee ID" required aria-describedby="e-emp">
               <button type="button" class="toggle" id="tg-emp" aria-label="Show employee ID" aria-pressed="false">Show</button>
             </div>
-            <div class="err" id="e-emp">Enter the employee ID the super admin gave you.</div>
+            <div class="err" id="e-emp">Required</div>
           </div>
 
           <div class="field otp" id="g-otp" hidden>
@@ -629,7 +633,7 @@
             <div class="control">
               <input id="otp" name="ssr-one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-describedby="e-otp otp-help">
             </div>
-            <div class="err" id="e-otp">Enter the 6-digit code from your email.</div>
+            <div class="err" id="e-otp">Enter all 6 digits</div>
             <div class="otp-meta">
               <span id="otp-sent"></span>
               <button type="button" class="link" id="otp-resend" disabled>Resend code</button>
@@ -637,12 +641,6 @@
             <span class="sr-only" id="otp-help">The code works for 10 minutes.</span>
           </div>
 
-          <div class="row" data-reveal>
-            <span class="check">Refreshing the page signs you out.</span>
-            <button type="button" class="link" id="forgot">Forgot password?</button>
-          </div>
-
-          <div class="alert" id="al" role="alert"></div>
 
           <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Send code</span></button>
         </form>
@@ -852,9 +850,6 @@
     i.addEventListener('input',function(){ mark(i,g,false); });
   });
 
-  document.getElementById('forgot').addEventListener('click',function(){
-    say('info','Ask your lab superintendent to reset your password from Settings.');
-  });
 
   // Speed: while the person types, load the settings, open the connection to the database
   // and wake the sign-in-code server, so "Send code" doesn't wait for any of that.
