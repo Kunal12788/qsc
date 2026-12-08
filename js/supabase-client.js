@@ -842,6 +842,148 @@
   // ==========================================================================
 
   // Upload Jewellery Photo to Supabase Storage Bucket
+  // ==========================================================================
+  // Private photos
+  // Photo buckets in the main project are private. Records keep a reference
+  // ("sbstorage://<bucket>/<path>") instead of a public link, and whenever a photo is shown
+  // the page swaps it for a short-lived signed link (1 hour). Old public links to these
+  // buckets are swapped the same way, so existing photos keep showing.
+  // ==========================================================================
+  const PRIVATE_PHOTO_BUCKETS = ['custody-photos', 'article-photos', 'dossiers'];
+  const PHOTO_REF_PREFIX = 'sbstorage://';
+  const SIGNED_PHOTO_SECONDS = 3600;
+  const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const signedPhotoCache = new Map(); // "bucket/path" -> { url, expiresAt }
+  const pendingPhotos = new Map();    // bucket -> Set(path)
+  let photoFlushTimer = null;
+
+  function photoRef(bucket, filePath) {
+    return PHOTO_REF_PREFIX + bucket + '/' + filePath;
+  }
+
+  function isStoredPhoto(src) {
+    return typeof src === 'string' && (src.startsWith(PHOTO_REF_PREFIX) || /^https?:\/\//.test(src));
+  }
+
+  // Which private photo a picture source points to, if any.
+  function parsePhotoSource(src) {
+    if (typeof src !== 'string' || !src) return null;
+    if (src.startsWith(PHOTO_REF_PREFIX)) {
+      const rest = src.slice(PHOTO_REF_PREFIX.length);
+      const i = rest.indexOf('/');
+      if (i <= 0) return null;
+      const bucket = rest.slice(0, i);
+      return PRIVATE_PHOTO_BUCKETS.includes(bucket) ? { bucket, path: rest.slice(i + 1) } : null;
+    }
+    const m = src.match(/^(https:\/\/[a-z0-9-]+\.supabase\.co)\/storage\/v1\/object\/public\/([^/]+)\/([^?#]+)/);
+    if (m && PRIVATE_PHOTO_BUCKETS.includes(m[2]) && state.url && state.url.replace(/\/+$/, '') === m[1]) {
+      return { bucket: m[2], path: decodeURIComponent(m[3]) };
+    }
+    return null;
+  }
+
+  function cachedSignedUrl(key) {
+    const hit = signedPhotoCache.get(key);
+    return hit && hit.expiresAt - Date.now() > 5 * 60 * 1000 ? hit.url : null;
+  }
+
+  function applySignedUrl(key, url) {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    document.querySelectorAll('img[data-photo-ref]').forEach((img) => {
+      if (img.getAttribute('data-photo-ref') === key && img.getAttribute('src') !== url) img.setAttribute('src', url);
+    });
+  }
+
+  async function flushPhotoQueue() {
+    photoFlushTimer = null;
+    const work = Array.from(pendingPhotos.entries());
+    pendingPhotos.clear();
+    if (!state.client || !state.client.storage) return;
+    await Promise.all(work.map(async ([bucket, paths]) => {
+      const list = Array.from(paths);
+      try {
+        const { data, error } = await state.client.storage.from(bucket).createSignedUrls(list, SIGNED_PHOTO_SECONDS);
+        if (error || !Array.isArray(data)) return;
+        data.forEach((item, i) => {
+          const p = item.path || list[i];
+          if (!item.signedUrl || item.error) return;
+          const key = bucket + '/' + p;
+          signedPhotoCache.set(key, { url: item.signedUrl, expiresAt: Date.now() + SIGNED_PHOTO_SECONDS * 1000 });
+          applySignedUrl(key, item.signedUrl);
+        });
+      } catch (e) { /* the picture stays blank; it is retried the next time it is shown */ }
+    }));
+  }
+
+  // Short-lived link for one private photo (used for downloads and printing as well).
+  async function getPhotoUrl(src) {
+    const ref = parsePhotoSource(src);
+    if (!ref) return src;
+    const key = ref.bucket + '/' + ref.path;
+    const cached = cachedSignedUrl(key);
+    if (cached) return cached;
+    if (!state.client || !state.client.storage) return '';
+    const { data, error } = await state.client.storage.from(ref.bucket).createSignedUrl(ref.path, SIGNED_PHOTO_SECONDS);
+    if (error || !data || !data.signedUrl) return '';
+    signedPhotoCache.set(key, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_PHOTO_SECONDS * 1000 });
+    return data.signedUrl;
+  }
+
+  function resolvePhotoImage(img) {
+    const src = img.getAttribute('src');
+    const ref = parsePhotoSource(src);
+    if (!ref) return;
+    const key = ref.bucket + '/' + ref.path;
+    img.setAttribute('data-photo-ref', key);
+    const cached = cachedSignedUrl(key);
+    if (cached) { img.setAttribute('src', cached); return; }
+    img.setAttribute('src', TRANSPARENT_PIXEL);
+    if (!pendingPhotos.has(ref.bucket)) pendingPhotos.set(ref.bucket, new Set());
+    pendingPhotos.get(ref.bucket).add(ref.path);
+    if (!photoFlushTimer) photoFlushTimer = setTimeout(flushPhotoQueue, 30);
+  }
+
+  // For print frames and windows (the page watcher can't see inside them): gives every
+  // private photo a signed link and waits (up to 4 s) for the pictures to load.
+  async function resolvePhotosIn(doc) {
+    if (!doc || !doc.querySelectorAll) return;
+    const imgs = Array.from(doc.querySelectorAll('img[src]'));
+    await Promise.all(imgs.map(async (img) => {
+      const src = img.getAttribute('src');
+      if (!parsePhotoSource(src)) return;
+      const url = await getPhotoUrl(src).catch(() => '');
+      img.setAttribute('src', url || TRANSPARENT_PIXEL);
+      if (!img.complete) {
+        await new Promise((done) => {
+          const t = setTimeout(done, 4000);
+          img.addEventListener('load', () => { clearTimeout(t); done(); }, { once: true });
+          img.addEventListener('error', () => { clearTimeout(t); done(); }, { once: true });
+        });
+      }
+    }));
+  }
+
+  // Watches the page for pictures of private photos and gives them signed links.
+  function startPrivatePhotoWatcher() {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined' || !document.documentElement) return;
+    const scan = (root) => {
+      if (!root || root.nodeType !== 1) return;
+      if (root.tagName === 'IMG') resolvePhotoImage(root);
+      if (root.querySelectorAll) root.querySelectorAll('img[src]').forEach(resolvePhotoImage);
+    };
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && r.target.tagName === 'IMG') resolvePhotoImage(r.target);
+        else r.addedNodes && r.addedNodes.forEach(scan);
+      }
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+    scan(document.documentElement);
+  }
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startPrivatePhotoWatcher);
+    else startPrivatePhotoWatcher();
+  }
+
   async function uploadJewelleryPhoto(base64OrBlob, bucketName = 'custody-photos', filePath = '') {
     if (!base64OrBlob) {
       return { success: false, url: '', error: 'No image data provided' };
@@ -903,15 +1045,25 @@
         };
       }
 
-      // Retrieve Public CDN URL
-      const { data: pubData } = state.client.storage.from(bucketName).getPublicUrl(filePath);
-      const publicUrl = pubData ? pubData.publicUrl : '';
+      // Private bucket: keep a reference, never a public link. Pictures get a short-lived
+      // signed link when they are shown (see startPrivatePhotoWatcher).
+      let url;
+      if (PRIVATE_PHOTO_BUCKETS.includes(bucketName)) {
+        url = photoRef(bucketName, filePath);
+        if (typeof base64OrBlob === 'string' && base64OrBlob.startsWith('data:')) {
+          // Show the photo we already have straight away (no download needed this session).
+          signedPhotoCache.set(bucketName + '/' + filePath, { url: base64OrBlob, expiresAt: Date.now() + 12 * 3600 * 1000 });
+        }
+      } else {
+        const { data: pubData } = state.client.storage.from(bucketName).getPublicUrl(filePath);
+        url = pubData ? pubData.publicUrl : '';
+      }
 
       state.syncStats.syncedPhotos += 1;
       return {
         success: true,
         fallback: false,
-        url: publicUrl || (typeof base64OrBlob === 'string' ? base64OrBlob : ''),
+        url: url || (typeof base64OrBlob === 'string' ? base64OrBlob : ''),
         path: filePath,
         bucket: bucketName
       };
@@ -1881,6 +2033,10 @@
     signOut,
     getSession,
     handOffSession,
+    getPhotoUrl,
+    resolvePhotosIn,
+    isStoredPhoto,
+    parsePhotoSource,
     requestSignInCode,
     verifySignInCode,
     getEmployeeId,

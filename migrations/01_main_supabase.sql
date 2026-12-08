@@ -737,6 +737,50 @@ revoke all on function public.current_user_role() from public, anon;
 grant execute on function public.current_user_role() to authenticated, service_role;
 
 -- ============================================================================
+-- PRIVATE PHOTO STORAGE (custody-photos, article-photos, dossiers)
+-- The buckets are private. Only a session that passed the employee code can upload or
+-- view photos, and the app shows them through short-lived signed links (1 hour).
+-- Run this after the app version that uses signed links is live (it is from Dec 2026).
+-- ============================================================================
+insert into storage.buckets (id, name, public) values
+    ('custody-photos', 'custody-photos', false),
+    ('article-photos', 'article-photos', false),
+    ('dossiers', 'dossiers', false)
+on conflict (id) do update set public = false;
+
+-- Remove any older rule that let anyone (not signed in) read or write these buckets.
+do $do$
+declare r record;
+begin
+    for r in
+        select policyname from pg_policies
+        where schemaname = 'storage' and tablename = 'objects'
+          and (roles && array['anon', 'public']::name[])
+          and (coalesce(qual, '') ~ '(custody-photos|article-photos|dossiers)'
+               or coalesce(with_check, '') ~ '(custody-photos|article-photos|dossiers)')
+    loop
+        execute format('drop policy if exists %I on storage.objects', r.policyname);
+    end loop;
+end
+$do$;
+
+drop policy if exists "Staff view private photos" on storage.objects;
+create policy "Staff view private photos" on storage.objects
+    for select to authenticated
+    using (bucket_id in ('custody-photos', 'article-photos', 'dossiers') and public.current_user_role() is not null);
+
+drop policy if exists "Staff upload private photos" on storage.objects;
+create policy "Staff upload private photos" on storage.objects
+    for insert to authenticated
+    with check (bucket_id in ('custody-photos', 'article-photos', 'dossiers') and public.current_user_role() is not null);
+
+drop policy if exists "Staff replace private photos" on storage.objects;
+create policy "Staff replace private photos" on storage.objects
+    for update to authenticated
+    using (bucket_id in ('custody-photos', 'article-photos', 'dossiers') and public.current_user_role() is not null)
+    with check (bucket_id in ('custody-photos', 'article-photos', 'dossiers') and public.current_user_role() is not null);
+
+-- ============================================================================
 -- FIRST EMPLOYEE (do this once, separately)
 -- Nobody can sign in until at least one employee exists, so add yourself first.
 -- Copy the two lines below into a new query, remove the "-- " at the start,

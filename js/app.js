@@ -5290,7 +5290,7 @@
             if (res && res.success && res.url) {
               targetPiece.stageC.photoUrl = res.url;
               photoObj.src = res.url;
-              if (activeDeliveryBatch.articlePhoto && !activeDeliveryBatch.articlePhoto.startsWith('http')) {
+              if (activeDeliveryBatch.articlePhoto && !window.LabSupabase.isStoredPhoto(activeDeliveryBatch.articlePhoto)) {
                 activeDeliveryBatch.articlePhoto = res.url;
               }
               if (window.LabSupabase.config && window.LabSupabase.config.autoSync) {
@@ -5307,7 +5307,7 @@
       window.LabSupabase.uploadJewelleryPhoto(photoObj.src, 'article-photos', `${activeDeliveryBatch.jobDocket}/${photoObj.name || ('article_' + Date.now() + '.jpg')}`).then(res => {
         if (res && res.success && res.url) {
           photoObj.src = res.url;
-          if (!activeDeliveryBatch.articlePhoto || !activeDeliveryBatch.articlePhoto.startsWith('http')) {
+          if (!activeDeliveryBatch.articlePhoto || !window.LabSupabase.isStoredPhoto(activeDeliveryBatch.articlePhoto)) {
             activeDeliveryBatch.articlePhoto = res.url;
           }
           if (window.LabSupabase.config && window.LabSupabase.config.autoSync) {
@@ -5360,7 +5360,7 @@
       return `
         <div class="gallery-photo-card relative rounded-xl overflow-hidden border ${isPrimary ? 'border-amber-400 shadow-sm ring-1 ring-amber-400/40' : 'border-slate-200 bg-white'} group">
           <div class="relative w-full aspect-video bg-slate-900 overflow-hidden cursor-pointer" onclick="openPhotoLightbox('active', ${idx})">
-            <img src="${p.src}" alt="${escapeHtmlStr(p.name || 'Jewellery Photo')}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"/>
+            <img src="${escapeHtmlStr(p.src)}" alt="${escapeHtmlStr(p.name || 'Jewellery Photo')}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"/>
             <div class="photo-actions-overlay absolute inset-0 bg-black/50 flex items-center justify-center gap-1.5 transition-opacity">
               <button
                 type="button"
@@ -5497,7 +5497,7 @@
       <div style="position: relative; width: 74mm; max-width: 100%; margin: 0 auto; padding: 2mm; color: #000; background: #fff; font-family: 'Courier New', Courier, monospace; box-sizing: border-box; overflow: hidden;">
         <!-- Watermark -->
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
-          <img src="${watermarkSrc}" alt="Watermark" style="width: 58mm; height: 58mm; object-fit: contain; opacity: 0.25; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="Watermark" style="width: 58mm; height: 58mm; object-fit: contain; opacity: 0.25; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
         </div>
 
         <div style="position: relative; z-index: 1;">
@@ -5541,7 +5541,7 @@
               <div style="font-size: 7.5px; font-weight: 900; text-transform: uppercase; margin-bottom: 2px;">
                 CUSTODY ARTICLE VERIFICATION PHOTO ${extraPhotoCount > 0 ? `(+ ${extraPhotoCount} MORE ATTACHED)` : ''}
               </div>
-              <img src="${photoSrc}" alt="Article Verification" class="gatepass-photo-img" style="max-height: 28mm; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
+              <img src="${escapeHtmlStr(photoSrc)}" alt="Article Verification" class="gatepass-photo-img" style="max-height: 28mm; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
             </div>
           ` : ''}
 
@@ -5757,14 +5757,16 @@
     `);
     frameDoc.close();
 
-    setTimeout(() => {
+    // Private photos need a short-lived link inside the print frame before printing.
+    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(frameDoc) : null;
+    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => {
       try {
         printFrame.contentWindow.focus();
         printFrame.contentWindow.print();
       } catch (err) {
         console.error('Print gate pass error:', err);
       }
-    }, 200);
+    }, 200));
   }
 
   function printDeliveryGatePassDirect(gpNo) {
@@ -5819,14 +5821,16 @@
     `);
     frameDoc.close();
 
-    setTimeout(() => {
+    // Private photos need a short-lived link inside the print frame before printing.
+    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(frameDoc) : null;
+    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => {
       try {
         printFrame.contentWindow.focus();
         printFrame.contentWindow.print();
       } catch (err) {
         console.error('Print gate pass error:', err);
       }
-    }, 200);
+    }, 200));
   }
 
   function renderDeliveryLedgerTable(recordsToRender) {
@@ -5859,7 +5863,7 @@
             ${hasPhoto ? `
               <div class="relative inline-block">
                 <img
-                  src="${photoThumbSrc}"
+                  src="${escapeHtmlStr(photoThumbSrc)}"
                   alt="Article"
                   onclick="openPhotoLightbox(${jsArg(rec.gatePassNo)})"
                   class="delivery-photo-thumb w-10 h-10 object-cover rounded-lg border border-slate-300 mx-auto cursor-pointer shadow-2xs hover:border-amber-500"
@@ -6017,7 +6021,7 @@
             onclick="setLightboxIndex(${idx})"
             class="w-12 h-12 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${idx === currentLightboxIndex ? 'border-amber-500 scale-105 shadow' : 'border-slate-300 opacity-60 hover:opacity-100'}"
           >
-            <img src="${p.src}" alt="Thumb" class="w-full h-full object-cover"/>
+            <img src="${escapeHtmlStr(p.src)}" alt="Thumb" class="w-full h-full object-cover"/>
           </button>
         `).join('');
       } else {
@@ -6599,7 +6603,7 @@
 
     if (verified.length > 0) {
       const last = verified[verified.length - 1];
-      if (previewBox) previewBox.innerHTML = `<img src="${last.photoUrl}" alt="Piece" class="w-full h-full object-cover"/>`;
+      if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(last.photoUrl)}" alt="Piece" class="w-full h-full object-cover"/>`;
       if (info) info.textContent = `Piece #${last.pieceIndex} • ${last.tagCode}`;
       if (time) time.textContent = last.timestamp || '--:--:--';
     } else {
@@ -6714,7 +6718,7 @@
           >
             ${
               isVerified && v.photoUrl
-                ? `<img src="${v.photoUrl}" alt="Piece #${i}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"/>`
+                ? `<img src="${escapeHtmlStr(v.photoUrl)}" alt="Piece #${i}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"/>`
                 : '<span class="material-symbols-outlined text-[20px] text-slate-400">verified_user</span>'
             }
           </div>
@@ -7375,7 +7379,7 @@
     const previewBox = document.getElementById('deliv-assay-thumb-preview-box');
     const info = document.getElementById('deliv-assay-thumb-info');
     const time = document.getElementById('deliv-assay-thumb-time');
-    if (previewBox) previewBox.innerHTML = `<img src="${photoUrl}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
+    if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
     if (info) info.textContent = `Piece #${pieceIndex} • ${tagCode}`;
     if (time) time.textContent = timeStr;
 
@@ -7491,7 +7495,7 @@
       const previewBox = document.getElementById('deliv-assay-thumb-preview-box');
       const info = document.getElementById('deliv-assay-thumb-info');
       const time = document.getElementById('deliv-assay-thumb-time');
-      if (previewBox) previewBox.innerHTML = `<img src="${photoUrl}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
+      if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
       if (info) info.textContent = `Piece #${pieceIndex} • ${tagCode}`;
       if (time) time.textContent = timeStr;
 
@@ -7747,7 +7751,7 @@
             ${verified.map(p => `
               <div class="p-2 rounded-lg border border-slate-200 bg-slate-50 flex flex-col gap-1 text-[10px]">
                 <div class="w-full aspect-square rounded overflow-hidden bg-slate-200 border border-slate-300">
-                  <img src="${p.photoUrl}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover"/>
+                  <img src="${escapeHtmlStr(p.photoUrl)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover"/>
                 </div>
                 <div class="flex items-center justify-between font-mono font-bold text-slate-900">
                   <span>#${p.pieceIndex}</span>
@@ -8637,7 +8641,7 @@
       <div style="position: relative; width: 74mm; max-width: 100%; margin: 0 auto; padding: 2mm; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; box-sizing: border-box; overflow: hidden;">
         <!-- BLACK & WHITE WATERMARK LOGO (OPACITY 30%) -->
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
-          <img src="${watermarkSrc}" alt="SSR Watermark" style="width: 58mm; height: 58mm; object-fit: contain; opacity: 0.30; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: 58mm; height: 58mm; object-fit: contain; opacity: 0.30; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
         </div>
 
         <div style="position: relative; z-index: 1;">
@@ -14017,7 +14021,7 @@
           </button>
         </div>
         <div class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center">
-          <img src="${p.photoUrl}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
+          <img src="${escapeHtmlStr(p.photoUrl)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
         </div>
         <div class="text-[9px] font-mono truncate text-emerald-800 font-bold">
           ${escapeHtmlStr(p.timestamp || '')}
@@ -14331,7 +14335,7 @@
     const thumbInfo = document.getElementById('assay-recv-thumb-info');
     const thumbEmb = document.getElementById('assay-recv-thumb-embedding');
 
-    if (thumbBox) thumbBox.innerHTML = `<img src="${photoUrl}" alt="Piece #${pieceIdx}" class="w-full h-full object-cover"/>`;
+    if (thumbBox) thumbBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIdx}" class="w-full h-full object-cover"/>`;
     if (thumbTime) thumbTime.textContent = `${timeStr} Today`;
     if (thumbInfo) thumbInfo.textContent = `Piece #${pieceIdx} of ${totalPieces}`;
     if (thumbEmb) thumbEmb.textContent = `${embedding.hash} (16-Ring Invariant)`;
@@ -14511,7 +14515,7 @@
         <div class="p-1.5 rounded-xl border border-emerald-300 bg-emerald-50/50 flex flex-col gap-1">
           <div class="text-[10px] font-mono font-bold text-slate-800">#${p.pieceIndex}</div>
           <div class="w-full aspect-square rounded-lg overflow-hidden bg-slate-900">
-            <img src="${p.photoUrl}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
+            <img src="${escapeHtmlStr(p.photoUrl)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
           </div>
         </div>
       `).join('');
@@ -15689,7 +15693,7 @@
           >
             ${
               photo
-                ? `<img src="${photo}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"/>`
+                ? `<img src="${escapeHtmlStr(photo)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"/>`
                 : `<span class="material-symbols-outlined text-[20px] text-slate-600">compare</span>`
             }
           </div>
@@ -16400,7 +16404,7 @@
             <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 font-bold">User A</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
-            <img src="${pA}" alt="Stage A Photo" class="w-full h-full object-cover"/>
+            <img src="${escapeHtmlStr(pA)}" alt="Stage A Photo" class="w-full h-full object-cover"/>
           </div>
           <div class="flex flex-col gap-1 text-[10.5px] font-mono text-slate-300">
             <span class="font-bold text-white">${isCapA ? 'Baseline Registered' : 'Intake Pending'}</span>
@@ -16417,7 +16421,7 @@
             <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 font-bold">User B</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
-            <img src="${pB}" alt="Stage B Photo" class="w-full h-full object-cover"/>
+            <img src="${escapeHtmlStr(pB)}" alt="Stage B Photo" class="w-full h-full object-cover"/>
           </div>
           <div class="flex flex-col gap-1 text-[10.5px] font-mono text-slate-300">
             <span class="font-bold ${isCapB ? (isOverB ? 'text-purple-400' : 'text-emerald-400') : 'text-slate-400'}">${isCapB ? (isOverB ? `Overridden: ${scoreB}% Verified` : `AI Match: ${scoreB}% Confirmed`) : 'Matching Pending'}</span>
@@ -16434,7 +16438,7 @@
             <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-bold">User C</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
-            <img src="${pC}" alt="Stage C Photo" class="w-full h-full object-cover"/>
+            <img src="${escapeHtmlStr(pC)}" alt="Stage C Photo" class="w-full h-full object-cover"/>
           </div>
           <div class="flex flex-col gap-1 text-[10.5px] font-mono text-slate-300">
             <span class="font-bold ${isCapC ? 'text-emerald-400' : 'text-slate-400'}">${isCapC ? `AI Match: ${scoreC}% Confirmed` : 'Dispatch Pending'}</span>
@@ -16451,7 +16455,7 @@
             <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold">User D</span>
           </div>
           <div class="w-full aspect-square rounded-lg bg-slate-950 overflow-hidden border border-slate-800 flex items-center justify-center">
-            <img src="${pD}" alt="Stage D Photo" class="w-full h-full object-cover"/>
+            <img src="${escapeHtmlStr(pD)}" alt="Stage D Photo" class="w-full h-full object-cover"/>
           </div>
           <div class="flex flex-col gap-1 text-[10.5px] font-mono text-slate-300">
             <span class="font-bold ${isCapD ? 'text-emerald-400' : 'text-slate-400'}">${isCapD ? `AI Match: ${scoreD}% Confirmed` : 'Handover Pending'}</span>
@@ -17638,7 +17642,7 @@
     const testDataUrl = dummyCanvas.toDataURL('image/jpeg', 0.9);
     const res = await window.LabSupabase.uploadJewelleryPhoto(testDataUrl, 'custody-photos', `test_ping_${Date.now()}.jpg`);
     if (res.success && !res.fallback) {
-      showToast(`Storage CDN upload successful! Bucket: ${res.bucket}`, 'success');
+      showToast(`Storage upload successful. Bucket: ${res.bucket} (private)`, 'success');
     } else if (res.fallback) {
       showToast('Storage offline: Local photo fallback verified successfully.', 'info');
     } else {

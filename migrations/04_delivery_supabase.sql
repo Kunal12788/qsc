@@ -1,4 +1,3 @@
--- ============================================================================
 -- MIGRATION 04: SUPABASE 03 — DELIVERY
 -- SECURITY: server-only. Only the app's server (secret service key) uses this project, so
 -- signed-in browser accounts get no access to its tables or files. The "drop policy" lines
