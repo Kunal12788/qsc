@@ -2,6 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
+  <script>
+    /* Sign-in gate. Runs before anything is drawn. The signed-in session lives only in
+       page memory and arrives once, from the sign-in page, as a short-lived hand-off that
+       already holds the employee-code pass. A page opened any other way (typed address,
+       Back/Forward, refresh, a bookmark) has none, so it goes straight to the sign-in page
+       without showing the app. Local development (localhost) is left open. */
+    (function () {
+      var host = location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return;
+      function toSignIn() {
+        document.documentElement.style.display = 'none';
+        location.replace('/login');
+      }
+      var ok = false;
+      try {
+        var h = JSON.parse(sessionStorage.getItem('ssr_auth_handoff') || 'null');
+        ok = !!(h && h.items && h.items.ssr_staff_session && typeof h.t === 'number' &&
+                Date.now() - h.t >= 0 && Date.now() - h.t < 30000);
+      } catch (e) { ok = false; }
+      if (!ok) { toSignIn(); return; }
+      // A page brought back by Back/Forward from the browser's memory is never trusted:
+      // load it fresh, which runs this check again.
+      window.addEventListener('pageshow', function (e) { if (e.persisted) { document.documentElement.style.display = 'none'; location.reload(); } });
+    })();
+  </script>
   <script src="js/guard.js?v=1.0"></script>
   <script src="js/net-status.js?v=1.1" defer></script>
   <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
@@ -6322,9 +6347,9 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.7"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=4.7"></script>
+  <script src="js/app.js?v=4.8"></script>
   <script src="js/workflow.js?v=3.2"></script>
-  <script src="js/session-watch.js?v=1.1"></script>
+  <script src="js/session-watch.js?v=1.2"></script>
   <script src="js/employees.js?v=1.2"></script>
 </body>
 </html>

@@ -12490,7 +12490,7 @@
         // Shared role accounts: the app also needs the employee pass from the emailed code.
         const hasEmployeePass = Boolean(window.LabSupabase.getStaffSession && window.LabSupabase.getStaffSession());
         if (mainConfigured && (!hasSession || !hasEmployeePass)) {
-          window.location.href = 'login.html';
+          window.location.replace('login.html');
           return;
         }
 
@@ -16629,7 +16629,7 @@
       }
     } catch (_) {}
     showToast('Logged out of laboratory session.', 'info');
-    window.location.href = 'signin.html';
+    window.location.replace('signin.html');
   }
 
   // --- WELCOMING SPLASH SCREEN (Removed per user request) ---

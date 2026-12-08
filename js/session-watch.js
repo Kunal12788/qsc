@@ -79,7 +79,7 @@
     if (typeof window.signOut === 'function') {
       window.signOut();
     } else {
-      window.location.href = 'signin.html';
+      window.location.replace('signin.html');
     }
   }
 

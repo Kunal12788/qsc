@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "4.7",
-    "hash": "b69cff247a1b92ed"
+    "v": "4.8",
+    "hash": "76b1c0e5d6577865"
   },
   "js/dashboard.js": {
     "v": "4.1",
@@ -56,8 +56,8 @@
     "hash": "4c39fc77f762e69a"
   },
   "js/session-watch.js": {
-    "v": "1.1",
-    "hash": "1936ba6b543b7cb7"
+    "v": "1.2",
+    "hash": "7093f4602dde338c"
   },
   "js/shell.js": {
     "v": "3.7",

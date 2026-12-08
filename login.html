@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="js/guard.js?v=1.0"></script>
+<script>window.addEventListener('pageshow',function(e){ if(e.persisted) location.reload(); });</script>
 <script src="js/net-status.js?v=1.1" defer></script>
 <script>try { if (localStorage.getItem('ssr_accent') === 'green') document.documentElement.setAttribute('data-accent', 'green'); } catch (_) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
