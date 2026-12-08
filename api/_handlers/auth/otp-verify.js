@@ -18,8 +18,10 @@ module.exports = async (req, res) => {
     return res.status(503).json({ error: 'Sign-in codes are not set up on the server yet.', code: 'OTP_NOT_CONFIGURED' });
   }
 
+  const t0 = Date.now();
   const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 30, allowWithoutStaffSession: true });
   if (!auth.ok) return;
+  const tAuth = Date.now() - t0;
 
   const body = req.body || {};
   const employeeId = normalizeEmployeeId(body.employeeId);
@@ -110,6 +112,11 @@ module.exports = async (req, res) => {
     employeeName: employee.full_name,
     role: auth.role
   });
+  // Browser-side timings sent with the code (all numbers, in ms).
+  const c = body.clientTimings && typeof body.clientTimings === 'object' ? body.clientTimings : {};
+  const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : '?');
+  console.log(`[sign-in timing] check-code: answered in ${Date.now() - t0} ms (checks ${tAuth} ms); browser: password check ${n(c.password)} ms, send-code request ${n(c.sendCode)} ms, code box shown ${n(c.codeBox)} ms after clicking Send code, code typed ${n(c.waitForCode)} ms after that`);
+  res.setHeader('Server-Timing', `auth;dur=${tAuth}, total;dur=${Date.now() - t0}`);
   return res.status(200).json({
     ok: true,
     staffSession: pass.token,

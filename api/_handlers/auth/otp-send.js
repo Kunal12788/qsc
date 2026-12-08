@@ -20,8 +20,9 @@ module.exports = async (req, res) => {
   setCorsHeaders(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     // The sign-in page calls this while the user is typing, so the function is already
-    // loaded and the mail connection open when they press "Send code".
-    if (isMailConfigured()) runInBackground(warmUp());
+    // loaded when they press "Send code". (No mail connection is opened here: it could go
+    // stale while the server is paused between requests.)
+    if (isMailConfigured()) warmUp();
     return res.status(200).end();
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -33,11 +34,14 @@ module.exports = async (req, res) => {
     });
   }
 
+  const t0 = Date.now();
+  const steps = {};
   // Start connecting to Gmail now, while the checks below talk to the database.
   runInBackground(preconnect());
 
   const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 20, allowWithoutStaffSession: true });
   if (!auth.ok) return;
+  steps.auth = Date.now() - t0;
 
   const employeeId = normalizeEmployeeId((req.body || {}).employeeId);
   if (!isValidEmployeeId(employeeId)) {
@@ -63,6 +67,7 @@ module.exports = async (req, res) => {
       .order('created_at', { ascending: false })
       .limit(1)
   ]);
+  steps.lookups = Date.now() - t0 - steps.auth;
   if (empRes.error) {
     console.error('otp-send lookup failed:', empRes.error.message);
     return res.status(500).json({ error: 'Could not check the employee ID. Try again.', code: 'LOOKUP_FAILED' });
@@ -96,6 +101,7 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: 'Could not create a code. Try again.', code: 'CODE_CREATE_FAILED' });
   }
 
+  steps.answer = Date.now() - t0;
   runInBackground(
     sendLoginCode({
       to: employee.personal_email,
@@ -104,6 +110,9 @@ module.exports = async (req, res) => {
       code,
       role: auth.role,
       minutes: Math.round(CODE_TTL_MS / 60000)
+    }).then((sent) => {
+      // One line per code sent; no codes or email addresses are logged.
+      console.log(`[sign-in timing] send-code: answered in ${steps.answer} ms (checks ${steps.auth} ms, lookups ${steps.lookups} ms); email handed to Gmail after ${Date.now() - t0} ms via ${sent && sent.how} (${sent && sent.ms} ms)`);
     }).catch(async (mailErr) => {
       console.error('otp-send mail failed:', mailErr && mailErr.message);
       // Void the code and leave a mark so the code check can say what happened.
@@ -113,6 +122,7 @@ module.exports = async (req, res) => {
     })
   );
 
+  res.setHeader('Server-Timing', `auth;dur=${steps.auth}, lookups;dur=${steps.lookups}, total;dur=${steps.answer}`);
   return res.status(200).json({
     sent: true,
     sentTo: maskEmail(employee.personal_email),

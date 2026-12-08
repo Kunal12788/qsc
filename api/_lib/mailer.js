@@ -10,7 +10,13 @@
 // hand over the message. If that early connection isn't ready or has gone stale, the code
 // is sent over a fresh connection instead.
 
-const WARM_MAX_AGE_MS = 4 * 60 * 1000; // Gmail drops idle connections after a few minutes
+// The early connection is opened at the start of "Send code" and used within that same
+// request. It is never kept between requests: Vercel pauses the server between requests,
+// and a connection left open over a pause can go silently dead.
+const WARM_MAX_AGE_MS = 30 * 1000;
+// Never wait long on the early connection: if it hasn't sent within this time, give up on it
+// and send over a fresh connection.
+const WARM_SEND_TIMEOUT_MS = 4000;
 
 let transport = null;
 let testTransport = null;
@@ -35,9 +41,9 @@ function smtpOptions() {
     port: testHost ? Number(process.env.SMTP_TEST_PORT || 2525) : 465,
     secure: !testHost,
     ignoreTLS: Boolean(testHost),
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 60000
+    connectionTimeout: 6000,
+    greetingTimeout: 6000,
+    socketTimeout: 15000
   };
 }
 
@@ -85,16 +91,29 @@ function compose(message) {
   });
 }
 
+function withTimeout(promise, ms, onTimeout) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => { try { onTimeout(); } catch (e) {} reject(new Error('early connection timed out')); }, ms);
+    })
+  ]).finally(() => clearTimeout(timer));
+}
+
 async function sendOverWarmConnection(message, envelope) {
   const w = warm;
   warm = null; // one message per early connection
-  const conn = await w.ready;
-  const raw = await compose(message);
-  const info = await new Promise((resolve, reject) => {
-    conn.send(envelope, raw, (err, res) => (err ? reject(err) : resolve(res)));
-  });
-  try { conn.quit(); } catch (e) {}
-  return info;
+  const attempt = (async () => {
+    const conn = await w.ready;
+    const raw = await compose(message);
+    const info = await new Promise((resolve, reject) => {
+      conn.send(envelope, raw, (err, res) => (err ? reject(err) : resolve(res)));
+    });
+    try { conn.quit(); } catch (e) {}
+    return info;
+  })();
+  return withTimeout(attempt, WARM_SEND_TIMEOUT_MS, () => w.conn.close());
 }
 
 function escapeHtml(s) {
@@ -122,30 +141,33 @@ async function sendLoginCode({ to, employeeName, employeeId, code, role, minutes
     `</div>`;
   const message = { from, to, subject: `${code} is your SSR Bullion sign-in code`, text, html };
 
-  if (testTransport) return testTransport.sendMail(message);
+  const started = Date.now();
+  const done = (how, info) => Object.assign({ how, ms: Date.now() - started }, info || {});
+  if (testTransport) return done('test', await testTransport.sendMail(message));
 
   if (warm && Date.now() - warm.createdAt < WARM_MAX_AGE_MS) {
     try {
-      return await sendOverWarmConnection(message, { from: fromAddress, to: [to] });
+      return done('early-connection', await sendOverWarmConnection(message, { from: fromAddress, to: [to] }));
     } catch (err) {
       console.warn('early mail connection failed, sending over a new one:', err && err.message);
     }
   }
   try {
-    return await getTransport().sendMail(message);
+    return done('new-connection', await getTransport().sendMail(message));
   } catch (err) {
     // Try once more over a brand-new connection.
     try { if (transport) transport.close(); } catch (e) {}
     transport = null;
-    return getTransport().sendMail(message);
+    return done('retry', await getTransport().sendMail(message));
   }
 }
 
-// Loads the mail library and opens the early connection (no email is sent).
-async function warmUp() {
+// Loads the mail libraries ahead of time. Opens no connection and sends nothing.
+function warmUp() {
   if (!isMailConfigured()) return;
   getTransport();
-  await preconnect();
+  require('nodemailer/lib/smtp-connection');
+  require('nodemailer/lib/mail-composer');
 }
 
 module.exports = {

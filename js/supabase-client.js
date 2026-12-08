@@ -622,7 +622,12 @@
     return Boolean(state.client && state.client.auth && typeof state.client.auth.signInWithPassword === 'function');
   }
 
+  // How long each sign-in step took in this browser (sent with the code, for the server log).
+  let signInTimings = {};
+
   async function requestSignInCode(email, password, employeeId) {
+    const tStart = Date.now();
+    signInTimings = {};
     const mail = String(email || '').trim();
     if (!mail || !password) throw new Error('Enter the role email and password.');
     if (!isValidEmployeeId(employeeId)) {
@@ -641,11 +646,16 @@
       if (pwErr) throw pwErr;
       if (data && data.user) applyUserSession(data.user, data.session);
     }
+    signInTimings.password = Date.now() - tStart;
+    const tSend = Date.now();
     // 2. Our server emails the code to the employee's personal email.
     const res = await apiRequest('POST', '/api/auth/otp-send', { employeeId: normalizeEmployeeId(employeeId) });
     if (!res.success) {
       throw new Error(res.error || 'Could not send the code. Try again.');
     }
+    signInTimings.sendCode = Date.now() - tSend;
+    signInTimings.codeBox = Date.now() - tStart;
+    signInTimings.codeBoxAt = Date.now();
     return { sent: true, mode: 'cloud', sentTo: res.sentTo || '', expiresInSeconds: res.expiresInSeconds || 600 };
   }
 
@@ -655,7 +665,13 @@
     if (!isValidEmployeeId(employeeId)) throw new Error('Enter your employee ID.');
     if (!hasCloudAuth() || !state.accessToken) throw new Error('Start again: enter the role email and password.');
 
-    const res = await apiRequest('POST', '/api/auth/otp-verify', { employeeId: normalizeEmployeeId(employeeId), code: token });
+    const clientTimings = {
+      password: signInTimings.password,
+      sendCode: signInTimings.sendCode,
+      codeBox: signInTimings.codeBox,
+      waitForCode: signInTimings.codeBoxAt ? Date.now() - signInTimings.codeBoxAt : undefined
+    };
+    const res = await apiRequest('POST', '/api/auth/otp-verify', { employeeId: normalizeEmployeeId(employeeId), code: token, clientTimings });
     if (!res.success || !res.staffSession) {
       throw new Error(res.error || 'That code did not work.');
     }
