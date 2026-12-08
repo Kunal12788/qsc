@@ -609,9 +609,11 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   // 2. Upload Jewellery Photo to custody-photos bucket
   const uploadRes = await LabSupabase.uploadJewelleryPhoto(dummyBase64, 'custody-photos', 'JOB-2026-SUPA1/piece_1_stage_a.jpg');
   assert.strictEqual(uploadRes.success, true, 'FAIL: Storage upload failed');
-  assert.strictEqual(uploadRes.url.includes('https://mock-supabase.co/storage/v1/object/public/custody-photos'), true, 'FAIL: CDN URL missing');
+  // Photos are private: the record keeps a reference, never a public link
+  assert.strictEqual(uploadRes.url, 'sbstorage://custody-photos/JOB-2026-SUPA1/piece_1_stage_a.jpg', 'FAIL: upload must return a private photo reference');
+  assert.strictEqual(uploadRes.url.includes('/object/public/'), false, 'FAIL: photos must never get a public link');
   assert.strictEqual(uploadRes.fallback, false, 'FAIL: Should not be in fallback mode when connected');
-  console.log('  ✓ Storage CDN upload succeeded. Public URL: ' + uploadRes.url);
+  console.log('  ✓ Photo uploaded to a private bucket; the record keeps a private reference.');
 
   // 3. Upload to article-photos and dossiers buckets
   const articleUpload = await LabSupabase.uploadJewelleryPhoto(dummyBase64, 'article-photos', 'JOB-2026-SUPA1/sample_article.jpg');
