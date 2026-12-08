@@ -309,6 +309,13 @@
   .submit:hover { background: var(--gold-btn-hover); }
   .submit:active { transform: scale(.985); }
   .submit:disabled { cursor: progress; opacity: .88; }
+  /* Off until the three details are entered */
+  .submit.inactive:disabled { cursor: not-allowed; opacity: .45; box-shadow: none; }
+  .field.step-later:not([hidden]) { animation: otpIn .3s ease-out; }
+  .enter-hint { display: block; margin-top: .375rem; font-size: .75rem; color: var(--steel); }
+  .field:not(.current) .enter-hint, .field.bad .enter-hint { display: none; }
+  /* The caret shows clearly in the empty code box */
+  .control input#otp:focus::placeholder { color: transparent; }
   .spinner { display: none; width: 1.125rem; height: 1.125rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
   .submit.loading .spinner { display: block; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -602,30 +609,33 @@
             <span class="acct-text"><b id="acct-emp"></b><span id="acct-email"></span></span>
             <button type="button" class="link" id="acct-change">Change</button>
           </div>
-          <div class="field" id="g-user" data-reveal>
+          <div class="field current" id="g-user" data-reveal>
             <label for="user">Role email</label>
             <div class="control">
               <input id="user" name="ssr-staff-id" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore inputmode="email" autocapitalize="none" spellcheck="false" placeholder="receive@ssrbullion.in" required aria-describedby="e-user">
             </div>
             <div class="err" id="e-user">Required</div>
+            <span class="enter-hint" aria-hidden="true">Press Enter to continue</span>
           </div>
 
-          <div class="field" id="g-pass" data-reveal>
+          <div class="field step-later" id="g-pass" hidden>
             <label for="pass">Role password</label>
             <div class="control">
               <input id="pass" name="ssr-staff-pass" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Password for this role" required aria-describedby="e-pass">
               <button type="button" class="toggle" id="tg" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
             <div class="err" id="e-pass">Required</div>
+            <span class="enter-hint" aria-hidden="true">Press Enter to continue</span>
           </div>
 
-          <div class="field" id="g-emp" data-reveal>
+          <div class="field step-later" id="g-emp" hidden>
             <label for="emp">Employee ID <span class="hint">Your own ID</span></label>
             <div class="control">
               <input id="emp" name="ssr-employee-id" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Your employee ID" required aria-describedby="e-emp">
               <button type="button" class="toggle" id="tg-emp" aria-label="Show employee ID" aria-pressed="false">Show</button>
             </div>
             <div class="err" id="e-emp">Required</div>
+            <span class="enter-hint" aria-hidden="true">Press Enter to turn on Send code</span>
           </div>
 
           <div class="field otp" id="g-otp" hidden>
@@ -642,7 +652,7 @@
           </div>
 
 
-          <button class="submit" id="sb" type="submit" data-reveal><span class="spinner" aria-hidden="true"></span><span id="sbt">Send code</span></button>
+          <button class="submit inactive" id="sb" type="submit" data-reveal disabled aria-disabled="true"><span class="spinner" aria-hidden="true"></span><span id="sbt">Send code</span></button>
         </form>
       </div>
 
@@ -747,7 +757,10 @@
     otpTo.textContent='';
     otpSent.textContent=sentTo?'Sent to '+sentTo:'';
     gOtp.hidden=false; otp.value='';
-    busy(false,'Sign in'); startCooldown(); otp.focus();
+    busy(false,'Sign in'); startCooldown();
+    otp.focus();
+    requestAnimationFrame(function(){ otp.focus(); });
+    setTimeout(function(){ if(step==='code' && document.activeElement!==otp) otp.focus(); }, 150);
   }
   function toDetailsStep(){
     step='details'; clearInterval(cooldown);
@@ -756,7 +769,8 @@
     fForm.classList.remove('step-code');
     siTitle.textContent=DETAILS_TITLE; siSub.textContent=DETAILS_SUB;
     gOtp.hidden=true; otp.value=''; mark(otp,'g-otp',false);
-    busy(false,'Send code'); al.className='alert'; emp.focus();
+    busy(false,'Send code'); al.className='alert';
+    gPass.hidden=false; gEmp.hidden=false; detailsReady=true; setCurrent(null); updateSendCode(); emp.focus();
   }
 
   function signedIn(res){
@@ -780,6 +794,7 @@
   }
 
   async function sendCode(){
+    if(!detailsReady) return;
     var u=user.value.trim(), p=pass.value, id=empValue();
     mark(user,'g-user',!u); mark(pass,'g-pass',!p); mark(emp,'g-emp',!EMP_RE.test(id));
     if(!u||!p||!EMP_RE.test(id)){
@@ -799,7 +814,7 @@
       }
       toCodeStep(r.sentTo);
     } catch(err) {
-      busy(false,'Send code');
+      busy(false,'Send code'); updateSendCode();
       if(bench()) bench().error();
       say('error', err.message || 'Email or password is incorrect. Check both and try again.');
     }
@@ -845,9 +860,34 @@
     if(otp.value!==d) otp.value=d;
     mark(otp,'g-otp',false);
   });
+  // Step by step: Role email -> Enter -> Role password -> Enter -> Employee ID -> Enter -> Send code on.
+  var gPass=document.getElementById('g-pass'), gEmp=document.getElementById('g-emp'), gUser=document.getElementById('g-user');
+  var detailsReady=false;
+  function setCurrent(g){ [gUser,gPass,gEmp].forEach(function(x){ x.classList.toggle('current', x===g); }); }
+  function updateSendCode(){
+    if(step!=='details' || sb.classList.contains('loading')) return;
+    var ok = !!(detailsReady && user.value.trim() && pass.value && EMP_RE.test(empValue()));
+    sb.disabled=!ok; sb.classList.toggle('inactive',!ok); sb.setAttribute('aria-disabled', ok?'false':'true');
+  }
+  function reveal(g, input){ g.hidden=false; setCurrent(g); input.focus(); }
+  function enterOn(input, g, valid, next){
+    input.addEventListener('keydown',function(e){
+      if(e.key!=='Enter' || step!=='details') return;
+      e.preventDefault();
+      if(!valid()){ mark(input,g.id,true); if(bench()) bench().error(); return; }
+      mark(input,g.id,false);
+      next();
+    });
+  }
+  enterOn(user, gUser, function(){ return !!user.value.trim(); }, function(){ reveal(gPass, pass); });
+  enterOn(pass, gPass, function(){ return !!pass.value; }, function(){ reveal(gEmp, emp); });
+  enterOn(emp, gEmp, function(){ return EMP_RE.test(empValue()); }, function(){
+    detailsReady=true; setCurrent(null); updateSendCode(); sb.focus();
+  });
   [user,pass,emp].forEach(function(i){
     var g = i===user?'g-user':(i===pass?'g-pass':'g-emp');
-    i.addEventListener('input',function(){ mark(i,g,false); });
+    i.addEventListener('input',function(){ mark(i,g,false); updateSendCode(); });
+    i.addEventListener('focus',function(){ if(step==='details' && !detailsReady) setCurrent(document.getElementById(g)); });
   });
 
 
