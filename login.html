@@ -384,8 +384,13 @@
     .hallmark { display: none; }
     .step-card[data-step="2"] .hallmark { display: flex; }
   }
-  @media (min-width: 1920px) { html { font-size: 18px; } }
-  @media (min-width: 2560px) { html { font-size: 22px; } }
+  /* Fit the whole sign-in card on the screen, the same on every computer. Large screens get the
+     usual size; when the window is short (laptops, 125%/150% display scaling, browser zoom, a
+     bigger default font) everything shrinks evenly instead of being cut off at the bottom.
+     54rem = the tallest the card gets (all three fields open) plus the space around it. */
+  @media (min-width: 1024px) { html { font-size: max(11px, min(100%, 100vh / 54)); } }
+  @media (min-width: 1920px) { html { font-size: max(11px, min(18px, 100vh / 54)); } }
+  @media (min-width: 2560px) { html { font-size: max(11px, min(22px, 100vh / 54)); } }
   @media (prefers-reduced-motion: reduce) {
     .xrf-beam, .laser-beam, .spark, .eyes, .rays, .led.busy { animation: none !important; }
     .spinner { animation-duration: 1.6s; }
