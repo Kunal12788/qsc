@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=4.2"/>
+  <link rel="stylesheet" href="css/app.css?v=4.3"/>
   <link rel="stylesheet" href="css/styles.css?v=4.0"/>
   <link rel="stylesheet" href="css/shell.css?v=4.6"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
@@ -1567,36 +1567,62 @@
                   </div>
                 </div>
 
-                <!-- Receive No (automatic, ASSAY-01, ASSAY-02 …) & Employee ID (from sign-in) -->
+                <!-- Receive No: given by the website (ASSAY-01, ASSAY-02 …), never typed -->
+                <div class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-primary/5 border border-dashed border-primary/25" role="group" aria-labelledby="assay-recv-receive-no-label">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="material-symbols-outlined text-[16px] text-slate-500" aria-hidden="true">lock</span>
+                    <span id="assay-recv-receive-no-label" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Receive No</span>
+                  </div>
+                  <div class="flex items-baseline gap-2 min-w-0">
+                    <output id="assay-recv-form-receive-no" class="font-mono font-bold text-sm text-primary" aria-live="polite">ASSAY-01</output>
+                    <span class="text-[10px] text-slate-500 whitespace-nowrap">Given automatically</span>
+                  </div>
+                </div>
+
+                <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div class="flex flex-col gap-1">
-                    <label for="assay-recv-form-receive-no" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Receive No</label>
-                    <input
-                      type="text"
-                      id="assay-recv-form-receive-no"
-                      readonly
-                      tabindex="-1"
-                      value="ASSAY-01"
-                      aria-describedby="assay-recv-receive-no-hint"
-                      class="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl bg-primary/5 border border-primary/20 text-primary cursor-default focus:outline-none"
-                    />
-                    <span id="assay-recv-receive-no-hint" class="text-[10px] text-slate-500">Given automatically when you save</span>
+                    <label for="assay-recv-form-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                    <div class="relative">
+                      <input
+                        type="password"
+                        id="assay-recv-form-employee-id"
+                        maxlength="32"
+                        autocomplete="off"
+                        data-lpignore="true"
+                        data-1p-ignore
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        placeholder="Type your employee ID"
+                        aria-describedby="assay-recv-employee-hint"
+                        class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                      <button
+                        type="button"
+                        id="btn-assay-recv-employee-show"
+                        onclick="toggleAssayRecvEmployeeIdVisibility()"
+                        aria-pressed="false"
+                        aria-label="Show employee ID"
+                        class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                      >Show</button>
+                    </div>
+                    <span id="assay-recv-employee-hint" class="text-[10px] text-slate-500">Press Enter to find your name</span>
                   </div>
                   <div class="flex flex-col gap-1">
-                    <label for="assay-recv-form-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
-                    <input
-                      type="text"
-                      id="assay-recv-form-employee-id"
-                      maxlength="32"
-                      autocomplete="off"
-                      autocapitalize="characters"
-                      spellcheck="false"
-                      placeholder="Your employee ID"
-                      aria-describedby="assay-recv-employee-hint"
-                      oninput="this.value = this.value.toUpperCase().replace(/\s+/g, '')"
-                      class="w-full px-3 py-2 text-xs font-mono font-bold uppercase rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary read-only:bg-primary/5 read-only:border-primary/20 read-only:cursor-default"
-                    />
-                    <span id="assay-recv-employee-hint" class="text-[10px] text-slate-500">The ID you typed when you signed in</span>
+                    <label for="assay-recv-form-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                    <div class="relative">
+                      <span id="assay-recv-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                      <input
+                        type="text"
+                        id="assay-recv-form-employee-name"
+                        readonly
+                        tabindex="-1"
+                        placeholder="Filled in from the employee ID"
+                        aria-describedby="assay-recv-employee-name-hint"
+                        class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"
+                      />
+                    </div>
+                    <span id="assay-recv-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
                   </div>
                 </div>
 
@@ -1825,6 +1851,10 @@
                     <option value="">-- Select Camera --</option>
                   </select>
                 </div>
+                <p id="assay-recv-capture-gate" class="hidden -mt-2 flex items-start gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900" role="status">
+                  <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0" aria-hidden="true">info</span>
+                  <span id="assay-recv-capture-gate-text">Fill in all the details first. Then you can take photos.</span>
+                </p>
 
                 <!-- Compact Horizontal Latest Captured Photo Strip -->
                 <div class="flex items-center gap-3 p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container">
@@ -1997,8 +2027,8 @@
                   <span class="font-mono font-bold text-xs text-primary mt-0.5 block" id="assay-recv-confirm-receive-no">—</span>
                 </div>
                 <div class="p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                  <span class="text-[10px] font-bold uppercase text-slate-500 block">EMPLOYEE ID</span>
-                  <span class="font-mono font-bold text-xs text-slate-900 mt-0.5 block truncate" id="assay-recv-confirm-employee">—</span>
+                  <span class="text-[10px] font-bold uppercase text-slate-500 block">EMPLOYEE</span>
+                  <span class="font-bold text-xs text-slate-900 mt-0.5 block truncate" id="assay-recv-confirm-employee">—</span>
                 </div>
                 <div class="p-3 rounded-xl bg-surface-container-low border border-surface-container">
                   <span class="text-[10px] font-bold uppercase text-slate-500 block">DATE</span>
@@ -6451,7 +6481,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=3.9"></script>
+  <script src="js/supabase-client.js?v=4.0"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6464,7 +6494,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=5.1"></script>
+  <script src="js/app.js?v=5.2"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

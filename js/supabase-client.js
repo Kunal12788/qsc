@@ -705,6 +705,18 @@
     state.accessToken = null;
   }
 
+  // Intake form: the name that belongs to an employee ID (only active employees).
+  // -> { found: true, employee: { id, name } } | { found: false, reason: 'not_found' | 'error' | 'local', error }
+  async function lookupEmployee(employeeId) {
+    const id = normalizeEmployeeId(employeeId);
+    if (!isValidEmployeeId(id)) return { found: false, reason: 'not_found' };
+    if (!hasCloudAuth() || !state.accessToken) return { found: false, reason: 'local' };
+    const res = await apiRequest('POST', '/api/stages/assay-receive', { action: 'LOOKUP_EMPLOYEE', employeeId: id });
+    if (res && res.success && res.employee) return { found: true, employee: res.employee };
+    if (res && res.status === 404) return { found: false, reason: 'not_found' };
+    return { found: false, reason: 'error', error: (res && res.error) || 'Could not check the employee ID.' };
+  }
+
   // Super admin: employees who may sign in, and where their codes go.
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
@@ -2062,6 +2074,7 @@
     getStaffSession,
     setEmployeeId,
     cancelSignIn,
+    lookupEmployee,
     listEmployees,
     addEmployee,
     updateEmployee,

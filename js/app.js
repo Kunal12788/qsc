@@ -13677,8 +13677,10 @@
 
     bindAssayRecvEnterNavigation();
     bindAssayRecvDetailKeys();
+    bindAssayRecvEmployeeInput();
+    bindAssayRecvFormWatch();
     refreshAssayRecvReceiveNo();
-    fillAssayRecvEmployeeId();
+    renderAssayRecvEmployee();
     populateAssayRecvCustomerDatalist();
     updateAssayCenterReceiveStats();
     updateAssayCenterReceiveProgress();
@@ -13762,26 +13764,148 @@
     return { id: normalizeAssayEmployeeId(id), name: String(name || '').trim() };
   }
 
-  function fillAssayRecvEmployeeId() {
-    const el = document.getElementById('assay-recv-form-employee-id');
-    if (!el) return;
-    const hint = document.getElementById('assay-recv-employee-hint');
-    const emp = getSignedInEmployee();
-    if (emp.id) {
-      el.value = emp.id;
-      el.readOnly = true;
-      if (hint) hint.textContent = emp.name ? `Signed in as ${emp.name}` : 'The ID you typed when you signed in';
-    } else {
-      el.readOnly = false;
-      if (hint) hint.textContent = 'Type your employee ID';
-    }
-    const op = document.getElementById('assay-recv-thumb-operator');
-    if (op) op.textContent = normalizeAssayEmployeeId(el.value) || '—';
-  }
+  // The employee typed on the intake form. The ID stays hidden; the name comes from the
+  // employee list and can't be typed. status: empty | checking | found | not_found | error | local
+  let assayRecvEmployee = { id: '', name: '', status: 'empty' };
+  let assayRecvEmployeeSeq = 0;
+  let assayRecvEmployeeTimer = null;
 
   function getAssayRecvEmployeeId() {
     const el = document.getElementById('assay-recv-form-employee-id');
-    return normalizeAssayEmployeeId(el ? el.value : '') || getSignedInEmployee().id;
+    return normalizeAssayEmployeeId(el ? el.value : '');
+  }
+
+  function maskAssayEmployeeId(id) {
+    const s = String(id || '');
+    if (!s) return '';
+    return s.length <= 2 ? '••' : '••••' + s.slice(-2);
+  }
+
+  // What to show for "who registered this": the name, else a hidden-away ID.
+  function getAssayRecvEmployeeLabel(name, id) {
+    return String(name || '').trim() || maskAssayEmployeeId(id) || '—';
+  }
+
+  function renderAssayRecvEmployee() {
+    const nameEl = document.getElementById('assay-recv-form-employee-name');
+    const hint = document.getElementById('assay-recv-employee-name-hint');
+    const icon = document.getElementById('assay-recv-employee-status-icon');
+    const e = assayRecvEmployee;
+    const views = {
+      empty: ['', 'From the employee list. Can\'t be changed.', 'badge', 'text-slate-400'],
+      checking: ['', 'Looking up the employee ID…', 'hourglass_top', 'text-slate-400'],
+      found: [e.name || '(no name on the employee list)', 'From the employee list. Can\'t be changed.', 'verified', 'text-emerald-600'],
+      not_found: ['', 'No active employee has this ID. Check it and try again.', 'error', 'text-rose-600'],
+      error: ['', 'Could not check the ID (no connection). Press Enter to try again.', 'wifi_off', 'text-amber-600'],
+      local: [e.name || 'Not checked (offline copy)', 'This copy is not connected to the employee list.', 'cloud_off', 'text-slate-500']
+    };
+    const [value, hintText, iconName, iconClass] = views[e.status] || views.empty;
+    if (nameEl) nameEl.value = value;
+    if (hint) {
+      hint.textContent = hintText;
+      hint.className = 'text-[10px] ' + (e.status === 'not_found' ? 'text-rose-700 font-semibold' : (e.status === 'error' ? 'text-amber-700 font-semibold' : 'text-slate-500'));
+    }
+    if (icon) {
+      icon.textContent = iconName;
+      icon.className = `material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] ${iconClass} pointer-events-none`;
+    }
+  }
+
+  // Look the typed ID up on the employee list. Resolves to the final status.
+  async function lookupAssayRecvEmployee() {
+    if (assayRecvEmployeeTimer) { clearTimeout(assayRecvEmployeeTimer); assayRecvEmployeeTimer = null; }
+    const id = getAssayRecvEmployeeId();
+    if (!id) {
+      assayRecvEmployee = { id: '', name: '', status: 'empty' };
+    } else if (!isValidAssayEmployeeId(id)) {
+      assayRecvEmployee = { id, name: '', status: 'not_found' };
+    } else if (assayRecvEmployee.id === id && (assayRecvEmployee.status === 'found' || assayRecvEmployee.status === 'local')) {
+      return assayRecvEmployee.status; // already checked
+    } else {
+      const seq = ++assayRecvEmployeeSeq;
+      assayRecvEmployee = { id, name: '', status: 'checking' };
+      renderAssayRecvEmployee();
+      updateAssayCenterReceiveProgress();
+      const lab = (typeof window !== 'undefined') ? window.LabSupabase : null;
+      let res;
+      try {
+        res = (lab && typeof lab.lookupEmployee === 'function')
+          ? await lab.lookupEmployee(id)
+          : { found: false, reason: 'local' };
+      } catch (err) {
+        res = { found: false, reason: 'error' };
+      }
+      if (seq !== assayRecvEmployeeSeq || getAssayRecvEmployeeId() !== id) return assayRecvEmployee.status; // typed on meanwhile
+      if (res && res.found && res.employee) {
+        assayRecvEmployee = { id, name: String(res.employee.name || '').trim(), status: 'found' };
+      } else if (res && res.reason === 'local') {
+        const me = getSignedInEmployee();
+        assayRecvEmployee = { id, name: me.id === id ? me.name : '', status: 'local' };
+      } else {
+        assayRecvEmployee = { id, name: '', status: res && res.reason === 'not_found' ? 'not_found' : 'error' };
+      }
+    }
+    renderAssayRecvEmployee();
+    updateAssayCenterReceiveProgress();
+    return assayRecvEmployee.status;
+  }
+
+  function isAssayRecvEmployeeConfirmed() {
+    const e = assayRecvEmployee;
+    return (e.status === 'found' || e.status === 'local') && e.id === getAssayRecvEmployeeId();
+  }
+
+  function resetAssayRecvEmployee() {
+    assayRecvEmployeeSeq++;
+    if (assayRecvEmployeeTimer) { clearTimeout(assayRecvEmployeeTimer); assayRecvEmployeeTimer = null; }
+    assayRecvEmployee = { id: '', name: '', status: 'empty' };
+    const el = document.getElementById('assay-recv-form-employee-id');
+    if (el) { el.value = ''; el.type = 'password'; }
+    const btn = document.getElementById('btn-assay-recv-employee-show');
+    if (btn) {
+      btn.textContent = 'Show';
+      if (typeof btn.setAttribute === 'function') { btn.setAttribute('aria-pressed', 'false'); btn.setAttribute('aria-label', 'Show employee ID'); }
+    }
+    renderAssayRecvEmployee();
+  }
+
+  function toggleAssayRecvEmployeeIdVisibility() {
+    const el = document.getElementById('assay-recv-form-employee-id');
+    const btn = document.getElementById('btn-assay-recv-employee-show');
+    if (!el) return;
+    const show = el.type === 'password';
+    el.type = show ? 'text' : 'password';
+    if (btn) {
+      btn.textContent = show ? 'Hide' : 'Show';
+      if (typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        btn.setAttribute('aria-label', show ? 'Hide employee ID' : 'Show employee ID');
+      }
+    }
+    try { el.focus(); } catch (e) {}
+  }
+
+  let assayRecvEmployeeBound = false;
+  function bindAssayRecvEmployeeInput() {
+    if (assayRecvEmployeeBound) return;
+    const el = document.getElementById('assay-recv-form-employee-id');
+    if (!el || typeof el.addEventListener !== 'function') return;
+    assayRecvEmployeeBound = true;
+    el.addEventListener('input', () => {
+      const clean = normalizeAssayEmployeeId(el.value);
+      if (el.value !== clean) el.value = clean;
+      if (clean !== assayRecvEmployee.id || assayRecvEmployee.status === 'checking') {
+        assayRecvEmployeeSeq++;
+        assayRecvEmployee = { id: clean, name: '', status: clean ? 'checking' : 'empty' };
+        renderAssayRecvEmployee();
+        updateAssayCenterReceiveProgress();
+      }
+      if (assayRecvEmployeeTimer) clearTimeout(assayRecvEmployeeTimer);
+      if (clean) assayRecvEmployeeTimer = setTimeout(() => { lookupAssayRecvEmployee(); }, 600);
+    });
+    el.addEventListener('blur', () => {
+      if (getAssayRecvEmployeeId() && !isAssayRecvEmployeeConfirmed()) lookupAssayRecvEmployee();
+    });
   }
 
   const ASSAY_RECV_PURITIES = {
@@ -13933,6 +14057,22 @@
 
       e.preventDefault();
 
+      // 0. Employee ID: look the name up, move on only when the employee is found.
+      if (target.id === 'assay-recv-form-employee-id') {
+        lookupAssayRecvEmployee().then(status => {
+          if (status === 'found' || status === 'local') {
+            focusNext(document.getElementById('assay-recv-form-date'));
+          } else if (status === 'not_found') {
+            showToast('No active employee has this Employee ID.', 'warning');
+          } else if (status === 'error') {
+            showToast('Could not check the Employee ID. Check the connection and press Enter again.', 'warning');
+          } else if (status === 'empty') {
+            showToast('Type your Employee ID.', 'warning');
+          }
+        });
+        return;
+      }
+
       // 1. Fixed top fields up to Metal
       const idx = orderedIds.indexOf(target.id);
       if (idx !== -1) {
@@ -13969,9 +14109,12 @@
         return;
       }
 
-      // 4. Weight -> Snap photo / Camera / Save
+      // 4. Weight -> Snap photo / Camera / Save (photos only once every detail is filled in)
       if (target.id === 'assay-recv-form-weight') {
-        if (isAssayCenterCameraReady()) {
+        const formProblem = getAssayRecvFormProblem();
+        if (formProblem) {
+          pointToAssayRecvProblem(formProblem, 'Fill in all the details first. ');
+        } else if (isAssayCenterCameraReady()) {
           focusNext(document.getElementById('assay-recv-snap-btn'));
         } else if (assayRecvDraftPhotos.length > 0) {
           focusNext(document.getElementById('btn-assay-recv-save'));
@@ -13997,9 +14140,9 @@
 
   function startNewAssayRecvIntake() {
     resetAssayRecvForm();
-    const custInput = document.getElementById('assay-recv-form-customer');
-    if (custInput && typeof custInput.focus === 'function') {
-      custInput.focus();
+    const empInput = document.getElementById('assay-recv-form-employee-id');
+    if (empInput && typeof empInput.focus === 'function') {
+      empInput.focus();
     }
     showToast('READY FOR NEW INTAKE REGISTRATION.', 'info');
   }
@@ -14018,7 +14161,7 @@
       handleAssayRecvMetalChange('');
     }
     refreshAssayRecvReceiveNo();
-    fillAssayRecvEmployeeId();
+    resetAssayRecvEmployee();
     const wtInput = document.getElementById('assay-recv-form-weight');
     if (wtInput) wtInput.value = '';
 
@@ -14028,15 +14171,9 @@
       addAssayRecvArticleRow('', '');
     }
 
+    if (assayCenterAutoCaptureActive) toggleAssayCenterAutoCapture();
     assayRecvDraftPhotos = [];
-    const thumbBox = document.getElementById('assay-recv-thumb-box');
-    const thumbTime = document.getElementById('assay-recv-thumb-time');
-    const thumbInfo = document.getElementById('assay-recv-thumb-info');
-    const thumbEmb = document.getElementById('assay-recv-thumb-embedding');
-    if (thumbBox) thumbBox.innerHTML = '<span class="material-symbols-outlined text-4xl text-slate-600">image</span><span class="text-[11px] text-slate-400 absolute bottom-3">No photo yet</span>';
-    if (thumbTime) thumbTime.textContent = 'Awaiting capture';
-    if (thumbInfo) thumbInfo.textContent = '—';
-    if (thumbEmb) thumbEmb.textContent = '—';
+    renderAssayRecvLatestCard();
 
     updateAssayRecvArticleTally();
     updateAssayCenterReceiveProgress();
@@ -14207,7 +14344,7 @@
     if (fields) {
       fields.innerHTML = [
         field('Receive No', batch.receiveNo || '—', { accent: true }),
-        field('Employee ID', batch.employeeId || '—'),
+        field('Employee', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId), { mono: false }),
         field('Date', date || '—'),
         field('Time (am/pm)', time || '—'),
         field('Customer name', batch.customer || '—', { wide: true, mono: false }),
@@ -14387,27 +14524,129 @@
     clearAssayRecvHistoryFilter();
   }
 
+  // The first thing still missing on the intake form, or null when every detail is filled in.
+  // Photos can only be taken once this returns null.
+  function getAssayRecvFormProblem() {
+    const val = (id) => {
+      const el = document.getElementById(id);
+      return el ? String(el.value == null ? '' : el.value).trim() : '';
+    };
+    const emp = assayRecvEmployee;
+    const typedId = getAssayRecvEmployeeId();
+    if (!typedId) return { msg: 'Type your Employee ID.', field: 'assay-recv-form-employee-id' };
+    if (!isAssayRecvEmployeeConfirmed()) {
+      if (emp.status === 'not_found') return { msg: 'No active employee has this Employee ID.', field: 'assay-recv-form-employee-id' };
+      if (emp.status === 'error') return { msg: 'Could not check the Employee ID. Press Enter in it to try again.', field: 'assay-recv-form-employee-id' };
+      return { msg: 'Checking the Employee ID… (press Enter)', field: 'assay-recv-form-employee-id' };
+    }
+    if (!val('assay-recv-form-date')) return { msg: 'Select the Date.', field: 'assay-recv-form-date' };
+    if (!val('assay-recv-form-customer')) return { msg: 'Enter the Customer Name.', field: 'assay-recv-form-customer' };
+    const totalPieces = parseInt(val('assay-recv-form-total-pieces') || '0', 10) || 0;
+    if (totalPieces < 1) return { msg: 'Enter Total Pieces (at least 1).', field: 'assay-recv-form-total-pieces' };
+    if (!val('assay-recv-form-metal')) return { msg: 'Select the Article Metal.', field: 'assay-recv-form-metal' };
+    const articles = getAssayRecvArticleRowsData();
+    const container = document.getElementById('assay-recv-article-rows');
+    const rowEls = container && typeof container.querySelectorAll === 'function'
+      ? Array.from(container.querySelectorAll('.assay-recv-article-row')) : [];
+    for (let i = 0; i < articles.length; i++) {
+      if (!articles[i].type) return { msg: 'Fill in every Article Type.', el: rowEls[i] && rowEls[i].querySelector('.assay-recv-art-type') };
+      if (articles[i].pieces < 1) return { msg: 'Fill in the pieces for every Article Type.', el: rowEls[i] && rowEls[i].querySelector('.assay-recv-art-pieces') };
+    }
+    if (!articles.length) return { msg: 'Add at least one Article Type.', field: 'btn-assay-recv-add-article-row' };
+    const artSum = articles.reduce((acc, a) => acc + a.pieces, 0);
+    if (artSum !== totalPieces) {
+      return { msg: `Article pieces add up to ${artSum}, but Total Pieces is ${totalPieces}.`, el: rowEls[0] && rowEls[0].querySelector('.assay-recv-art-pieces') };
+    }
+    if (!val('assay-recv-form-purity')) return { msg: 'Select the Declared Purity.', field: 'assay-recv-form-purity' };
+    if (!((parseFloat(val('assay-recv-form-weight')) || 0) > 0)) return { msg: 'Enter the Weight of Articles (g).', field: 'assay-recv-form-weight' };
+    return null;
+  }
+
+  // Show what is missing and put the cursor there.
+  function pointToAssayRecvProblem(problem, prefix) {
+    if (!problem) return;
+    showToast((prefix || '') + problem.msg, 'warning');
+    const el = problem.el || (problem.field ? document.getElementById(problem.field) : null);
+    if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
+  }
+
   function updateAssayCenterReceiveProgress() {
     const captured = assayRecvDraftPhotos.length;
     const elCount = document.getElementById('assay-recv-progress-count');
     const elHint = document.getElementById('assay-recv-cap-limit-hint');
     const autoBtn = document.getElementById('assay-recv-autocapture-btn');
     const snapBtn = document.getElementById('assay-recv-snap-btn');
+    const gate = document.getElementById('assay-recv-capture-gate');
+    const gateText = document.getElementById('assay-recv-capture-gate-text');
 
     if (elCount) elCount.textContent = `${captured} photo${captured === 1 ? '' : 's'}`;
     if (elHint) elHint.textContent = `No limit · ${captured} taken`;
 
-    // Photos are not limited by the number of pieces: the buttons only need a live camera.
+    // Photos need a live camera AND every detail of the form filled in (no limit on how many).
     const camReady = isAssayCenterCameraReady();
+    const problem = getAssayRecvFormProblem();
     [snapBtn, autoBtn].forEach(btn => {
       if (!btn) return;
-      const off = !camReady && !(btn === autoBtn && assayCenterAutoCaptureActive);
+      const off = (!camReady || !!problem) && !(btn === autoBtn && assayCenterAutoCaptureActive);
       btn.disabled = off;
       if (btn.classList) {
         if (off) { btn.classList.add('opacity-50', 'cursor-not-allowed'); }
         else { btn.classList.remove('opacity-50', 'cursor-not-allowed'); }
       }
     });
+    if (gate && gate.classList) {
+      if (problem) {
+        gate.classList.remove('hidden');
+        if (gateText) gateText.textContent = `Fill in all the details first, then take photos. ${problem.msg}`;
+      } else {
+        gate.classList.add('hidden');
+      }
+    }
+  }
+
+  // Any change on the form updates the photo buttons straight away.
+  let assayRecvFormWatchBound = false;
+  let assayRecvFormWatchFrame = null;
+  function bindAssayRecvFormWatch() {
+    if (assayRecvFormWatchBound) return;
+    const form = document.getElementById('assay-recv-intake-form');
+    if (!form || typeof form.addEventListener !== 'function') return;
+    assayRecvFormWatchBound = true;
+    const refresh = () => {
+      if (assayRecvFormWatchFrame) return;
+      const run = () => {
+        assayRecvFormWatchFrame = null;
+        updateAssayCenterReceiveProgress();
+        // Changing a detail while 3s AUTO runs: stop it until the form is complete again.
+        if (assayCenterAutoCaptureActive && getAssayRecvFormProblem()) toggleAssayCenterAutoCapture();
+      };
+      assayRecvFormWatchFrame = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame(run) : setTimeout(run, 0);
+    };
+    form.addEventListener('input', refresh);
+    form.addEventListener('change', refresh);
+  }
+
+  // "Latest Captured Photo": always the newest photo still in the list (or empty).
+  function renderAssayRecvLatestCard() {
+    const thumbBox = document.getElementById('assay-recv-thumb-box');
+    const thumbTime = document.getElementById('assay-recv-thumb-time');
+    const thumbInfo = document.getElementById('assay-recv-thumb-info');
+    const thumbEmb = document.getElementById('assay-recv-thumb-embedding');
+    const thumbOp = document.getElementById('assay-recv-thumb-operator');
+    const last = assayRecvDraftPhotos[assayRecvDraftPhotos.length - 1];
+    if (!last) {
+      if (thumbBox) thumbBox.innerHTML = '<span class="material-symbols-outlined text-2xl text-slate-600" aria-hidden="true">image</span>';
+      if (thumbTime) thumbTime.textContent = 'Awaiting capture';
+      if (thumbInfo) thumbInfo.textContent = '—';
+      if (thumbOp) thumbOp.textContent = '—';
+      if (thumbEmb) thumbEmb.textContent = '—';
+      return;
+    }
+    if (thumbBox) thumbBox.innerHTML = `<img src="${escapeHtmlStr(last.photoUrl)}" alt="Photo ${last.pieceIndex}" class="w-full h-full object-cover"/>`;
+    if (thumbTime) thumbTime.textContent = `${last.timestamp || ''} Today`;
+    if (thumbInfo) thumbInfo.textContent = `#${last.pieceIndex}`;
+    if (thumbOp) thumbOp.textContent = getAssayRecvEmployeeLabel(last.employeeName, last.employeeId);
+    if (thumbEmb) thumbEmb.textContent = last.embedding && last.embedding.hash ? `${last.embedding.hash} (16-Ring Invariant)` : '—';
   }
 
   function renderAssayCenterReceivePiecesGrid() {
@@ -14451,6 +14690,7 @@
     if (index < 0 || index >= assayRecvDraftPhotos.length) return;
     assayRecvDraftPhotos.splice(index, 1);
     assayRecvDraftPhotos.forEach((p, i) => { p.pieceIndex = i + 1; });
+    renderAssayRecvLatestCard(); // the deleted photo must not stay on the "Latest" card
     updateAssayCenterReceiveProgress();
     renderAssayCenterReceivePiecesGrid();
     showToast('Photo removed.', 'info');
@@ -14709,10 +14949,19 @@
       updateAssayCenterReceiveProgress();
       return;
     }
+    // Photos only once every detail of the intake is filled in.
+    const formProblem = getAssayRecvFormProblem();
+    if (formProblem) {
+      if (assayCenterAutoCaptureActive) toggleAssayCenterAutoCapture();
+      pointToAssayRecvProblem(formProblem, 'Fill in all the details first. ');
+      updateAssayCenterReceiveProgress();
+      return;
+    }
 
     // No limit: take as many photos as needed, whatever the number of pieces.
     const pieceIdx = assayRecvDraftPhotos.length + 1;
     const employeeId = getAssayRecvEmployeeId();
+    const employeeName = assayRecvEmployee.name || '';
     const metal = document.getElementById('assay-recv-form-metal')?.value || 'Gold';
     const artRows = getAssayRecvArticleRowsData();
     const firstArt = (artRows[0] && artRows[0].type) ? artRows[0].type : 'Ring';
@@ -14742,25 +14991,14 @@
       photoUrl: photoUrl,
       sizeBytes: sizeBytes,
       timestamp: timeStr,
-      operator: employeeId ? `Employee ${employeeId}` : 'Assay counter',
+      operator: employeeName || 'Assay counter',
       employeeId: employeeId,
+      employeeName: employeeName,
       source: source,
       embedding: embedding
     });
 
-    // Update Latest Captured Photo Card
-    const thumbBox = document.getElementById('assay-recv-thumb-box');
-    const thumbTime = document.getElementById('assay-recv-thumb-time');
-    const thumbInfo = document.getElementById('assay-recv-thumb-info');
-    const thumbEmb = document.getElementById('assay-recv-thumb-embedding');
-    const thumbOp = document.getElementById('assay-recv-thumb-operator');
-
-    if (thumbBox) thumbBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Photo ${pieceIdx}" class="w-full h-full object-cover"/>`;
-    if (thumbTime) thumbTime.textContent = `${timeStr} Today`;
-    if (thumbInfo) thumbInfo.textContent = `#${pieceIdx}`;
-    if (thumbOp) thumbOp.textContent = employeeId || '—';
-    if (thumbEmb) thumbEmb.textContent = `${embedding.hash} (16-Ring Invariant)`;
-
+    renderAssayRecvLatestCard();
     updateAssayCenterReceiveProgress();
     renderAssayCenterReceivePiecesGrid();
     // Focus stays where the user is (e.g. typing in the form while 3s AUTO runs).
@@ -14768,6 +15006,12 @@
 
   // One photo, taken by hand.
   function snapAssayCenterPhoto() {
+    const formProblem = getAssayRecvFormProblem();
+    if (formProblem) {
+      pointToAssayRecvProblem(formProblem, 'Fill in all the details first. ');
+      updateAssayCenterReceiveProgress();
+      return;
+    }
     if (!isAssayCenterCameraReady()) {
       showToast('PLEASE SELECT AND START A CAMERA FIRST.', 'warning');
       updateAssayCenterReceiveProgress();
@@ -14779,9 +15023,16 @@
   }
 
   function toggleAssayCenterAutoCapture() {
-    if (!assayCenterAutoCaptureActive && !isAssayCenterCameraReady()) {
-      showToast('PLEASE SELECT AND START A CAMERA FIRST.', 'warning');
-      return;
+    if (!assayCenterAutoCaptureActive) {
+      const formProblem = getAssayRecvFormProblem();
+      if (formProblem) {
+        pointToAssayRecvProblem(formProblem, 'Fill in all the details first. ');
+        return;
+      }
+      if (!isAssayCenterCameraReady()) {
+        showToast('PLEASE SELECT AND START A CAMERA FIRST.', 'warning');
+        return;
+      }
     }
 
     assayCenterAutoCaptureActive = !assayCenterAutoCaptureActive;
@@ -14868,50 +15119,10 @@
     const purityVal = document.getElementById('assay-recv-form-purity')?.value || '';
     const weightVal = parseFloat(document.getElementById('assay-recv-form-weight')?.value || '0') || 0;
     const articles = getAssayRecvArticleRowsData();
-    const employeeId = getAssayRecvEmployeeId();
-
-    // Tell the user what is missing and put the cursor in that box.
-    const stop = (msg, fieldId) => {
-      showToast(msg, 'warning');
-      const el = fieldId ? document.getElementById(fieldId) : null;
-      if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
-    };
-
-    if (!isValidAssayEmployeeId(employeeId)) {
-      stop('Please enter your Employee ID (letters and numbers).', 'assay-recv-form-employee-id');
-      return;
-    }
-    if (!dateVal) {
-      stop('Please select the intake Date.', 'assay-recv-form-date');
-      return;
-    }
-    if (!customerVal) {
-      stop('Please enter the Customer Name.', 'assay-recv-form-customer');
-      return;
-    }
-    if (totalPieces < 1) {
-      stop('Total Pieces must be at least 1.', 'assay-recv-form-total-pieces');
-      return;
-    }
-    if (!metalVal) {
-      stop('Please select the Article Metal (Gold or Silver).', 'assay-recv-form-metal');
-      return;
-    }
-    if (articles.length === 0 || articles.some(a => !a.type || a.pieces < 1)) {
-      showToast('Please fill in all Article Types and Piece counts (min 1).', 'warning');
-      return;
-    }
-    const artSum = articles.reduce((acc, a) => acc + a.pieces, 0);
-    if (artSum !== totalPieces) {
-      showToast(`Sum of Article Type pieces (${artSum}) must equal Total Pieces (${totalPieces}).`, 'warning');
-      return;
-    }
-    if (!purityVal) {
-      stop('Please select the Declared Purity.', 'assay-recv-form-purity');
-      return;
-    }
-    if (weightVal <= 0) {
-      stop('Please enter a valid Weight of Articles (in grams).', 'assay-recv-form-weight');
+    // Same check as for photos: tell the user what is missing and put the cursor there.
+    const formProblem = getAssayRecvFormProblem();
+    if (formProblem) {
+      pointToAssayRecvProblem(formProblem);
       return;
     }
     if (assayRecvDraftPhotos.length === 0) {
@@ -14924,7 +15135,7 @@
 
     refreshAssayRecvReceiveNo();
     setEl('assay-recv-confirm-receive-no', document.getElementById('assay-recv-form-receive-no')?.value || getNextAssayReceiveNo());
-    setEl('assay-recv-confirm-employee', employeeId);
+    setEl('assay-recv-confirm-employee', getAssayRecvEmployeeLabel(assayRecvEmployee.name, assayRecvEmployee.id));
     setEl('assay-recv-confirm-date', dateVal);
     setEl('assay-recv-confirm-time', timeFormatted);
     setEl('assay-recv-confirm-customer', customerVal);
@@ -15014,6 +15225,12 @@
   }
 
   function confirmAndSubmitAssayRecvIntake() {
+    const formProblem = getAssayRecvFormProblem();
+    if (formProblem) {
+      closeAssayRecvConfirmationPage();
+      pointToAssayRecvProblem(formProblem);
+      return null;
+    }
     const dateVal = (document.getElementById('assay-recv-form-date')?.value || '').trim();
     const customerVal = (document.getElementById('assay-recv-form-customer')?.value || '').trim();
     const hourVal = document.getElementById('assay-recv-form-hour')?.value || '10';
@@ -15026,8 +15243,7 @@
     const articles = getAssayRecvArticleRowsData();
     const timeFormatted = `${hourVal}:${minVal} ${ampmVal}`;
     const employeeId = getAssayRecvEmployeeId();
-    const signedIn = getSignedInEmployee();
-    const employeeName = signedIn.id && signedIn.id === employeeId ? signedIn.name : '';
+    const employeeName = isAssayRecvEmployeeConfirmed() ? (assayRecvEmployee.name || '') : '';
 
     // The number shown on the form, unless another intake took it meanwhile.
     const shownReceiveNo = String(document.getElementById('assay-recv-form-receive-no')?.value || '').trim().toUpperCase();
@@ -15129,9 +15345,10 @@
         timestamp: p.timestamp,
         sizeBytes: p.sizeBytes,
         employeeId: p.employeeId || employeeId,
+        employeeName: p.employeeName || employeeName,
         source: p.source || 'MANUAL'
       })),
-      receiver: employeeName || (employeeId ? `Employee ${employeeId}` : 'Assay counter'),
+      receiver: employeeName || 'Assay counter',
       status: 'Submitted',
       workflowStatus: 'PENDING_CENTER_IMAGE',
       syncStatus: 'Submitted',
@@ -17394,6 +17611,9 @@
   window.getDataUrlByteSize = getDataUrlByteSize;
   window.toggleAssayCenterAutoCapture = toggleAssayCenterAutoCapture;
   window.snapAssayCenterPhoto = snapAssayCenterPhoto;
+  window.toggleAssayRecvEmployeeIdVisibility = toggleAssayRecvEmployeeIdVisibility;
+  window.lookupAssayRecvEmployee = lookupAssayRecvEmployee;
+  window.getAssayRecvFormProblem = getAssayRecvFormProblem;
   window.openAssayRecvBatchDetail = openAssayRecvBatchDetail;
   window.closeAssayRecvBatchDetail = closeAssayRecvBatchDetail;
   window.openAssayRecvPhotoViewer = openAssayRecvPhotoViewer;

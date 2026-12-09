@@ -19,8 +19,28 @@ const {
   upsertOutboxEvent
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages, getQueryParam } = require('../../_lib/stage-utils');
+const { normalizeEmployeeId, isValidEmployeeId } = require('../../_lib/staff-session');
 
 const BUCKET = 'assay-receive-images';
+
+// The name of an active employee, from the employee list the super admin keeps.
+// { ok: true, employee } | { ok: false, notFound: true } | { ok: false, error }
+async function findActiveEmployee(mainClient, employeeId) {
+  const id = normalizeEmployeeId(employeeId);
+  if (!isValidEmployeeId(id)) return { ok: false, notFound: true };
+  try {
+    const { data, error } = await mainClient
+      .from('staff_employees')
+      .select('employee_id, full_name, active')
+      .eq('employee_id', id)
+      .maybeSingle();
+    if (error) return { ok: false, error: error.message || 'lookup failed' };
+    if (!data || data.active === false) return { ok: false, notFound: true };
+    return { ok: true, employee: { id: data.employee_id, name: data.full_name || '' } };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || 'lookup failed' };
+  }
+}
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
@@ -28,6 +48,17 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'assay-receive');
   if (!auth.ok) return;
+
+  // Intake form: typing an employee ID shows that employee's name. Only the name goes back,
+  // and the ID travels in the request body (never in the address).
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    const found = await findActiveEmployee(auth.mainClient, req.body.employeeId);
+    if (found.ok) return res.status(200).json({ ok: true, employee: found.employee });
+    if (found.notFound) {
+      return res.status(404).json({ error: 'No active employee has this ID.', code: 'EMPLOYEE_NOT_FOUND' });
+    }
+    return res.status(502).json({ error: 'Could not check the employee ID. Try again.', code: 'EMPLOYEE_LOOKUP_FAILED' });
+  }
 
   const op = ensureOperationalClient(res, 'assayReceive');
   if (!op.ok) return;
@@ -87,6 +118,19 @@ module.exports = async (req, res) => {
   const customerName = sanitizeString(body.customerName || body.customer_name, 200);
   const action = sanitizeString(body.action, 20).toUpperCase() === 'SAVE' ? 'DRAFT' : 'SUBMITTED';
   const now = new Date().toISOString();
+
+  // The employee typed on the intake form must be on the employee list; their name comes from there.
+  const typedEmployeeId = sanitizeString(body.employeeId || body.employee_id, 32);
+  let intakeEmployee = null;
+  if (typedEmployeeId) {
+    const found = await findActiveEmployee(auth.mainClient, typedEmployeeId);
+    if (found.notFound) {
+      return res.status(400).json({ error: 'The employee ID on this intake is not on the employee list.', code: 'EMPLOYEE_NOT_FOUND' });
+    }
+    intakeEmployee = found.ok
+      ? found.employee
+      : { id: normalizeEmployeeId(typedEmployeeId), name: '' }; // list unreachable: keep the typed ID
+  }
 
   // 1. Upload images to Supabase 01 private storage bucket
   let imagePaths = Array.isArray(body.imagePaths) ? body.imagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
@@ -179,9 +223,10 @@ module.exports = async (req, res) => {
       reqNo: sanitizeString(body.reqNo || body.req_no, 64) || undefined,
       receiveNo: sanitizeString(body.receiveNo || body.receive_no, 32) || undefined,
       purity: sanitizeString(body.purity, 40) || undefined,
-      // The employee comes from the verified sign-in when there is one; the typed ID is only a fallback.
-      employeeId: (auth.employee && auth.employee.id) || sanitizeString(body.employeeId || body.employee_id, 32).toUpperCase() || undefined,
-      employeeName: (auth.employee && auth.employee.name) || undefined,
+      // Who registered the intake (typed on the form, checked above) and who was signed in.
+      employeeId: (intakeEmployee && intakeEmployee.id) || (auth.employee && auth.employee.id) || undefined,
+      employeeName: (intakeEmployee && intakeEmployee.name) || (!intakeEmployee && auth.employee && auth.employee.name) || undefined,
+      signedInEmployeeId: (auth.employee && auth.employee.id) || undefined,
       totalPcs: operationalRow.total_pcs,
       grossWt: operationalRow.gross_wt,
       netWt: operationalRow.net_wt,
