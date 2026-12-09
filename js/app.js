@@ -4670,6 +4670,176 @@
   }
 
   // ========================================================
+  // SHARED CAMERA HELPERS (used by every photo-taking screen)
+  // ========================================================
+  // Turns a browser camera error into an instruction the operator can act on.
+  function cameraErrorMessage(err) {
+    const name = (err && err.name) || '';
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      return 'CAMERA PERMISSION IS BLOCKED. CLICK THE CAMERA ICON IN THE ADDRESS BAR, ALLOW THE CAMERA, THEN TRY AGAIN.';
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') {
+      return 'NO CAMERA FOUND. CONNECT THE CAMERA TO THIS COMPUTER AND TRY AGAIN.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+      return 'THE CAMERA IS IN USE BY ANOTHER APP OR BROWSER TAB. CLOSE IT THERE, THEN TRY AGAIN.';
+    }
+    if (name === 'NotSupportedError' || name === 'TypeError') {
+      return 'THIS BROWSER CANNOT USE THE CAMERA HERE. OPEN THE SITE IN CHROME OR EDGE.';
+    }
+    return 'COULD NOT START THE CAMERA' + (err && err.message ? ': ' + String(err.message).toUpperCase() : '.');
+  }
+
+  // Lists the connected cameras. Until the browser has been allowed to use the camera it hides
+  // camera names and IDs, which left the dropdowns with nothing that could actually be started.
+  // So the first time we see that, we ask for the camera once (the browser shows its prompt)
+  // and list again.
+  let cameraAccessRequested = false;
+  async function listVideoCameras() {
+    const md = navigator.mediaDevices;
+    if (!md || typeof md.enumerateDevices !== 'function') return [];
+    const read = async () => (await md.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    let cams = await read();
+    const hidden = cams.length > 0 && cams.every(c => !c.deviceId || !c.label);
+    if (hidden && !cameraAccessRequested && typeof md.getUserMedia === 'function') {
+      cameraAccessRequested = true;
+      try {
+        const probe = await md.getUserMedia({ video: true, audio: false });
+        probe.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        cams = await read();
+      } catch (e) {}
+    }
+    return cams;
+  }
+
+  // Fills a camera dropdown, keeping the current choice when that camera is still connected.
+  function fillCameraSelect(select, cams, selectedId, firstOption) {
+    if (!select) return;
+    const opts = firstOption ? [firstOption] : [];
+    const usable = cams.filter(c => c.deviceId);
+    if (!usable.length) {
+      opts.push(`<option value="">${cams.length ? 'Allow camera access to choose a camera' : 'No camera connected'}</option>`);
+    }
+    usable.forEach((d, i) => {
+      const sel = d.deviceId === selectedId ? ' selected' : '';
+      opts.push(`<option value="${escapeHtmlStr(d.deviceId)}"${sel}>${escapeHtmlStr(d.label || 'Camera ' + (i + 1))}</option>`);
+    });
+    select.innerHTML = opts.join('');
+  }
+
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  // Opens a camera. Tries the chosen camera first; if it has been unplugged or its ID changed,
+  // falls back to any connected camera instead of failing. A camera that was only just released
+  // by another screen can still be busy for a moment on Windows, so a busy camera is retried once.
+  async function openCameraStream(preferredId, extra) {
+    const md = navigator.mediaDevices;
+    if (!md || typeof md.getUserMedia !== 'function') {
+      const e = new Error('Camera API not available'); e.name = 'NotSupportedError'; throw e;
+    }
+    const base = extra || {};
+    const attempts = preferredId
+      ? [Object.assign({}, base, { deviceId: { exact: preferredId } }), true]
+      : [Object.assign({}, base, { facingMode: { ideal: 'environment' } }), true];
+    let lastErr = null;
+    for (const video of attempts) {
+      for (let tryNo = 0; tryNo < 2; tryNo++) {
+        try {
+          return await md.getUserMedia({ video, audio: false });
+        } catch (err) {
+          lastErr = err;
+          const name = err && err.name;
+          if (name === 'NotAllowedError' || name === 'SecurityError') throw err; // another camera will not help
+          if ((name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') && tryNo === 0) {
+            await wait(450);
+            continue;
+          }
+          break;
+        }
+      }
+    }
+    throw lastErr || new Error('Camera unavailable');
+  }
+
+  // The camera actually in use (it may differ from the one asked for after a fallback).
+  function streamDeviceId(stream) {
+    try {
+      const t = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+      return (t && t.getSettings && t.getSettings().deviceId) || '';
+    } catch (e) { return ''; }
+  }
+
+  // Calls onLost if the camera is unplugged or the browser takes it away while in use.
+  function watchCameraStream(stream, onLost) {
+    try {
+      (stream.getVideoTracks ? stream.getVideoTracks() : []).forEach(t => {
+        if (t && t.addEventListener) t.addEventListener('ended', onLost, { once: true });
+      });
+    } catch (e) {}
+  }
+
+  // A frame can be taken once the video has real picture data.
+  function videoHasFrame(video) {
+    return Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
+  }
+
+  // Resolves true once the video shows its first frame (false after timeoutMs).
+  function whenVideoHasFrame(video, timeoutMs) {
+    return new Promise(resolve => {
+      if (videoHasFrame(video)) { resolve(true); return; }
+      const started = Date.now();
+      const iv = setInterval(() => {
+        if (videoHasFrame(video)) { clearInterval(iv); resolve(true); }
+        else if (Date.now() - started > (timeoutMs || 5000)) { clearInterval(iv); resolve(false); }
+      }, 80);
+    });
+  }
+
+  // Each screen counts its camera opens. Opening takes a moment; if the screen is left, or the
+  // camera is switched again, before it finishes, the late camera is switched straight off instead
+  // of staying on in the background (where it kept the camera busy for the next screen).
+  const cameraOpenSeq = { delivery: 0, assayCenter: 0, centerImage: 0 };
+  function stopStreamTracks(stream) {
+    try { (stream && stream.getTracks ? stream.getTracks() : []).forEach(t => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+  }
+
+  // Screens whose camera dropped out (unplugged), so it can come back by itself when reconnected.
+  const camerasLost = { delivery: false, deliveryAssay: false, assayCenter: false, centerImage: false };
+
+  // A camera was plugged in or removed: refresh the open screen's camera list, and restart a
+  // camera that had dropped out once a camera is connected again.
+  let cameraChangeTimer = null;
+  function onCameraDevicesChanged() {
+    clearTimeout(cameraChangeTimer);
+    cameraChangeTimer = setTimeout(async () => {
+      let anyCamera = false;
+      try { anyCamera = (await listVideoCameras()).length > 0; } catch (e) {}
+      // A dropped camera is restarted only once a camera is connected again.
+      const lost = (k) => anyCamera && camerasLost[k];
+      const r = state.currentRoute;
+      if (r === 'delivery') {
+        populateCameraDevicesList();
+        if (lost('delivery') && !deliveryCameraStream) { camerasLost.delivery = false; startDeliveryCamera().catch(() => {}); }
+      } else if (r === 'delivery-assay') {
+        populateDeliveryAssayCameraDevices();
+        if (lost('deliveryAssay') && !deliveryAssayScannerActive) { camerasLost.deliveryAssay = false; startDeliveryAssayScanner(); }
+      } else if (r === 'assay_center_receive' || r === 'assay-center-receive') {
+        // The list refresh restarts the remembered camera (or the only one connected) by itself.
+        if (lost('assayCenter')) camerasLost.assayCenter = false;
+        populateAssayCenterCameraDevices();
+      } else if (r === 'center_image_receive' || r === 'center-image-receive') {
+        populateCenterImageCameraDevices();
+        if (lost('centerImage') && !centerImageCameraStream) { camerasLost.centerImage = false; startCenterImageCamera(); }
+      }
+    }, 500);
+  }
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', onCameraDevicesChanged);
+    }
+  } catch (e) {}
+
+  // ========================================================
   // LIVE CAMERA FEED & 5-SECOND INTERVAL AUTO-CAPTURE SYSTEM
   // ========================================================
   function startDeliveryCamera() {
@@ -4690,24 +4860,27 @@
           stopDeliveryCameraStream();
         }
 
-        const constraints = {
-          video: deliverySelectedDeviceId
-            ? { deviceId: { exact: deliverySelectedDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-            : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false
-        };
-
-        let stream = null;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia(constraints);
-        } catch (e1) {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
+        const seq = ++cameraOpenSeq.delivery;
+        const stream = await openCameraStream(deliverySelectedDeviceId, { width: { ideal: 1920 }, height: { ideal: 1080 } });
+        if (seq !== cameraOpenSeq.delivery) { stopStreamTracks(stream); resolve(null); return; }
 
         deliveryCameraStream = stream;
+        camerasLost.delivery = false;
+        const liveId = streamDeviceId(stream);
+        if (deliverySelectedDeviceId && liveId && liveId !== deliverySelectedDeviceId) {
+          showToast('THE CHOSEN CAMERA WAS NOT FOUND. USING ANOTHER CONNECTED CAMERA.', 'warning');
+          deliverySelectedDeviceId = liveId;
+        }
+        watchCameraStream(stream, () => {
+          if (deliveryCameraStream !== stream) return;
+          stopDeliveryCameraStream();
+          camerasLost.delivery = true;
+          updateCamStatusUI('CAMERA DISCONNECTED', 'error');
+          showToast('CAMERA DISCONNECTED. RECONNECT IT AND IT WILL START AGAIN.', 'warning');
+        });
         if (video) {
           video.srcObject = stream;
-          await video.play();
+          try { await video.play(); } catch (e) {}
         }
 
         if (standby) standby.classList.add('hidden');
@@ -4733,15 +4906,16 @@
 
         if (errEl) {
           errEl.classList.remove('hidden');
-          errEl.textContent = 'CAMERA ACCESS BLOCKED OR NOT DETECTED: ' + (err.message || 'PLEASE PERMIT CAMERA ACCESS');
+          errEl.textContent = cameraErrorMessage(err);
         }
-        showToast('COULD NOT ACCESS CAMERA. YOU CAN STILL UPLOAD IMAGES MANUALLY.', 'warning');
+        showToast(cameraErrorMessage(err), 'warning');
         reject(err);
       }
     });
   }
 
   function stopDeliveryCameraStream() {
+    cameraOpenSeq.delivery++;
     if (deliveryAutoCaptureActive) {
       stopDeliveryAutoCapture();
     }
@@ -4781,25 +4955,14 @@
 
   async function populateCameraDevicesList() {
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      deliveryCamDevices = devices.filter(d => d.kind === 'videoinput');
       const select = document.getElementById('delivery-cam-select');
       if (!select) return;
-
-      if (!deliveryCamDevices.length) {
-        select.innerHTML = '<option value="">Default camera</option>';
-        return;
+      deliveryCamDevices = await listVideoCameras();
+      if (deliverySelectedDeviceId && !deliveryCamDevices.some(d => d.deviceId === deliverySelectedDeviceId)) {
+        deliverySelectedDeviceId = '';
       }
-
-      select.innerHTML = `
-        <option value="" ${!deliverySelectedDeviceId ? 'selected' : ''}>Default camera</option>
-        ${deliveryCamDevices.map((d, idx) => `
-          <option value="${escapeHtmlStr(d.deviceId)}" ${d.deviceId === deliverySelectedDeviceId ? 'selected' : ''}>
-            ${escapeHtmlStr(d.label || `CAMERA ${idx + 1}`)}
-          </option>
-        `).join('')}
-      `;
+      fillCameraSelect(select, deliveryCamDevices, deliverySelectedDeviceId || '',
+        `<option value=""${!deliverySelectedDeviceId ? ' selected' : ''}>Default camera</option>`);
     } catch (e) {}
   }
 
@@ -6257,6 +6420,7 @@
       activeDeliveryAssayBatch = null;
       updateDeliveryAssayStats();
       renderDeliveryAssayQueue();
+      populateDeliveryAssayCameraDevices();
       return;
     }
     state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
@@ -6749,18 +6913,14 @@
   // --- CAMERA & MULTI-CONDITION SCANNER ---
   async function populateDeliveryAssayCameraDevices() {
     const select = document.getElementById('deliv-assay-cam-device-select');
-    if (!select || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    if (!select) return;
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoDevices = devices.filter(d => d.kind === 'videoinput');
-      if (videoDevices.length > 0) {
-        select.innerHTML = videoDevices.map((d, idx) => `
-          <option value="${escapeHtmlStr(d.deviceId)}">CAMERA: ${d.label || `DEVICE ${idx + 1}`}</option>
-        `).join('');
-        if (!deliveryAssaySelectedDeviceId) {
-          deliveryAssaySelectedDeviceId = videoDevices[0].deviceId;
-        }
+      const cams = await listVideoCameras();
+      const usable = cams.filter(d => d.deviceId);
+      if (!usable.some(d => d.deviceId === deliveryAssaySelectedDeviceId)) {
+        deliveryAssaySelectedDeviceId = usable.length ? usable[0].deviceId : '';
       }
+      fillCameraSelect(select, cams, deliveryAssaySelectedDeviceId, '');
     } catch (e) {}
   }
 
@@ -6818,18 +6978,27 @@
     const toggleText = document.getElementById('deliv-assay-cam-toggle-text');
 
     try {
-      const constraints = {
-        video: {
-          deviceId: deliveryAssaySelectedDeviceId ? { exact: deliveryAssaySelectedDeviceId } : undefined,
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      };
-
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const stream = await openCameraStream(deliveryAssaySelectedDeviceId, { width: { ideal: 1280 }, height: { ideal: 720 } });
+      if (!deliveryAssayScannerStarting) { // stopped while the camera was opening
+        stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        return;
+      }
       deliveryAssayScannerStream = stream;
       deliveryAssayScannerActive = true;
       deliveryAssayScannerStarting = false;
+      camerasLost.deliveryAssay = false;
+      const liveId = streamDeviceId(stream);
+      if (liveId && liveId !== deliveryAssaySelectedDeviceId) {
+        if (deliveryAssaySelectedDeviceId) showToast('THE CHOSEN CAMERA WAS NOT FOUND. USING ANOTHER CONNECTED CAMERA.', 'warning');
+        deliveryAssaySelectedDeviceId = liveId;
+        populateDeliveryAssayCameraDevices();
+      }
+      watchCameraStream(stream, () => {
+        if (deliveryAssayScannerStream !== stream) return;
+        stopDeliveryAssayScanner();
+        camerasLost.deliveryAssay = true;
+        showToast('CAMERA DISCONNECTED. RECONNECT IT AND IT WILL START AGAIN.', 'warning');
+      });
 
       if (videoScanner) {
         videoScanner.srcObject = stream;
@@ -6856,7 +7025,7 @@
       deliveryAssayScannerStarting = false;
       deliveryAssayScannerActive = false;
       console.warn('Camera stream could not start:', err);
-      showToast('CAMERA NOT DETECTED. HARDWARE BARCODE WEDGE & MANUAL INPUT READY.', 'info');
+      showToast(cameraErrorMessage(err) + ' THE BARCODE SCANNER AND MANUAL ENTRY STILL WORK.', 'warning');
     }
   }
 
@@ -7301,6 +7470,13 @@
 
     const { pieceIndex, tagCode } = deliveryAssayPendingTag;
 
+    // Photos come from the live camera only — never a made-up picture.
+    const video = document.getElementById('deliv-assay-photo-video');
+    if (!deliveryAssayScannerStream || !videoHasFrame(video)) {
+      showToast('CAMERA NOT READY. START THE CAMERA, THEN SNAP THE PHOTO AGAIN.', 'warning');
+      return;
+    }
+
     // Trigger flash animation
     const flash = document.getElementById('deliv-assay-flash-overlay');
     if (flash) {
@@ -7312,10 +7488,8 @@
 
     playAssaySound('photo');
 
-    // Capture photo from video stream or generate synthetic high-res piece photo
     let photoUrl = '';
-    const video = document.getElementById('deliv-assay-photo-video');
-    if (video && video.readyState === 4 && video.videoWidth > 0) {
+    {
       const snapCanvas = document.createElement('canvas');
       snapCanvas.width = video.videoWidth;
       snapCanvas.height = video.videoHeight;
@@ -7334,8 +7508,6 @@
       sCtx.fillText(new Date().toLocaleTimeString(), snapCanvas.width - 20, snapCanvas.height - 20);
 
       photoUrl = snapCanvas.toDataURL('image/jpeg', 0.92);
-    } else {
-      photoUrl = generateSyntheticArticlePhotoUrl(activeDeliveryAssayBatch.customer, pieceIndex, activeDeliveryAssayBatch.metal, activeDeliveryAssayBatch.purity);
     }
 
     // Save piece record
@@ -14085,12 +14257,27 @@
         if (assayCenterCameraStream) {
           stopAssayCenterCameraStream();
         }
-        const constraints = {
-          video: { deviceId: { exact: chosenDeviceId } },
-          audio: false
-        };
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          assayCenterCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+          const seq = ++cameraOpenSeq.assayCenter;
+          const stream = await openCameraStream(chosenDeviceId);
+          if (seq !== cameraOpenSeq.assayCenter) { stopStreamTracks(stream); resolve(null); return; }
+          assayCenterCameraStream = stream;
+          camerasLost.assayCenter = false;
+          const liveId = streamDeviceId(stream);
+          if (liveId && liveId !== chosenDeviceId) {
+            showToast('THE CHOSEN CAMERA WAS NOT FOUND. USING ANOTHER CONNECTED CAMERA.', 'warning');
+            assayCenterSelectedDeviceId = liveId;
+            if (select) {
+              if (![].some.call(select.options || [], o => o.value === liveId)) await populateAssayCenterCameraDevices();
+              select.value = liveId;
+            }
+          }
+          watchCameraStream(stream, () => {
+            if (assayCenterCameraStream !== stream) return;
+            stopAssayCenterCameraStream();
+            camerasLost.assayCenter = true;
+            showToast('CAMERA DISCONNECTED. RECONNECT IT AND IT WILL START AGAIN.', 'warning');
+          });
           if (video) {
             video.srcObject = assayCenterCameraStream;
             video.onloadeddata = () => updateAssayCenterReceiveProgress();
@@ -14099,11 +14286,18 @@
           }
           if (standby) standby.classList.add('hidden');
           updateAssayCenterReceiveProgress();
-          const totalEl = document.getElementById('assay-recv-form-total-pieces');
-          const totalPieces = parseInt(totalEl ? totalEl.value : '1', 10) || 1;
-          if (!assayCenterAutoCaptureActive && assayRecvDraftPhotos.length < totalPieces) {
-            toggleAssayCenterAutoCapture();
-          }
+          // Turn 3s auto-capture on by default — but only once the camera shows its first frame
+          // (it used to try straight away, before the picture arrived, so it never came on).
+          const autoStartWhenReady = () => {
+            if (assayCenterCameraStream !== stream) return;
+            const totalEl = document.getElementById('assay-recv-form-total-pieces');
+            const totalPieces = parseInt(totalEl ? totalEl.value : '1', 10) || 1;
+            if (!assayCenterAutoCaptureActive && assayRecvDraftPhotos.length < totalPieces && isAssayCenterCameraReady()) {
+              toggleAssayCenterAutoCapture();
+            }
+          };
+          if (videoHasFrame(video)) autoStartWhenReady();
+          else whenVideoHasFrame(video, 8000).then(ok => { updateAssayCenterReceiveProgress(); if (ok) autoStartWhenReady(); });
           resolve(assayCenterCameraStream);
         } else {
           showToast('CAMERA API NOT AVAILABLE IN THIS BROWSER.', 'warning');
@@ -14114,7 +14308,7 @@
         console.warn('Assay center camera not accessible:', err);
         assayCenterCameraStream = null;
         if (standby) standby.classList.remove('hidden');
-        showToast('UNABLE TO ACCESS SELECTED CAMERA. CHECK PERMISSIONS.', 'error');
+        showToast(cameraErrorMessage(err), 'error');
         updateAssayCenterReceiveProgress();
         resolve(null);
       }
@@ -14122,6 +14316,7 @@
   }
 
   function stopAssayCenterCameraStream() {
+    cameraOpenSeq.assayCenter++;
     if (assayCenterIntervalTimeoutId) {
       clearTimeout(assayCenterIntervalTimeoutId);
       assayCenterIntervalTimeoutId = null;
@@ -14153,8 +14348,7 @@
     const select = document.getElementById('assay-recv-camera-select');
     if (!select || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoDevices = devices.filter(d => d.kind === 'videoinput');
+      const videoDevices = (await listVideoCameras()).filter(d => d.deviceId);
       let savedId = '';
       let savedLabel = '';
       try {
@@ -14173,15 +14367,13 @@
         matchedDevice = videoDevices.find(d => d.label && d.label === savedLabel) || null;
       }
 
-      const prevVal = matchedDevice ? matchedDevice.deviceId : '';
-      const opts = ['<option value="">-- Select Camera --</option>'];
-      videoDevices.forEach((d, i) => {
-        const selectedAttr = (prevVal && d.deviceId === prevVal) ? ' selected' : '';
-        opts.push(`<option value="${escapeHtmlStr(d.deviceId)}"${selectedAttr}>${escapeHtmlStr(d.label || 'Camera ' + (i + 1))}</option>`);
-      });
-      select.innerHTML = opts.join('');
+      // Only one camera connected and nothing chosen yet: choose it, so the operator does not have to.
+      if (!matchedDevice && videoDevices.length === 1) matchedDevice = videoDevices[0];
 
-      if (matchedDevice && !assayCenterCameraStream) {
+      const prevVal = matchedDevice ? matchedDevice.deviceId : '';
+      fillCameraSelect(select, videoDevices, prevVal, '<option value="">-- Select Camera --</option>');
+
+      if (matchedDevice && !assayCenterCameraStream && (state.currentRoute === 'assay_center_receive' || state.currentRoute === 'assay-center-receive')) {
         assayCenterSelectedDeviceId = matchedDevice.deviceId;
         select.value = matchedDevice.deviceId;
         startAssayCenterCamera();
@@ -15230,6 +15422,7 @@
       if (countEl) countEl.textContent = '0 photos';
       updateCenterImageReceiveStats();
       renderCenterImageReceiveQueue();
+      populateCenterImageCameraDevices();
       return;
     }
     state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
@@ -15714,12 +15907,24 @@
         if (centerImageCameraStream) {
           stopCenterImageCameraStream();
         }
-        const constraints = {
-          video: centerImageSelectedDeviceId ? { deviceId: { exact: centerImageSelectedDeviceId } } : { facingMode: 'environment' },
-          audio: false
-        };
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          centerImageCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+          const seq = ++cameraOpenSeq.centerImage;
+          const stream = await openCameraStream(centerImageSelectedDeviceId);
+          if (seq !== cameraOpenSeq.centerImage) { stopStreamTracks(stream); resolve(null); return; }
+          centerImageCameraStream = stream;
+          camerasLost.centerImage = false;
+          const liveId = streamDeviceId(stream);
+          if (liveId && liveId !== centerImageSelectedDeviceId) {
+            if (centerImageSelectedDeviceId) showToast('THE CHOSEN CAMERA WAS NOT FOUND. USING ANOTHER CONNECTED CAMERA.', 'warning');
+            centerImageSelectedDeviceId = liveId;
+          }
+          populateCenterImageCameraDevices(); // show the camera actually in use
+          watchCameraStream(stream, () => {
+            if (centerImageCameraStream !== stream) return;
+            stopCenterImageCameraStream();
+            camerasLost.centerImage = true;
+            showToast('CAMERA DISCONNECTED. RECONNECT IT AND IT WILL START AGAIN.', 'warning');
+          });
           if (video) {
             video.srcObject = centerImageCameraStream;
             video.play().catch(() => {});
@@ -15730,14 +15935,17 @@
           resolve(null);
         }
       } catch (err) {
-        console.warn('Center image camera not accessible, using synthetic pipeline:', err);
-        if (standby) standby.classList.add('hidden');
+        console.warn('Center image camera not accessible:', err);
+        centerImageCameraStream = null;
+        if (standby) standby.classList.remove('hidden');
+        showToast(cameraErrorMessage(err), 'error');
         resolve(null);
       }
     });
   }
 
   function stopCenterImageCameraStream() {
+    cameraOpenSeq.centerImage++;
     if (centerImageCameraStream) {
       centerImageCameraStream.getTracks().forEach(t => t.stop());
       centerImageCameraStream = null;
@@ -15750,16 +15958,15 @@
 
   async function populateCenterImageCameraDevices() {
     const select = document.getElementById('center-img-camera-select');
-    if (!select || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    if (!select) return;
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoDevices = devices.filter(d => d.kind === 'videoinput');
-      select.innerHTML = videoDevices.length > 0
-        ? videoDevices.map((d, i) => `<option value="${escapeHtmlStr(d.deviceId)}">${escapeHtmlStr(d.label || 'Camera ' + (i + 1))}</option>`).join('')
-        : '<option value="">Default Camera</option>';
-      if (videoDevices.length > 0) {
-        centerImageSelectedDeviceId = videoDevices[0].deviceId;
+      const cams = await listVideoCameras();
+      const usable = cams.filter(d => d.deviceId);
+      // Keep the operator's choice while that camera is still connected (this used to reset to the first camera).
+      if (!usable.some(d => d.deviceId === centerImageSelectedDeviceId)) {
+        centerImageSelectedDeviceId = usable.length ? usable[0].deviceId : '';
       }
+      fillCameraSelect(select, cams, centerImageSelectedDeviceId, '');
     } catch (e) {}
   }
 
@@ -15785,6 +15992,13 @@
     const pieceIdx = targetPiece.pieceIndex;
     const articleType = targetPiece.articleType;
 
+    // Photos come from the live camera only — never a made-up picture.
+    const video = document.getElementById('center-img-cam-video');
+    if (!centerImageCameraStream || !videoHasFrame(video)) {
+      showToast('CAMERA NOT READY. START THE CAMERA, THEN TAKE THE PHOTO AGAIN.', 'warning');
+      return;
+    }
+
     // Trigger flash animation
     const flash = document.getElementById('center-img-flash-overlay');
     if (flash) {
@@ -15793,21 +16007,11 @@
     }
     playAssaySound('photo');
 
-    let photoUrl = '';
-    const video = document.getElementById('center-img-cam-video');
-    if (video && video.readyState === 4 && video.videoWidth > 0) {
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0);
-      photoUrl = canvas.toDataURL('image/jpeg', 0.92);
-    } else {
-      photoUrl = generateCustodyArticlePhoto(batch.customer, pieceIdx, batch.metal, batch.purity, 'STAGE_B', {
-        articleType,
-        angle: 35
-      });
-    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const photoUrl = canvas.toDataURL('image/jpeg', 0.92);
 
     const curImg = document.getElementById('center-img-comp-current-img');
     const curMeta = document.getElementById('center-img-comp-current-meta');
