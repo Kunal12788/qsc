@@ -204,9 +204,13 @@ assert.strictEqual(indexHtml.includes('id="btn-assay-recv-add-article-row"'), tr
 assert.strictEqual(indexHtml.includes('id="assay-recv-form-purity"'), true, 'FAIL: #assay-recv-form-purity missing');
 assert.strictEqual(indexHtml.includes('id="assay-recv-form-weight"'), true, 'FAIL: #assay-recv-form-weight missing');
 
-// 5. Direct camera capture ONLY (no file upload, no snap button, 3s auto button) + Save button
+// 5. Direct camera capture ONLY (no file upload): manual Snap photo button + 3s auto button + Save button
 assert.strictEqual(indexHtml.includes('id="assay-recv-photo-upload-input"'), false, 'FAIL: #assay-recv-photo-upload-input must be removed');
-assert.strictEqual(indexHtml.includes('id="assay-recv-snap-btn"'), false, 'FAIL: #assay-recv-snap-btn must be removed');
+assert.strictEqual(indexHtml.includes('id="assay-recv-snap-btn"'), true, 'FAIL: #assay-recv-snap-btn (manual snap) missing');
+assert.strictEqual(indexHtml.includes('id="assay-recv-form-receive-no"'), true, 'FAIL: #assay-recv-form-receive-no missing');
+assert.strictEqual(indexHtml.includes('id="assay-recv-form-employee-id"'), true, 'FAIL: #assay-recv-form-employee-id missing');
+assert.strictEqual(indexHtml.indexOf('id="assay-recv-form-receive-no"') < indexHtml.indexOf('id="assay-recv-form-date"'), true, 'FAIL: Receive No must come before Date');
+assert.strictEqual(indexHtml.includes('id="assay-recv-detail-page"'), true, 'FAIL: #assay-recv-detail-page (intake history details) missing');
 assert.strictEqual(indexHtml.includes('id="assay-recv-autocapture-btn"'), true, 'FAIL: #assay-recv-autocapture-btn missing');
 assert.strictEqual(indexHtml.includes('id="assay-recv-pieces-grid"'), true, 'FAIL: #assay-recv-pieces-grid missing');
 assert.strictEqual(indexHtml.includes('id="btn-assay-recv-save"'), true, 'FAIL: #btn-assay-recv-save missing');

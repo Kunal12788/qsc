@@ -12721,6 +12721,10 @@
         if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
         const slimBatches = (state.intakeBatches || []).slice(0, 60).map(b => {
           const copy = Object.assign({}, b);
+          // Photos taken on this device are large; the cloud copy is fetched again on the next load.
+          if (Array.isArray(copy.intakePhotos)) {
+            copy.intakePhotos = copy.intakePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
+          }
           if (Array.isArray(copy.visualCustody)) {
             copy.visualCustody = copy.visualCustody.map(vc => ({
               pieceIndex: vc.pieceIndex,
@@ -12979,13 +12983,16 @@
                 customerId: rec.customer_id || wf.customer_id,
                 jobDocket: derivedDocket,
                 receiptNo: meta.receiptNo || '',
+                receiveNo: meta.receiveNo || '',
+                employeeId: meta.employeeId || '',
+                employeeName: meta.employeeName || '',
                 customer: rec.customer_name || wf.customer_name || 'Unknown Jeweller',
                 customerAddress: rec.customer_address || '',
                 bis: rec.customer_bis || '',
                 customerGst: rec.customer_gst || '',
                 reqNo: meta.reqNo || '',
                 metal: rec.metal || 'Gold',
-                purity: '22K 916',
+                purity: meta.purity || '22K 916',
                 articleType: Array.isArray(rec.article_details) && rec.article_details[0] ? (rec.article_details[0].type || 'Gold Article') : 'Gold Article',
                 articleDetails: Array.isArray(rec.article_details) ? rec.article_details : [],
                 productBreakdown: Array.isArray(rec.article_details) && rec.article_details.length > 0
@@ -13014,6 +13021,9 @@
             } else {
               existing.workflowId = existing.workflowId || wfId;
               existing.assayReceiveRecordId = existing.assayReceiveRecordId || rec.id;
+              if (!existing.receiveNo && meta.receiveNo) existing.receiveNo = meta.receiveNo;
+              if (!existing.employeeId && meta.employeeId) existing.employeeId = meta.employeeId;
+              if (!existing.employeeName && meta.employeeName) existing.employeeName = meta.employeeName;
               existing.workflowStatus = wfStatus;
               existing.centerImageReceiveStatus = stage2Done ? 'COMPLETED' : (existing.centerImageReceiveStatus || 'PENDING');
               existing.receiveBatchDone = existing.receiveBatchDone || stage3Done;
@@ -13040,6 +13050,14 @@
             // Attach pre-signed URLs from bootstrap response (ZERO extra network calls!)
             const wfSigned = signedMap[wfId] || {};
             if (Array.isArray(wfSigned.stageA) && wfSigned.stageA.length > 0) {
+              // Keep every intake photo (there can be more photos than pieces) for Intake History.
+              const hasLocalPhotos = Array.isArray(existing.intakePhotos) &&
+                existing.intakePhotos.some(p => p && String(p.photoUrl || '').startsWith('data:'));
+              if (!hasLocalPhotos) {
+                existing.intakePhotos = wfSigned.stageA
+                  .filter(entry => entry && entry.signedUrl)
+                  .map((entry, idx) => ({ photoIndex: idx + 1, photoUrl: entry.signedUrl, storagePath: entry.path }));
+              }
               ensureBatchVisualCustody(existing);
               wfSigned.stageA.forEach((entry, idx) => {
                 const slot = existing.visualCustody[idx];
@@ -13085,6 +13103,10 @@
                 customerId: wf.customer_id,
                 jobDocket: wf.receive_batch_id || meta.jobDocket || `WF-${String(wf.id).slice(0, 8).toUpperCase()}`,
                 customer: wf.customer_name || 'Unknown Jeweller',
+                receiveNo: meta.receiveNo || '',
+                employeeId: meta.employeeId || '',
+                employeeName: meta.employeeName || '',
+                purity: meta.purity || '',
                 reqNo: meta.reqNo || '',
                 pcs: Number(meta.totalPcs || 1),
                 grossWt: Number(meta.grossWt || 0),
@@ -13654,6 +13676,9 @@
     }
 
     bindAssayRecvEnterNavigation();
+    bindAssayRecvDetailKeys();
+    refreshAssayRecvReceiveNo();
+    fillAssayRecvEmployeeId();
     populateAssayRecvCustomerDatalist();
     updateAssayCenterReceiveStats();
     updateAssayCenterReceiveProgress();
@@ -13703,38 +13728,77 @@
     if (elA) elA.value = ampm;
   }
 
+  // Receive numbers run ASSAY-01, ASSAY-02 … (three digits and more once past 99).
+  const ASSAY_RECEIVE_NO_RE = /^ASSAY-(\d+)$/i;
+  function getNextAssayReceiveNo() {
+    let max = 0;
+    (state.intakeBatches || []).forEach(b => {
+      const m = String((b && b.receiveNo) || '').trim().match(ASSAY_RECEIVE_NO_RE);
+      if (m) max = Math.max(max, parseInt(m[1], 10) || 0);
+    });
+    return `ASSAY-${String(max + 1).padStart(2, '0')}`;
+  }
+
+  function refreshAssayRecvReceiveNo() {
+    const el = document.getElementById('assay-recv-form-receive-no');
+    if (el) el.value = getNextAssayReceiveNo();
+  }
+
+  // The employee ID typed on the sign-in page (kept with the session).
+  const ASSAY_EMPLOYEE_ID_RE = /^[A-Z0-9_./-]{1,32}$/;
+  function normalizeAssayEmployeeId(value) {
+    return String(value == null ? '' : value).trim().toUpperCase().replace(/\s+/g, '');
+  }
+  function isValidAssayEmployeeId(value) {
+    const id = normalizeAssayEmployeeId(value);
+    return ASSAY_EMPLOYEE_ID_RE.test(id) && /[A-Z0-9]/.test(id);
+  }
+  function getSignedInEmployee() {
+    const lab = (typeof window !== 'undefined') ? window.LabSupabase : null;
+    let id = '';
+    let name = '';
+    try { id = (lab && typeof lab.getEmployeeId === 'function' && lab.getEmployeeId()) || ''; } catch (e) {}
+    try { name = (lab && typeof lab.getEmployeeName === 'function' && lab.getEmployeeName()) || ''; } catch (e) {}
+    return { id: normalizeAssayEmployeeId(id), name: String(name || '').trim() };
+  }
+
+  function fillAssayRecvEmployeeId() {
+    const el = document.getElementById('assay-recv-form-employee-id');
+    if (!el) return;
+    const hint = document.getElementById('assay-recv-employee-hint');
+    const emp = getSignedInEmployee();
+    if (emp.id) {
+      el.value = emp.id;
+      el.readOnly = true;
+      if (hint) hint.textContent = emp.name ? `Signed in as ${emp.name}` : 'The ID you typed when you signed in';
+    } else {
+      el.readOnly = false;
+      if (hint) hint.textContent = 'Type your employee ID';
+    }
+    const op = document.getElementById('assay-recv-thumb-operator');
+    if (op) op.textContent = normalizeAssayEmployeeId(el.value) || '—';
+  }
+
+  function getAssayRecvEmployeeId() {
+    const el = document.getElementById('assay-recv-form-employee-id');
+    return normalizeAssayEmployeeId(el ? el.value : '') || getSignedInEmployee().id;
+  }
+
+  const ASSAY_RECV_PURITIES = {
+    Gold: ['22K 916', '24K 999', '24K 995', '20K 833', '18K 750', '14K 585'],
+    Silver: ['92.5 Silver', '99.9 Silver', '90.0 Silver', '80.0 Silver']
+  };
+
   function handleAssayRecvMetalChange(metal) {
     const puritySelect = document.getElementById('assay-recv-form-purity');
     if (!puritySelect) return;
-    if (metal === 'Silver') {
-      puritySelect.innerHTML = [
-        '<option value="92.5 Silver">92.5 Silver</option>',
-        '<option value="99.9 Silver">99.9 Silver</option>',
-        '<option value="90.0 Silver">90.0 Silver</option>',
-        '<option value="80.0 Silver">80.0 Silver</option>'
-      ].join('');
-    } else if (metal === 'Platinum') {
-      puritySelect.innerHTML = [
-        '<option value="950 Platinum">950 Platinum</option>',
-        '<option value="900 Platinum">900 Platinum</option>',
-        '<option value="850 Platinum">850 Platinum</option>'
-      ].join('');
-    } else if (metal === 'Palladium') {
-      puritySelect.innerHTML = [
-        '<option value="950 Palladium">950 Palladium</option>',
-        '<option value="900 Palladium">900 Palladium</option>',
-        '<option value="850 Palladium">850 Palladium</option>'
-      ].join('');
-    } else {
-      puritySelect.innerHTML = [
-        '<option value="22K 916">22K 916</option>',
-        '<option value="24K 999">24K 999</option>',
-        '<option value="24K 995">24K 995</option>',
-        '<option value="20K 833">20K 833</option>',
-        '<option value="18K 750">18K 750</option>',
-        '<option value="14K 585">14K 585</option>'
-      ].join('');
+    const list = ASSAY_RECV_PURITIES[metal];
+    if (!list) {
+      puritySelect.innerHTML = '<option value="">Select metal first</option>';
+      return;
     }
+    puritySelect.innerHTML = '<option value="">Select purity</option>' +
+      list.map(p => `<option value="${escapeHtmlStr(p)}">${escapeHtmlStr(p)}</option>`).join('');
   }
 
   function addAssayRecvArticleRow(defaultType = '', defaultPieces = '') {
@@ -13811,13 +13875,13 @@
   function updateAssayRecvArticleTally() {
     const totalEl = document.getElementById('assay-recv-form-total-pieces');
     const tallyEl = document.getElementById('assay-recv-article-tally-val');
-    const totalPieces = Math.max(1, parseInt(totalEl ? totalEl.value : '1', 10) || 1);
+    const totalPieces = Math.max(0, parseInt(totalEl ? totalEl.value : '0', 10) || 0);
     const rows = getAssayRecvArticleRowsData();
     const sum = rows.reduce((acc, r) => acc + (r.pieces > 0 ? r.pieces : 0), 0);
 
     if (tallyEl) {
       tallyEl.textContent = `${sum} / ${totalPieces} PCS`;
-      if (sum === totalPieces) {
+      if (sum === totalPieces && totalPieces > 0) {
         tallyEl.className = 'text-emerald-700 font-mono font-bold';
       } else {
         tallyEl.className = 'text-rose-600 font-mono font-bold';
@@ -13826,12 +13890,7 @@
   }
 
   function handleAssayRecvTotalPiecesChange(val) {
-    const totalPieces = Math.max(1, parseInt(val, 10) || 1);
-    if (assayRecvDraftPhotos.length > totalPieces) {
-      assayRecvDraftPhotos = assayRecvDraftPhotos.slice(0, totalPieces);
-      assayRecvDraftPhotos.forEach((p, idx) => { p.pieceIndex = idx + 1; });
-      showToast(`Captured photos trimmed to match Total Pieces (${totalPieces}).`, 'warning');
-    }
+    // The number of photos no longer depends on the number of pieces: nothing is trimmed here.
     updateAssayRecvArticleTally();
     updateAssayCenterReceiveProgress();
     renderAssayCenterReceivePiecesGrid();
@@ -13854,6 +13913,7 @@
     };
 
     const orderedIds = [
+      'assay-recv-form-employee-id',
       'assay-recv-form-date',
       'assay-recv-form-hour',
       'assay-recv-form-minute',
@@ -13909,14 +13969,12 @@
         return;
       }
 
-      // 4. Weight -> Auto-Capture / Camera / Save
+      // 4. Weight -> Snap photo / Camera / Save
       if (target.id === 'assay-recv-form-weight') {
-        const totalEl = document.getElementById('assay-recv-form-total-pieces');
-        const totalPieces = Math.max(1, parseInt(totalEl ? totalEl.value : '1', 10) || 1);
-        if (assayRecvDraftPhotos.length >= totalPieces) {
+        if (isAssayCenterCameraReady()) {
+          focusNext(document.getElementById('assay-recv-snap-btn'));
+        } else if (assayRecvDraftPhotos.length > 0) {
           focusNext(document.getElementById('btn-assay-recv-save'));
-        } else if (isAssayCenterCameraReady()) {
-          focusNext(document.getElementById('assay-recv-autocapture-btn'));
         } else {
           const camSelect = document.getElementById('assay-recv-camera-select');
           focusNext(camSelect || document.getElementById('btn-assay-recv-save'));
@@ -13924,13 +13982,13 @@
         return;
       }
 
-      // 5. Camera Select -> Auto-Capture Button (if ready) or Start Camera
+      // 5. Camera Select -> Snap photo button (if ready) or Start Camera
       if (target.id === 'assay-recv-camera-select') {
         if (isAssayCenterCameraReady()) {
-          focusNext(document.getElementById('assay-recv-autocapture-btn'));
+          focusNext(document.getElementById('assay-recv-snap-btn'));
         } else if (target.value) {
           startAssayCenterCamera().then(() => {
-            if (isAssayCenterCameraReady()) focusNext(document.getElementById('assay-recv-autocapture-btn'));
+            if (isAssayCenterCameraReady()) focusNext(document.getElementById('assay-recv-snap-btn'));
           });
         }
       }
@@ -13953,12 +14011,14 @@
     const custInput = document.getElementById('assay-recv-form-customer');
     if (custInput) custInput.value = '';
     const pcsInput = document.getElementById('assay-recv-form-total-pieces');
-    if (pcsInput) pcsInput.value = '1';
+    if (pcsInput) pcsInput.value = '0';
     const metalSelect = document.getElementById('assay-recv-form-metal');
     if (metalSelect) {
-      metalSelect.value = 'Gold';
-      handleAssayRecvMetalChange('Gold');
+      metalSelect.value = '';
+      handleAssayRecvMetalChange('');
     }
+    refreshAssayRecvReceiveNo();
+    fillAssayRecvEmployeeId();
     const wtInput = document.getElementById('assay-recv-form-weight');
     if (wtInput) wtInput.value = '';
 
@@ -14039,22 +14099,221 @@
     }
 
     listEl.innerHTML = matching.map(b => {
-      const photosCount = Array.isArray(b.baselinePhotos) ? b.baselinePhotos.length : (b.pcs || 0);
+      const photosCount = getAssayRecvBatchPhotos(b).length;
+      const key = b.workflowId || b.jobDocket || '';
+      const when = getAssayRecvBatchDateTime(b);
       return `
-        <div class="ssr-interactive-card p-3.5 rounded-xl bg-white border border-surface-container flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex flex-col min-w-0">
-            <span class="font-bold text-slate-900 truncate">${escapeHtmlStr(b.customer || 'Unknown')}</span>
-            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(b.jobDocket || '')} • ${escapeHtmlStr(b.date || '')} ${escapeHtmlStr(b.time || '')}</span>
-          </div>
-          <div class="flex items-center gap-2.5 font-mono text-[11px] flex-wrap">
+        <button type="button" onclick="openAssayRecvBatchDetail(${jsArg(key)})"
+          class="ssr-interactive-card w-full text-left p-3.5 rounded-xl bg-white border border-surface-container hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer transition-all"
+          aria-label="Open intake ${escapeHtmlStr(b.receiveNo || b.jobDocket || '')} for ${escapeHtmlStr(b.customer || 'Unknown')}">
+          <span class="flex flex-col min-w-0">
+            <span class="flex items-center gap-1.5 min-w-0">
+              ${b.receiveNo ? `<span class="px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-mono font-bold text-[10px] shrink-0">${escapeHtmlStr(b.receiveNo)}</span>` : ''}
+              <span class="font-bold text-slate-900 truncate">${escapeHtmlStr(b.customer || 'Unknown')}</span>
+            </span>
+            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(b.jobDocket || '')}${when ? ' • ' + escapeHtmlStr(when) : ''}</span>
+          </span>
+          <span class="flex items-center gap-2 font-mono text-[11px] flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-surface-container-low text-slate-800 font-bold border border-surface-container">${b.pcs || 0} PCS</span>
-            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold border border-amber-200/80">${escapeHtmlStr(b.metal || 'Gold')} ${escapeHtmlStr(b.purity || '')}</span>
+            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold border border-amber-200/80">${escapeHtmlStr(b.metal || '—')} ${escapeHtmlStr(b.purity || '')}</span>
             <span class="font-bold text-slate-700 tabular-nums">${Number(b.grossWt || 0).toFixed(3)} g</span>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">${photosCount} PHOTOS</span>
-          </div>
-        </div>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">${photosCount} PHOTO${photosCount === 1 ? '' : 'S'}</span>
+            <span class="material-symbols-outlined text-[18px] text-slate-400" aria-hidden="true">chevron_right</span>
+          </span>
+        </button>
       `;
     }).join('');
+  }
+
+  // "2026-12-09 / 11:15 PM" (new intakes) or "10:30 AM Today" (older ones) -> one readable line.
+  function getAssayRecvBatchDateTime(b) {
+    if (!b) return '';
+    const date = String(b.date || '').trim();
+    let time = String(b.time || '').trim();
+    if (date && time.startsWith(date)) time = time.slice(date.length).replace(/^\s*\/\s*/, '');
+    return [date, time].filter(Boolean).join(' ');
+  }
+
+  // Every intake photo of a batch: all photos taken at the counter, else the per-piece ones.
+  function getAssayRecvBatchPhotos(b) {
+    if (!b) return [];
+    if (Array.isArray(b.intakePhotos) && b.intakePhotos.length) {
+      return b.intakePhotos.filter(p => p && p.photoUrl);
+    }
+    const out = [];
+    if (Array.isArray(b.visualCustody)) {
+      b.visualCustody.forEach(vc => {
+        if (vc && vc.stageA && vc.stageA.photoUrl) {
+          out.push({ photoUrl: vc.stageA.photoUrl, timestamp: vc.stageA.timestamp || '', employeeId: vc.stageA.employeeId || '' });
+        }
+      });
+    }
+    if (!out.length && Array.isArray(b.baselinePhotos)) {
+      b.baselinePhotos.forEach(p => {
+        const url = typeof p === 'string' ? p : (p && (p.photoUrl || p.url));
+        if (url) out.push({ photoUrl: url, timestamp: (p && p.timestamp) || '' });
+      });
+    }
+    return out;
+  }
+
+  function getAssayRecvBatchArticles(b) {
+    if (!b) return [];
+    const list = Array.isArray(b.articleTypes) && b.articleTypes.length ? b.articleTypes
+      : (Array.isArray(b.articleDetails) ? b.articleDetails : []);
+    if (list.length) {
+      return list.map(a => ({
+        type: String((a && (a.type || a.name)) || 'Item'),
+        pieces: parseInt(a && (a.pieces != null ? a.pieces : a.pcs), 10) || 0
+      }));
+    }
+    const s = typeof b.productBreakdown === 'string' ? b.productBreakdown : '';
+    return s.split(',').map(x => x.trim()).filter(Boolean).map(part => {
+      const i = part.lastIndexOf('-');
+      return i > 0
+        ? { type: part.slice(0, i), pieces: parseInt(part.slice(i + 1), 10) || 0 }
+        : { type: part, pieces: 0 };
+    });
+  }
+
+  let assayRecvDetailPhotos = [];
+  let assayRecvViewerIndex = 0;
+  let assayRecvDetailReturnFocus = null;
+
+  function openAssayRecvBatchDetail(key) {
+    const batch = (state.intakeBatches || []).find(b => (b.workflowId && b.workflowId === key) || b.jobDocket === key);
+    if (!batch) {
+      showToast('This batch could not be found. Refresh the page and try again.', 'warning');
+      return;
+    }
+    const page = document.getElementById('assay-recv-detail-page');
+    if (!page) return;
+
+    const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setEl('assay-recv-detail-title', batch.receiveNo ? `Intake ${batch.receiveNo}` : 'Intake details');
+    setEl('assay-recv-detail-sub', [batch.customer || 'Unknown', batch.jobDocket || ''].filter(Boolean).join(' · '));
+
+    const field = (label, value, opts = {}) => `
+      <div class="p-3 rounded-xl ${opts.accent ? 'bg-primary/5 border border-primary/20' : 'bg-surface-container-low border border-surface-container'} ${opts.wide ? 'col-span-2' : ''} min-w-0">
+        <span class="text-[10px] font-bold uppercase text-slate-500 block">${escapeHtmlStr(label)}</span>
+        ${opts.html ? `<span class="mt-1 block">${value}</span>`
+          : `<span class="${opts.mono === false ? '' : 'font-mono '}font-bold text-xs ${opts.accent ? 'text-primary' : 'text-slate-900'} mt-0.5 block break-words">${escapeHtmlStr(value == null || value === '' ? '—' : String(value))}</span>`}
+      </div>`;
+
+    const dateTime = getAssayRecvBatchDateTime(batch);
+    const date = String(batch.date || '').trim();
+    const time = date && dateTime.startsWith(date) ? dateTime.slice(date.length).trim() : (date ? '' : dateTime);
+    const fields = document.getElementById('assay-recv-detail-fields');
+    if (fields) {
+      fields.innerHTML = [
+        field('Receive No', batch.receiveNo || '—', { accent: true }),
+        field('Employee ID', batch.employeeId || '—'),
+        field('Date', date || '—'),
+        field('Time (am/pm)', time || '—'),
+        field('Customer name', batch.customer || '—', { wide: true, mono: false }),
+        field('Job docket', batch.jobDocket || '—'),
+        field('Total pieces', `${batch.pcs || 0} PCS`),
+        field('Article metal', batch.metal || '—', { mono: false }),
+        field('Declared purity', batch.purity || '—'),
+        field('Weight of articles', `${Number(batch.grossWt || 0).toFixed(3)} g`),
+        field('Status', getWorkflowStatusBadgeHtml(batch), { html: true })
+      ].join('');
+    }
+
+    const arts = getAssayRecvBatchArticles(batch);
+    const artBox = document.getElementById('assay-recv-detail-articles');
+    if (artBox) {
+      artBox.innerHTML = arts.length ? arts.map(a => `
+        <div class="p-2.5 rounded-xl bg-surface-container-low border border-surface-container flex items-center justify-between text-xs">
+          <span class="font-bold text-slate-800 truncate">${escapeHtmlStr(a.type)}</span>
+          <span class="font-mono font-bold text-primary ml-2 shrink-0">${a.pieces} PCS</span>
+        </div>
+      `).join('') : '<div class="col-span-full text-xs text-slate-500">No article breakdown was recorded.</div>';
+    }
+
+    assayRecvDetailPhotos = getAssayRecvBatchPhotos(batch);
+    setEl('assay-recv-detail-photo-count', String(assayRecvDetailPhotos.length));
+    const photosBox = document.getElementById('assay-recv-detail-photos');
+    if (photosBox) {
+      photosBox.innerHTML = assayRecvDetailPhotos.length ? assayRecvDetailPhotos.map((p, i) => `
+        <button type="button" onclick="openAssayRecvPhotoViewer(${i})" aria-label="View photo ${i + 1} full size"
+          class="p-1.5 rounded-xl border border-emerald-300 bg-emerald-50/50 flex flex-col gap-1 text-left cursor-pointer hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all">
+          <span class="text-[10px] font-mono font-bold text-slate-800">#${i + 1}</span>
+          <span class="w-full aspect-square rounded-lg overflow-hidden bg-slate-900 block">
+            <img src="${escapeHtmlStr(p.photoUrl)}" alt="Photo ${i + 1}" loading="lazy" class="w-full h-full object-cover" />
+          </span>
+          ${p.timestamp ? `<span class="text-[9px] font-mono text-emerald-800 font-bold truncate">${escapeHtmlStr(p.timestamp)}</span>` : ''}
+        </button>
+      `).join('') : '<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">No photos were saved with this batch.</div>';
+    }
+
+    assayRecvDetailReturnFocus = document.activeElement;
+    page.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    const closeBtn = document.getElementById('btn-assay-recv-detail-close');
+    if (closeBtn && typeof closeBtn.focus === 'function') setTimeout(() => closeBtn.focus(), 50);
+  }
+
+  function closeAssayRecvBatchDetail() {
+    closeAssayRecvPhotoViewer();
+    const page = document.getElementById('assay-recv-detail-page');
+    if (page) page.classList.add('hidden');
+    document.body.style.overflow = '';
+    if (assayRecvDetailReturnFocus && typeof assayRecvDetailReturnFocus.focus === 'function') {
+      try { assayRecvDetailReturnFocus.focus(); } catch (e) {}
+    }
+    assayRecvDetailReturnFocus = null;
+  }
+
+  function showAssayRecvViewerPhoto() {
+    const p = assayRecvDetailPhotos[assayRecvViewerIndex];
+    const img = document.getElementById('assay-recv-photo-viewer-img');
+    const label = document.getElementById('assay-recv-photo-viewer-label');
+    if (!p || !img) return;
+    img.src = p.photoUrl;
+    img.alt = `Photo ${assayRecvViewerIndex + 1}`;
+    if (label) label.textContent = `Photo ${assayRecvViewerIndex + 1} of ${assayRecvDetailPhotos.length}${p.timestamp ? ' · ' + p.timestamp : ''}`;
+  }
+
+  function openAssayRecvPhotoViewer(index) {
+    if (!assayRecvDetailPhotos.length) return;
+    assayRecvViewerIndex = Math.max(0, Math.min(assayRecvDetailPhotos.length - 1, index | 0));
+    showAssayRecvViewerPhoto();
+    const viewer = document.getElementById('assay-recv-photo-viewer');
+    if (viewer) viewer.classList.remove('hidden');
+  }
+
+  function closeAssayRecvPhotoViewer() {
+    const viewer = document.getElementById('assay-recv-photo-viewer');
+    if (viewer) viewer.classList.add('hidden');
+  }
+
+  function stepAssayRecvPhotoViewer(dir) {
+    const n = assayRecvDetailPhotos.length;
+    if (!n) return;
+    assayRecvViewerIndex = (assayRecvViewerIndex + (dir < 0 ? -1 : 1) + n) % n;
+    showAssayRecvViewerPhoto();
+  }
+
+  let assayRecvDetailKeysBound = false;
+  function bindAssayRecvDetailKeys() {
+    if (assayRecvDetailKeysBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    assayRecvDetailKeysBound = true;
+    window.addEventListener('keydown', (e) => {
+      const page = document.getElementById('assay-recv-detail-page');
+      if (!page || page.classList.contains('hidden')) return;
+      const viewer = document.getElementById('assay-recv-photo-viewer');
+      const viewerOpen = viewer && !viewer.classList.contains('hidden');
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (viewerOpen) closeAssayRecvPhotoViewer();
+        else closeAssayRecvBatchDetail();
+      } else if (viewerOpen && e.key === 'ArrowLeft') {
+        stepAssayRecvPhotoViewer(-1);
+      } else if (viewerOpen && e.key === 'ArrowRight') {
+        stepAssayRecvPhotoViewer(1);
+      }
+    });
   }
 
   function setAssayRecvHistoryMode(mode) {
@@ -14129,51 +14388,36 @@
   }
 
   function updateAssayCenterReceiveProgress() {
-    const totalEl = document.getElementById('assay-recv-form-total-pieces');
-    const total = Math.max(1, parseInt(totalEl ? totalEl.value : '1', 10) || 1);
     const captured = assayRecvDraftPhotos.length;
-    const pct = total > 0 ? Math.min(100, Math.round((captured / total) * 100)) : 0;
-
-    const elIndicator = document.getElementById('assay-recv-piece-indicator');
-    const elPct = document.getElementById('assay-recv-progress-pct');
-    const elBar = document.getElementById('assay-recv-progress-bar');
     const elCount = document.getElementById('assay-recv-progress-count');
     const elHint = document.getElementById('assay-recv-cap-limit-hint');
     const autoBtn = document.getElementById('assay-recv-autocapture-btn');
+    const snapBtn = document.getElementById('assay-recv-snap-btn');
 
-    if (elIndicator) {
-      elIndicator.textContent = captured >= total
-        ? `ALL ${total} / ${total} PIECES CAPTURED`
-        : `Capturing Piece ${captured + 1} of ${total}`;
-    }
-    if (elPct) elPct.textContent = `${pct}%`;
-    if (elBar) elBar.style.width = `${pct}%`;
-    if (elCount) elCount.textContent = `${captured} / ${total} pieces captured`;
-    if (elHint) elHint.textContent = `Max photos allowed: ${total} (${captured} captured)`;
+    if (elCount) elCount.textContent = `${captured} photo${captured === 1 ? '' : 's'}`;
+    if (elHint) elHint.textContent = `No limit · ${captured} taken`;
 
-    const limitReached = captured >= total;
+    // Photos are not limited by the number of pieces: the buttons only need a live camera.
     const camReady = isAssayCenterCameraReady();
-    const disableCapture = limitReached || !camReady;
-    if (autoBtn) {
-      autoBtn.disabled = disableCapture;
-      if (autoBtn.classList) {
-        if (disableCapture) { autoBtn.classList.add('opacity-50', 'cursor-not-allowed'); }
-        else { autoBtn.classList.remove('opacity-50', 'cursor-not-allowed'); }
+    [snapBtn, autoBtn].forEach(btn => {
+      if (!btn) return;
+      const off = !camReady && !(btn === autoBtn && assayCenterAutoCaptureActive);
+      btn.disabled = off;
+      if (btn.classList) {
+        if (off) { btn.classList.add('opacity-50', 'cursor-not-allowed'); }
+        else { btn.classList.remove('opacity-50', 'cursor-not-allowed'); }
       }
-    }
+    });
   }
 
   function renderAssayCenterReceivePiecesGrid() {
     const grid = document.getElementById('assay-recv-pieces-grid');
     if (!grid) return;
 
-    const totalEl = document.getElementById('assay-recv-form-total-pieces');
-    const total = Math.max(1, parseInt(totalEl ? totalEl.value : '1', 10) || 1);
-
     if (assayRecvDraftPhotos.length === 0) {
       grid.innerHTML = `
-        <div class="col-span-full p-6 text-center text-xs text-slate-500 bg-surface-container-low/50 rounded-xl border border-dashed border-surface-container">
-          No photos captured yet. <strong>3s AUTO</strong> starts automatically once camera is ready to capture up to ${total} piece photo${total === 1 ? '' : 's'}.
+        <div class="col-span-full p-5 text-center text-xs text-slate-500 bg-surface-container-low/50 rounded-xl border border-dashed border-surface-container">
+          No photos yet. Press <strong>Snap photo</strong> for one photo, or turn on <strong>3s AUTO</strong> to take a photo every 3 seconds. Take as many as you need.
         </div>
       `;
       return;
@@ -14186,10 +14430,11 @@
           <button
             type="button"
             onclick="deleteAssayRecvDraftPhoto(${idx})"
-            class="text-rose-600 hover:text-rose-800 cursor-pointer"
-            title="Remove & Retake Photo"
+            class="p-1 -m-1 text-rose-600 hover:text-rose-800 cursor-pointer"
+            title="Remove photo"
+            aria-label="Remove photo ${p.pieceIndex}"
           >
-            <span class="material-symbols-outlined text-[14px]">delete</span>
+            <span class="material-symbols-outlined text-[16px]">delete</span>
           </button>
         </div>
         <div class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center">
@@ -14208,7 +14453,7 @@
     assayRecvDraftPhotos.forEach((p, i) => { p.pieceIndex = i + 1; });
     updateAssayCenterReceiveProgress();
     renderAssayCenterReceivePiecesGrid();
-    showToast('Photo removed. You can recapture.', 'info');
+    showToast('Photo removed.', 'info');
   }
 
   // Legacy stubs kept safe for any external callers
@@ -14319,6 +14564,8 @@
     assayCenterAutoCaptureActive = false;
     const autoLabel = document.getElementById('assay-recv-autocapture-label');
     if (autoLabel) autoLabel.textContent = '3s AUTO: OFF';
+    const autoToggle = document.getElementById('assay-recv-autocapture-btn');
+    if (autoToggle && typeof autoToggle.setAttribute === 'function') autoToggle.setAttribute('aria-pressed', 'false');
     const countdownBadge = document.getElementById('assay-recv-countdown-badge');
     if (countdownBadge) countdownBadge.classList.add('hidden');
     const autoBox = document.getElementById('assay-recv-progress-bar-auto-box');
@@ -14463,22 +14710,9 @@
       return;
     }
 
-    const totalEl = document.getElementById('assay-recv-form-total-pieces');
-    const totalPieces = parseInt(totalEl ? totalEl.value : '0', 10) || 0;
-    if (totalPieces < 1) {
-      showToast('PLEASE ENTER VALID TOTAL PIECES FIRST.', 'warning');
-      return;
-    }
-
-    if (assayRecvDraftPhotos.length >= totalPieces) {
-      if (assayCenterAutoCaptureActive) {
-        toggleAssayCenterAutoCapture();
-      }
-      showToast(`MAXIMUM PHOTO LIMIT (${totalPieces} PIECES) REACHED!`, 'warning');
-      return;
-    }
-
+    // No limit: take as many photos as needed, whatever the number of pieces.
     const pieceIdx = assayRecvDraftPhotos.length + 1;
+    const employeeId = getAssayRecvEmployeeId();
     const metal = document.getElementById('assay-recv-form-metal')?.value || 'Gold';
     const artRows = getAssayRecvArticleRowsData();
     const firstArt = (artRows[0] && artRows[0].type) ? artRows[0].type : 'Ring';
@@ -14508,40 +14742,40 @@
       photoUrl: photoUrl,
       sizeBytes: sizeBytes,
       timestamp: timeStr,
-      operator: 'User A (Sarah Jenkins - Assay Intake Master)',
+      operator: employeeId ? `Employee ${employeeId}` : 'Assay counter',
+      employeeId: employeeId,
+      source: source,
       embedding: embedding
     });
 
-    // Update Latest Captured Baseline Card
+    // Update Latest Captured Photo Card
     const thumbBox = document.getElementById('assay-recv-thumb-box');
     const thumbTime = document.getElementById('assay-recv-thumb-time');
     const thumbInfo = document.getElementById('assay-recv-thumb-info');
     const thumbEmb = document.getElementById('assay-recv-thumb-embedding');
+    const thumbOp = document.getElementById('assay-recv-thumb-operator');
 
-    if (thumbBox) thumbBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIdx}" class="w-full h-full object-cover"/>`;
+    if (thumbBox) thumbBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Photo ${pieceIdx}" class="w-full h-full object-cover"/>`;
     if (thumbTime) thumbTime.textContent = `${timeStr} Today`;
-    if (thumbInfo) thumbInfo.textContent = `Piece #${pieceIdx} of ${totalPieces}`;
+    if (thumbInfo) thumbInfo.textContent = `#${pieceIdx}`;
+    if (thumbOp) thumbOp.textContent = employeeId || '—';
     if (thumbEmb) thumbEmb.textContent = `${embedding.hash} (16-Ring Invariant)`;
 
     updateAssayCenterReceiveProgress();
     renderAssayCenterReceivePiecesGrid();
+    // Focus stays where the user is (e.g. typing in the form while 3s AUTO runs).
+  }
 
-    if (assayRecvDraftPhotos.length >= totalPieces) {
-      if (assayCenterAutoCaptureActive) {
-        toggleAssayCenterAutoCapture();
-      }
-      playAssaySound('complete');
-      showToast(`ALL ${totalPieces} PIECES CAPTURED! READY TO SAVE.`, 'success');
-      const saveBtn = document.getElementById('btn-assay-recv-save');
-      if (saveBtn && typeof saveBtn.focus === 'function') {
-        saveBtn.focus();
-      }
-    } else {
-      const autoBtn = document.getElementById('assay-recv-autocapture-btn');
-      if (autoBtn && !autoBtn.disabled && typeof autoBtn.focus === 'function') {
-        autoBtn.focus();
-      }
+  // One photo, taken by hand.
+  function snapAssayCenterPhoto() {
+    if (!isAssayCenterCameraReady()) {
+      showToast('PLEASE SELECT AND START A CAMERA FIRST.', 'warning');
+      updateAssayCenterReceiveProgress();
+      return;
     }
+    captureAssayCenterPiecePhoto('MANUAL');
+    // With 3s AUTO on, the next automatic photo comes 3 seconds after this one.
+    if (assayCenterAutoCaptureActive) scheduleNextAssayCenterAutoSnap();
   }
 
   function toggleAssayCenterAutoCapture() {
@@ -14549,17 +14783,15 @@
       showToast('PLEASE SELECT AND START A CAMERA FIRST.', 'warning');
       return;
     }
-    const totalEl = document.getElementById('assay-recv-form-total-pieces');
-    const totalPieces = parseInt(totalEl ? totalEl.value : '0', 10) || 0;
-    if (!assayCenterAutoCaptureActive && assayRecvDraftPhotos.length >= totalPieces) {
-      showToast(`MAXIMUM PHOTO LIMIT (${totalPieces} PIECES) REACHED!`, 'warning');
-      return;
-    }
 
     assayCenterAutoCaptureActive = !assayCenterAutoCaptureActive;
     const label = document.getElementById('assay-recv-autocapture-label');
     const badge = document.getElementById('assay-recv-countdown-badge');
     const autoBox = document.getElementById('assay-recv-progress-bar-auto-box');
+    const autoBtn = document.getElementById('assay-recv-autocapture-btn');
+    if (autoBtn && typeof autoBtn.setAttribute === 'function') {
+      autoBtn.setAttribute('aria-pressed', assayCenterAutoCaptureActive ? 'true' : 'false');
+    }
 
     if (!assayCenterAutoCaptureActive) {
       if (assayCenterIntervalTimeoutId) clearTimeout(assayCenterIntervalTimeoutId);
@@ -14569,6 +14801,7 @@
       if (label) label.textContent = '3s AUTO: OFF';
       if (badge) badge.classList.add('hidden');
       if (autoBox) autoBox.classList.add('hidden');
+      updateAssayCenterReceiveProgress();
       return;
     }
 
@@ -14631,21 +14864,37 @@
     const minVal = document.getElementById('assay-recv-form-minute')?.value || '00';
     const ampmVal = document.getElementById('assay-recv-form-ampm')?.value || 'AM';
     const totalPieces = parseInt(document.getElementById('assay-recv-form-total-pieces')?.value || '0', 10) || 0;
-    const metalVal = document.getElementById('assay-recv-form-metal')?.value || 'Gold';
-    const purityVal = document.getElementById('assay-recv-form-purity')?.value || '22K 916';
+    const metalVal = document.getElementById('assay-recv-form-metal')?.value || '';
+    const purityVal = document.getElementById('assay-recv-form-purity')?.value || '';
     const weightVal = parseFloat(document.getElementById('assay-recv-form-weight')?.value || '0') || 0;
     const articles = getAssayRecvArticleRowsData();
+    const employeeId = getAssayRecvEmployeeId();
 
+    // Tell the user what is missing and put the cursor in that box.
+    const stop = (msg, fieldId) => {
+      showToast(msg, 'warning');
+      const el = fieldId ? document.getElementById(fieldId) : null;
+      if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
+    };
+
+    if (!isValidAssayEmployeeId(employeeId)) {
+      stop('Please enter your Employee ID (letters and numbers).', 'assay-recv-form-employee-id');
+      return;
+    }
     if (!dateVal) {
-      showToast('Please select the intake Date.', 'warning');
+      stop('Please select the intake Date.', 'assay-recv-form-date');
       return;
     }
     if (!customerVal) {
-      showToast('Please enter the Customer Name.', 'warning');
+      stop('Please enter the Customer Name.', 'assay-recv-form-customer');
       return;
     }
     if (totalPieces < 1) {
-      showToast('Total Pieces must be at least 1.', 'warning');
+      stop('Total Pieces must be at least 1.', 'assay-recv-form-total-pieces');
+      return;
+    }
+    if (!metalVal) {
+      stop('Please select the Article Metal (Gold or Silver).', 'assay-recv-form-metal');
       return;
     }
     if (articles.length === 0 || articles.some(a => !a.type || a.pieces < 1)) {
@@ -14657,22 +14906,25 @@
       showToast(`Sum of Article Type pieces (${artSum}) must equal Total Pieces (${totalPieces}).`, 'warning');
       return;
     }
+    if (!purityVal) {
+      stop('Please select the Declared Purity.', 'assay-recv-form-purity');
+      return;
+    }
     if (weightVal <= 0) {
-      showToast('Please enter a valid Weight of Articles (in grams).', 'warning');
+      stop('Please enter a valid Weight of Articles (in grams).', 'assay-recv-form-weight');
       return;
     }
     if (assayRecvDraftPhotos.length === 0) {
-      showToast('Please capture at least 1 piece photo using the camera.', 'warning');
-      return;
-    }
-    if (assayRecvDraftPhotos.length > totalPieces) {
-      showToast(`Captured photos (${assayRecvDraftPhotos.length}) cannot exceed Total Pieces (${totalPieces}).`, 'warning');
+      showToast('Please take at least 1 photo with the camera.', 'warning');
       return;
     }
 
     const timeFormatted = `${hourVal}:${minVal} ${ampmVal}`;
     const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
+    refreshAssayRecvReceiveNo();
+    setEl('assay-recv-confirm-receive-no', document.getElementById('assay-recv-form-receive-no')?.value || getNextAssayReceiveNo());
+    setEl('assay-recv-confirm-employee', employeeId);
     setEl('assay-recv-confirm-date', dateVal);
     setEl('assay-recv-confirm-time', timeFormatted);
     setEl('assay-recv-confirm-customer', customerVal);
@@ -14769,10 +15021,20 @@
     const ampmVal = document.getElementById('assay-recv-form-ampm')?.value || 'AM';
     const totalPieces = parseInt(document.getElementById('assay-recv-form-total-pieces')?.value || '1', 10) || 1;
     const metalVal = document.getElementById('assay-recv-form-metal')?.value || 'Gold';
-    const purityVal = document.getElementById('assay-recv-form-purity')?.value || '22K 916';
+    const purityVal = document.getElementById('assay-recv-form-purity')?.value || '';
     const weightVal = parseFloat(document.getElementById('assay-recv-form-weight')?.value || '0') || 0;
     const articles = getAssayRecvArticleRowsData();
     const timeFormatted = `${hourVal}:${minVal} ${ampmVal}`;
+    const employeeId = getAssayRecvEmployeeId();
+    const signedIn = getSignedInEmployee();
+    const employeeName = signedIn.id && signedIn.id === employeeId ? signedIn.name : '';
+
+    // The number shown on the form, unless another intake took it meanwhile.
+    const shownReceiveNo = String(document.getElementById('assay-recv-form-receive-no')?.value || '').trim().toUpperCase();
+    const takenReceiveNos = new Set((state.intakeBatches || []).map(b => String(b.receiveNo || '').toUpperCase()).filter(Boolean));
+    const receiveNo = (ASSAY_RECEIVE_NO_RE.test(shownReceiveNo) && !takenReceiveNos.has(shownReceiveNo))
+      ? shownReceiveNo
+      : getNextAssayReceiveNo();
 
     const year = new Date().getFullYear();
     let seqNum = 2370 + (state.intakeBatches ? state.intakeBatches.length : 0) + 1;
@@ -14843,6 +15105,9 @@
     const newBatch = {
       workflowId: workflowId,
       customerId: custRecord.id,
+      receiveNo: receiveNo,
+      employeeId: employeeId,
+      employeeName: employeeName,
       jobDocket: jobDocket,
       receiptNo: 'REC-' + reqNo.slice(-5),
       customer: customerVal,
@@ -14857,7 +15122,16 @@
       articleType: articles.map(a => a.type.toUpperCase()).join(', '),
       productBreakdown: ',' + articles.map(a => `${a.type.toUpperCase()}-${a.pieces}`).join(','),
       articleTypes: articles,
-      receiver: 'Sarah Jenkins',
+      // Every photo taken at the counter (there can be more photos than pieces).
+      intakePhotos: assayRecvDraftPhotos.map((p, idx) => ({
+        photoIndex: idx + 1,
+        photoUrl: p.photoUrl,
+        timestamp: p.timestamp,
+        sizeBytes: p.sizeBytes,
+        employeeId: p.employeeId || employeeId,
+        source: p.source || 'MANUAL'
+      })),
+      receiver: employeeName || (employeeId ? `Employee ${employeeId}` : 'Assay counter'),
       status: 'Submitted',
       workflowStatus: 'PENDING_CENTER_IMAGE',
       syncStatus: 'Submitted',
@@ -14898,6 +15172,11 @@
           customerAddress: custRecord.address || '',
           receiveDate: dateVal,
           receiveTime: timeFormatted,
+          receiveNo: receiveNo,
+          employeeId: employeeId,
+          jobDocket: jobDocket,
+          reqNo: reqNo,
+          purity: purityVal,
           articleDetails: articles,
           metal: metalVal,
           totalPcs: totalPieces,
@@ -14939,8 +15218,8 @@
     }
 
     playAssaySound('complete');
-    showToast(`INTAKE SAVED & SUBMITTED: ${jobDocket} (${totalPieces} PCS)!`, 'success');
-    ssrStamp('Intake registered', jobDocket + ' · ' + totalPieces + ' pcs');
+    showToast(`INTAKE ${receiveNo} SAVED & SUBMITTED: ${jobDocket} (${totalPieces} PCS)!`, 'success');
+    ssrStamp('Intake registered', receiveNo + ' · ' + jobDocket + ' · ' + totalPieces + ' pcs');
     return newBatch;
   }
 
@@ -17114,6 +17393,13 @@
   window.compressVideoFrameToMaxBytes = compressVideoFrameToMaxBytes;
   window.getDataUrlByteSize = getDataUrlByteSize;
   window.toggleAssayCenterAutoCapture = toggleAssayCenterAutoCapture;
+  window.snapAssayCenterPhoto = snapAssayCenterPhoto;
+  window.openAssayRecvBatchDetail = openAssayRecvBatchDetail;
+  window.closeAssayRecvBatchDetail = closeAssayRecvBatchDetail;
+  window.openAssayRecvPhotoViewer = openAssayRecvPhotoViewer;
+  window.closeAssayRecvPhotoViewer = closeAssayRecvPhotoViewer;
+  window.stepAssayRecvPhotoViewer = stepAssayRecvPhotoViewer;
+  window.getNextAssayReceiveNo = getNextAssayReceiveNo;
   window.handleAssayCenterPhotoFileUpload = handleAssayCenterPhotoFileUpload;
   window.simulateAssayCenterReceiveAllDemo = simulateAssayCenterReceiveAllDemo;
   window.completeAssayCenterReceiveSubmission = completeAssayCenterReceiveSubmission;

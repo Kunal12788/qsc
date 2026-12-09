@@ -211,29 +211,29 @@ setImmediate(() => {
   assert.strictEqual(getOrCreateEl('assay-recv-autocapture-btn').disabled, false, 'FAIL: 3s Auto-capture button must enable once camera is selected and active');
   assert.notStrictEqual(getOrCreateEl('assay-recv-autocapture-label').textContent, '3s AUTO: ON', 'FAIL: 3s Auto-capture must stay OFF until the user presses it (no photos taken on their own)');
 
-  window.captureAssayCenterPiecePhoto('AUTO (3s)');
-  window.captureAssayCenterPiecePhoto('AUTO (3s)');
-  window.captureAssayCenterPiecePhoto('AUTO (3s)');
-  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3, 'FAIL: Should capture 3 real camera photos');
-  assert.strictEqual(getOrCreateEl('assay-recv-autocapture-btn').disabled, true, 'FAIL: 3s Auto-capture button must disable at max pieces');
+  assert.strictEqual(getOrCreateEl('assay-recv-snap-btn').disabled, false, 'FAIL: Snap photo button must enable once the camera is live');
 
-  // Attempt 4th capture - must be blocked!
+  // Manual snap + auto photos: no limit, the number of photos does not depend on Total Pieces (3)
+  window.snapAssayCenterPhoto();
   window.captureAssayCenterPiecePhoto('AUTO (3s)');
-  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3, 'FAIL: Must strictly block capturing > Total Pieces');
+  window.captureAssayCenterPiecePhoto('AUTO (3s)');
+  window.captureAssayCenterPiecePhoto('AUTO (3s)');
+  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 4, 'FAIL: Must allow more photos than Total Pieces (no limit)');
+  assert.strictEqual(getOrCreateEl('assay-recv-autocapture-btn').disabled, false, 'FAIL: Auto button must stay enabled (no photo limit)');
+  assert.strictEqual(getOrCreateEl('assay-recv-snap-btn').disabled, false, 'FAIL: Snap button must stay enabled (no photo limit)');
+  assert.strictEqual(getOrCreateEl('assay-recv-progress-count').textContent, '4 photos');
 
-  // Delete 1 photo & recapture
+  // Delete 1 photo: the others are renumbered
   window.deleteAssayRecvDraftPhoto(1);
-  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 2, 'FAIL: Should have 2 photos after delete');
-  assert.strictEqual(getOrCreateEl('assay-recv-autocapture-btn').disabled, false, 'FAIL: 3s Auto-capture button must re-enable after delete');
+  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3, 'FAIL: Should have 3 photos after delete');
+  assert.deepStrictEqual(window.getAssayRecvDraftPhotos().map(p => p.pieceIndex), [1, 2, 3]);
 
-  // Lower Total Pieces to 2 -> trims to 2
-  window.captureAssayCenterPiecePhoto('AUTO (3s)');
-  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3);
+  // Lowering Total Pieces must NOT remove photos any more
   getOrCreateEl('assay-recv-form-total-pieces').value = '2';
   window.handleAssayRecvTotalPiecesChange('2');
-  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 2, 'FAIL: Lowering total pieces must trim captured photos');
+  assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3, 'FAIL: Changing total pieces must not remove photos');
   window.stopAssayCenterCameraStream();
-  console.log('  ✓ Camera selection gate, 3s AUTO default ON, zero AI-image fallback, capture cap (<= Total Pieces), delete/retake, and auto-trim verified.');
+  console.log('  ✓ Camera gate, auto OFF until pressed, no fake images, manual snap + auto with no photo limit, delete/renumber verified.');
 
 // 4. Validation & Confirmation Page
 // Mismatched article sum (3 vs 2) should block confirmation page
@@ -245,6 +245,7 @@ getOrCreateEl('assay-recv-form-ampm').value = 'AM';
 getOrCreateEl('assay-recv-form-metal').value = 'Silver';
 getOrCreateEl('assay-recv-form-purity').value = '92.5 Silver';
 getOrCreateEl('assay-recv-form-weight').value = '48.500';
+getOrCreateEl('assay-recv-form-employee-id').value = 'emp07';
 
 window.openAssayRecvConfirmationPage();
 assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), true, 'FAIL: Mismatched article sum must block confirmation page');
@@ -264,13 +265,15 @@ assert.strictEqual(getOrCreateEl('assay-recv-confirm-pieces').textContent, '2 PC
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-metal').textContent, 'Silver');
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-purity').textContent, '92.5 Silver');
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-weight').textContent, '48.500 g');
-assert.strictEqual(getOrCreateEl('assay-recv-confirm-photo-count').textContent, '2');
+assert.strictEqual(getOrCreateEl('assay-recv-confirm-photo-count').textContent, '3');
+assert.strictEqual(getOrCreateEl('assay-recv-confirm-employee').textContent, 'EMP07');
+assert.ok(/^ASSAY-\d{2,}$/.test(getOrCreateEl('assay-recv-confirm-receive-no').textContent), 'FAIL: Receive No must look like ASSAY-01');
 
 // Edit / Back preserves data
 window.closeAssayRecvConfirmationPage();
 assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), true);
 assert.strictEqual(getOrCreateEl('assay-recv-form-customer').value, 'TEST GOLD PALACE');
-assert.strictEqual(window.getAssayRecvDraftPhotos().length, 2);
+assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3);
 
 // Re-open and Confirm & Submit
 window.openAssayRecvConfirmationPage();
@@ -280,6 +283,12 @@ assert.strictEqual(state.intakeBatches.length, initialTotal + 1, 'FAIL: Batch co
 assert.strictEqual(created.customer, 'TEST GOLD PALACE');
 assert.strictEqual(created.pcs, 2);
 assert.strictEqual(created.visualCustody.filter(p => p.stageA && p.stageA.captured).length, 2);
+assert.strictEqual(created.intakePhotos.length, 3, 'FAIL: Every photo taken must be saved with the batch');
+assert.strictEqual(created.receiveNo, 'ASSAY-01', 'FAIL: First receive number must be ASSAY-01');
+assert.strictEqual(created.employeeId, 'EMP07', 'FAIL: Employee ID must be saved with the batch');
+assert.strictEqual(window.getNextAssayReceiveNo(), 'ASSAY-02', 'FAIL: Receive numbers must count up');
+assert.strictEqual(getOrCreateEl('assay-recv-form-total-pieces').value, '0', 'FAIL: Total pieces must reset to 0');
+assert.strictEqual(getOrCreateEl('assay-recv-form-metal').value, '', 'FAIL: Metal must reset to nothing selected');
 // Verify per-piece articleType mapping across multiple article rows (Ring: 1, Chain: 1)
 assert.strictEqual(created.visualCustody[0].articleType, 'Ring', 'FAIL: Piece 1 should be Ring');
 assert.strictEqual(created.visualCustody[1].articleType, 'Chain', 'FAIL: Piece 2 should be Chain');
@@ -300,8 +309,14 @@ window.handleAssayRecvDateFilter('2026-11-25');
 assert.strictEqual(getOrCreateEl('assay-recv-history-list').innerHTML.includes('77.250 g'), true, 'FAIL: Date filter must handle string grossWt and YYYY-MM-DD in batch.time');
 window.clearAssayRecvDateFilter();
 
+// Only Gold and Silver: anything else leaves purity empty until a metal is chosen
 window.handleAssayRecvMetalChange('Palladium');
-assert.strictEqual(getOrCreateEl('assay-recv-form-purity').innerHTML.includes('950 Palladium'), true, 'FAIL: Palladium metal must populate Palladium purities');
+assert.strictEqual(getOrCreateEl('assay-recv-form-purity').innerHTML.includes('Select metal first'), true, 'FAIL: Unknown metal must not offer purities');
+window.handleAssayRecvMetalChange('Silver');
+assert.strictEqual(getOrCreateEl('assay-recv-form-purity').innerHTML.includes('92.5 Silver'), true, 'FAIL: Silver must offer silver purities');
+window.handleAssayRecvMetalChange('Gold');
+assert.strictEqual(getOrCreateEl('assay-recv-form-purity').innerHTML.includes('22K 916'), true, 'FAIL: Gold must offer gold purities');
+assert.strictEqual(getOrCreateEl('assay-recv-form-purity').innerHTML.includes('Select purity'), true, 'FAIL: Purity must start with nothing chosen');
 
 // Verify + NEW INTAKE button resets form and prepares for new intake
 getOrCreateEl('assay-recv-form-customer').value = 'OLD CUSTOMER';

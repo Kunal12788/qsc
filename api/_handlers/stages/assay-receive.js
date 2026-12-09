@@ -177,6 +177,11 @@ module.exports = async (req, res) => {
     metadata: {
       jobDocket: sanitizeString(body.jobDocket || body.job_docket, 64) || undefined,
       reqNo: sanitizeString(body.reqNo || body.req_no, 64) || undefined,
+      receiveNo: sanitizeString(body.receiveNo || body.receive_no, 32) || undefined,
+      purity: sanitizeString(body.purity, 40) || undefined,
+      // The employee comes from the verified sign-in when there is one; the typed ID is only a fallback.
+      employeeId: (auth.employee && auth.employee.id) || sanitizeString(body.employeeId || body.employee_id, 32).toUpperCase() || undefined,
+      employeeName: (auth.employee && auth.employee.name) || undefined,
       totalPcs: operationalRow.total_pcs,
       grossWt: operationalRow.gross_wt,
       netWt: operationalRow.net_wt,
