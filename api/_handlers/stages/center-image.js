@@ -17,6 +17,7 @@ const {
   transitionWorkflow
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
+const { normalizeEmployeeId, findActiveEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 const BUCKET = 'center-image-captures';
 
@@ -26,6 +27,11 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'center-image');
   if (!auth.ok) return;
+
+  // Centre image card: typing an employee ID shows that employee's name (ID sent in the body only).
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient
@@ -122,7 +128,8 @@ module.exports = async (req, res) => {
       return res.status(502).json({ error: 'Failed to upload Center Image capture to Supabase 02 storage.', details: uploadRes.failed });
     }
     let signedUrl = null;
-    if (uploadRes.paths[0]) {
+    // The app already shows the photo it took, so it skips this extra step (faster uploads).
+    if (uploadRes.paths[0] && !body.skipSignedUrl) {
       const { data: signedData } = await op02.client.storage.from(BUCKET).createSignedUrl(uploadRes.paths[0], 300);
       signedUrl = signedData && signedData.signedUrl ? signedData.signedUrl : null;
     }
@@ -181,6 +188,17 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Missing Stage 1 assay_receive_record_id prerequisite.' });
   }
 
+  // The employee typed on the centre image card must be on the employee list.
+  const typedEmployeeId = sanitizeString(body.employeeId || body.employee_id, 32);
+  let centreEmployee = null;
+  if (typedEmployeeId) {
+    const found = await findActiveEmployee(auth.mainClient, typedEmployeeId);
+    if (found.notFound) {
+      return res.status(400).json({ error: 'The employee ID on this submission is not on the employee list.', code: 'EMPLOYEE_NOT_FOUND' });
+    }
+    centreEmployee = found.ok ? found.employee : { id: normalizeEmployeeId(typedEmployeeId), name: '' };
+  }
+
   let capturedImagePaths = Array.isArray(body.capturedImagePaths)
     ? body.capturedImagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean)
     : [];
@@ -202,7 +220,10 @@ module.exports = async (req, res) => {
     original_image_refs: Array.isArray(body.originalImageRefs) ? body.originalImageRefs : [],
     selected_image_ref: sanitizeString(body.selectedImageRef, 500),
     captured_image_paths: capturedImagePaths,
-    verification_notes: sanitizeString(body.verificationNotes, 1000),
+    verification_notes: sanitizeString(
+      [body.verificationNotes, centreEmployee ? `Employee: ${centreEmployee.name || '-'} (${centreEmployee.id})` : ''].filter(Boolean).join(' | '),
+      1000
+    ),
     verification_status: 'VERIFIED',
     verified_by: auth.profile.email || auth.user.id,
     verified_at: now,
@@ -235,7 +256,10 @@ module.exports = async (req, res) => {
     },
     metadata: {
       selectedImageRef: verifRow.selected_image_ref,
-      originalImageCount: verifRow.original_image_refs.length
+      originalImageCount: verifRow.original_image_refs.length,
+      centreImageCount: capturedImagePaths.length,
+      employeeId: (centreEmployee && centreEmployee.id) || (auth.employee && auth.employee.id) || undefined,
+      employeeName: (centreEmployee && centreEmployee.name) || undefined
     }
   });
 

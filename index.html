@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=4.4"/>
+  <link rel="stylesheet" href="css/app.css?v=4.5"/>
   <link rel="stylesheet" href="css/styles.css?v=4.0"/>
   <link rel="stylesheet" href="css/shell.css?v=4.6"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
@@ -2133,8 +2133,16 @@
               </div>
 
               <div class="flex flex-col gap-2">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Captured Photos (<span id="assay-recv-detail-photo-count">0</span>)</h3>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700"><span id="assay-recv-detail-photos-title">Captured Photos</span> (<span id="assay-recv-detail-photo-count">0</span>)</h3>
                 <div id="assay-recv-detail-photos" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+
+              <!-- Centre image photos (shown when opened from Centre image history) -->
+              <div id="assay-recv-detail-centre-section" class="hidden flex flex-col gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Centre image photos (<span id="assay-recv-detail-centre-count">0</span>)</h3>
+                <div id="assay-recv-detail-centre-photos" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
                   <!-- Populated by JS -->
                 </div>
               </div>
@@ -2208,7 +2216,7 @@
           </div>
 
           <!-- Main Layout Grid: Batch Queue (Left) & Batch Details with intake photos (Right) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch">
             <!-- Left: Batch Selection Queue -->
             <div class="lg:col-span-4 flex flex-col gap-4">
               <div class="bg-surface-container-lowest rounded-2xl p-4 border border-surface-container shadow-xs flex flex-col gap-3">
@@ -2216,21 +2224,9 @@
                   <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-[20px] text-primary">fact_check</span>
                     <h2 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Workstation Batches</h2>
+                    <span class="sr-only">Batches waiting for centre images</span>
                   </div>
                   <span id="center-img-queue-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-secondary-container text-on-secondary-container">6 Total</span>
-                </div>
-
-                <!-- Tabs: All, Pending, Completed -->
-                <div class="flex items-center bg-surface-container-low p-1 rounded-xl text-xs font-semibold">
-                  <button type="button" id="center-img-tab-all" onclick="filterCenterImageReceiveQueue('ALL')" class="flex-1 py-1.5 rounded-lg bg-surface-container-lowest shadow-xs text-on-surface text-center transition-all cursor-pointer font-bold">
-                    All (<span id="center-img-count-all">6</span>)
-                  </button>
-                  <button type="button" id="center-img-tab-pending" onclick="filterCenterImageReceiveQueue('PENDING')" class="flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-center transition-all cursor-pointer">
-                    Pending (<span id="center-img-count-pending">5</span>)
-                  </button>
-                  <button type="button" id="center-img-tab-completed" onclick="filterCenterImageReceiveQueue('COMPLETED')" class="flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-center transition-all cursor-pointer">
-                    Completed (<span id="center-img-count-completed">1</span>)
-                  </button>
                 </div>
 
                 <!-- Search Input -->
@@ -2249,16 +2245,17 @@
                 </div>
 
                 <!-- Batch Cards Container -->
-                <div id="center-img-queue-container" class="flex flex-col gap-2.5 max-h-[620px] overflow-y-auto pr-0.5">
+                <p class="text-[11px] text-slate-500 -mt-1">Batches waiting for centre images. Submitted ones move to History below.</p>
+                <div id="center-img-queue-container" class="flex flex-col gap-2.5 overflow-y-auto overscroll-contain pr-0.5" style="height: 470px">
                   <!-- Populated by JS -->
                 </div>
               </div>
             </div>
 
             <!-- Right: Customer Metadata Card with the intake photos -->
-            <div class="lg:col-span-8 flex flex-col gap-5">
+            <div class="lg:col-span-8 flex flex-col lg:h-0 lg:min-h-full">
               <!-- Customer & Batch Metadata Card -->
-              <div class="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container shadow-xs">
+              <div id="center-img-detail-card" class="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container shadow-xs flex flex-col lg:h-full lg:min-h-0">
                 <div class="flex items-center justify-between pb-3.5 mb-3.5 border-b border-surface-container">
                   <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-lg bg-primary-container text-secondary-fixed flex items-center justify-center font-bold">
@@ -2309,7 +2306,7 @@
                 </div>
 
                 <!-- Assay Center Receive Captured Images Gallery -->
-                <div class="mt-4 pt-3.5 border-t border-surface-container">
+                <div class="mt-4 pt-3.5 border-t border-surface-container flex flex-col lg:flex-1 lg:min-h-0">
                   <div class="flex items-center justify-between mb-2.5">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                       <span class="material-symbols-outlined text-[16px] text-primary">photo_library</span>
@@ -2317,7 +2314,7 @@
                     </span>
                     <span class="text-[10.5px] font-mono text-slate-500" id="center-img-assay-gallery-count">0 photos</span>
                   </div>
-                  <div id="center-img-assay-gallery" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 max-h-[260px] overflow-y-auto">
+                  <div id="center-img-assay-gallery" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 content-start max-h-[260px] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto overscroll-contain pr-0.5">
                     <!-- Populated by JS with Stage 1 Assay Center Receive images -->
                   </div>
                 </div>
@@ -2325,12 +2322,12 @@
             </div>
           </div>
 
-          <!-- Centre images: upload or take as many photos as needed, then submit (below both cards) -->
+          <!-- Centre images: the employee, then live camera photos only (no uploads), Submit at the bottom -->
           <div id="center-img-photos-card" class="mt-6 bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container shadow-xs flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-container">
               <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-9 h-9 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shrink-0">
-                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_photo_alternate</span>
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_a_photo</span>
                 </div>
                 <div class="min-w-0">
                   <h2 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Centre images</h2>
@@ -2340,21 +2337,56 @@
               <span id="center-img-photos-count" class="text-[10px] font-mono font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-full whitespace-nowrap" aria-live="polite">0 photos</span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Upload: any number of photos at once (or drag them in) -->
-              <label for="center-img-upload-input" id="center-img-upload-zone"
-                class="relative flex flex-col items-center justify-center gap-2 min-h-[190px] p-5 rounded-2xl border-2 border-dashed border-primary/25 bg-primary/5 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/10 transition-all focus-within:ring-2 focus-within:ring-primary">
-                <span class="w-12 h-12 rounded-full bg-white border border-primary/20 flex items-center justify-center shadow-xs">
-                  <span class="material-symbols-outlined text-[26px] text-primary" aria-hidden="true">upload</span>
-                </span>
-                <span class="text-sm font-bold text-slate-900">Upload photos</span>
-                <span class="text-[11px] text-slate-500 max-w-xs">Choose as many photos as you need, or drag them here. There is no limit.</span>
-                <input type="file" id="center-img-upload-input" accept="image/*" multiple class="sr-only" onchange="handleCenterImageFilesSelected(this.files); this.value = '';" />
-              </label>
+            <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="center-img-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                <div class="relative">
+                  <input
+                    type="password"
+                    id="center-img-employee-id"
+                    maxlength="32"
+                    autocomplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    placeholder="Type your employee ID"
+                    aria-describedby="center-img-employee-hint"
+                    class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <button
+                    type="button"
+                    id="btn-center-img-employee-show"
+                    aria-pressed="false"
+                    aria-label="Show employee ID"
+                    class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                  >Show</button>
+                </div>
+                <span id="center-img-employee-hint" class="text-[10px] text-slate-500">Press Enter to find your name</span>
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="center-img-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                <div class="relative">
+                  <span id="center-img-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                  <input
+                    type="text"
+                    id="center-img-employee-name"
+                    readonly
+                    tabindex="-1"
+                    placeholder="Filled in from the employee ID"
+                    aria-describedby="center-img-employee-name-hint"
+                    class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"
+                  />
+                </div>
+                <span id="center-img-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+              </div>
+            </div>
 
-              <!-- Camera: take photos with the station camera -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Live camera: photos are taken here only (no uploads) -->
               <div class="flex flex-col gap-2">
-                <div class="relative w-full aspect-video max-h-[220px] rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shadow-inner">
+                <div class="relative w-full aspect-video rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shadow-inner">
                   <video id="center-img-cam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
                   <div id="center-img-cam-standby" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white gap-2 z-10">
                     <span class="material-symbols-outlined text-3xl text-slate-400" aria-hidden="true">photo_camera</span>
@@ -2368,6 +2400,7 @@
                     id="center-img-snap-btn"
                     type="button"
                     onclick="snapCenterImagePhoto()"
+                    disabled
                     class="flex-1 px-4 py-2.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-slate-800 shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all border border-amber-400/40 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span class="material-symbols-outlined text-[18px] text-amber-400" aria-hidden="true">photo_camera</span>
@@ -2381,17 +2414,24 @@
                     <option value="">Default camera</option>
                   </select>
                 </div>
+                <p id="center-img-capture-gate" class="hidden flex items-start gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900" role="status">
+                  <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0" aria-hidden="true">info</span>
+                  <span id="center-img-capture-gate-text">Type your Employee ID first.</span>
+                </p>
               </div>
-            </div>
 
-            <!-- Every photo added for this batch -->
-            <div id="center-img-photos-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
-              <!-- Populated by JS -->
+              <!-- Every photo taken for this batch -->
+              <div class="flex flex-col gap-2 min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Photos taken · no limit</span>
+                <div id="center-img-photos-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2 content-start max-h-[320px] overflow-y-auto overscroll-contain pr-0.5">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
             </div>
 
             <!-- Submit -->
             <div class="pt-3 border-t border-surface-container flex flex-col gap-2">
-              <p id="center-img-submit-note" class="text-[11px] text-slate-500" aria-live="polite">Add at least one photo, then submit.</p>
+              <p id="center-img-submit-note" class="text-[11px] text-slate-500" aria-live="polite">Take at least one photo, then submit.</p>
               <button
                 type="button"
                 id="btn-center-img-submit"
@@ -2402,6 +2442,36 @@
                 <span class="material-symbols-outlined text-[18px] text-amber-400" aria-hidden="true">send</span>
                 <span id="btn-center-img-submit-label">Submit centre images</span>
               </button>
+            </div>
+          </div>
+
+          <!-- History: batches whose centre images were submitted -->
+          <div id="center-img-history-section" class="mt-6 bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container shadow-xs flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-container">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[22px]" aria-hidden="true">history</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">History</h2>
+                  <p class="text-[11px] text-slate-500">Batches whose centre images were submitted. Tap one to see everything.</p>
+                </div>
+              </div>
+              <span id="center-img-history-count" class="px-3 py-1 rounded-xl bg-primary-container text-secondary-fixed border border-gold/40 text-xs font-black font-mono">0 BATCHES</span>
+            </div>
+            <div class="relative">
+              <span class="material-symbols-outlined absolute left-3 top-2.5 text-slate-400 text-[18px]" aria-hidden="true">search</span>
+              <input
+                type="search"
+                id="center-img-history-search"
+                oninput="renderCenterImageHistory()"
+                placeholder="Search customer, receive no or job docket"
+                aria-label="Search history"
+                class="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-surface-container-low border border-surface-container focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div id="center-img-history-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto overscroll-contain">
+              <!-- Populated by JS -->
             </div>
           </div>
         </section>
@@ -6394,7 +6464,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=4.1"></script>
+  <script src="js/supabase-client.js?v=4.2"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6407,7 +6477,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=5.4"></script>
+  <script src="js/app.js?v=5.5"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

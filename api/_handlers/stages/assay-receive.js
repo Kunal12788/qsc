@@ -19,28 +19,9 @@ const {
   upsertOutboxEvent
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages, getQueryParam } = require('../../_lib/stage-utils');
-const { normalizeEmployeeId, isValidEmployeeId } = require('../../_lib/staff-session');
+const { normalizeEmployeeId, findActiveEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 const BUCKET = 'assay-receive-images';
-
-// The name of an active employee, from the employee list the super admin keeps.
-// { ok: true, employee } | { ok: false, notFound: true } | { ok: false, error }
-async function findActiveEmployee(mainClient, employeeId) {
-  const id = normalizeEmployeeId(employeeId);
-  if (!isValidEmployeeId(id)) return { ok: false, notFound: true };
-  try {
-    const { data, error } = await mainClient
-      .from('staff_employees')
-      .select('employee_id, full_name, active')
-      .eq('employee_id', id)
-      .maybeSingle();
-    if (error) return { ok: false, error: error.message || 'lookup failed' };
-    if (!data || data.active === false) return { ok: false, notFound: true };
-    return { ok: true, employee: { id: data.employee_id, name: data.full_name || '' } };
-  } catch (err) {
-    return { ok: false, error: (err && err.message) || 'lookup failed' };
-  }
-}
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
@@ -52,12 +33,7 @@ module.exports = async (req, res) => {
   // Intake form: typing an employee ID shows that employee's name. Only the name goes back,
   // and the ID travels in the request body (never in the address).
   if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
-    const found = await findActiveEmployee(auth.mainClient, req.body.employeeId);
-    if (found.ok) return res.status(200).json({ ok: true, employee: found.employee });
-    if (found.notFound) {
-      return res.status(404).json({ error: 'No active employee has this ID.', code: 'EMPLOYEE_NOT_FOUND' });
-    }
-    return res.status(502).json({ error: 'Could not check the employee ID. Try again.', code: 'EMPLOYEE_LOOKUP_FAILED' });
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
   }
 
   const op = ensureOperationalClient(res, 'assayReceive');

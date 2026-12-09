@@ -236,9 +236,14 @@ assert.strictEqual(indexHtml.includes('id="center-img-stat-matched"'), true, 'FA
 assert.strictEqual(indexHtml.includes('id="center-img-stat-overrides"'), true, 'FAIL: #center-img-stat-overrides missing');
 
 // Queue tabs
-assert.strictEqual(indexHtml.includes('id="center-img-tab-all"'), true, 'FAIL: #center-img-tab-all missing');
-assert.strictEqual(indexHtml.includes('id="center-img-tab-pending"'), true, 'FAIL: #center-img-tab-pending missing');
-assert.strictEqual(indexHtml.includes('id="center-img-tab-completed"'), true, 'FAIL: #center-img-tab-completed missing');
+// Workstation Batches only lists waiting batches (no All/Pending/Completed tabs); submitted ones are in History
+['center-img-tab-all', 'center-img-tab-pending', 'center-img-tab-completed'].forEach(id => {
+  assert.strictEqual(indexHtml.includes(`id="${id}"`), false, `FAIL: #${id} must be removed`);
+});
+assert.strictEqual(indexHtml.includes('id="center-img-queue-container"'), true, 'FAIL: #center-img-queue-container missing');
+assert.strictEqual(indexHtml.includes('id="center-img-history-list"'), true, 'FAIL: Centre image History list missing');
+assert.strictEqual(indexHtml.includes('id="center-img-employee-id"'), true, 'FAIL: Centre image Employee ID missing');
+assert.strictEqual(indexHtml.includes('id="center-img-employee-name"'), true, 'FAIL: Centre image Employee Name missing');
 
 // The old piece-matching card ("All pieces verified & matched") is gone completely
 ['center-img-comp-baseline-box', 'center-img-comp-current-box', 'center-img-match-badge', 'center-img-override-btn',
@@ -246,11 +251,11 @@ assert.strictEqual(indexHtml.includes('id="center-img-tab-completed"'), true, 'F
   assert.strictEqual(indexHtml.includes(`id="${id}"`), false, `FAIL: #${id} must be removed with the matching card`);
 });
 
-// New Centre images card: unlimited upload + camera + Submit at the bottom, below both top cards
-['center-img-photos-card', 'center-img-upload-input', 'center-img-snap-btn', 'center-img-photos-grid', 'btn-center-img-submit'].forEach(id => {
+// Centre images card: live camera only (no file upload), Submit at the bottom, below both top cards
+assert.strictEqual(indexHtml.includes('id="center-img-upload-input"'), false, 'FAIL: Photo upload must be removed (live camera only)');
+['center-img-photos-card', 'center-img-snap-btn', 'center-img-photos-grid', 'btn-center-img-submit'].forEach(id => {
   assert.strictEqual(indexHtml.includes(`id="${id}"`), true, `FAIL: #${id} missing`);
 });
-assert.ok((indexHtml.match(/id="center-img-upload-input"[^>]*/) || [''])[0].includes(' multiple'), 'FAIL: Upload must accept many photos at once');
 const ciView = indexHtml.slice(indexHtml.indexOf('id="view-center-image-receive"'), indexHtml.indexOf('</section>', indexHtml.indexOf('id="view-center-image-receive"')));
 assert.ok(ciView.indexOf('id="center-img-assay-gallery"') < ciView.indexOf('id="center-img-photos-card"'), 'FAIL: Centre images card must come after (below) the top cards');
 assert.ok(ciView.indexOf('id="center-img-photos-grid"') < ciView.indexOf('id="btn-center-img-submit"'), 'FAIL: Submit must be at the bottom of the card');
@@ -453,6 +458,13 @@ assert.strictEqual(batch1.assayCenterReceiveStatus, 'COMPLETED', 'FAIL: batch1 a
 
 // Now in Stage 2: Submit is refused without photos, then works with any number of photos
 selectCenterImageReceiveBatch(batch1.jobDocket);
+// The employee must be given first (in this test there is no employee list: the ID is accepted unchecked)
+const realGetById = document.getElementById;
+const fakeEmpInput = { value: 'ra77', type: 'password' };
+document.getElementById = (id) => (id === 'center-img-employee-id' ? fakeEmpInput : realGetById(id));
+submitCenterImagePhotos();
+assert.notStrictEqual(batch1.centerImageReceiveStatus, 'COMPLETED', 'FAIL: Submit before the employee is checked must be refused');
+window.lookupCenterImageEmployee(); // no employee list here: finishes straight away as 'not checked'
 submitCenterImagePhotos();
 assert.notStrictEqual(batch1.centerImageReceiveStatus, 'COMPLETED', 'FAIL: Submit without photos must be refused');
 const centreDraft = getCenterImageDraftPhotos(batch1.jobDocket);
@@ -466,7 +478,7 @@ assert.strictEqual(batch1.centerImagePhotos.length, batch1.pcs + 3, 'FAIL: Every
 
 console.log('  ✓ Stage 1 (User A) sequential capture and demo simulator verified.');
 console.log('  ✓ Stage 1 completion gate locks baseline and transitions status to COMPLETED.');
-console.log('  ✓ Stage 2 (User B) Submit needs at least one photo and keeps every photo (no limit).');
+console.log('  ✓ Stage 2 (User B) Submit needs the employee and at least one photo, and keeps every photo (no limit).');
 console.log('  ✓ Stage 2 Submit marks the batch ready for Receive batch.');
 
 

@@ -106,7 +106,36 @@ function verifyStaffSession(token, userId, now = Date.now(), sessionId) {
   return payload;
 }
 
+// The name of an active employee, from the employee list the super admin keeps.
+// { ok: true, employee: { id, name } } | { ok: false, notFound: true } | { ok: false, error }
+async function findActiveEmployee(mainClient, employeeId) {
+  const id = normalizeEmployeeId(employeeId);
+  if (!isValidEmployeeId(id)) return { ok: false, notFound: true };
+  try {
+    const { data, error } = await mainClient
+      .from('staff_employees')
+      .select('employee_id, full_name, active')
+      .eq('employee_id', id)
+      .maybeSingle();
+    if (error) return { ok: false, error: error.message || 'lookup failed' };
+    if (!data || data.active === false) return { ok: false, notFound: true };
+    return { ok: true, employee: { id: data.employee_id, name: data.full_name || '' } };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || 'lookup failed' };
+  }
+}
+
+// POST { action: 'LOOKUP_EMPLOYEE', employeeId } on a stage endpoint -> the employee's name only.
+async function respondEmployeeLookup(res, mainClient, employeeId) {
+  const found = await findActiveEmployee(mainClient, employeeId);
+  if (found.ok) return res.status(200).json({ ok: true, employee: found.employee });
+  if (found.notFound) return res.status(404).json({ error: 'No active employee has this ID.', code: 'EMPLOYEE_NOT_FOUND' });
+  return res.status(502).json({ error: 'Could not check the employee ID. Try again.', code: 'EMPLOYEE_LOOKUP_FAILED' });
+}
+
 module.exports = {
+  findActiveEmployee,
+  respondEmployeeLookup,
   CODE_TTL_MS,
   CODE_RESEND_MS,
   CODE_MAX_ATTEMPTS,
