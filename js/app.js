@@ -14286,18 +14286,9 @@
           }
           if (standby) standby.classList.add('hidden');
           updateAssayCenterReceiveProgress();
-          // Turn 3s auto-capture on by default — but only once the camera shows its first frame
-          // (it used to try straight away, before the picture arrived, so it never came on).
-          const autoStartWhenReady = () => {
-            if (assayCenterCameraStream !== stream) return;
-            const totalEl = document.getElementById('assay-recv-form-total-pieces');
-            const totalPieces = parseInt(totalEl ? totalEl.value : '1', 10) || 1;
-            if (!assayCenterAutoCaptureActive && assayRecvDraftPhotos.length < totalPieces && isAssayCenterCameraReady()) {
-              toggleAssayCenterAutoCapture();
-            }
-          };
-          if (videoHasFrame(video)) autoStartWhenReady();
-          else whenVideoHasFrame(video, 8000).then(ok => { updateAssayCenterReceiveProgress(); if (ok) autoStartWhenReady(); });
+          // Photos are only ever taken when the user asks: the 3s auto-capture stays OFF until
+          // the user presses the "3s AUTO" button. Just refresh the buttons once the picture arrives.
+          if (!videoHasFrame(video)) whenVideoHasFrame(video, 8000).then(() => updateAssayCenterReceiveProgress());
           resolve(assayCenterCameraStream);
         } else {
           showToast('CAMERA API NOT AVAILABLE IN THIS BROWSER.', 'warning');
