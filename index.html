@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=4.3"/>
+  <link rel="stylesheet" href="css/app.css?v=4.4"/>
   <link rel="stylesheet" href="css/styles.css?v=4.0"/>
   <link rel="stylesheet" href="css/shell.css?v=4.6"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
@@ -2150,21 +2150,23 @@
                 <span>Close</span>
               </button>
             </div>
+
           </div>
 
-          <!-- Full-size photo viewer -->
-          <div id="assay-recv-photo-viewer" class="hidden fixed inset-0 z-[60] bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-4" role="dialog" aria-modal="true" aria-label="Photo" onclick="if (event.target === this) closeAssayRecvPhotoViewer()">
-            <div class="w-full max-w-4xl flex items-center justify-between gap-3 text-white">
-              <span id="assay-recv-photo-viewer-label" class="text-xs font-mono font-bold">Photo</span>
-              <button type="button" onclick="closeAssayRecvPhotoViewer()" aria-label="Close photo" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer">
-                <span class="material-symbols-outlined">close</span>
-              </button>
-            </div>
-            <img id="assay-recv-photo-viewer-img" alt="" class="max-w-full max-h-[78dvh] rounded-xl object-contain shadow-2xl bg-slate-900" />
-            <div class="flex items-center gap-3">
-              <button type="button" onclick="stepAssayRecvPhotoViewer(-1)" aria-label="Previous photo" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"><span class="material-symbols-outlined">chevron_left</span></button>
-              <button type="button" onclick="stepAssayRecvPhotoViewer(1)" aria-label="Next photo" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"><span class="material-symbols-outlined">chevron_right</span></button>
-            </div>
+        </div>
+
+        <!-- Full-size photo viewer (Intake History and Centre image) -->
+        <div id="assay-recv-photo-viewer" class="hidden fixed inset-0 z-[60] bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-4" role="dialog" aria-modal="true" aria-label="Photo" onclick="if (event.target === this) closeAssayRecvPhotoViewer()">
+          <div class="w-full max-w-4xl flex items-center justify-between gap-3 text-white">
+            <span id="assay-recv-photo-viewer-label" class="text-xs font-mono font-bold">Photo</span>
+            <button type="button" onclick="closeAssayRecvPhotoViewer()" aria-label="Close photo" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer">
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
+          <img id="assay-recv-photo-viewer-img" alt="" class="max-w-full max-h-[78dvh] rounded-xl object-contain shadow-2xl bg-slate-900" />
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="stepAssayRecvPhotoViewer(-1)" aria-label="Previous photo" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"><span class="material-symbols-outlined">chevron_left</span></button>
+            <button type="button" onclick="stepAssayRecvPhotoViewer(1)" aria-label="Next photo" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"><span class="material-symbols-outlined">chevron_right</span></button>
           </div>
         </div>
 
@@ -2177,21 +2179,7 @@
           <header class="stage-head" data-stage="2">
             <div class="stage-head-main">
               <h1 class="stage-head-title">Centre image</h1>
-              <p class="stage-head-desc">Photograph each piece again and match it against the intake photo before the batch moves on.</p>
-            </div>
-            <div class="stage-head-actions">
-              <button class="ui-btn"
-                id="btn-center-img-match-all"
-                type="button"
-                onclick="simulateCenterImageReceiveAllDemo()"
-                title="Rapid Demo: AI match all remaining pieces"
-              ><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span><span>Match all (demo)</span></button>
-              <button class="ui-btn ui-btn--primary"
-                id="btn-complete-center-receive"
-                type="button"
-                onclick="completeCenterImageReceiveSubmission()"
-                disabled
-              ><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><span>Complete centre receipt</span></button>
+              <p class="stage-head-desc">Check the batch against its intake photos, add the centre photos, then submit.</p>
             </div>
           </header>
 
@@ -2203,23 +2191,23 @@
               <span class="text-[10px] text-slate-500 font-medium mt-0.5 block">Total registered batches</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #d97706, #fbbf24);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Awaiting AI match</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Waiting for centre images</span>
               <div class="text-2xl font-black text-amber-600 mt-1 font-mono tabular-nums" id="center-img-stat-pending">0 BATCHES</div>
-              <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">Stage 2 verification queue</span>
+              <span class="text-[10px] text-amber-600 font-bold mt-0.5 block">Not submitted yet</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">AI match confirmed</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Centre images submitted</span>
               <div class="text-2xl font-black text-emerald-600 mt-1 font-mono tabular-nums" id="center-img-stat-matched">0 BATCHES</div>
-              <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">VERIFIED &amp; TRANSIT-READY</span>
+              <span class="text-[10px] text-emerald-600 font-bold mt-0.5 block">Ready for receive batch</span>
             </div>
             <div class="ssr-kpi-card p-4 rounded-2xl bg-surface-container-lowest" style="--kpi-accent: linear-gradient(90deg, #7c3aed, #a78bfa);">
-              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Supervisor overrides</span>
-              <div class="text-2xl font-black text-purple-600 mt-1 font-mono tabular-nums" id="center-img-stat-overrides">0 overrides</div>
-              <span class="text-[10px] text-purple-600 font-bold mt-0.5 block">Logged with audit trail</span>
+              <span class="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Centre photos</span>
+              <div class="text-2xl font-black text-purple-600 mt-1 font-mono tabular-nums" id="center-img-stat-overrides">0 PHOTOS</div>
+              <span class="text-[10px] text-purple-600 font-bold mt-0.5 block">Submitted across all batches</span>
             </div>
           </div>
 
-          <!-- Main Layout Grid: Batch Queue (Left) & Side-by-Side Matching Workstation (Right) -->
+          <!-- Main Layout Grid: Batch Queue (Left) & Batch Details with intake photos (Right) -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <!-- Left: Batch Selection Queue -->
             <div class="lg:col-span-4 flex flex-col gap-4">
@@ -2267,7 +2255,7 @@
               </div>
             </div>
 
-            <!-- Right: Customer Metadata Card + Side-by-Side Matching Workstation -->
+            <!-- Right: Customer Metadata Card with the intake photos -->
             <div class="lg:col-span-8 flex flex-col gap-5">
               <!-- Customer & Batch Metadata Card -->
               <div class="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container shadow-xs">
@@ -2334,161 +2322,86 @@
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
 
-              <!-- Side-by-Side Matching Workstation -->
-              <div class="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container shadow-xs flex flex-col gap-5">
-                <!-- Matching Progress Header -->
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-container-low p-3.5 rounded-xl border border-surface-container">
-                  <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-bold shadow-xs">
-                      <span class="material-symbols-outlined text-[20px]">document_scanner</span>
-                    </div>
-                    <div>
-                      <div class="flex items-center gap-2">
-                        <span class="text-xs font-bold uppercase tracking-wide text-slate-900" id="center-img-piece-indicator">Verifying Piece 1 of 94</span>
-                        <span id="center-img-progress-pct" class="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">0%</span>
-                      </div>
-                      <p class="text-[11px] text-slate-500 mt-0.5">Snap piece photo from any angle or rotation. Visual AI performs multi-angle feature correlation.</p>
-                    </div>
-                  </div>
-                  <div class="w-full sm:w-48 flex flex-col gap-1">
-                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                      <div id="center-img-progress-bar" class="h-full bg-emerald-600 rounded-full transition-all duration-300" style="width: 0%"></div>
-                    </div>
-                    <span class="text-[10px] text-right font-mono text-slate-500" id="center-img-progress-count">0 / 94 pieces matched</span>
-                  </div>
+          <!-- Centre images: upload or take as many photos as needed, then submit (below both cards) -->
+          <div id="center-img-photos-card" class="mt-6 bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container shadow-xs flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-primary-container text-secondary-fixed flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_photo_alternate</span>
                 </div>
-
-                <!-- Side-by-Side Comparison Container -->
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-                  <!-- Left: User A Baseline Photo (4 cols) -->
-                  <div class="md:col-span-4 flex flex-col gap-2 p-3.5 rounded-2xl bg-surface-container-low/70 border border-surface-container">
-                    <div class="flex items-center justify-between">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">User A baseline (intake)</span>
-                      <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold">STAGE 1</span>
-                    </div>
-                    <div class="w-full aspect-square rounded-xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center relative shadow-inner" id="center-img-comp-baseline-box">
-                      <img id="center-img-comp-baseline-img" src="" alt="Baseline Photo" class="w-full h-full object-cover hidden" />
-                      <span class="material-symbols-outlined text-4xl text-slate-600" id="center-img-comp-baseline-empty">image</span>
-                    </div>
-                    <div class="flex flex-col text-[10.5px] text-slate-500 font-mono mt-1" id="center-img-comp-baseline-meta">
-                      <span>Operator: User A (Intake Master)</span>
-                      <span>Timestamp: 08:01 PM Baseline</span>
-                    </div>
-                  </div>
-
-                  <!-- Center: AI Matching Verdict & Badges (4 cols) -->
-                  <div class="md:col-span-4 flex flex-col items-center justify-center p-4 rounded-2xl bg-surface-container-low border border-surface-container text-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-white border border-slate-300 flex items-center justify-center shadow-xs">
-                      <span class="material-symbols-outlined text-[22px] text-primary">auto_awesome</span>
-                    </div>
-
-                    <div class="flex flex-col items-center gap-1.5 w-full">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Visual AI recognition</span>
-                      
-                      <!-- Real-time Match Score Badge -->
-                      <div id="center-img-match-badge" class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wide flex items-center gap-1.5 bg-slate-200 text-slate-600 border border-slate-300">
-                        <span class="material-symbols-outlined text-[16px]">sync</span>
-                        <span>AWAITING PHOTO SNAP</span>
-                      </div>
-                    </div>
-
-                    <!-- Metrics Breakdown -->
-                    <div id="center-img-match-metrics" class="w-full flex flex-col gap-1 text-[10px] font-mono text-slate-600 bg-white/70 p-2.5 rounded-xl border border-slate-200 text-left">
-                      <div class="flex justify-between"><span>Chroma Similarity:</span><span class="font-bold" id="center-img-metric-chroma">—</span></div>
-                      <div class="flex justify-between"><span>Radial Symmetry:</span><span class="font-bold" id="center-img-metric-radial">—</span></div>
-                      <div class="flex justify-between"><span>Principal Geometry:</span><span class="font-bold" id="center-img-metric-geom">—</span></div>
-                    </div>
-
-                    <!-- Supervisor Override Button (Shown on < 60% mismatch) -->
-                    <button
-                      id="center-img-override-btn"
-                      type="button"
-                      onclick="triggerSupervisorOverrideCurrentPiece()"
-                      class="w-full px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold uppercase tracking-wider hidden transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <span class="material-symbols-outlined text-[16px]">admin_panel_settings</span>
-                      <span>SUPERVISOR OVERRIDE</span>
-                    </button>
-                  </div>
-
-                  <!-- Right: User B Current Photo / Camera Feed (4 cols) -->
-                  <div class="md:col-span-4 flex flex-col gap-2 p-3.5 rounded-2xl bg-surface-container-low/70 border border-surface-container">
-                    <div class="flex items-center justify-between">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">User B photo (receipt)</span>
-                      <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">STAGE 2</span>
-                    </div>
-                    <div class="relative w-full aspect-square rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shadow-inner" id="center-img-comp-current-box">
-                      <video id="center-img-cam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                      <img id="center-img-comp-current-img" src="" alt="Current Snap" class="w-full h-full object-cover hidden z-10" />
-
-                      <!-- Standby / Off State Overlay -->
-                      <div id="center-img-cam-standby" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white gap-2 z-10">
-                        <span class="material-symbols-outlined text-4xl text-slate-400">photo_camera</span>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Camera standby</span>
-                        <button type="button" onclick="startCenterImageCamera()" class="mt-1 px-3 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">
-                          Start camera
-                        </button>
-                      </div>
-
-                      <!-- Flash Animation Overlay -->
-                      <div id="center-img-flash-overlay" class="absolute inset-0 bg-white opacity-0 pointer-events-none transition-opacity duration-100 z-20"></div>
-                    </div>
-                    <div class="flex flex-col text-[10.5px] text-slate-500 font-mono mt-1" id="center-img-comp-current-meta">
-                      <span>Operator: User B (Receiving Inspector)</span>
-                      <span>Status: Ready to Snap</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Camera Controls & Actions Toolbar -->
-                <div class="flex flex-wrap items-center justify-between gap-2.5 p-2 bg-surface-container-low rounded-xl border border-surface-container">
-                  <div class="flex items-center gap-2">
-                    <button
-                      id="center-img-snap-btn"
-                      type="button"
-                      onclick="captureCenterImagePiecePhoto('MANUAL')"
-                      class="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-slate-800 shadow-sm flex items-center gap-2 cursor-pointer transition-all border border-amber-400/40"
-                    >
-                      <span class="material-symbols-outlined text-[18px] text-amber-400">camera_alt</span>
-                      <span>Snap piece photo</span>
-                    </button>
-                    <label class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all shadow-xs">
-                      <span class="material-symbols-outlined text-[18px]">file_upload</span>
-                      <span>UPLOAD</span>
-                      <input type="file" id="center-img-photo-upload-input" accept="image/*" class="hidden" onchange="handleCenterImagePhotoFileUpload(event)" />
-                    </label>
-                  </div>
-
-                  <div class="flex items-center gap-2">
-                    <select
-                      id="center-img-camera-select" aria-label="Camera"
-                      onchange="switchCenterImageCameraDevice(this.value)"
-                      class="text-xs py-2 px-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 focus:outline-none max-w-[130px]"
-                    >
-                      <option value="">Default Cam</option>
-                    </select>
-                    <button type="button" onclick="startCenterImageCamera()" class="p-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:text-slate-900 cursor-pointer" title="Refresh Camera Feed">
-                      <span class="material-symbols-outlined text-[18px]">videocam</span>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Piece Matching Checklist Grid / Table -->
-                <div class="flex flex-col gap-3 pt-4 border-t border-surface-container">
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                      <span class="material-symbols-outlined text-[18px] text-primary">verified</span>
-                      <h4 class="font-headline font-bold text-xs uppercase tracking-wider text-slate-900">Piece Matching Checklist & Audit Trail</h4>
-                    </div>
-                    <span class="text-[11px] text-slate-500">Green ($\ge 75\%$), Amber ($60-74\%$), Red ($< 60\%$). Click any piece to inspect 4-stage custody.</span>
-                  </div>
-
-                  <div id="center-img-pieces-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 max-h-[360px] overflow-y-auto p-1">
-                    <!-- Populated by JS -->
-                  </div>
+                <div class="min-w-0">
+                  <h2 class="font-headline font-bold text-sm text-on-surface uppercase tracking-wide">Centre images</h2>
+                  <p class="text-[11px] text-slate-500 truncate" id="center-img-photos-for">Select a batch on the left</p>
                 </div>
               </div>
+              <span id="center-img-photos-count" class="text-[10px] font-mono font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-full whitespace-nowrap" aria-live="polite">0 photos</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Upload: any number of photos at once (or drag them in) -->
+              <label for="center-img-upload-input" id="center-img-upload-zone"
+                class="relative flex flex-col items-center justify-center gap-2 min-h-[190px] p-5 rounded-2xl border-2 border-dashed border-primary/25 bg-primary/5 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/10 transition-all focus-within:ring-2 focus-within:ring-primary">
+                <span class="w-12 h-12 rounded-full bg-white border border-primary/20 flex items-center justify-center shadow-xs">
+                  <span class="material-symbols-outlined text-[26px] text-primary" aria-hidden="true">upload</span>
+                </span>
+                <span class="text-sm font-bold text-slate-900">Upload photos</span>
+                <span class="text-[11px] text-slate-500 max-w-xs">Choose as many photos as you need, or drag them here. There is no limit.</span>
+                <input type="file" id="center-img-upload-input" accept="image/*" multiple class="sr-only" onchange="handleCenterImageFilesSelected(this.files); this.value = '';" />
+              </label>
+
+              <!-- Camera: take photos with the station camera -->
+              <div class="flex flex-col gap-2">
+                <div class="relative w-full aspect-video max-h-[220px] rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shadow-inner">
+                  <video id="center-img-cam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                  <div id="center-img-cam-standby" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white gap-2 z-10">
+                    <span class="material-symbols-outlined text-3xl text-slate-400" aria-hidden="true">photo_camera</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Camera off</span>
+                    <button type="button" onclick="startCenterImageCamera()" class="mt-1 px-3 py-1.5 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer hover:bg-slate-800">Start camera</button>
+                  </div>
+                  <div id="center-img-flash-overlay" class="absolute inset-0 bg-white opacity-0 pointer-events-none transition-opacity duration-100 z-20"></div>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <button
+                    id="center-img-snap-btn"
+                    type="button"
+                    onclick="snapCenterImagePhoto()"
+                    class="flex-1 px-4 py-2.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-slate-800 shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all border border-amber-400/40 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <span class="material-symbols-outlined text-[18px] text-amber-400" aria-hidden="true">photo_camera</span>
+                    <span>Take photo</span>
+                  </button>
+                  <select
+                    id="center-img-camera-select" aria-label="Camera"
+                    onchange="switchCenterImageCameraDevice(this.value)"
+                    class="w-full sm:w-auto sm:max-w-[200px] text-xs py-2.5 px-2.5 rounded-xl bg-surface-container-low border border-surface-container text-slate-700 font-semibold focus:outline-none"
+                  >
+                    <option value="">Default camera</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Every photo added for this batch -->
+            <div id="center-img-photos-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Submit -->
+            <div class="pt-3 border-t border-surface-container flex flex-col gap-2">
+              <p id="center-img-submit-note" class="text-[11px] text-slate-500" aria-live="polite">Add at least one photo, then submit.</p>
+              <button
+                type="button"
+                id="btn-center-img-submit"
+                onclick="submitCenterImagePhotos()"
+                disabled
+                class="w-full px-6 py-3 rounded-xl bg-primary-container text-secondary-fixed hover:bg-slate-800 border border-gold/40 font-bold text-xs uppercase tracking-wider shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span class="material-symbols-outlined text-[18px] text-amber-400" aria-hidden="true">send</span>
+                <span id="btn-center-img-submit-label">Submit centre images</span>
+              </button>
             </div>
           </div>
         </section>
@@ -6494,7 +6407,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=5.2"></script>
+  <script src="js/app.js?v=5.3"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

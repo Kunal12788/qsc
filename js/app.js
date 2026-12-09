@@ -12725,6 +12725,9 @@
           if (Array.isArray(copy.intakePhotos)) {
             copy.intakePhotos = copy.intakePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
           }
+          if (Array.isArray(copy.centerImagePhotos)) {
+            copy.centerImagePhotos = copy.centerImagePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
+          }
           if (Array.isArray(copy.visualCustody)) {
             copy.visualCustody = copy.visualCustody.map(vc => ({
               pieceIndex: vc.pieceIndex,
@@ -13071,6 +13074,14 @@
               });
             }
             if (Array.isArray(wfSigned.stageB) && wfSigned.stageB.length > 0) {
+              // Every centre photo submitted for the batch (there can be more photos than pieces).
+              const hasLocalCentre = Array.isArray(existing.centerImagePhotos) &&
+                existing.centerImagePhotos.some(p => p && String(p.photoUrl || '').startsWith('data:'));
+              if (!hasLocalCentre) {
+                existing.centerImagePhotos = wfSigned.stageB
+                  .filter(entry => entry && entry.signedUrl)
+                  .map((entry, idx) => ({ photoIndex: idx + 1, photoUrl: entry.signedUrl, storagePath: entry.path }));
+              }
               ensureBatchVisualCustody(existing);
               wfSigned.stageB.forEach((entry, idx) => {
                 const slot = existing.visualCustody[idx];
@@ -14402,19 +14413,23 @@
     assayRecvDetailReturnFocus = null;
   }
 
+  // The photos the full-size viewer steps through (Intake History details or the Centre image screen).
+  let photoViewerList = [];
+
   function showAssayRecvViewerPhoto() {
-    const p = assayRecvDetailPhotos[assayRecvViewerIndex];
+    const p = photoViewerList[assayRecvViewerIndex];
     const img = document.getElementById('assay-recv-photo-viewer-img');
     const label = document.getElementById('assay-recv-photo-viewer-label');
     if (!p || !img) return;
     img.src = p.photoUrl;
     img.alt = `Photo ${assayRecvViewerIndex + 1}`;
-    if (label) label.textContent = `Photo ${assayRecvViewerIndex + 1} of ${assayRecvDetailPhotos.length}${p.timestamp ? ' · ' + p.timestamp : ''}`;
+    if (label) label.textContent = `Photo ${assayRecvViewerIndex + 1} of ${photoViewerList.length}${p.timestamp ? ' · ' + p.timestamp : ''}`;
   }
 
-  function openAssayRecvPhotoViewer(index) {
-    if (!assayRecvDetailPhotos.length) return;
-    assayRecvViewerIndex = Math.max(0, Math.min(assayRecvDetailPhotos.length - 1, index | 0));
+  function openAssayRecvPhotoViewer(index, list) {
+    photoViewerList = Array.isArray(list) ? list : assayRecvDetailPhotos;
+    if (!photoViewerList.length) return;
+    assayRecvViewerIndex = Math.max(0, Math.min(photoViewerList.length - 1, index | 0));
     showAssayRecvViewerPhoto();
     const viewer = document.getElementById('assay-recv-photo-viewer');
     if (viewer) viewer.classList.remove('hidden');
@@ -14426,7 +14441,7 @@
   }
 
   function stepAssayRecvPhotoViewer(dir) {
-    const n = assayRecvDetailPhotos.length;
+    const n = photoViewerList.length;
     if (!n) return;
     assayRecvViewerIndex = (assayRecvViewerIndex + (dir < 0 ? -1 : 1) + n) % n;
     showAssayRecvViewerPhoto();
@@ -14438,9 +14453,10 @@
     assayRecvDetailKeysBound = true;
     window.addEventListener('keydown', (e) => {
       const page = document.getElementById('assay-recv-detail-page');
-      if (!page || page.classList.contains('hidden')) return;
+      const pageOpen = page && !page.classList.contains('hidden');
       const viewer = document.getElementById('assay-recv-photo-viewer');
       const viewerOpen = viewer && !viewer.classList.contains('hidden');
+      if (!pageOpen && !viewerOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         if (viewerOpen) closeAssayRecvPhotoViewer();
@@ -14897,8 +14913,14 @@
   }
 
   function compressVideoFrameToMaxBytes(video, maxBytes = ASSAY_RECV_MAX_PHOTO_BYTES) {
-    let targetW = Math.max(1, video.videoWidth || 640);
-    let targetH = Math.max(1, video.videoHeight || 480);
+    return compressDrawableToJpeg(video, video.videoWidth || 640, video.videoHeight || 480, maxBytes);
+  }
+
+  // Any picture (camera frame or uploaded photo) -> JPEG data URL no bigger than maxBytes.
+  function compressDrawableToJpeg(drawable, width, height, maxBytes = ASSAY_RECV_MAX_PHOTO_BYTES) {
+    const video = drawable;
+    let targetW = Math.max(1, width || 640);
+    let targetH = Math.max(1, height || 480);
 
     // Cap initial max dimension to 1280px so 1080p/4K feeds compress fast
     const maxInitDim = 1280;
@@ -14917,6 +14939,8 @@
       canvas.width = targetW;
       canvas.height = targetH;
       const ctx = canvas.getContext('2d');
+      // White behind see-through PNGs (JPEG has no transparency and would turn it black)
+      if (typeof ctx.fillRect === 'function') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, targetW, targetH); }
       ctx.drawImage(video, 0, 0, targetW, targetH);
 
       for (const q of qualitySteps) {
@@ -15907,11 +15931,16 @@
       if (netEl) netEl.textContent = '0.000 g';
       if (galleryEl) galleryEl.innerHTML = '';
       if (countEl) countEl.textContent = '0 photos';
+      bindAssayRecvDetailKeys();
+      bindCenterImageDropZone();
       updateCenterImageReceiveStats();
       renderCenterImageReceiveQueue();
+      renderCenterImagePhotosCard();
       populateCenterImageCameraDevices();
       return;
     }
+    bindAssayRecvDetailKeys();
+    bindCenterImageDropZone();
     state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
 
     if (!activeCenterImageReceiveBatch) {
@@ -15938,11 +15967,9 @@
     const pending = eligible.filter(b => b.centerImageReceiveStatus !== 'COMPLETED').length;
     const matched = eligible.filter(b => b.centerImageReceiveStatus === 'COMPLETED').length;
 
-    let overrides = 0;
-    state.intakeBatches.forEach(b => {
-      if (Array.isArray(b.visualCustody)) {
-        overrides += b.visualCustody.filter(p => p.stageB && p.stageB.supervisorOverride).length;
-      }
+    let centrePhotos = 0;
+    eligible.forEach(b => {
+      if (isCenterImageBatchSubmitted(b)) centrePhotos += getCenterImageSubmittedPhotos(b).length;
     });
 
     const elTotal = document.getElementById('center-img-stat-total');
@@ -15957,7 +15984,7 @@
     if (elTotal) elTotal.textContent = `${total} BATCHES`;
     if (elPending) elPending.textContent = `${pending} BATCHES`;
     if (elMatched) elMatched.textContent = `${matched} BATCH${matched === 1 ? '' : 'ES'}`;
-    if (elOverrides) elOverrides.textContent = `${overrides} OVERRIDES`;
+    if (elOverrides) elOverrides.textContent = `${centrePhotos} PHOTO${centrePhotos === 1 ? '' : 'S'}`;
     if (countAll) countAll.textContent = total;
     if (countPending) countPending.textContent = pending;
     if (countCompleted) countCompleted.textContent = matched;
@@ -16122,9 +16149,8 @@
 
     container.innerHTML = list.map(b => {
       const isSelected = activeCenterImageReceiveBatch && activeCenterImageReceiveBatch.jobDocket === b.jobDocket;
-      const isCompleted = b.centerImageReceiveStatus === 'COMPLETED';
-      const matchedCount = (b.visualCustody || []).filter(p => p.stageB && p.stageB.captured).length;
-      const totalPieces = b.pcs || 0;
+      const isCompleted = isCenterImageBatchSubmitted(b);
+      const centrePhotos = isCompleted ? getCenterImageSubmittedPhotos(b).length : (centerImageDrafts[b.jobDocket] || []).length;
 
       return `
         <div
@@ -16141,15 +16167,15 @@
               isCompleted
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                 : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-            }">${isCompleted ? 'VERIFIED' : 'PENDING'}</span>
+            }">${isCompleted ? 'SUBMITTED' : 'PENDING'}</span>
           </div>
           <div class="flex items-center justify-between text-[11px] mt-1 text-slate-400 font-mono">
             <span>${escapeHtmlStr(b.jobDocket)}</span>
             <span>${b.pcs || 0} PCS • ${(b.grossWt || 0).toFixed(3)}g</span>
           </div>
           <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1.5 pt-1.5 border-t border-white/10">
-            <span>AI Verified: ${matchedCount}/${totalPieces} pieces</span>
-            <span class="text-emerald-300 font-bold">${totalPieces > 0 ? Math.round((matchedCount / totalPieces) * 100) : 0}%</span>
+            <span>Intake photos: ${getAssayRecvBatchPhotos(b).length}</span>
+            <span class="${isCompleted ? 'text-emerald-300' : 'text-amber-300'} font-bold">Centre photos: ${centrePhotos}</span>
           </div>
         </div>
       `;
@@ -16194,196 +16220,37 @@
       elArts.textContent = breakdown;
     }
 
-    // Render all Assay Center Receive captured images in Center Image gallery
+    // Every photo taken at Assay centre receive (there can be more photos than pieces)
     const galleryEl = document.getElementById('center-img-assay-gallery');
     const galleryCountEl = document.getElementById('center-img-assay-gallery-count');
+    centerImageIntakeGallery = getAssayRecvBatchPhotos(batch);
+    if (galleryCountEl) galleryCountEl.textContent = `${centerImageIntakeGallery.length} photo${centerImageIntakeGallery.length === 1 ? '' : 's'}`;
     if (galleryEl) {
-      const pieces = batch.visualCustody || [];
-      const capturedPieces = pieces.filter(p => p.stageA && p.stageA.captured && p.stageA.photoUrl);
-      if (galleryCountEl) galleryCountEl.textContent = `${capturedPieces.length} / ${batch.pcs || pieces.length} photos`;
-      if (capturedPieces.length === 0) {
-        galleryEl.innerHTML = `<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">No Assay Center Receive photos captured yet for this batch.</div>`;
-      } else {
-        galleryEl.innerHTML = capturedPieces.map(p => `
-          <div onclick="openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${p.pieceIndex})" class="rounded-xl border border-surface-container bg-surface-container-low/60 overflow-hidden cursor-pointer hover:border-primary transition-all flex flex-col">
-            <div class="aspect-square bg-slate-900 overflow-hidden">
-              <img src="${escapeHtmlStr(p.stageA.photoUrl)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover" />
-            </div>
-            <div class="p-1.5 text-[10px] font-mono flex items-center justify-between bg-white">
-              <span class="font-bold text-slate-800">#${p.pieceIndex} ${escapeHtmlStr(p.articleType || '')}</span>
-              <span class="text-slate-500">${escapeHtmlStr(p.stageA.timestamp || '')}</span>
-            </div>
-          </div>
+      galleryEl.innerHTML = centerImageIntakeGallery.length === 0
+        ? `<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">No Assay centre receive photos for this batch.</div>`
+        : centerImageIntakeGallery.map((p, i) => `
+          <button type="button" onclick="openCenterImageIntakePhoto(${i})" aria-label="View intake photo ${i + 1} full size" class="rounded-xl border border-surface-container bg-surface-container-low/60 overflow-hidden cursor-pointer hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex flex-col text-left">
+            <span class="aspect-square bg-slate-900 overflow-hidden block">
+              <img src="${escapeHtmlStr(p.photoUrl)}" alt="Intake photo ${i + 1}" loading="lazy" class="w-full h-full object-cover" />
+            </span>
+            <span class="p-1.5 text-[10px] font-mono flex items-center justify-between gap-1 bg-white">
+              <span class="font-bold text-slate-800">#${i + 1}</span>
+              <span class="text-slate-500 truncate">${escapeHtmlStr(p.timestamp || '')}</span>
+            </span>
+          </button>
         `).join('');
-      }
     }
 
-    const isCompleted = batch.centerImageReceiveStatus === 'COMPLETED';
+    const isCompleted = isCenterImageBatchSubmitted(batch);
     if (elStatus) {
-      elStatus.textContent = isCompleted ? 'CONFIRMED • READY FOR RECEIVE BATCH' : 'AWAITING CENTER IMAGE CONFIRMATION';
+      elStatus.textContent = isCompleted ? 'SUBMITTED • READY FOR RECEIVE BATCH' : 'WAITING FOR CENTRE IMAGES';
       elStatus.className = isCompleted
         ? 'px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200'
         : 'px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200';
     }
 
-    updateCenterImageReceiveProgress(batch);
-    renderCenterImagePiecesGrid(batch);
-    loadActivePieceComparison(batch);
+    renderCenterImagePhotosCard();
     renderCenterImageReceiveQueue(true);
-  }
-
-  function loadActivePieceComparison(batch) {
-    if (!batch || !batch.visualCustody) return;
-    const targetPiece = batch.visualCustody.find(p => !p.stageB || !p.stageB.captured) || batch.visualCustody[0];
-    if (!targetPiece) return;
-
-    // Load User A Baseline on Left Box
-    const baseImg = document.getElementById('center-img-comp-baseline-img');
-    const baseEmpty = document.getElementById('center-img-comp-baseline-empty');
-    const baseMeta = document.getElementById('center-img-comp-baseline-meta');
-
-    const photoA = targetPiece.stageA ? targetPiece.stageA.photoUrl : null;
-    if (photoA && baseImg) {
-      baseImg.src = photoA;
-      baseImg.classList.remove('hidden');
-      if (baseEmpty) baseEmpty.classList.add('hidden');
-      if (baseMeta) {
-        baseMeta.innerHTML = `
-          <span>Piece #${targetPiece.pieceIndex} • ${escapeHtmlStr(targetPiece.articleType)}</span>
-          <span>Intake: ${escapeHtmlStr(targetPiece.stageA.timestamp || 'Recorded')}</span>
-        `;
-      }
-    } else if (baseEmpty) {
-      if (baseImg) baseImg.classList.add('hidden');
-      baseEmpty.classList.remove('hidden');
-      if (baseMeta) {
-        baseMeta.innerHTML = `
-          <span class="text-amber-600 font-bold">Piece #${targetPiece.pieceIndex} (Baseline Pending)</span>
-          <span>Awaiting Stage 1 Capture</span>
-        `;
-      }
-    }
-
-    // Reset Right Current Box
-    const curImg = document.getElementById('center-img-comp-current-img');
-    const curMeta = document.getElementById('center-img-comp-current-meta');
-    const badge = document.getElementById('center-img-match-badge');
-    const overrideBtn = document.getElementById('center-img-override-btn');
-
-    if (curImg && (!targetPiece.stageB || !targetPiece.stageB.captured)) {
-      curImg.classList.add('hidden');
-      if (curMeta) curMeta.innerHTML = '<span>Operator: User B (Receiving Inspector)</span><span>Status: Ready to Snap</span>';
-      if (badge) {
-        badge.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wide flex items-center gap-1.5 bg-slate-200 text-slate-600 border border-slate-300';
-        badge.innerHTML = '<span class="material-symbols-outlined text-[16px]">sync</span><span>Awaiting photo snap</span>';
-      }
-      if (overrideBtn) overrideBtn.classList.add('hidden');
-    } else if (targetPiece.stageB && targetPiece.stageB.captured) {
-      if (curImg) {
-        curImg.src = targetPiece.stageB.photoUrl;
-        curImg.classList.remove('hidden');
-      }
-      if (curMeta) {
-        curMeta.innerHTML = `
-          <span>Piece #${targetPiece.pieceIndex} • Verified</span>
-          <span>Receipt: ${escapeHtmlStr(targetPiece.stageB.timestamp || 'Recorded')}</span>
-        `;
-      }
-      if (badge) {
-        badge.outerHTML = `<div id="center-img-match-badge">${formatMatchBadge(targetPiece.stageB.matchScore || 92, targetPiece.stageB.supervisorOverride)}</div>`;
-      }
-    }
-  }
-
-  function updateCenterImageReceiveProgress(batch) {
-    if (!batch || !batch.visualCustody) return;
-    const total = batch.pcs || 0;
-    const verified = batch.visualCustody.filter(p => p.stageB && p.stageB.captured).length;
-    const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
-
-    const elIndicator = document.getElementById('center-img-piece-indicator');
-    const elPct = document.getElementById('center-img-progress-pct');
-    const elBar = document.getElementById('center-img-progress-bar');
-    const elCount = document.getElementById('center-img-progress-count');
-    const btnComplete = document.getElementById('btn-complete-center-receive');
-
-    const nextPiece = batch.visualCustody.find(p => !p.stageB || !p.stageB.captured);
-    const nextIdx = nextPiece ? nextPiece.pieceIndex : total;
-
-    if (elIndicator) {
-      elIndicator.textContent = verified >= total
-        ? `All ${total} Pieces Verified & Matched`
-        : `Verifying Piece ${nextIdx} of ${total}`;
-    }
-    if (elPct) elPct.textContent = `${pct}%`;
-    if (elBar) elBar.style.width = `${pct}%`;
-    if (elCount) elCount.textContent = `${verified} / ${total} pieces matched`;
-
-    if (btnComplete) {
-      const canConfirm = Boolean(batch);
-      if (canConfirm) {
-        btnComplete.disabled = false;
-        btnComplete.classList.remove('bg-slate-300', 'text-slate-500', 'cursor-not-allowed');
-        btnComplete.classList.add('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-gold/40', 'shadow-sm');
-      } else {
-        btnComplete.disabled = true;
-        btnComplete.classList.add('bg-slate-300', 'text-slate-500', 'cursor-not-allowed');
-        btnComplete.classList.remove('bg-primary-container', 'text-secondary-fixed', 'hover:bg-slate-800', 'cursor-pointer', 'border-gold/40', 'shadow-sm');
-      }
-    }
-  }
-
-  function renderCenterImagePiecesGrid(batch) {
-    const grid = document.getElementById('center-img-pieces-grid');
-    if (!grid || !batch) return;
-
-    const pieces = batch.visualCustody || [];
-    grid.innerHTML = pieces.map(p => {
-      const isVer = p.stageB && p.stageB.captured;
-      const score = p.stageB ? (p.stageB.matchScore || 0) : 0;
-      const isOver = p.stageB ? p.stageB.supervisorOverride : false;
-      const photo = isVer ? p.stageB.photoUrl : (p.stageA ? p.stageA.photoUrl : '');
-
-      let scoreBadge = '<span class="text-[9px] font-bold uppercase text-slate-400">PENDING</span>';
-      if (isOver) {
-        scoreBadge = '<span class="text-[9px] font-black uppercase text-purple-700 bg-purple-100 px-1 rounded">OVERRIDDEN</span>';
-      } else if (isVer && score >= 75) {
-        scoreBadge = `<span class="text-[9px] font-black uppercase text-emerald-700 bg-emerald-100 px-1 rounded">${score}% MATCH</span>`;
-      } else if (isVer && score >= 60) {
-        scoreBadge = `<span class="text-[9px] font-black uppercase text-amber-700 bg-amber-100 px-1 rounded">${score}% REVIEW</span>`;
-      } else if (isVer) {
-        scoreBadge = `<span class="text-[9px] font-black uppercase text-red-700 bg-red-100 px-1 rounded">${score}% SWAP</span>`;
-      }
-
-      return `
-        <div class="p-2 rounded-xl border flex flex-col justify-between gap-1.5 transition-all ${
-          isVer
-            ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
-            : 'bg-white border-dashed border-slate-200 text-slate-500'
-        }">
-          <div class="flex items-center justify-between text-[10px] font-bold">
-            <span class="font-mono text-slate-900">#${p.pieceIndex}</span>
-            ${scoreBadge}
-          </div>
-
-          <div
-            onclick="openVisualCustodyModal(${jsArg(batch.jobDocket)}, ${p.pieceIndex})"
-            class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center relative cursor-pointer group"
-            title="Click to view 4-stage custody filmstrip"
-          >
-            ${
-              photo
-                ? `<img src="${escapeHtmlStr(photo)}" alt="Piece #${p.pieceIndex}" class="w-full h-full object-cover group-hover:scale-105 transition-transform"/>`
-                : `<span class="material-symbols-outlined text-[20px] text-slate-600">compare</span>`
-            }
-          </div>
-
-          <div class="text-[9px] font-mono truncate text-slate-700" title="${escapeHtmlStr(p.tagCode)}">
-            ${escapeHtmlStr(p.tagCode)}
-          </div>
-        </div>
-      `;
-    }).join('');
   }
 
   function startCenterImageCamera() {
@@ -16462,425 +16329,339 @@
     startCenterImageCamera();
   }
 
-  function captureCenterImagePiecePhoto(source = 'MANUAL') {
-    if (!activeCenterImageReceiveBatch) {
-      showToast('SELECT A WORKSTATION BATCH FIRST.', 'warning');
-      return;
+  // -------------------------------------------------------------------------
+  // CENTRE IMAGES: any number of photos per batch (upload or camera), then Submit
+  // -------------------------------------------------------------------------
+  const CENTER_IMG_MAX_PHOTO_BYTES = 300 * 1024; // each photo is shrunk to at most 300 KB
+  // Photos added but not submitted yet, per batch: { id, photoUrl, sizeBytes, timestamp, source, upload, storagePath, promise }
+  // upload: 'local' (no cloud) | 'uploading' | 'done' | 'failed'
+  const centerImageDrafts = {};
+  let centerImagePhotoSeq = 0;
+  let centerImageSubmitting = false;
+  let centerImageIntakeGallery = [];
+
+  function getCenterImageDraft(batch) {
+    if (!batch || !batch.jobDocket) return [];
+    if (!centerImageDrafts[batch.jobDocket]) centerImageDrafts[batch.jobDocket] = [];
+    return centerImageDrafts[batch.jobDocket];
+  }
+
+  function isCenterImageBatchSubmitted(batch) {
+    return Boolean(batch && (batch.centerImageReceiveStatus === 'COMPLETED' || batch.workflowStatus === 'IMAGE_VERIFIED'));
+  }
+
+  // Photos already submitted for a batch (on this device, or signed links from the cloud).
+  function getCenterImageSubmittedPhotos(batch) {
+    if (!batch) return [];
+    if (Array.isArray(batch.centerImagePhotos) && batch.centerImagePhotos.length) {
+      return batch.centerImagePhotos.filter(p => p && p.photoUrl);
     }
+    return (batch.visualCustody || [])
+      .filter(p => p && p.stageB && p.stageB.photoUrl)
+      .map(p => ({ photoUrl: p.stageB.photoUrl, timestamp: p.stageB.timestamp || '' }));
+  }
+
+  // Photos go to the cloud one by one as they are added (one big request would be refused).
+  function centerImageCloudOn(batch) {
+    const lab = (typeof window !== 'undefined') ? window.LabSupabase : null;
+    return Boolean(batch && batch.workflowId && lab &&
+      typeof lab.isConfigured === 'function' && lab.isConfigured() &&
+      typeof lab.uploadCenterImageCapture === 'function');
+  }
+
+  function startCenterImagePhotoUpload(batch, photo) {
+    if (!centerImageCloudOn(batch)) { photo.upload = 'local'; return null; }
+    photo.upload = 'uploading';
+    photo.promise = window.LabSupabase.uploadCenterImageCapture({
+      workflowId: batch.workflowId,
+      customerId: batch.customerId || '',
+      fileName: `${batch.jobDocket || 'BATCH'}_centre_${photo.id}.jpg`,
+      dataUrl: photo.photoUrl
+    }).then(res => {
+      if (res && res.success !== false && res.path) {
+        photo.upload = 'done';
+        photo.storagePath = res.path;
+      } else {
+        photo.upload = 'failed';
+      }
+    }).catch(() => {
+      photo.upload = 'failed';
+    }).then(() => {
+      photo.promise = null;
+      if (batch === activeCenterImageReceiveBatch) renderCenterImagePhotosCard();
+    });
+    return photo.promise;
+  }
+
+  function addCenterImagePhoto(batch, photoUrl, sizeBytes, source) {
+    const photo = {
+      id: ++centerImagePhotoSeq,
+      photoUrl,
+      sizeBytes,
+      source,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      upload: 'local',
+      storagePath: null,
+      promise: null
+    };
+    getCenterImageDraft(batch).push(photo);
+    startCenterImagePhotoUpload(batch, photo);
+    if (batch === activeCenterImageReceiveBatch) renderCenterImagePhotosCard();
+    renderCenterImageReceiveQueue(true);
+    return photo;
+  }
+
+  // Why photos can't be added to the selected batch right now (or null when they can).
+  function getCenterImageAddProblem(batch) {
+    if (!batch) return 'SELECT A BATCH ON THE LEFT FIRST.';
+    if (isCenterImageBatchSubmitted(batch)) return 'CENTRE IMAGES WERE ALREADY SUBMITTED FOR THIS BATCH.';
+    if (centerImageSubmitting) return 'PLEASE WAIT: SUBMITTING.';
+    return null;
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ img, url });
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This file could not be read as a photo.')); };
+      img.src = url;
+    });
+  }
+
+  // Upload: any number of photos at once.
+  async function handleCenterImageFilesSelected(fileList) {
     const batch = activeCenterImageReceiveBatch;
-    ensureBatchVisualCustody(batch);
-
-    const targetPiece = batch.visualCustody.find(p => !p.stageB || !p.stageB.captured);
-    if (!targetPiece) {
-      showToast('ALL PIECES IN THIS BATCH ARE ALREADY VERIFIED!', 'success');
+    const problem = getCenterImageAddProblem(batch);
+    if (problem) { showToast(problem, 'warning'); return; }
+    const files = Array.from(fileList || []).filter(f => f && /^image\//i.test(f.type || ''));
+    const skipped = Array.from(fileList || []).length - files.length;
+    if (!files.length) {
+      showToast('CHOOSE PHOTO FILES (JPG, PNG OR WEBP).', 'warning');
       return;
     }
+    let added = 0;
+    let unreadable = 0;
+    for (const file of files) {
+      try {
+        const { img, url } = await loadImageFromFile(file);
+        const { photoUrl, sizeBytes } = compressDrawableToJpeg(img, img.naturalWidth, img.naturalHeight, CENTER_IMG_MAX_PHOTO_BYTES);
+        URL.revokeObjectURL(url);
+        addCenterImagePhoto(batch, photoUrl, sizeBytes, 'UPLOAD');
+        added++;
+      } catch (e) {
+        unreadable++;
+      }
+    }
+    const notAdded = skipped + unreadable;
+    if (added) showToast(`${added} PHOTO${added === 1 ? '' : 'S'} ADDED${notAdded ? `. ${notAdded} FILE${notAdded === 1 ? '' : 'S'} COULD NOT BE READ.` : '.'}`, notAdded ? 'warning' : 'success');
+    else showToast('NONE OF THESE FILES COULD BE READ AS PHOTOS.', 'warning');
+  }
 
-    const pieceIdx = targetPiece.pieceIndex;
-    const articleType = targetPiece.articleType;
-
-    // Photos come from the live camera only — never a made-up picture.
+  // Camera: one photo of what the station camera shows now.
+  function snapCenterImagePhoto() {
+    const batch = activeCenterImageReceiveBatch;
+    const problem = getCenterImageAddProblem(batch);
+    if (problem) { showToast(problem, 'warning'); return; }
     const video = document.getElementById('center-img-cam-video');
     if (!centerImageCameraStream || !videoHasFrame(video)) {
       showToast('CAMERA NOT READY. START THE CAMERA, THEN TAKE THE PHOTO AGAIN.', 'warning');
       return;
     }
-
-    // Trigger flash animation
     const flash = document.getElementById('center-img-flash-overlay');
     if (flash) {
       flash.style.opacity = '0.85';
       setTimeout(() => { flash.style.opacity = '0'; }, 100);
     }
     playAssaySound('photo');
-
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
-    const photoUrl = canvas.toDataURL('image/jpeg', 0.92);
-
-    const curImg = document.getElementById('center-img-comp-current-img');
-    const curMeta = document.getElementById('center-img-comp-current-meta');
-    if (curImg) {
-      curImg.src = photoUrl;
-      curImg.classList.remove('hidden');
-    }
-
-    // Ensure Stage A baseline exists for comparison
-    if (!targetPiece.stageA || !targetPiece.stageA.captured) {
-      const defaultPhotoA = generateCustodyArticlePhoto(batch.customer, pieceIdx, batch.metal, batch.purity, 'STAGE_A', {
-        articleType,
-        angle: 0
-      });
-      targetPiece.stageA = {
-        photoUrl: defaultPhotoA,
-        timestamp: '08:01 PM Baseline',
-        operator: 'User A (Intake Master)',
-        embedding: extractVisualEmbedding(defaultPhotoA, { articleType, pieceIndex: pieceIdx, metal: batch.metal, angle: 0 }),
-        captured: true
-      };
-    }
-
-    const embB = extractVisualEmbedding(photoUrl, {
-      articleType,
-      pieceIndex: pieceIdx,
-      metal: batch.metal,
-      angle: 35
-    });
-
-    const comparison = calculateVisualSimilarity(targetPiece.stageA.embedding, embB);
-    const score = comparison.score;
-    const verdict = comparison.verdict;
-
-    // Update Side-by-Side Comparison UI
-    const mChroma = document.getElementById('center-img-metric-chroma');
-    const mRadial = document.getElementById('center-img-metric-radial');
-    const mGeom = document.getElementById('center-img-metric-geom');
-    const badgeContainer = document.getElementById('center-img-match-badge');
-    const overrideBtn = document.getElementById('center-img-override-btn');
-
-    if (mChroma) mChroma.textContent = comparison.breakdown.chromaSim;
-    if (mRadial) mRadial.textContent = comparison.breakdown.radialSim;
-    if (mGeom) mGeom.textContent = comparison.breakdown.geomSim;
-
-    if (badgeContainer) {
-      badgeContainer.outerHTML = `<div id="center-img-match-badge">${formatMatchBadge(score, false)}</div>`;
-    }
-
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-    // Supabase 02 Storage Photo Upload Pipeline (Stage B Receipt -> center-image-captures)
-    uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl);
-
-    if (score >= 60) {
-      targetPiece.stageB = {
-        photoUrl: photoUrl,
-        timestamp: timeStr,
-        operator: 'User B (Vikram Anand - Receiving Inspector)',
-        embedding: embB,
-        matchScore: score,
-        status: score >= 75 ? 'MATCHED' : 'REVIEWED',
-        captured: true,
-        supervisorOverride: false
-      };
-      if (overrideBtn) overrideBtn.classList.add('hidden');
-      if (curMeta) {
-        curMeta.innerHTML = `
-          <span>Piece #${pieceIdx} • Verified</span>
-          <span>Receipt: ${timeStr}</span>
-        `;
-      }
-      playAssaySound('complete');
-      showToast(`PIECE #${pieceIdx} VISUALLY RECOGNISED: ${score}% MATCH!`, score >= 75 ? 'success' : 'info');
-
-      updateCenterImageReceiveProgress(batch);
-      renderCenterImagePiecesGrid(batch);
-      updateCenterImageReceiveStats();
-
-      // Automatically advance comparison card to next piece after short visual confirmation
-      setTimeout(() => {
-        loadActivePieceComparison(batch);
-      }, 1000);
-    } else {
-      // Score < 60%: Mismatch alert & Supervisor Override
-      targetPiece.stageB = {
-        photoUrl: photoUrl,
-        timestamp: timeStr,
-        operator: 'User B (Receiving Inspector)',
-        embedding: embB,
-        matchScore: score,
-        status: 'MISMATCH',
-        captured: false,
-        supervisorOverride: false
-      };
-      if (overrideBtn) overrideBtn.classList.remove('hidden');
-      playAssaySound('reject');
-      showToast(`MISMATCH ALERT (${score}%): POTENTIAL ARTICLE SWAP DETECTED!`, 'error');
-    }
+    const { photoUrl, sizeBytes } = compressDrawableToJpeg(video, video.videoWidth, video.videoHeight, CENTER_IMG_MAX_PHOTO_BYTES);
+    addCenterImagePhoto(batch, photoUrl, sizeBytes, 'CAMERA');
   }
 
-  function triggerSupervisorOverrideCurrentPiece() {
-    if (!activeCenterImageReceiveBatch) return;
+  function removeCenterImagePhoto(id) {
     const batch = activeCenterImageReceiveBatch;
-    const targetPiece = batch.visualCustody.find(p => !p.stageB || !p.stageB.captured || p.stageB.status === 'MISMATCH');
-    if (!targetPiece) return;
-
-    const reason = 'Manual inspection confirmed by Lab Superintendent Sarah Jenkins (IS 1417 Article Symmetry Verified)';
-    const score = (targetPiece.stageB && targetPiece.stageB.matchScore) ? targetPiece.stageB.matchScore : 52;
-
-    targetPiece.stageB.captured = true;
-    targetPiece.stageB.status = 'OVERRIDDEN';
-    targetPiece.stageB.supervisorOverride = true;
-    targetPiece.stageB.overrideReason = reason;
-
-    const badgeContainer = document.getElementById('center-img-match-badge');
-    if (badgeContainer) {
-      badgeContainer.outerHTML = `<div id="center-img-match-badge">${formatMatchBadge(score, true)}</div>`;
-    }
-
-    const overrideBtn = document.getElementById('center-img-override-btn');
-    if (overrideBtn) overrideBtn.classList.add('hidden');
-
-    updateCenterImageReceiveProgress(batch);
-    renderCenterImagePiecesGrid(batch);
-    updateCenterImageReceiveStats();
-
-    playAssaySound('complete');
-    showToast(`SUPERVISOR OVERRIDE AUTHORIZED FOR PIECE #${targetPiece.pieceIndex}!`, 'success');
-
-    setTimeout(() => {
-      loadActivePieceComparison(batch);
-    }, 1000);
+    if (!batch || isCenterImageBatchSubmitted(batch) || centerImageSubmitting) return;
+    const draft = getCenterImageDraft(batch);
+    const idx = draft.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    draft.splice(idx, 1);
+    renderCenterImagePhotosCard();
+    renderCenterImageReceiveQueue(true);
+    showToast('Photo removed.', 'info');
   }
 
-  function handleCenterImagePhotoFileUpload(event) {
-    const file = event && event.target && event.target.files && event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      if (!activeCenterImageReceiveBatch) return;
-      const batch = activeCenterImageReceiveBatch;
-      ensureBatchVisualCustody(batch);
-      const targetPiece = batch.visualCustody.find(p => !p.stageB || !p.stageB.captured || p.stageB.status === 'MISMATCH');
-      if (!targetPiece) {
-        showToast('ALL PIECES IN THIS BATCH ARE ALREADY VERIFIED!', 'info');
-        if (event && event.target) event.target.value = '';
-        return;
+  // Dropping photos on the upload box adds them too.
+  let centerImageDropBound = false;
+  function bindCenterImageDropZone() {
+    if (centerImageDropBound) return;
+    const zone = document.getElementById('center-img-upload-zone');
+    if (!zone || typeof zone.addEventListener !== 'function') return;
+    centerImageDropBound = true;
+    const on = (e) => { e.preventDefault(); zone.classList.add('border-primary', 'bg-primary/10'); };
+    const off = () => zone.classList.remove('border-primary', 'bg-primary/10');
+    zone.addEventListener('dragenter', on);
+    zone.addEventListener('dragover', on);
+    zone.addEventListener('dragleave', off);
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      off();
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleCenterImageFilesSelected(e.dataTransfer.files);
       }
+    });
+  }
 
-      const pieceIdx = targetPiece.pieceIndex;
-      const photoUrl = e.target.result;
-      const curImg = document.getElementById('center-img-comp-current-img');
-      const curMeta = document.getElementById('center-img-comp-current-meta');
-      if (curImg) {
-        curImg.src = photoUrl;
-        curImg.classList.remove('hidden');
-      }
+  function openCenterImageIntakePhoto(index) {
+    openAssayRecvPhotoViewer(index, centerImageIntakeGallery);
+  }
 
-      // Ensure Stage A baseline exists for comparison
-      if (!targetPiece.stageA || !targetPiece.stageA.captured) {
-        const defaultPhotoA = generateCustodyArticlePhoto(batch.customer, pieceIdx, batch.metal, batch.purity, 'STAGE_A', {
-          articleType: targetPiece.articleType,
-          angle: 0
-        });
-        targetPiece.stageA = {
-          photoUrl: defaultPhotoA,
-          timestamp: '08:01 PM Baseline',
-          operator: 'User A (Intake Master)',
-          embedding: extractVisualEmbedding(defaultPhotoA, { articleType: targetPiece.articleType, pieceIndex: pieceIdx, metal: batch.metal, angle: 0 }),
-          captured: true
-        };
-      }
+  function openCenterImagePhoto(index) {
+    const batch = activeCenterImageReceiveBatch;
+    if (!batch) return;
+    const list = isCenterImageBatchSubmitted(batch) ? getCenterImageSubmittedPhotos(batch) : getCenterImageDraft(batch);
+    openAssayRecvPhotoViewer(index, list);
+  }
 
-      const embB = extractVisualEmbedding(photoUrl, {
-        articleType: targetPiece.articleType,
-        pieceIndex: pieceIdx,
-        metal: batch.metal,
-        angle: 45
-      });
+  function renderCenterImagePhotosCard() {
+    const batch = activeCenterImageReceiveBatch;
+    const forEl = document.getElementById('center-img-photos-for');
+    const countEl = document.getElementById('center-img-photos-count');
+    const grid = document.getElementById('center-img-photos-grid');
+    const note = document.getElementById('center-img-submit-note');
+    const btn = document.getElementById('btn-center-img-submit');
+    const label = document.getElementById('btn-center-img-submit-label');
+    const zone = document.getElementById('center-img-upload-zone');
+    const input = document.getElementById('center-img-upload-input');
+    const snapBtn = document.getElementById('center-img-snap-btn');
 
-      const comparison = calculateVisualSimilarity(targetPiece.stageA.embedding, embB);
-      const score = comparison.score;
+    const submitted = isCenterImageBatchSubmitted(batch);
+    const photos = !batch ? [] : (submitted ? getCenterImageSubmittedPhotos(batch) : getCenterImageDraft(batch));
+    const canAdd = Boolean(batch) && !submitted && !centerImageSubmitting;
 
-      const mChroma = document.getElementById('center-img-metric-chroma');
-      const mRadial = document.getElementById('center-img-metric-radial');
-      const mGeom = document.getElementById('center-img-metric-geom');
-      const badgeContainer = document.getElementById('center-img-match-badge');
-      const overrideBtn = document.getElementById('center-img-override-btn');
+    if (forEl) forEl.textContent = batch ? `${batch.customer || 'Unknown'} · ${batch.jobDocket || ''}` : 'Select a batch on the left';
+    if (countEl) countEl.textContent = `${photos.length} photo${photos.length === 1 ? '' : 's'}`;
+    if (input) input.disabled = !canAdd;
+    if (zone && zone.classList) {
+      ['opacity-50', 'pointer-events-none'].forEach(c => (canAdd ? zone.classList.remove(c) : zone.classList.add(c)));
+      if (typeof zone.setAttribute === 'function') zone.setAttribute('aria-disabled', canAdd ? 'false' : 'true');
+    }
+    if (snapBtn) snapBtn.disabled = !canAdd;
 
-      if (mChroma) mChroma.textContent = comparison.breakdown.chromaSim;
-      if (mRadial) mRadial.textContent = comparison.breakdown.radialSim;
-      if (mGeom) mGeom.textContent = comparison.breakdown.geomSim;
-
-      if (badgeContainer) {
-        badgeContainer.outerHTML = `<div id="center-img-match-badge">${formatMatchBadge(score, false)}</div>`;
-      }
-
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-      // Supabase 02 Storage Photo Upload Pipeline (Stage B Receipt via File Upload -> center-image-captures)
-      uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl);
-
-      if (score >= 60) {
-        targetPiece.stageB = {
-          photoUrl: photoUrl,
-          timestamp: timeStr,
-          operator: 'User B (Vikram Anand - Receiving Inspector)',
-          embedding: embB,
-          matchScore: score,
-          status: score >= 75 ? 'MATCHED' : 'REVIEWED',
-          captured: true,
-          supervisorOverride: false
-        };
-        if (overrideBtn) overrideBtn.classList.add('hidden');
-        if (curMeta) {
-          curMeta.innerHTML = `
-            <span>Piece #${pieceIdx} • Verified</span>
-            <span>Receipt: ${timeStr}</span>
-          `;
-        }
-        playAssaySound('complete');
-        showToast(`PIECE #${pieceIdx} VISUALLY RECOGNISED: ${score}% MATCH!`, score >= 75 ? 'success' : 'info');
-
-        updateCenterImageReceiveProgress(batch);
-        renderCenterImagePiecesGrid(batch);
-        updateCenterImageReceiveStats();
-
-        setTimeout(() => {
-          loadActivePieceComparison(batch);
-        }, 1000);
+    if (grid) {
+      if (!photos.length) {
+        grid.innerHTML = `<div class="col-span-full p-5 text-center text-xs text-slate-500 bg-surface-container-low/50 rounded-xl border border-dashed border-surface-container">${
+          !batch ? 'Select a batch on the left to add its centre images.'
+            : submitted ? 'This batch was submitted. Its photos are kept in the cloud.'
+            : 'No photos yet. Upload photos or take them with the camera. Add as many as you need.'
+        }</div>`;
       } else {
-        // Score < 60%: Mismatch alert & Supervisor Override
-        targetPiece.stageB = {
-          photoUrl: photoUrl,
-          timestamp: timeStr,
-          operator: 'User B (Receiving Inspector)',
-          embedding: embB,
-          matchScore: score,
-          status: 'MISMATCH',
-          captured: false,
-          supervisorOverride: false
-        };
-        if (overrideBtn) overrideBtn.classList.remove('hidden');
-        playAssaySound('reject');
-        showToast(`MISMATCH ALERT (${score}%): POTENTIAL ARTICLE SWAP DETECTED!`, 'error');
+        grid.innerHTML = photos.map((p, i) => {
+          const state = submitted ? 'done' : p.upload;
+          const badge = state === 'uploading'
+            ? '<span class="material-symbols-outlined text-[14px] text-amber-600 animate-spin" title="Uploading" aria-label="Uploading">progress_activity</span>'
+            : state === 'failed'
+              ? '<span class="material-symbols-outlined text-[14px] text-rose-600" title="Not uploaded yet" aria-label="Not uploaded yet">cloud_off</span>'
+              : '';
+          return `
+            <div class="p-1.5 rounded-xl border ${submitted ? 'border-emerald-300 bg-emerald-50/60' : 'border-surface-container bg-white'} flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1 text-[10px] font-bold">
+                <span class="font-mono text-slate-900 flex items-center gap-1">#${i + 1} ${badge}</span>
+                ${submitted ? '' : `<button type="button" onclick="removeCenterImagePhoto(${p.id})" class="p-1 -m-1 text-rose-600 hover:text-rose-800 cursor-pointer" title="Remove photo" aria-label="Remove photo ${i + 1}"><span class="material-symbols-outlined text-[16px]">delete</span></button>`}
+              </div>
+              <button type="button" onclick="openCenterImagePhoto(${i})" aria-label="View photo ${i + 1} full size" class="w-full aspect-square rounded-lg bg-slate-900 overflow-hidden block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <img src="${escapeHtmlStr(p.photoUrl)}" alt="Centre photo ${i + 1}" loading="lazy" class="w-full h-full object-cover" />
+              </button>
+              <span class="text-[9px] font-mono text-slate-500 truncate">${escapeHtmlStr(p.timestamp || '')}</span>
+            </div>`;
+        }).join('');
       }
-
-      if (event && event.target) event.target.value = '';
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function simulateCenterImageReceiveAllDemo() {
-    if (!activeCenterImageReceiveBatch) return;
-    const batch = activeCenterImageReceiveBatch;
-    ensureBatchVisualCustody(batch);
-
-    batch.visualCustody.forEach((p, idx) => {
-      if (!p.stageB || !p.stageB.captured) {
-        const photo = generateCustodyArticlePhoto(batch.customer, p.pieceIndex, batch.metal, batch.purity, 'STAGE_B', {
-          articleType: p.articleType,
-          angle: 35
-        });
-        const emb = extractVisualEmbedding(photo, {
-          articleType: p.articleType,
-          pieceIndex: p.pieceIndex,
-          metal: batch.metal,
-          angle: 35
-        });
-
-        // Ensure Stage A baseline
-        if (!p.stageA || !p.stageA.captured) {
-          const photoA = generateCustodyArticlePhoto(batch.customer, p.pieceIndex, batch.metal, batch.purity, 'STAGE_A', {
-            articleType: p.articleType,
-            angle: 0
-          });
-          p.stageA = {
-            photoUrl: photoA,
-            timestamp: '08:05 AM Today',
-            operator: 'User A (Intake Master)',
-            embedding: extractVisualEmbedding(photoA, { articleType: p.articleType, pieceIndex: p.pieceIndex, metal: batch.metal, angle: 0 }),
-            captured: true
-          };
-        }
-
-        const score = 92 - (idx % 8);
-        p.stageB = {
-          photoUrl: photo,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          operator: 'User B (Vikram Anand - Receiving Inspector)',
-          embedding: emb,
-          matchScore: score,
-          status: 'MATCHED',
-          captured: true,
-          supervisorOverride: false
-        };
-      }
-    });
-
-    updateCenterImageReceiveProgress(batch);
-    renderCenterImagePiecesGrid(batch);
-    loadActivePieceComparison(batch);
-    updateCenterImageReceiveStats();
-    playAssaySound('complete');
-    showToast(`DEMO: ALL ${batch.pcs} PIECES VERIFIED & MATCHED ACROSS MULTI-ANGLE CAMERA VIEWS!`, 'success');
-  }
-
-  function uploadStageBCaptureToSupabase02(batch, targetPiece, photoUrl) {
-    if (!batch || !targetPiece || !photoUrl || typeof window === 'undefined' || !window.LabSupabase) return;
-    if (batch.workflowId && typeof window.LabSupabase.uploadCenterImageCapture === 'function') {
-      window.LabSupabase.uploadCenterImageCapture({
-        workflowId: batch.workflowId,
-        customerId: batch.customerId || '',
-        fileName: `${batch.jobDocket || 'BATCH'}_piece_${targetPiece.pieceIndex}_stage_b.jpg`,
-        dataUrl: photoUrl
-      }).then(res => {
-        if (res && res.ok && res.path && targetPiece.stageB) {
-          targetPiece.stageB.storagePath = res.path;
-          if (res.signedUrl) targetPiece.stageB.photoUrl = res.signedUrl;
-        }
-      }).catch(err => console.warn('Supabase 02 Stage B capture upload:', err));
-    }
-  }
-
-  function completeCenterImageReceiveSubmission() {
-    if (!activeCenterImageReceiveBatch) return;
-    const batch = activeCenterImageReceiveBatch;
-    batch.centerImageReceiveStatus = 'COMPLETED';
-    batch.workflowStatus = 'IMAGE_VERIFIED';
-    batch.status = 'Verified';
-    if (typeof batch.receiveBatchDone !== 'boolean') {
-      batch.receiveBatchDone = false;
     }
 
-    // Persist IMAGE_VERIFIED to Supabase 02 + Main Supabase when configured
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitCenterImageVerification === 'function') {
-      const shouldCallBackend = Boolean(window.LabSupabase.isConfigured && window.LabSupabase.isConfigured());
-      if (shouldCallBackend && batch.workflowId) {
-        const verifiedRefs = (batch.visualCustody || [])
+    const uploading = submitted ? 0 : photos.filter(p => p.upload === 'uploading').length;
+    const failed = submitted ? 0 : photos.filter(p => p.upload === 'failed').length;
+    let noteText;
+    if (!batch) noteText = 'Select a batch on the left.';
+    else if (submitted) noteText = 'Centre images were submitted for this batch. It is ready for Receive batch.';
+    else if (centerImageSubmitting) noteText = 'Submitting…';
+    else if (!photos.length) noteText = 'Add at least one photo, then submit.';
+    else if (uploading) noteText = `${photos.length} photo${photos.length === 1 ? '' : 's'} added. Uploading ${uploading}…`;
+    else if (failed) noteText = `${failed} photo${failed === 1 ? '' : 's'} did not upload yet. Submit will try again.`;
+    else noteText = `${photos.length} photo${photos.length === 1 ? '' : 's'} ready. Press Submit when you have added them all.`;
+    if (note) note.textContent = noteText;
+
+    if (btn) btn.disabled = !batch || submitted || centerImageSubmitting || !photos.length;
+    if (label) label.textContent = submitted ? 'Submitted' : (centerImageSubmitting ? 'Submitting…' : 'Submit centre images');
+  }
+
+  async function submitCenterImagePhotos() {
+    const batch = activeCenterImageReceiveBatch;
+    if (!batch) { showToast('SELECT A BATCH ON THE LEFT FIRST.', 'warning'); return null; }
+    if (isCenterImageBatchSubmitted(batch)) { showToast('CENTRE IMAGES WERE ALREADY SUBMITTED FOR THIS BATCH.', 'info'); return null; }
+    if (centerImageSubmitting) return null;
+    const draft = getCenterImageDraft(batch);
+    if (!draft.length) { showToast('ADD AT LEAST ONE PHOTO FIRST.', 'warning'); return null; }
+
+    centerImageSubmitting = true;
+    renderCenterImagePhotosCard();
+    try {
+      if (centerImageCloudOn(batch)) {
+        // Every photo must be in the cloud first: wait for uploads, then try failed ones once more.
+        await Promise.all(draft.map(p => p.promise).filter(Boolean));
+        await Promise.all(draft.filter(p => p.upload !== 'done').map(p => startCenterImagePhotoUpload(batch, p)).filter(Boolean));
+        const notUploaded = draft.filter(p => p.upload !== 'done').length;
+        if (notUploaded) {
+          showToast(`${notUploaded} PHOTO${notUploaded === 1 ? '' : 'S'} COULD NOT BE UPLOADED. CHECK THE CONNECTION AND PRESS SUBMIT AGAIN.`, 'error');
+          return null;
+        }
+        const intakeRefs = (batch.visualCustody || [])
           .filter(p => p.stageA && p.stageA.captured)
           .map(p => p.stageA.storagePath || p.tagCode);
-        const capturedPaths = (batch.visualCustody || [])
-          .filter(p => p.stageB && p.stageB.storagePath)
-          .map(p => p.stageB.storagePath);
-        batch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitCenterImageVerification({
+        const res = await window.LabSupabase.submitCenterImageVerification({
           workflowId: batch.workflowId,
           assayReceiveRecordId: batch.assayReceiveRecordId || null,
           customerId: batch.customerId || '',
           customerName: batch.customer || '',
-          originalImageRefs: verifiedRefs,
-          selectedImageRef: verifiedRefs[0] || `${batch.jobDocket || 'BATCH'}-P01`,
-          capturedImagePaths: capturedPaths,
-          verificationNotes: `Verified ${verifiedRefs.length}/${batch.pcs || 0} pieces`
-        }).then(res => {
-          if (res && res.success) {
-            if (res.recordId) batch.centerImageRecordId = res.recordId;
-            batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
-              ? 'Synchronization Pending'
-              : 'Verified';
-          } else {
-            batch.syncStatus = 'Synchronization Failed';
-            showToast(`CENTER IMAGE SYNC FAILED FOR ${batch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
-          batch.syncStatus = 'Synchronization Failed';
+          originalImageRefs: intakeRefs,
+          selectedImageRef: intakeRefs[0] || `${batch.jobDocket || 'BATCH'}-P01`,
+          capturedImagePaths: draft.map(p => p.storagePath),
+          verificationNotes: `${draft.length} centre photo${draft.length === 1 ? '' : 's'} submitted`
         });
+        if (!res || !res.success) {
+          showToast(`COULD NOT SUBMIT ${batch.jobDocket}: ${(res && res.error) || 'Server error'}. YOUR PHOTOS ARE KEPT; PRESS SUBMIT AGAIN.`, 'error');
+          return null;
+        }
+        if (res.recordId) batch.centerImageRecordId = res.recordId;
+        batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending) ? 'Synchronization Pending' : 'Verified';
       }
-    }
 
-    updateCenterImageReceiveStats();
-    renderCenterImageReceiveQueue(true);
-    selectCenterImageReceiveBatch(batch.jobDocket);
-    if (typeof renderReceiveBatchStatusPanel === 'function') {
-      renderReceiveBatchStatusPanel();
-    }
+      batch.centerImagePhotos = draft.map((p, i) => ({
+        photoIndex: i + 1,
+        photoUrl: p.photoUrl,
+        timestamp: p.timestamp,
+        storagePath: p.storagePath || null,
+        source: p.source
+      }));
+      delete centerImageDrafts[batch.jobDocket];
+      batch.centerImageReceiveStatus = 'COMPLETED';
+      batch.workflowStatus = 'IMAGE_VERIFIED';
+      batch.status = 'Verified';
+      if (typeof batch.receiveBatchDone !== 'boolean') batch.receiveBatchDone = false;
 
-    playAssaySound('complete');
-    showToast(`CENTER IMAGE CONFIRMED FOR ${batch.jobDocket}! READY FOR RECEIVE BATCH.`, 'success');
-    ssrStamp('Images matched', batch.jobDocket);
+      updateCenterImageReceiveStats();
+      renderCenterImageReceiveQueue(true);
+      selectCenterImageReceiveBatch(batch.jobDocket);
+      if (typeof renderReceiveBatchStatusPanel === 'function') renderReceiveBatchStatusPanel();
+      if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
+
+      const n = batch.centerImagePhotos.length;
+      playAssaySound('complete');
+      showToast(`CENTRE IMAGES SUBMITTED FOR ${batch.jobDocket} (${n} PHOTO${n === 1 ? '' : 'S'}). READY FOR RECEIVE BATCH.`, 'success');
+      ssrStamp('Centre images submitted', batch.jobDocket + ' · ' + n + ' photo' + (n === 1 ? '' : 's'));
+      return batch;
+    } finally {
+      centerImageSubmitting = false;
+      renderCenterImagePhotosCard();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -17632,17 +17413,21 @@
   window.clearCenterImageReceiveSearch = clearCenterImageReceiveSearch;
   window.renderCenterImageReceiveQueue = renderCenterImageReceiveQueue;
   window.selectCenterImageReceiveBatch = selectCenterImageReceiveBatch;
-  window.renderCenterImagePiecesGrid = renderCenterImagePiecesGrid;
-  window.updateCenterImageReceiveProgress = updateCenterImageReceiveProgress;
   window.startCenterImageCamera = startCenterImageCamera;
   window.stopCenterImageCameraStream = stopCenterImageCameraStream;
   window.populateCenterImageCameraDevices = populateCenterImageCameraDevices;
   window.switchCenterImageCameraDevice = switchCenterImageCameraDevice;
-  window.captureCenterImagePiecePhoto = captureCenterImagePiecePhoto;
-  window.triggerSupervisorOverrideCurrentPiece = triggerSupervisorOverrideCurrentPiece;
-  window.handleCenterImagePhotoFileUpload = handleCenterImagePhotoFileUpload;
-  window.simulateCenterImageReceiveAllDemo = simulateCenterImageReceiveAllDemo;
-  window.completeCenterImageReceiveSubmission = completeCenterImageReceiveSubmission;
+  window.handleCenterImageFilesSelected = handleCenterImageFilesSelected;
+  window.snapCenterImagePhoto = snapCenterImagePhoto;
+  window.removeCenterImagePhoto = removeCenterImagePhoto;
+  window.openCenterImagePhoto = openCenterImagePhoto;
+  window.openCenterImageIntakePhoto = openCenterImageIntakePhoto;
+  window.submitCenterImagePhotos = submitCenterImagePhotos;
+  window.renderCenterImagePhotosCard = renderCenterImagePhotosCard;
+  window.getCenterImageDraftPhotos = (jobDocket) => {
+    if (!centerImageDrafts[jobDocket]) centerImageDrafts[jobDocket] = [];
+    return centerImageDrafts[jobDocket];
+  };
   window.renderReceiveBatchStatusPanel = renderReceiveBatchStatusPanel;
   window.filterReceiveBatchStatusPanel = filterReceiveBatchStatusPanel;
   window.loadCenterImageBatchIntoReceiveForm = loadCenterImageBatchIntoReceiveForm;

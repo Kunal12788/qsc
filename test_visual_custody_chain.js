@@ -240,22 +240,23 @@ assert.strictEqual(indexHtml.includes('id="center-img-tab-all"'), true, 'FAIL: #
 assert.strictEqual(indexHtml.includes('id="center-img-tab-pending"'), true, 'FAIL: #center-img-tab-pending missing');
 assert.strictEqual(indexHtml.includes('id="center-img-tab-completed"'), true, 'FAIL: #center-img-tab-completed missing');
 
-// Side-by-Side Comparison UI
-assert.strictEqual(indexHtml.includes('id="center-img-comp-baseline-box"'), true, 'FAIL: Left baseline box missing');
-assert.strictEqual(indexHtml.includes('id="center-img-comp-baseline-img"'), true, 'FAIL: User A baseline img missing');
-assert.strictEqual(indexHtml.includes('id="center-img-match-badge"'), true, 'FAIL: Match score badge missing');
-assert.strictEqual(indexHtml.includes('id="center-img-override-btn"'), true, 'FAIL: Supervisor override button missing');
-assert.strictEqual(indexHtml.includes('id="center-img-comp-current-box"'), true, 'FAIL: Right current photo box missing');
-assert.strictEqual(indexHtml.includes('id="center-img-comp-current-img"'), true, 'FAIL: User B current snap img missing');
+// The old piece-matching card ("All pieces verified & matched") is gone completely
+['center-img-comp-baseline-box', 'center-img-comp-current-box', 'center-img-match-badge', 'center-img-override-btn',
+ 'center-img-pieces-grid', 'btn-complete-center-receive', 'btn-center-img-match-all', 'center-img-piece-indicator'].forEach(id => {
+  assert.strictEqual(indexHtml.includes(`id="${id}"`), false, `FAIL: #${id} must be removed with the matching card`);
+});
 
-// Checklist & Completion Gate
-assert.strictEqual(indexHtml.includes('id="center-img-pieces-grid"'), true, 'FAIL: #center-img-pieces-grid missing');
-assert.strictEqual(indexHtml.includes('id="btn-complete-center-receive"'), true, 'FAIL: #btn-complete-center-receive missing');
+// New Centre images card: unlimited upload + camera + Submit at the bottom, below both top cards
+['center-img-photos-card', 'center-img-upload-input', 'center-img-snap-btn', 'center-img-photos-grid', 'btn-center-img-submit'].forEach(id => {
+  assert.strictEqual(indexHtml.includes(`id="${id}"`), true, `FAIL: #${id} missing`);
+});
+assert.ok((indexHtml.match(/id="center-img-upload-input"[^>]*/) || [''])[0].includes(' multiple'), 'FAIL: Upload must accept many photos at once');
+const ciView = indexHtml.slice(indexHtml.indexOf('id="view-center-image-receive"'), indexHtml.indexOf('</section>', indexHtml.indexOf('id="view-center-image-receive"')));
+assert.ok(ciView.indexOf('id="center-img-assay-gallery"') < ciView.indexOf('id="center-img-photos-card"'), 'FAIL: Centre images card must come after (below) the top cards');
+assert.ok(ciView.indexOf('id="center-img-photos-grid"') < ciView.indexOf('id="btn-center-img-submit"'), 'FAIL: Submit must be at the bottom of the card');
 
 console.log('  ✓ Workstation queue and filter tabs verified.');
-console.log('  ✓ Side-by-Side Comparison UI (Left: User A Baseline, Right: User B Current) verified.');
-console.log('  ✓ Real-time match score badge and supervisor override button verified.');
-console.log('  ✓ Piece matching checklist and completion gate button verified.');
+console.log('  ✓ Piece-matching card removed; Centre images card (upload, camera, photos, Submit) verified.');
 
 
 // -------------------------------------------------------------
@@ -433,8 +434,8 @@ const simulateAssayCenterReceiveAllDemo = window.simulateAssayCenterReceiveAllDe
 const completeAssayCenterReceiveSubmission = window.completeAssayCenterReceiveSubmission;
 
 const selectCenterImageReceiveBatch = window.selectCenterImageReceiveBatch;
-const simulateCenterImageReceiveAllDemo = window.simulateCenterImageReceiveAllDemo;
-const completeCenterImageReceiveSubmission = window.completeCenterImageReceiveSubmission;
+const submitCenterImagePhotos = window.submitCenterImagePhotos;
+const getCenterImageDraftPhotos = window.getCenterImageDraftPhotos;
 
 // Test active batch 1 (JOB-2026-2369)
 const batch1 = state.intakeBatches[0];
@@ -450,19 +451,23 @@ assert.strictEqual(capturedA, batch1.pcs, `FAIL: All ${batch1.pcs} pieces must b
 completeAssayCenterReceiveSubmission();
 assert.strictEqual(batch1.assayCenterReceiveStatus, 'COMPLETED', 'FAIL: batch1 assayCenterReceiveStatus must be COMPLETED');
 
-// Now in Stage 2, match all pieces
+// Now in Stage 2: Submit is refused without photos, then works with any number of photos
 selectCenterImageReceiveBatch(batch1.jobDocket);
-simulateCenterImageReceiveAllDemo();
-const verifiedB = batch1.visualCustody.filter(p => p.stageB && p.stageB.captured).length;
-assert.strictEqual(verifiedB, batch1.pcs, `FAIL: All ${batch1.pcs} pieces must be verified in Stage 2`);
-
-completeCenterImageReceiveSubmission();
+submitCenterImagePhotos();
+assert.notStrictEqual(batch1.centerImageReceiveStatus, 'COMPLETED', 'FAIL: Submit without photos must be refused');
+const centreDraft = getCenterImageDraftPhotos(batch1.jobDocket);
+for (let i = 1; i <= batch1.pcs + 3; i++) {
+  centreDraft.push({ id: 1000 + i, photoUrl: 'data:image/jpeg;base64,TEST' + i, timestamp: '10:00:0' + (i % 10), source: 'UPLOAD', upload: 'local' });
+}
+submitCenterImagePhotos();
 assert.strictEqual(batch1.centerImageReceiveStatus, 'COMPLETED', 'FAIL: batch1 centerImageReceiveStatus must be COMPLETED');
+assert.strictEqual(batch1.workflowStatus, 'IMAGE_VERIFIED', 'FAIL: batch1 must move on to Receive batch');
+assert.strictEqual(batch1.centerImagePhotos.length, batch1.pcs + 3, 'FAIL: Every centre photo (more than the pieces) must be saved');
 
 console.log('  ✓ Stage 1 (User A) sequential capture and demo simulator verified.');
 console.log('  ✓ Stage 1 completion gate locks baseline and transitions status to COMPLETED.');
-console.log('  ✓ Stage 2 (User B) multi-angle matching simulator verified across all pieces.');
-console.log('  ✓ Stage 2 completion gate verifies batch receipt and advances custody.');
+console.log('  ✓ Stage 2 (User B) Submit needs at least one photo and keeps every photo (no limit).');
+console.log('  ✓ Stage 2 Submit marks the batch ready for Receive batch.');
 
 
 // -------------------------------------------------------------
