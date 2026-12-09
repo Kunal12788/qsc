@@ -705,6 +705,11 @@
     state.accessToken = null;
   }
 
+  // One intake photo -> Supabase 01 storage, before the intake is submitted. -> { success, path }
+  async function uploadAssayReceiveImage(payload) {
+    return apiRequest('POST', '/api/stages/assay-receive', Object.assign({ action: 'UPLOAD_IMAGES' }, payload || {}));
+  }
+
   // Intake form: the name that belongs to an employee ID (only active employees).
   // -> { found: true, employee: { id, name } } | { found: false, reason: 'not_found' | 'error' | 'local', error }
   async function lookupEmployee(employeeId) {
@@ -2075,6 +2080,7 @@
     setEmployeeId,
     cancelSignIn,
     lookupEmployee,
+    uploadAssayReceiveImage,
     listEmployees,
     addEmployee,
     updateEmployee,

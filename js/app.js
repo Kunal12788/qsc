@@ -15402,7 +15402,23 @@
       );
       if (shouldCallBackend) {
         newBatch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitAssayReceive({
+        const lab = window.LabSupabase;
+        // Photos go up one by one first (one request carrying every photo would be too big once
+        // there are many), then the intake itself with the saved photo paths.
+        const uploadIntakePhotos = async () => {
+          if (typeof lab.uploadAssayReceiveImage !== 'function') return null;
+          const paths = [];
+          for (const img of capturedImages) {
+            let up = null;
+            for (let attempt = 0; attempt < 2 && !(up && up.success !== false && up.path); attempt++) {
+              up = await lab.uploadAssayReceiveImage({ workflowId, customerId: custRecord.id, fileName: img.fileName, dataUrl: img.dataUrl });
+            }
+            if (!(up && up.success !== false && up.path)) throw new Error(`photo ${img.pieceIndex} could not be uploaded`);
+            paths.push(up.path);
+          }
+          return paths;
+        };
+        uploadIntakePhotos().then(uploadedPaths => lab.submitAssayReceive({
           workflowId: workflowId,
           idempotency_key: idempotencyKey,
           customerId: custRecord.id,
@@ -15423,9 +15439,10 @@
           totalPcs: totalPieces,
           grossWt: weightVal,
           netWt: weightVal,
-          images: capturedImages,
+          images: uploadedPaths ? [] : capturedImages,
+          imagePaths: uploadedPaths || [],
           action: 'SUBMIT'
-        }).then(res => {
+        })).then(res => {
           if (res && res.success) {
             if (res.workflowId) newBatch.workflowId = res.workflowId;
             if (res.recordId) newBatch.assayReceiveRecordId = res.recordId;
@@ -15443,9 +15460,9 @@
           }
           if (typeof renderAssayCenterReceiveQueue === 'function') renderAssayCenterReceiveQueue();
           if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
+        }).catch((err) => {
           newBatch.syncStatus = 'Synchronization Failed';
-          showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: Network error`, 'error');
+          showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: ${(err && err.message) || 'Network error'}`, 'error');
         });
       }
     }

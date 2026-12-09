@@ -63,6 +63,25 @@ module.exports = async (req, res) => {
   const op = ensureOperationalClient(res, 'assayReceive');
   if (!op.ok) return;
 
+  // Intake photos are sent one (or a few) at a time before the intake itself: one request
+  // carrying every photo would go over the hosting size limit once there are many photos.
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'UPLOAD_IMAGES') {
+    const upBody = req.body;
+    if (!upBody.workflowId || !isValidUuid(upBody.workflowId)) {
+      return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    }
+    const imgs = Array.isArray(upBody.images)
+      ? upBody.images.slice(0, 5)
+      : (upBody.dataUrl ? [{ dataUrl: upBody.dataUrl, fileName: upBody.fileName || 'intake.jpg' }] : []);
+    if (!imgs.length) return res.status(400).json({ error: 'No image data provided.' });
+    const uploadCustomerId = sanitizeString(upBody.customerId, 100) || 'cust';
+    const uploaded = await uploadStageImages(op.client, BUCKET, upBody.workflowId, uploadCustomerId, imgs);
+    if (uploaded.failed.length > 0 && uploaded.paths.length === 0) {
+      return res.status(502).json({ error: 'Failed to upload the intake photo.', details: uploaded.failed });
+    }
+    return res.status(200).json({ ok: true, path: uploaded.paths[0] || null, paths: uploaded.paths, failed: uploaded.failed.length });
+  }
+
   if (req.method === 'GET') {
     const workflowId = getQueryParam(req, 'workflowId');
     let query = op.client

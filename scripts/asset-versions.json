@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "5.3",
-    "hash": "784138dc7a77202e"
+    "v": "5.4",
+    "hash": "daec1edb46b8756f"
   },
   "js/dashboard.js": {
     "v": "4.1",
@@ -64,8 +64,8 @@
     "hash": "891d24903e813f2e"
   },
   "js/supabase-client.js": {
-    "v": "4.0",
-    "hash": "6fe6301b8fc3f62b"
+    "v": "4.1",
+    "hash": "fe276931277549ce"
   },
   "js/workflow.js": {
     "v": "3.2",
