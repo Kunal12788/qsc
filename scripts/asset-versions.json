@@ -8,12 +8,12 @@
     "hash": "d07fea078a0284f3"
   },
   "css/glass.css": {
-    "v": "5.2",
-    "hash": "ef484326326decd4"
+    "v": "5.3",
+    "hash": "a688a1dcacfb1c2a"
   },
   "css/pages.css": {
-    "v": "4.6",
-    "hash": "398fefd7dafe03dc"
+    "v": "4.7",
+    "hash": "d522afbf70d02279"
   },
   "css/palette.css": {
     "v": "4.0",
@@ -60,8 +60,8 @@
     "hash": "a50142b6f8b20671"
   },
   "js/shell.js": {
-    "v": "3.7",
-    "hash": "09be68d845a894fe"
+    "v": "3.8",
+    "hash": "891d24903e813f2e"
   },
   "js/supabase-client.js": {
     "v": "3.9",

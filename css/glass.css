@@ -49,7 +49,6 @@ body::before {
 .dash-panel,
 .dash-btn:not(.dash-btn--primary):not(.dash-btn--block),
 .ui-btn:not(.ui-btn--primary),
-.stage-step:not([aria-current]),
 main .page-view .bg-surface-container-lowest.rounded-xl,
 main .page-view .bg-surface-container-lowest.rounded-2xl,
 #global-search-modal > div,
@@ -97,8 +96,7 @@ main .page-view .bg-surface-container-lowest.rounded-2xl {
 .shell-icon-btn:not(.shell-icon-btn--rail),
 .shell-date,
 .dash-btn:not(.dash-btn--primary):not(.dash-btn--block),
-.ui-btn:not(.ui-btn--primary),
-.stage-step:not([aria-current]) {
+.ui-btn:not(.ui-btn--primary) {
   background: rgb(var(--glass-bg)) !important;
   border: 1px solid rgb(var(--glass-border)) !important;
 }
@@ -142,7 +140,7 @@ main .page-view .bg-surface-container-lowest.rounded-2xl {
 }
 @media (prefers-reduced-transparency: reduce) {
   .dash-card, .dash-stat, .dash-panel, .shell-rail, .shell-drawer, .shell-tabs, .shell-search,
-  .shell-icon-btn, .shell-date, .dash-btn, .ui-btn, .stage-step,
+  .shell-icon-btn, .shell-date, .dash-btn, .ui-btn,
   main .page-view .bg-surface-container-lowest.rounded-xl,
   main .page-view .bg-surface-container-lowest.rounded-2xl {
     background: rgb(255 255 255) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;

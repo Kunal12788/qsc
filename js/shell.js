@@ -173,31 +173,9 @@
     }).observe(modal, { attributes: true, attributeFilter: ['class'] });
   }
 
-  /* ------------------------------------------------- Workflow stepper --- */
-  const STAGES = ['assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay'];
-  function renderStepper(route, view) {
-    if (!view) return;
-    const host = view.querySelector('[data-stage-stepper]');
-    if (!host) return;
-    host.innerHTML = STAGES.map((path, i) => {
-      const m = ROUTES[path];
-      const here = path === route;
-      const allowed = isVisibleNav(path);
-      return (i ? '<span class="stage-step-sep" aria-hidden="true"></span>' : '') +
-        `<button type="button" class="stage-step" data-go="${path}"${here ? ' aria-current="step"' : ''}${allowed || here ? '' : ' disabled'} title="Stage ${i + 1}: ${m.title}">` +
-        `<span class="stage-step-num">${i + 1}</span><span class="stage-step-label">${m.title}</span></button>`;
-    }).join('');
-    host.querySelectorAll('[data-go]').forEach((b) => {
-      b.addEventListener('click', () => { if (b.dataset.go !== route && window.navigateTo) window.navigateTo(b.dataset.go); });
-    });
-    const cur = host.querySelector('[aria-current]');
-    if (cur && host.scrollWidth > host.clientWidth) host.scrollLeft = cur.offsetLeft - 16;
-  }
-
   /* --------------------------------------------------------- Lifecycle -- */
   function onRoute(route, view) {
     currentRoute = route;
-    renderStepper(route, view);
     setCrumb(route);
     buildTabs();
     placeRailIndicator();
