@@ -188,7 +188,7 @@ window.switchAssayCenterCameraDevice('usb-cam-1');
 // Wait a tick for async startAssayCenterCamera promise
 setImmediate(() => {
   assert.strictEqual(getOrCreateEl('assay-recv-autocapture-btn').disabled, false, 'FAIL: 3s Auto-capture button must enable once camera is selected and active');
-  assert.strictEqual(getOrCreateEl('assay-recv-autocapture-label').textContent, '3s AUTO: ON', 'FAIL: 3s Auto-capture must turn ON by default once camera starts');
+  assert.notStrictEqual(getOrCreateEl('assay-recv-autocapture-label').textContent, '3s AUTO: ON', 'FAIL: 3s Auto-capture must stay OFF until the user presses it (no photos taken on their own)');
 
   window.captureAssayCenterPiecePhoto('AUTO (3s)');
   window.captureAssayCenterPiecePhoto('AUTO (3s)');
