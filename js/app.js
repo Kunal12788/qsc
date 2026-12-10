@@ -867,11 +867,11 @@
     activePurityIndex = idx;
     togglePurityMenu(false);
 
-    // Immediately advance to next field line: Request Number (Line 4)
+    // Immediately advance to next field line: Type of articles (Line 4)
     setTimeout(() => {
-      const reqInput = document.getElementById('req-number');
-      if (reqInput) {
-        focusAndHighlightField(reqInput);
+      const nextInput = document.getElementById('article-type-input');
+      if (nextInput) {
+        focusAndHighlightField(nextInput);
       }
     }, 50);
   }
@@ -939,7 +939,7 @@
           setMetalType('SILVER');
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          const target = document.getElementById('article-type-input') || document.getElementById('purity-dropdown-btn');
+          const target = document.getElementById('req-number') || document.getElementById('purity-dropdown-btn');
           focusAndHighlightField(target);
         }
       });
@@ -1001,7 +1001,7 @@
         if (e.shiftKey && e.key === 'Enter') {
           e.preventDefault();
           togglePurityMenu(false);
-          const target = document.getElementById('article-type-input') || document.getElementById('metal-button-group');
+          const target = document.getElementById('req-number') || document.getElementById('metal-button-group');
           focusAndHighlightField(target);
           return;
         }
@@ -8290,11 +8290,6 @@
       addError(piecesInput, 'TOTAL PIECES COUNT (MUST BE AT LEAST 1 UNIT)', 'SECTION A');
     }
 
-    const articleTypeInput = document.getElementById('article-type-input');
-    if (!articleTypeInput || !articleTypeInput.value.trim()) {
-      addError(articleTypeInput, 'TYPE OF ARTICLES (TYPE OR SELECT ARTICLE TYPE)', 'SECTION A');
-    }
-
     const puritySelect = document.getElementById('purity-select');
     if (!puritySelect || !puritySelect.value.trim()) {
       addError(puritySelect, 'DECLARED GOLD / SILVER PURITY', 'SECTION A');
@@ -8304,6 +8299,18 @@
     const reqNumberInput = document.getElementById('req-number');
     if (!reqNumberInput || !reqNumberInput.value.trim()) {
       addError(reqNumberInput, 'REQUEST NUMBER', 'SECTION A');
+    }
+
+    const articleRows = getReceiveArticleRows();
+    let articlesFilled = true;
+    articleRows.forEach((r, idx) => {
+      const no = articleRows.length > 1 ? ` #${idx + 1}` : '';
+      if (!r.type) { articlesFilled = false; addError(r.typeEl, `TYPE OF ARTICLES${no} (TYPE OR SELECT ARTICLE TYPE)`, 'SECTION A'); }
+      if (r.pieces < 1) { articlesFilled = false; addError(r.pcsEl, `TYPE OF ARTICLES${no}: NUMBER OF PIECES (AT LEAST 1)`, 'SECTION A'); }
+    });
+    const articleSum = articleRows.reduce((acc, r) => acc + r.pieces, 0);
+    if (articlesFilled && rawPcs > 0 && articleSum !== rawPcs) {
+      addError(articleRows[0].pcsEl, `ARTICLE PIECES ADD UP TO ${articleSum}, BUT TOTAL PIECES COUNT IS ${rawPcs}`, 'SECTION A');
     }
 
     const jobNumberInput = document.getElementById('job-number');
@@ -8459,8 +8466,8 @@
 
     const finalReqNo = reqNumberInput.value.trim();
     const metal = metalTypeInput && metalTypeInput.value === 'SILVER' ? 'SILVER' : 'GOLD';
-    const articleTypeInput = document.getElementById('article-type-input');
-    const articleType = (articleTypeInput && articleTypeInput.value.trim().toUpperCase()) || 'MIX ITEM';
+    const articleTypes = getReceiveArticleRows().map(r => ({ type: r.type, pieces: r.pieces }));
+    const articleType = articleTypes.map(a => a.type).join(', ') || 'MIX ITEM';
     const purity = puritySelect.value;
     const allocatedBoxes = getAllocatedBoxesList();
     const tray = trayInput && trayInput.value && !trayInput.value.includes('No Trays') 
@@ -8493,6 +8500,8 @@
       bis: bisText,
       metal: metal,
       articleType: articleType,
+      articleTypes: articleTypes,
+      productBreakdown: ',' + articleTypes.map(a => `${a.type}-${a.pieces}`).join(','),
       reqNo: finalReqNo,
       pcs: pcs,
       purity: purity,
@@ -8593,8 +8602,15 @@
               <span class="font-bold text-slate-800">${escapeHtmlStr(batch.metal)}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-slate-500 font-medium">Type of articles:</span>
-              <span class="font-bold text-primary-container font-mono">${escapeHtmlStr(batch.articleType || 'MIX ITEM')}</span>
+              <span class="text-slate-500 font-medium">Types of articles:</span>
+              <span class="font-bold text-slate-800 font-mono">${getAssayRecvBatchArticles(batch).length}</span>
+            </div>
+            <div class="flex flex-col gap-1 px-2.5 py-2 rounded-lg bg-surface-container-lowest border border-surface-container max-h-40 overflow-y-auto">
+              ${getAssayRecvBatchArticles(batch).map(a => `
+              <div class="flex justify-between items-baseline gap-3">
+                <span class="font-bold text-primary-container font-mono break-words min-w-0">${escapeHtmlStr(a.type)}</span>
+                <span class="font-bold text-slate-800 font-mono shrink-0">${a.pieces} PCS</span>
+              </div>`).join('')}
             </div>
             <div class="flex justify-between items-center">
               <span class="text-slate-500 font-medium">Declared purity:</span>
@@ -8743,6 +8759,8 @@
           customerBis: targetBatch.bis,
           metal: targetBatch.metal,
           purity: targetBatch.purity,
+          articleType: targetBatch.articleType,
+          productBreakdown: targetBatch.productBreakdown,
           pcs: targetBatch.pcs,
           grossWt: targetBatch.grossWt,
           netWt: targetBatch.netWt,
@@ -8805,6 +8823,9 @@
   function generateIntakeReceiptContent(batch, scrapVal) {
     if (!batch) return '';
     const safeScrap = scrapVal !== undefined ? scrapVal : '0.000';
+    const articles = getAssayRecvBatchArticles(batch);
+    if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
+    if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
     const netG = typeof batch.netWt === 'number' ? batch.netWt.toFixed(3) : parseFloat(batch.netWt || 0).toFixed(3);
     const grossG = typeof batch.grossWt === 'number' ? batch.grossWt.toFixed(3) : parseFloat(batch.grossWt || 0).toFixed(3);
     const watermarkSrc = (window && window.SSR_LOGO_WATERMARK_SRC) ? window.SSR_LOGO_WATERMARK_SRC : 'assets/ssr-logo-bw.png';
@@ -8887,12 +8908,22 @@
             <div style="font-size: 17px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
               ${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}
             </div>
-            ${batch.articleType ? `
-            <div style="margin-top: 5px; font-size: 8.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">TYPE OF ARTICLES</div>
-            <div style="font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 1px;">
-              ${escapeHtmlStr(batch.articleType)}
-            </div>` : ''}
           </div>
+
+          <!-- 8. EVERY TYPE OF ARTICLE WITH ITS PIECES -->
+          ${articles.length ? `
+          <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000; background: #fff;">
+            <div style="display: flex; justify-content: space-between; font-size: 9px; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+              <span>TYPE OF ARTICLES</span><span>PIECES</span>
+            </div>
+            ${articles.map(a => `
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000; break-inside: avoid;">
+              <span style="word-break: break-word; min-width: 0;">${escapeHtmlStr(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
+            </div>`).join('')}
+            <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 900; padding-top: 3px;">
+              <span>TOTAL</span><span>${batch.pcs}</span>
+            </div>
+          </div>` : ''}
 
           <!-- FOOTER -->
           <div style="text-align: center; font-size: 8px; margin-top: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
@@ -8972,7 +9003,10 @@
     frameDoc.close();
 
     // Trigger browser print feature when watermark image is ready
+    let printed = false; // the image-ready event and the safety timer may both fire: print once
     const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
       try {
         printFrame.contentWindow.focus();
         printFrame.contentWindow.print();
@@ -9008,6 +9042,7 @@
       articleTypeInput.value = '';
       articleTypeInput.classList.remove('field-error-highlight');
     }
+    setReceiveArticleRows([]);
     closeArticleTypeDropdown();
     const puritySelect = document.getElementById('purity-select');
     const purityDisplay = document.getElementById('purity-display-text');
@@ -12361,8 +12396,8 @@
     if (chevron) chevron.style.transform = '';
 
     setTimeout(() => {
-      const purityBtn = document.getElementById('purity-dropdown-btn');
-      if (purityBtn) focusAndHighlightField(purityBtn);
+      const pcsInput = document.getElementById('article-pieces-input');
+      if (pcsInput) focusAndHighlightField(pcsInput);
     }, 50);
   }
 
@@ -12384,6 +12419,88 @@
     } else {
       closeArticleTypeDropdown();
     }
+  }
+
+  // --- Receive batch: any number of article types, each with its own piece count ---
+  // Commas and hyphens separate entries in the saved breakdown (",RING-2,CHAIN-3"), so not in a name.
+  function cleanReceiveArticleName(v) {
+    return String(v || '').replace(/[,-]+/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  }
+
+  // Every row on the form, with its inputs (first box + added ones).
+  function getReceiveArticleRows() {
+    const rows = [{ typeEl: document.getElementById('article-type-input'), pcsEl: document.getElementById('article-pieces-input') }];
+    document.querySelectorAll('.additional-article-row').forEach(el => {
+      rows.push({ typeEl: el.querySelector('.additional-article-type'), pcsEl: el.querySelector('.additional-article-pieces') });
+    });
+    return rows.map(r => Object.assign(r, {
+      type: cleanReceiveArticleName(r.typeEl && r.typeEl.value),
+      pieces: Math.max(0, parseInt(r.pcsEl && r.pcsEl.value, 10) || 0)
+    }));
+  }
+
+  function updateReceiveArticleTally() {
+    const extra = document.querySelectorAll('.additional-article-row');
+    const container = document.getElementById('additional-articles-container');
+    const count = document.getElementById('additional-articles-count');
+    if (container) container.classList.toggle('hidden', extra.length === 0);
+    if (count) count.textContent = extra.length ? `(${extra.length} added)` : '';
+    extra.forEach((el, i) => { const n = el.querySelector('.additional-article-no'); if (n) n.textContent = `#${i + 2}`; });
+
+    const tally = document.getElementById('receive-article-tally');
+    if (!tally) return;
+    const piecesInput = document.getElementById('pieces-count');
+    const total = Math.max(0, parseInt(piecesInput && piecesInput.value, 10) || 0);
+    const sum = getReceiveArticleRows().reduce((acc, r) => acc + r.pieces, 0);
+    tally.textContent = (total || sum) ? `${sum} of ${total} pieces entered` : '';
+    tally.className = 'text-[11px] font-semibold ' + (!sum ? 'text-on-surface-variant' : (sum === total ? 'text-emerald-700' : 'text-rose-700'));
+  }
+
+  function addReceiveArticleRow(type = '', pieces = '', focus = true) {
+    const grid = document.getElementById('additional-articles-grid');
+    if (!grid) return;
+    const list = document.getElementById('receive-article-datalist');
+    if (list && !list.children.length) {
+      list.innerHTML = ARTICLE_TYPE_OPTIONS.map(o => `<option value="${escapeHtmlStr(o)}"></option>`).join('');
+    }
+    const item = document.createElement('div');
+    item.className = 'additional-article-row flex items-center gap-1.5 bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-outline-variant/50 shadow-xs focus-within:border-primary-container transition-all';
+    item.innerHTML = `
+      <span class="additional-article-no text-[11px] font-bold text-on-surface-variant font-data-mono shrink-0"></span>
+      <input class="additional-article-type flex-1 min-w-0 h-8 px-1.5 bg-transparent text-on-surface font-semibold text-body-sm uppercase focus:outline-none" type="text" list="receive-article-datalist" autocomplete="off" placeholder="Article type" aria-label="Type of article" value="${escapeHtmlStr(type)}"/>
+      <input class="additional-article-pieces w-16 shrink-0 h-8 px-1.5 bg-transparent text-on-surface font-data-mono text-body-sm focus:outline-none" type="number" min="1" inputmode="numeric" placeholder="Pcs" aria-label="Number of pieces of this article" oninput="updateReceiveArticleTally()" value="${escapeHtmlStr(String(pieces))}"/>
+      <button onclick="removeReceiveArticleRow(this)" class="p-1 text-on-surface-variant hover:text-error hover:bg-error-container/20 rounded transition-colors cursor-pointer shrink-0" type="button" title="Remove this article" aria-label="Remove this article">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
+    `;
+    grid.appendChild(item);
+    updateReceiveArticleTally();
+    if (focus) { const input = item.querySelector('.additional-article-type'); if (input) input.focus(); }
+  }
+
+  function removeReceiveArticleRow(btn) {
+    const row = btn && btn.closest('.additional-article-row');
+    if (row) row.remove();
+    updateReceiveArticleTally();
+  }
+
+  function clearReceiveArticleRows() {
+    const grid = document.getElementById('additional-articles-grid');
+    if (grid) grid.innerHTML = '';
+    updateReceiveArticleTally();
+  }
+
+  // Fill the form from a batch (registered at Assay centre receive).
+  function setReceiveArticleRows(list) {
+    const rows = (list && list.length) ? list : [{ type: '', pieces: '' }];
+    const typeEl = document.getElementById('article-type-input');
+    const pcsEl = document.getElementById('article-pieces-input');
+    if (typeEl) typeEl.value = String(rows[0].type || '').toUpperCase();
+    if (pcsEl) pcsEl.value = rows[0].pieces || '';
+    const grid = document.getElementById('additional-articles-grid');
+    if (grid) grid.innerHTML = '';
+    rows.slice(1).forEach(r => addReceiveArticleRow(String(r.type || '').toUpperCase(), r.pieces || '', false));
+    updateReceiveArticleTally();
   }
 
   function closeArticleTypeDropdown() {
@@ -12434,8 +12551,8 @@
         } else {
           closeArticleTypeDropdown();
           setTimeout(() => {
-            const purityBtn = document.getElementById('purity-dropdown-btn');
-            if (purityBtn) focusAndHighlightField(purityBtn);
+            const pcsInput = document.getElementById('article-pieces-input');
+            if (pcsInput) focusAndHighlightField(pcsInput);
           }, 50);
         }
       } else if (e.key === 'Escape') {
@@ -12498,14 +12615,18 @@
     // LINE 2: Customer Name
     pushIfVisible('customer-name-input');
 
-    // LINE 3: Total Pieces Count -> Article Metal -> Type of Articles -> Declared Gold Purity
+    // LINE 3: Total Pieces Count -> Article Metal -> Request Number -> Declared Gold Purity
     pushIfVisible('pieces-count');
     pushIfVisible('metal-button-group');
-    pushIfVisible('article-type-input');
+    pushIfVisible('req-number');
     pushIfVisible('purity-dropdown-btn');
 
-    // LINE 4: Request Number -> Job Number (and extra jobs) -> Vault Tray Assigned
-    pushIfVisible('req-number');
+    // LINE 4: Types of Articles + pieces (and added ones) -> Job Number (and extra jobs) -> Vault Tray Assigned
+    pushIfVisible('article-type-input');
+    pushIfVisible('article-pieces-input');
+    document.querySelectorAll('.additional-article-type, .additional-article-pieces').forEach(inp => {
+      if (inp.offsetParent !== null) sequence.push(inp);
+    });
     pushIfVisible('job-number');
     const extraJobs = document.querySelectorAll('.additional-job-number');
     extraJobs.forEach(inp => {
@@ -13237,6 +13358,7 @@
     if (piecesCountInput) {
       piecesCountInput.addEventListener('input', onPiecesCountChanged);
       piecesCountInput.addEventListener('change', onPiecesCountChanged);
+      piecesCountInput.addEventListener('input', updateReceiveArticleTally);
     }
 
     // Initial render of tables
@@ -16940,7 +17062,6 @@
     const dateEl = document.getElementById('receive-date');
     const custEl = document.getElementById('customer-name-input');
     const pcsEl = document.getElementById('pieces-count');
-    const artEl = document.getElementById('article-type-input');
     const reqEl = document.getElementById('req-number');
     const jobEl = document.getElementById('job-number');
     const netEl = document.getElementById('net-weight');
@@ -16950,7 +17071,10 @@
     if (dateEl && batch.date) dateEl.value = batch.date;
     if (custEl) custEl.value = batch.customer || '';
     if (pcsEl) pcsEl.value = String(batch.pcs || 1);
-    if (artEl) artEl.value = batch.articleType || '';
+    const loadedArticles = getAssayRecvBatchArticles(batch);
+    if (!loadedArticles.length && batch.articleType) loadedArticles.push({ type: batch.articleType, pieces: 0 });
+    if (loadedArticles.length === 1 && !loadedArticles[0].pieces) loadedArticles[0].pieces = batch.pcs || 1;
+    setReceiveArticleRows(loadedArticles);
     if (reqEl) reqEl.value = batch.reqNo || '';
     if (jobEl) jobEl.value = batch.jobDocket || '';
     if (netEl) netEl.value = Number(batch.netWt || batch.grossWt || 0).toFixed(3);
@@ -17207,6 +17331,10 @@
   window.renderEditCustomerList = renderEditCustomerList;
   window.selectCustomerToEdit = selectCustomerToEdit;
   window.addAdditionalJobRow = addAdditionalJobRow;
+  window.addReceiveArticleRow = addReceiveArticleRow;
+  window.removeReceiveArticleRow = removeReceiveArticleRow;
+  window.clearReceiveArticleRows = clearReceiveArticleRows;
+  window.updateReceiveArticleTally = updateReceiveArticleTally;
   window.removeJobRow = removeJobRow;
   // --- AUTHENTICATION & SESSION MANAGEMENT ---
   function togglePasswordVisibility(inputId = 'terminal-pwd', iconId = 'pwd-toggle-icon') {
