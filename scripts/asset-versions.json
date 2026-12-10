@@ -1,7 +1,7 @@
 {
   "css/app.css": {
-    "v": "4.6",
-    "hash": "cb9b1ee9390b49c4"
+    "v": "4.7",
+    "hash": "ad4ca9929f881334"
   },
   "css/fonts.css": {
     "v": "3.4",
@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "5.6",
-    "hash": "749e38175d75bfca"
+    "v": "5.7",
+    "hash": "49b2d41b74fde81f"
   },
   "js/dashboard.js": {
     "v": "4.1",

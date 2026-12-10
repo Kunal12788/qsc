@@ -1178,18 +1178,24 @@
       const confirmModal = document.getElementById('intakeConfirmationModal');
       if (!confirmModal || confirmModal.classList.contains('hidden')) return;
 
+      const sizeModal = document.getElementById('receiptSizeModal');
+      const sizeOpen = sizeModal && !sizeModal.classList.contains('hidden');
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeIntakeConfirmationModal();
+        if (sizeOpen) closeReceiptSizeModal();
+        else closeIntakeConfirmationModal();
+      } else if (sizeOpen) {
+        return; // 80 mm / 58 mm buttons work with Tab and Enter as usual
       } else if (e.key === 'Enter') {
+        if (!activeDraftBatch) return; // already confirmed: Enter presses the focused button
         e.preventDefault();
         executeSaveReceiveEntry();
       } else if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && document.activeElement && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
         e.preventDefault();
-        printIntakeReceipt();
+        openReceiptSizeModal('print');
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
-        printIntakeReceipt();
+        openReceiptSizeModal('print');
       }
     });
   }
@@ -8522,8 +8528,28 @@
 
   let activeDraftBatch = null;
 
+  // The batch just confirmed, kept so its receipt can be printed or saved: { batch, scrap }
+  let confirmedReceipt = null;
+  let receiptSizeMode = 'print';
+
+  // Before confirming: Edit + Confirm. After confirming: Print receipt + Save PDF + Done.
+  function setIntakeConfirmState(confirmed) {
+    const $ = id => document.getElementById(id);
+    const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    set('intake-confirm-title', confirmed ? 'Batch registered' : 'Confirm intake docket entry');
+    set('intake-confirm-sub', confirmed ? 'The batch is saved. You can now print or save its receipt.' : 'Review entered data before permanent audit registration');
+    set('intake-receipt-note', confirmed ? 'Choose Print receipt or Save PDF. You will be asked for the paper size (80 mm or 58 mm).' : 'Print receipt and Save PDF open after you confirm the batch.');
+    set('btn-intake-edit-label', confirmed ? 'Done' : 'Edit / review');
+    set('btn-intake-edit-icon', confirmed ? 'check' : 'edit');
+    ['btn-print-intake-receipt', 'btn-pdf-intake-receipt'].forEach(id => { const b = $(id); if (b) b.disabled = !confirmed; });
+    const confirmBtn = $('btn-confirm-save-docket');
+    if (confirmBtn) confirmBtn.classList.toggle('hidden', confirmed);
+  }
+
   function showIntakeConfirmationModal(batch) {
     activeDraftBatch = batch;
+    confirmedReceipt = null;
+    setIntakeConfirmState(false);
     const modal = document.getElementById('intakeConfirmationModal');
     const content = document.getElementById('intake-confirmation-content');
     if (!modal || !content) return;
@@ -8684,6 +8710,15 @@
     if (modal) modal.classList.add('hidden');
     if (typeof document !== 'undefined' && document.body) document.body.style.overflow = '';
     activeDraftBatch = null;
+    closeReceiptSizeModal(false);
+
+    if (confirmedReceipt) {
+      // Batch is registered: start the next one at the top of the form
+      confirmedReceipt = null;
+      const first = document.getElementById('receipt-number');
+      if (first) first.focus();
+      return;
+    }
 
     // Refocus Save button
     const saveBtn = document.getElementById('btn-save-receive-entry');
@@ -8781,7 +8816,6 @@
 
     renderIntakeBatchesTable();
     showToast(`BATCH ${targetBatch.jobDocket} CONFIRMED & QUEUED TO TAG GENERATION.`, 'success');
-    ssrStamp('Batch received', targetBatch.jobDocket);
 
     // Automatically update downstream queues
     activeBillingBatch = targetBatch;
@@ -8810,18 +8844,28 @@
       renderReceiveBatchStatusPanel();
     }
 
-    const modal = document.getElementById('intakeConfirmationModal');
-    if (modal) modal.classList.add('hidden');
-    if (typeof document !== 'undefined' && document.body) document.body.style.overflow = '';
-
+    // Keep the window open: the receipt can be printed or saved now that the batch is registered
+    const scrapInput = document.getElementById('scrapping-weight');
+    confirmedReceipt = {
+      batch: Object.assign({}, targetBatch),
+      scrap: scrapInput && scrapInput.value ? (parseFloat(scrapInput.value) || 0).toFixed(3) : '0.000'
+    };
     activeDraftBatch = null;
+    setIntakeConfirmState(true);
 
     // Reset Form and Allocator for the next batch
     resetReceiveBatchForm();
+    const printBtn = document.getElementById('btn-print-intake-receipt');
+    if (printBtn && typeof printBtn.focus === 'function') printBtn.focus();
   }
 
-  function generateIntakeReceiptContent(batch, scrapVal) {
+  // Thermal rolls: paper width -> width the print head can actually reach (mm)
+  const RECEIPT_PRINT_WIDTH_MM = { 80: 72, 58: 48 };
+
+  function generateIntakeReceiptContent(batch, scrapVal, paperMm = 80) {
     if (!batch) return '';
+    const small = Number(paperMm) === 58;
+    const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
     const safeScrap = scrapVal !== undefined ? scrapVal : '0.000';
     const articles = getAssayRecvBatchArticles(batch);
     if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
@@ -8831,81 +8875,81 @@
     const watermarkSrc = (window && window.SSR_LOGO_WATERMARK_SRC) ? window.SSR_LOGO_WATERMARK_SRC : 'assets/ssr-logo-bw.png';
 
     return `
-      <div style="position: relative; width: 74mm; max-width: 100%; margin: 0 auto; padding: 2mm; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; box-sizing: border-box; overflow: hidden;">
+      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; box-sizing: border-box; overflow: hidden;">
         <!-- BLACK & WHITE WATERMARK LOGO (OPACITY 30%) -->
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
-          <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: 58mm; height: 58mm; object-fit: contain; opacity: 0.30; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: ${small ? 40 : 58}mm; height: ${small ? 40 : 58}mm; object-fit: contain; opacity: 0.30; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
         </div>
 
         <div style="position: relative; z-index: 1;">
           <!-- HEADER -->
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
-            <div style="font-size: 15px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
-            <div style="font-size: 10px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
+            <div style="font-size: ${small ? 12 : 15}px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
+            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
               RECEIPT #: ${escapeHtmlStr(batch.receiptNo || 'REC-10948')}
             </div>
-            <div style="font-size: 8.5px; margin-top: 2px; text-transform: uppercase;">DATE: ${batch.date}</div>
+            <div style="font-size: ${small ? 8.5 : 8.5}px; margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}</div>
           </div>
 
           <!-- 1. FIRST IN BIG AND BOLD: CUSTOMER NAME -->
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0; margin-bottom: 4px;">
-            <div style="font-size: 8.5px; font-weight: bold; text-transform: uppercase;">CUSTOMER NAME:</div>
-            <div style="font-size: 16px; font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">CUSTOMER NAME:</div>
+            <div style="font-size: ${small ? 12.8 : 16}px; font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">
               ${escapeHtmlStr(batch.customer || 'N/A')}
             </div>
           </div>
 
           <!-- 2. BIS LICENSE -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; padding: 3px 0; border-bottom: 1px dashed #000;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1px dashed #000;">
             <span style="font-weight: bold; text-transform: uppercase;">BIS LICENSE:</span>
-            <span style="font-weight: 900; font-size: 11px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
+            <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
           </div>
 
           <!-- 3. REQUEST NUMBER -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; padding: 3px 0; border-bottom: 1px dashed #000;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1px dashed #000;">
             <span style="font-weight: bold; text-transform: uppercase;">REQUEST NUMBER:</span>
-            <span style="font-weight: 900; font-size: 11px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
+            <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
           </div>
 
           <!-- 4. JOB NUMBER(S) -->
           <div style="padding: 3px 0; border-bottom: 1px dashed #000;">
-            <div style="font-size: 8.5px; font-weight: bold; text-transform: uppercase;">JOB NUMBER(S):</div>
-            <div style="font-size: 11px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">JOB NUMBER(S):</div>
+            <div style="font-size: ${small ? 8.8 : 11}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
               ${escapeHtmlStr(batch.jobDocket || 'N/A')}
             </div>
           </div>
 
           <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
           <div style="padding: 4px 0 6px 0; border-bottom: 1px dashed #000;">
-            <div style="font-size: 8.5px; font-weight: bold; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
-            <div style="font-size: 10px; font-weight: bold; margin-top: 2px; line-height: 1.35;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
+            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: bold; margin-top: 2px; line-height: 1.35;">
               NET FINE WT: ${netG} G<br/>
-              + SCRAPPING WT: ${safeScrap} G<br/>
-              --------------------------------<br/>
+              + SCRAPPING WT: ${safeScrap} G
+              <span style="display: block; border-top: 1px dashed #000; margin: 2px 0;"></span>
               = GROSS WT: ${grossG} G
             </div>
-            <div style="font-size: 10.5px; font-weight: 900; margin-top: 3px; padding: 3px 4px; border: 1.5px solid #000; text-align: center; text-transform: uppercase;">
+            <div style="font-size: ${small ? 8.5 : 10.5}px; font-weight: 900; margin-top: 3px; padding: 3px 4px; border: 1.5px solid #000; text-align: center; text-transform: uppercase;">
               ${netG} G + ${safeScrap} G = ${grossG} G
             </div>
           </div>
 
           <!-- 6. VAULT TRAY ASSIGNED -->
           <div style="padding: 4px 0 6px 0; border-bottom: 2px solid #000;">
-            <div style="font-size: 8.5px; font-weight: bold; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
-            <div style="font-size: 12px; font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
+            <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">
               ${escapeHtmlStr(batch.tray || '-')}
             </div>
           </div>
 
           <!-- 7. AT THE BOTTOM IN BIG LETTERS: NO OF PIECES, GOLD OR SILVER, AND PURITY -->
           <div style="margin-top: 8px; padding: 7px 4px; border: 2.5px solid #000; text-align: center; background: #fff;">
-            <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
-            <div style="font-size: 22px; font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">
+            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
+            <div style="font-size: ${small ? 17.6 : 22}px; font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">
               ${batch.pcs} PIECES
             </div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
-            <div style="font-size: 17px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
+            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="font-size: ${small ? 13.6 : 17}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
               ${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}
             </div>
           </div>
@@ -8913,20 +8957,20 @@
           <!-- 8. EVERY TYPE OF ARTICLE WITH ITS PIECES -->
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000; background: #fff;">
-            <div style="display: flex; justify-content: space-between; font-size: 9px; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000; break-inside: avoid;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000; break-inside: avoid;">
               <span style="word-break: break-word; min-width: 0;">${escapeHtmlStr(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
             </div>`).join('')}
-            <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 900; padding-top: 3px;">
+            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.8 : 11}px; font-weight: 900; padding-top: 3px;">
               <span>TOTAL</span><span>${batch.pcs}</span>
             </div>
           </div>` : ''}
 
           <!-- FOOTER -->
-          <div style="text-align: center; font-size: 8px; margin-top: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
+          <div style="text-align: center; font-size: ${small ? 8.5 : 8}px; margin-top: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
             *** PHYSICAL RECEIPT ***
           </div>
         </div>
@@ -8934,100 +8978,185 @@
     `;
   }
 
-  function printIntakeReceipt() {
-    if (!activeDraftBatch) {
-      showToast('NO ACTIVE INTAKE DOCKET TO PRINT.', 'warning');
+  // --- Paper size question, asked before every print or PDF ---
+  function openReceiptSizeModal(mode) {
+    if (!confirmedReceipt) {
+      showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN PRINT OR SAVE THE RECEIPT.', 'warning');
       return;
     }
+    receiptSizeMode = mode === 'pdf' ? 'pdf' : 'print';
+    const modal = document.getElementById('receiptSizeModal');
+    const sub = document.getElementById('receipt-size-sub');
+    if (sub) sub.textContent = receiptSizeMode === 'pdf' ? 'The PDF file will be made in this size.' : 'Choose the paper roll in your thermal printer.';
+    if (modal) modal.classList.remove('hidden');
+    let last = '80';
+    try { last = localStorage.getItem('ssr_receipt_size') || '80'; } catch (e) {}
+    const btn = document.getElementById(`btn-receipt-size-${last === '58' ? 58 : 80}`);
+    if (btn) btn.focus();
+  }
 
-    const scrapInput = document.getElementById('scrapping-weight');
-    const scrapVal = scrapInput && scrapInput.value ? parseFloat(scrapInput.value).toFixed(3) : '0.000';
-    const receiptHTML = generateIntakeReceiptContent(activeDraftBatch, scrapVal);
+  function closeReceiptSizeModal(refocus = true) {
+    const modal = document.getElementById('receiptSizeModal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    const btn = document.getElementById(receiptSizeMode === 'pdf' ? 'btn-pdf-intake-receipt' : 'btn-print-intake-receipt');
+    if (refocus && btn) btn.focus();
+  }
 
-    // Populate static element on page
-    const staticContainer = document.getElementById('intake-receipt-printable');
-    if (staticContainer) {
-      staticContainer.innerHTML = receiptHTML;
+  function chooseReceiptSize(paperMm) {
+    const size = Number(paperMm) === 58 ? 58 : 80;
+    try { localStorage.setItem('ssr_receipt_size', String(size)); } catch (e) {}
+    closeReceiptSizeModal();
+    return receiptSizeMode === 'pdf' ? saveIntakeReceiptPdf(size) : printIntakeReceipt(size);
+  }
+
+  // Lays the receipt out in a hidden page of the paper's width; print and PDF both use it.
+  async function buildReceiptFrame(paperMm) {
+    const { batch, scrap } = confirmedReceipt;
+    const old = document.getElementById('receipt-print-iframe');
+    if (old) old.remove();
+    const frame = document.createElement('iframe');
+    frame.id = 'receipt-print-iframe';
+    frame.title = 'Receipt';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = `position:fixed;left:-9999px;top:0;width:${paperMm}mm;height:400mm;border:0;`;
+    document.body.appendChild(frame);
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${window.location.origin}/">
+      <title>RECEIPT ${escapeHtmlStr(batch.receiptNo || '')}</title>
+      <style>
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        html, body { margin: 0; padding: 0; width: ${paperMm}mm; background: #fff; color: #000; }
+      </style></head><body>${generateIntakeReceiptContent(batch, scrap, paperMm)}</body></html>`);
+    doc.close();
+    const img = doc.querySelector('img');
+    if (img && !img.complete) {
+      await new Promise(done => { img.onload = done; img.onerror = done; setTimeout(done, 2500); });
     }
+    const root = doc.body.firstElementChild;
+    // One page exactly as long as the receipt, so the roll is not wasted and nothing is cut
+    const heightMm = Math.max(paperMm + 1, Math.ceil(root.getBoundingClientRect().height * 25.4 / 96) + 3);
+    const style = doc.createElement('style');
+    style.textContent = `@page { size: ${paperMm}mm ${heightMm}mm; margin: 0; }`;
+    doc.head.appendChild(style);
+    return { frame, doc, root, heightMm };
+  }
 
-    // Direct browser print window invocation via dedicated hidden printable iframe
-    let printFrame = document.getElementById('receipt-print-iframe');
-    if (!printFrame) {
-      printFrame = document.createElement('iframe');
-      printFrame.id = 'receipt-print-iframe';
-      printFrame.style.position = 'fixed';
-      printFrame.style.right = '0';
-      printFrame.style.bottom = '0';
-      printFrame.style.width = '0';
-      printFrame.style.height = '0';
-      printFrame.style.border = '0';
-      printFrame.style.opacity = '0';
-      document.body.appendChild(printFrame);
+  async function printIntakeReceipt(paperMm = 80) {
+    if (!confirmedReceipt) {
+      showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN PRINT THE RECEIPT.', 'warning');
+      return;
     }
+    try {
+      const { frame } = await buildReceiptFrame(paperMm);
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } catch (err) {
+      console.error('Receipt print error:', err);
+      showToast('THE PRINT WINDOW COULD NOT OPEN. TRY AGAIN, OR USE SAVE PDF.', 'error');
+    }
+  }
 
-    const frameDoc = printFrame.contentWindow.document;
-    frameDoc.open();
-    frameDoc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <base href="${window.location.origin}/">
-          <title>INTAKE RECEIPT - ${escapeHtmlStr(activeDraftBatch.receiptNo || 'REC-10948')}</title>
-          <style>
-            @page {
-              size: auto;
-              margin: 3mm;
-            }
-            * {
-              box-sizing: border-box;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              background: #ffffff;
-              color: #000000;
-              font-family: 'Courier New', Courier, monospace, sans-serif;
-              font-size: 11px;
-              line-height: 1.3;
-            }
-          </style>
-        </head>
-        <body>
-          ${receiptHTML}
-        </body>
-      </html>
-    `);
-    frameDoc.close();
+  // Draws the laid-out receipt into a PDF of the same size, with real (sharp, searchable) text.
+  async function saveIntakeReceiptPdf(paperMm = 80) {
+    if (!confirmedReceipt) {
+      showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN SAVE THE RECEIPT.', 'warning');
+      return;
+    }
+    const PdfCtor = window.jspdf && window.jspdf.jsPDF;
+    if (!PdfCtor) { showToast('PDF TOOL DID NOT LOAD. REFRESH THE PAGE AND TRY AGAIN.', 'error'); return; }
+    const receiptNo = confirmedReceipt.batch.receiptNo || 'RECEIPT';
+    let frame = null;
+    try {
+      const built = await buildReceiptFrame(paperMm);
+      frame = built.frame;
+      const { doc, root, heightMm } = built;
+      const win = frame.contentWindow;
+      const mm = px => px * 25.4 / 96;
+      const pdf = new PdfCtor({ unit: 'mm', format: [paperMm, heightMm], orientation: 'portrait', compress: true });
+      pdf.setProperties({ title: `Receipt ${receiptNo}` });
+      pdf.setDrawColor(0); pdf.setTextColor(0);
 
-    // Trigger browser print feature when watermark image is ready
-    let printed = false; // the image-ready event and the safety timer may both fire: print once
-    const triggerPrint = () => {
-      if (printed) return;
-      printed = true;
-      try {
-        printFrame.contentWindow.focus();
-        printFrame.contentWindow.print();
-      } catch (err) {
-        console.error('Print iframe error:', err);
-        // Fallback to body printing class
-        document.body.classList.add('printing-intake-receipt');
-        window.print();
-        setTimeout(() => {
-          document.body.classList.remove('printing-intake-receipt');
-        }, 1000);
+      // Faint logo behind the text, flattened on white to keep the file small
+      const img = doc.querySelector('img');
+      if (img && img.naturalWidth) {
+        const c = document.createElement('canvas'); c.width = 480; c.height = 480;
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480);
+        x.globalAlpha = 0.3;
+        const k = Math.min(480 / img.naturalWidth, 480 / img.naturalHeight);
+        x.drawImage(img, (480 - img.naturalWidth * k) / 2, (480 - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+        const r = img.getBoundingClientRect();
+        pdf.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', mm(r.left), mm(r.top), mm(r.width), mm(r.height));
       }
-    };
 
-    const watermarkImg = printFrame.contentWindow.document.querySelector('img');
-    if (watermarkImg && !watermarkImg.complete) {
-      watermarkImg.onload = () => setTimeout(triggerPrint, 50);
-      watermarkImg.onerror = triggerPrint;
-      setTimeout(triggerPrint, 300);
-    } else {
-      setTimeout(triggerPrint, 150);
+      // Borders
+      root.querySelectorAll('*').forEach(el => {
+        const cs = win.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        [['Top', r.left, r.top, r.right, r.top, 0, 1], ['Bottom', r.left, r.bottom, r.right, r.bottom, 0, -1],
+         ['Left', r.left, r.top, r.left, r.bottom, 1, 0], ['Right', r.right, r.top, r.right, r.bottom, -1, 0]].forEach(([side, x1, y1, x2, y2, dx, dy]) => {
+          const w = parseFloat(cs[`border${side}Width`]) || 0;
+          const kind = cs[`border${side}Style`];
+          if (!w || kind === 'none') return;
+          pdf.setLineWidth(mm(w));
+          pdf.setLineDashPattern(kind === 'dashed' ? [0.8, 0.6] : [], 0);
+          pdf.line(mm(x1 + dx * w / 2), mm(y1 + dy * w / 2), mm(x2 + dx * w / 2), mm(y2 + dy * w / 2));
+        });
+      });
+
+      // Text, word by word, where the browser placed it
+      const walker = doc.createTreeWalker(root, win.NodeFilter.SHOW_TEXT);
+      const range = doc.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const cs = win.getComputedStyle(node.parentElement);
+        const px = parseFloat(cs.fontSize);
+        const bold = Number(cs.fontWeight) >= 600;
+        const spacing = parseFloat(cs.letterSpacing) || 0;
+        const upper = cs.textTransform === 'uppercase';
+        for (const m of node.data.matchAll(/\S+/g)) {
+          // a very long word may be broken over lines: draw each line's part separately
+          const parts = [];
+          for (let i = m.index; i < m.index + m[0].length; i++) {
+            range.setStart(node, i); range.setEnd(node, i + 1);
+            const r = range.getBoundingClientRect();
+            const cur = parts[parts.length - 1];
+            if (cur && Math.abs(cur.top - r.top) < 2) { cur.text += node.data[i]; cur.right = r.right; }
+            else parts.push({ text: node.data[i], left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+          }
+          parts.forEach(part => {
+            const text = upper ? part.text.toUpperCase() : part.text;
+            const w = part.right - part.left;
+            if (/^[\x20-\x7E\u00A0-\u00FF\u2022\u2013\u2014\u2018\u2019\u201C\u201D]*$/.test(text)) {
+              pdf.setFont('courier', bold ? 'bold' : 'normal');
+              pdf.setFontSize(px * 0.75);
+              // fit to the width on screen, whatever monospace font the device has
+              const natural = pdf.getTextWidth(text);
+              const gap = text.length > 1 ? (mm(w - spacing) - natural) / (text.length - 1) : 0;
+              pdf.text(text, mm(part.left), mm((part.top + part.bottom) / 2 + px * 0.28), { charSpace: gap });
+            } else {
+              // Scripts the PDF font lacks (Hindi, Bengali…): drawn as a sharp picture
+              const c = document.createElement('canvas'); const q = 8;
+              c.width = Math.ceil((w + 2) * q); c.height = Math.ceil((part.bottom - part.top) * q);
+              const x = c.getContext('2d');
+              x.scale(q, q); x.fillStyle = '#000'; x.textBaseline = 'middle';
+              x.font = `${cs.fontWeight} ${px}px ${cs.fontFamily}`;
+              x.fillText(text, 0, (part.bottom - part.top) / 2, w);
+              pdf.addImage(c.toDataURL('image/png'), 'PNG', mm(part.left), mm(part.top), mm(w + 2), mm(part.bottom - part.top));
+            }
+          });
+        }
+      }
+
+      pdf.save(`RECEIPT-${String(receiptNo).replace(/[^a-zA-Z0-9_-]+/g, '_')}-${paperMm}mm.pdf`);
+      showToast(`RECEIPT SAVED AS PDF (${paperMm} MM).`, 'success');
+    } catch (err) {
+      console.error('Receipt PDF error:', err);
+      showToast('THE PDF COULD NOT BE MADE. TRY AGAIN.', 'error');
+    } finally {
+      if (frame) frame.remove();
     }
   }
 
@@ -17471,6 +17600,10 @@
   window.closeIntakeConfirmationModal = closeIntakeConfirmationModal;
   window.executeSaveReceiveEntry = executeSaveReceiveEntry;
   window.printIntakeReceipt = printIntakeReceipt;
+  window.saveIntakeReceiptPdf = saveIntakeReceiptPdf;
+  window.openReceiptSizeModal = openReceiptSizeModal;
+  window.closeReceiptSizeModal = closeReceiptSizeModal;
+  window.chooseReceiptSize = chooseReceiptSize;
   window.generateIntakeReceiptContent = generateIntakeReceiptContent;
   window.initTagGenerationView = initTagGenerationView;
   window.renderTagStatusQueue = renderTagStatusQueue;
