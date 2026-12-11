@@ -1268,93 +1268,69 @@
     `;
   }
 
-  // Thermal-optimized QR Mask Scorer: minimizes trapped 1x1 white holes and vertical Y-bleed trails on 203 DPI TSC printheads
-  function scoreThermalQrMask(qrInstance) {
-    const n = qrInstance.getModuleCount();
-    let dark = 0;
-    let trappedHoles = 0;
-    let cappedPockets = 0;
-    let yBleed = 0;
-    let isolatedDark = 0;
-    const inFinderZone = (r, c) =>
-      (r <= 8 && c <= 8) || (r <= 8 && c >= n - 8) || (r >= n - 8 && c <= 8);
+  // ---- QR on tags -------------------------------------------------------------------
+  // Phones need each little square of the code to be at least about 0.33 mm wide on a thermal
+  // print, with a clear white edge. So the text is kept short and in capitals only (the compact
+  // QR alphabet: 0-9 A-Z space $ % * + - . / :), and the code is made as large as the tag allows.
+  const TAG_QR_MIN_MODULE_MM = 0.33;
+  const TAG_QR_QUIET_MODULES = 2; // white edge kept inside the tag on every side
 
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        const isD = qrInstance.isDark(r, c);
-        if (isD) dark++;
-        if (inFinderZone(r, c)) continue;
-        if (!isD && r > 0 && c > 0 && r < n - 1 && c < n - 1) {
-          const u = qrInstance.isDark(r - 1, c);
-          const d = qrInstance.isDark(r + 1, c);
-          const l = qrInstance.isDark(r, c - 1);
-          const rt = qrInstance.isDark(r, c + 1);
-          if (u && d && l && rt) trappedHoles++;
-          else if (u && l && rt) cappedPockets++;
-          if (u && r > 1 && qrInstance.isDark(r - 2, c)) yBleed++;
-        } else if (isD && r > 0 && c > 0 && r < n - 1 && c < n - 1) {
-          if (!qrInstance.isDark(r - 1, c) && !qrInstance.isDark(r + 1, c) && !qrInstance.isDark(r, c - 1) && !qrInstance.isDark(r, c + 1)) {
-            isolatedDark++;
+  // The best code for this text on a tag hMm high: biggest squares first, then strongest error correction.
+  function createTagQrMatrix(text, hMm = 15, dpm = 8) {
+    const raw = String(text || '45GNA3').trim();
+    const isAlnum = /^[0-9A-Z $%*+\-./:]+$/.test(raw);
+    const hDots = Math.floor(hMm * dpm);
+    const pick = (edgeModules) => {
+      let best = null;
+      for (const ecc of ['H', 'Q', 'M', 'L']) {
+        try {
+          const qr = qrcode(0, ecc);
+          if (isAlnum) qr.addData(raw, 'Alphanumeric');
+          else qr.addData(raw);
+          qr.make();
+          const cell = Math.max(1, Math.floor(hDots / (qr.getModuleCount() + edgeModules)));
+          if (!best || cell > best._cellDots) {
+            qr._eccLevel = ecc;
+            qr._cellDots = cell;
+            qr._cellMm = cell / dpm;
+            best = qr;
           }
-        }
+        } catch (e) {} // too long for this error-correction level
       }
-    }
-    const darkRatio = dark / (n * n);
-    const excessDark = Math.max(0, darkRatio - 0.48);
-    return (trappedHoles * 100) + (cappedPockets * 25) + (yBleed * 10) + (isolatedDark * 8) + (excessDark * 200) + (darkRatio * 20);
-  }
-
-  function createTagQrMatrix(text) {
-    const cleanText = String(text || '45GNA3/Q1').trim();
-    const isAlnum = /^[0-9A-Z $%*+\-./:]+$/.test(cleanText);
-    // Multi-line labeled payloads (>25 chars) select ECC L directly so module density stays minimal & cellSize remains large (>=2 dots @ 203 DPI)
-    const eccOrder = cleanText.length > 25 ? ['L', 'M'] : ['M', 'L'];
-    let firstValid = null;
-    for (const ecc of eccOrder) {
-      try {
-        const qr = qrcode(0, ecc);
-        if (isAlnum) {
-          qr.addData(cleanText, 'Alphanumeric');
-        } else {
-          qr.addData(cleanText);
-        }
-        qr.make(scoreThermalQrMask);
-        qr._eccLevel = ecc;
-        if (!firstValid) firstValid = qr;
-        if (cleanText.length <= 25 && qr.getModuleCount() <= 21) return qr;
-        if (cleanText.length > 25) return qr;
-      } catch (eTry) {}
-    }
-    if (firstValid) return firstValid;
-    const fallbackQr = qrcode(0, 'L');
-    fallbackQr.addData(cleanText);
-    fallbackQr.make(scoreThermalQrMask);
-    fallbackQr._eccLevel = 'L';
-    return fallbackQr;
-  }
-
-  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName = '', ornamentsType = '', netVal = '', showNetWt = false) {
-    const cleanText = (v, fallback = '') => {
-      const s = String(v !== undefined && v !== null ? v : fallback).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-      return s || fallback;
+      return best;
     };
-    const jeweller = cleanText(customerName, 'ROYCO JEWELLERS (CHINSURAH)').toUpperCase();
-    const article = cleanText(articleVal, 'GOLD').toUpperCase();
-    const purity = cleanText(purityVal, '22K 916').toUpperCase();
-    const ornament = cleanText(ornamentsType, 'MIX ORNAMENTS').toUpperCase();
-    const grossText = cleanText(grossVal, '11.990g');
-    const netText = cleanText(netVal, grossText);
-    const huid = cleanText(huidStr, '45GNA3').toUpperCase();
+    const best = pick(TAG_QR_QUIET_MODULES * 2);
+    if (best && best._cellMm >= TAG_QR_MIN_MODULE_MM) return best;
+    // Very low tags (12 mm): a slightly thinner white edge is better than tiny squares
+    const thin = pick(3);
+    return thin && best && thin._cellDots > best._cellDots ? thin : best;
+  }
 
-    const line1 = `JEWELLERS : ${jeweller}`;
-    const line2 = `ARTICLE : ${article}  PURITY : ${purity}`;
-    const line3 = `ORNAMENT : ${ornament}`;
-    const line4 = (showNetWt && netText)
-      ? `GROSS WEIGHT : ${grossText}  NET WEIGHT : ${netText}`
-      : `GROSS WEIGHT : ${grossText}`;
-    const line5 = `HUID CODE : ${huid}`;
+  // What a scan shows: HUID / JEWELLER / METAL PURITY / ARTICLE / GW x NW y (no tag number).
+  // On small tags or with very long names the jeweller's name is shortened, so the code still scans.
+  function buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName = '', ornamentsType = '', netVal = '', showNetWt = false, hMm = 15, dpm = 8) {
+    const clean = v => String(v === undefined || v === null ? '' : v).toUpperCase()
+      .replace(/[^0-9A-Z $%*+\-./:]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const weight = v => clean(v).replace(/\s*G(M|MS|RAM|RAMS)?$/, '');
+    const huid = clean(huidStr);
+    const metal = [clean(articleVal), clean(purityVal)].filter(Boolean).join(' ');
+    const gross = weight(grossVal);
+    const net = weight(netVal) || gross;
+    const weights = !gross ? '' : (showNetWt ? `GW ${gross} NW ${net}` : `WT ${gross}`);
+    const compose = (name, sep) => [huid, name, metal, clean(ornamentsType), weights].filter(Boolean).join(sep);
+    if (typeof qrcode !== 'function') return compose(clean(customerName), ' / ');
 
-    return [line1, line2, line3, line4, line5].join('\n');
+    const moduleMm = text => { const qr = createTagQrMatrix(text, hMm, dpm); return qr ? qr._cellMm : 0; };
+    let name = clean(customerName);
+    for (;;) {
+      const spaced = compose(name, ' / ');
+      const tight = compose(name, '/');
+      const useTight = moduleMm(tight) > moduleMm(spaced);
+      const text = useTight ? tight : spaced;
+      if (moduleMm(text) >= TAG_QR_MIN_MODULE_MM || !name) return text;
+      // Drop the last word; a single long word is dropped completely
+      name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')).trim() : '';
+    }
   }
 
   function renderCrispQrPngDataUrl(qr, cellPx, quietPx = 0) {
@@ -1393,7 +1369,7 @@
     const cleanText = String(text || 'HUID-PREVIEW').trim();
     if (typeof qrcode === 'function') {
       try {
-        const qr = createTagQrMatrix(cleanText);
+        const qr = createTagQrMatrix(cleanText, opts.hMm);
         const modCount = qr.getModuleCount();
         const quietMods = opts.quietMods !== undefined ? opts.quietMods : 2;
         const totalView = modCount + (quietMods * 2);
@@ -2667,8 +2643,11 @@
 
     const cleanArticle = articleVal.replace(purityVal, '').trim() || 'Gold';
 
-    // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
-    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal, custName, ornamentVal, netVal, showNetWtPreview);
+    // Same scan text as on the printed tag
+    const qrTagUnit = (document.getElementById('tag-print-unit') || document.getElementById('tag-cfg-unit'))?.value || 'mm';
+    const qrTagHeight = parseFloat((document.getElementById('tag-custom-height') || document.getElementById('tag-print-height'))?.value || tagConfig.hMm || 15) || 15;
+    const qrTagHeightMm = qrTagUnit === 'in' ? qrTagHeight * 25.4 : qrTagHeight;
+    const samplePayload = buildCompactTagQrData(huidVal, tagNoVal, showTagNoPreview, dateStr, cleanArticle, purityVal, grossVal, custName, ornamentVal, netVal, showNetWtPreview, qrTagHeightMm);
 
     if (layout === 'split') {
       miniPreview.style.display = 'flex';
@@ -2726,7 +2705,7 @@
                 ${escapeHtmlStr(huidVal)}
               </span>
               <div style="display: flex; align-items: center; justify-content: center; overflow: hidden; width: ${previewQrDim}px; height: ${previewQrDim}px; flex-shrink: 0;">
-                ${generateQrCodeSvg(samplePayload, previewQrDim)}
+                ${generateQrCodeSvg(samplePayload, previewQrDim, { hMm: qrTagHeightMm })}
               </div>
             ` : '<span class="text-[9px] text-slate-400 font-mono">TAIL</span>'}
           </div>
@@ -2764,7 +2743,7 @@
               ${escapeHtmlStr(huidVal)}
             </span>
             <div style="display: flex; align-items: center; justify-content: center; overflow: hidden; width: ${previewQrDim}px; height: ${previewQrDim}px; flex-shrink: 0;">
-              ${generateQrCodeSvg(samplePayload, previewQrDim)}
+              ${generateQrCodeSvg(samplePayload, previewQrDim, { hMm: qrTagHeightMm })}
             </div>
           ` : ''}
         </div>
@@ -2904,8 +2883,8 @@
       const boxNoStr = row.boxNo || defaultBox;
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
 
-      // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
+      // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm);
 
       if (layout === 'split') {
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
@@ -2946,17 +2925,18 @@
         // Snap QR cleanly to exact 203 DPI thermal printhead integer dot multiples while keeping generous space for enlarged vertical HUID + gap
         let qrVisualHtml = '';
         if (incQr) {
-          let modCountHtml = 41;
+          let modCountHtml = 33;
+          let cellDotsHtml = 3;
           if (typeof qrcode === 'function') {
             try {
-              const qrObj = createTagQrMatrix(qrPayload);
+              const qrObj = createTagQrMatrix(qrPayload, hMm);
               modCountHtml = qrObj.getModuleCount();
+              cellDotsHtml = qrObj._cellDots;
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, tailWMm - 6.8));
-          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountHtml * 0.125)));
+          const dots203PerMod = Math.max(2, Math.min(cellDotsHtml, Math.floor((tailWMm - 6.8) / (modCountHtml * 0.125))));
           const exactMatrixMm = Number((dots203PerMod * modCountHtml * 0.125).toFixed(3));
-          qrVisualHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
+          qrVisualHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm, hMm });
         }
 
         return `
@@ -3008,17 +2988,18 @@
 
         let qrCompactHtml = '';
         if (incQr) {
-          let modCountCompact = 41;
+          let modCountCompact = 33;
+          let cellDotsCompact = 3;
           if (typeof qrcode === 'function') {
             try {
-              const qrObjC = createTagQrMatrix(qrPayload);
+              const qrObjC = createTagQrMatrix(qrPayload, hMm);
               modCountCompact = qrObjC.getModuleCount();
+              cellDotsCompact = qrObjC._cellDots;
             } catch (eM) {}
           }
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.5, (usableW * 0.49) - 5.6));
-          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (modCountCompact * 0.125)));
+          const dots203PerMod = Math.max(2, Math.min(cellDotsCompact, Math.floor(((usableW * 0.49) - 5.6) / (modCountCompact * 0.125))));
           const exactMatrixMm = Number((dots203PerMod * modCountCompact * 0.125).toFixed(3));
-          qrCompactHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm });
+          qrCompactHtml = generateQrCodeSvg(qrPayload, 100, { quietMods: 0, mmSize: exactMatrixMm, hMm });
         }
         const pageBreakCss = isLastTag ? '' : 'page-break-after:always; break-after:page;';
 
@@ -3282,7 +3263,7 @@
       // Exact ISO-proportion QR modules (1:1:3:1:1 undamaged finder ratio) + >= 2-module white quiet zone + ECC M Alphanumeric
       if (opts.incQr && typeof qrcode === 'function') {
         try {
-          const qr = createTagQrMatrix(String(opts.qrPayload || opts.huidStr || 'TAG'));
+          const qr = createTagQrMatrix(String(opts.qrPayload || opts.huidStr || 'TAG'), opts.hMm);
           const modCount = qr.getModuleCount();
           const huidVertPx = Math.round(dataPx * 1.32);
           const huidGapPx = Math.max(12, Math.round(2.2 * dpm));
@@ -3384,8 +3365,8 @@
       const netVal = (row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
       const huidStr = row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'));
       const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
-      // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
+      // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
+      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm);
 
       return {
         wMm, hMm, padTopMm, padLeftMm, padBotMm, gapMm, fontScaleFactor, layout,
@@ -3555,10 +3536,9 @@
         });
 
         if (opt.incQr) {
-          const qr = createTagQrMatrix(opt.qrPayload);
+          const qr = createTagQrMatrix(opt.qrPayload, hMm);
           const mods = qr.getModuleCount();
-          const availQrMm = Math.max(6.0, Math.min(usableH - 0.7, hMm - 1.7, (usableW * 0.5) - 6.8));
-          const dots203PerMod = Math.max(2, Math.floor(availQrMm / (mods * 0.125)));
+          const dots203PerMod = Math.max(2, Math.min(qr._cellDots, Math.floor(((usableW * 0.5) - 6.8) / (mods * 0.125))));
           const modMm = dots203PerMod * 0.125;
           const qrDimMm = mods * modMm;
           const quietMm = Math.max(0.75, (hMm - qrDimMm) / 2);
@@ -3873,35 +3853,35 @@
         }
       });
 
-      // Hardware QRCODE on Right Half with enlarged vertical HUID (Font 10-11pt) and wider 2.2mm clear space before QR
+      // QR on Right Half with enlarged vertical HUID (Font 10-11pt) and wider 2.2mm clear space before QR
       if (incQr) {
         const totalTagHDots = Math.round(hMm * dpm);
-        const qrVertQuietDots = Math.max(4, Math.round(0.65 * dpm));
         const qrRightQuietDots = Math.max(6, Math.round(0.75 * dpm));
         const capFontPt = Math.min(11, Math.max(tsplFontPt + 2, 10));
         const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
         const huidGapDots = Math.max(16, Math.round(2.2 * dpm));
         const huidReserveDots = huidGlyphThick + huidGapDots;
-        const qrAvailH = Math.max(40, totalTagHDots - (qrVertQuietDots * 2));
-        const qrBoxDots = Math.min(Math.max(40, tailDots - huidReserveDots - qrRightQuietDots), qrAvailH);
+        const qrBoxDots = Math.max(40, tailDots - huidReserveDots - qrRightQuietDots); // room across
 
-        // Multi-line labeled scan format: JEWELLERS / ARTICLE + PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE
-        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt);
-        let modCount = 41;
-        let qrEcc = 'L';
-        if (typeof qrcode === 'function') {
-          try {
-            const qrProbe = createTagQrMatrix(qrStr);
-            modCount = Math.max(21, qrProbe.getModuleCount());
-            if (qrProbe._eccLevel) qrEcc = qrProbe._eccLevel;
-          } catch (eM) {}
-        }
-        const cellSize = Math.max(2, Math.min(dpm === 12 ? 8 : 5, Math.floor(qrBoxDots / modCount)));
+        // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
+        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm, dpm);
+        const qr = createTagQrMatrix(qrStr, hMm, dpm);
+        const modCount = qr.getModuleCount();
+        const cellSize = Math.max(2, Math.min(qr._cellDots, Math.floor(qrBoxDots / modCount)));
         const approxQrSize = cellSize * modCount;
-        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - qrRightQuietDots);
-        const qrY = Math.max(qrVertQuietDots, Math.floor((totalTagHDots - approxQrSize) / 2));
+        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - Math.max(qrRightQuietDots, cellSize * TAG_QR_QUIET_MODULES));
+        const qrY = Math.max(0, Math.floor((totalTagHDots - approxQrSize) / 2));
 
-        lines.push(`QRCODE ${qrX},${qrY},${qrEcc},${cellSize},A,0,"${escapeTsplString(qrStr)}"`);
+        // Draw the code dot by dot. The printer's own QRCODE command is not used: without a model
+        // setting TSC printers make the old "Model 1" QR, which phone scanners cannot read.
+        for (let r = 0; r < modCount; r++) {
+          for (let c = 0; c < modCount; c++) {
+            if (!qr.isDark(r, c)) continue;
+            const start = c;
+            while (c < modCount && qr.isDark(r, c)) c++;
+            lines.push(`BAR ${qrX + start * cellSize},${qrY + r * cellSize},${(c - start) * cellSize},${cellSize}`);
+          }
+        }
 
         // Larger vertical HUID (only HUID size increased) with extra 2.2mm clear spacing before QR code (270 deg = bottom-to-top)
         const estHuidLen = Math.round(huidStr.length * capFontPt * charDotsPerPt);

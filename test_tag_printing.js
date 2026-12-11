@@ -246,35 +246,34 @@ console.log('  ✓ Core functions implemented, default tagConfig (wMm: 50, hMm: 
 console.log('\n[Suite 2B] Multi-Line Scan Format QR Payload & Matrix Verification:');
 
 const payloadWithNw = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS (CHINSURAH)', 'RING', '11.990g', true);
-const linesWithNw = payloadWithNw.split('\n');
-assert.strictEqual(linesWithNw.length, 5, 'Scanned QR must contain exactly 5 formatted lines');
-assert.strictEqual(linesWithNw[0], 'JEWELLERS : ROYCO JEWELLERS (CHINSURAH)');
-assert.strictEqual(linesWithNw[1], 'ARTICLE : GOLD  PURITY : 22K 916');
-assert.strictEqual(linesWithNw[2], 'ORNAMENT : RING');
-assert.strictEqual(linesWithNw[3], 'GROSS WEIGHT : 11.990g  NET WEIGHT : 11.990g');
-assert.strictEqual(linesWithNw[4], 'HUID CODE : 45GNA3');
+assert.strictEqual(payloadWithNw, '45GNA3 / ROYCO JEWELLERS CHINSURAH / GOLD 22K 916 / RING / GW 11.990 NW 11.990', 'QR must hold every detail in the short format');
 assert(!payloadWithNw.includes('Q1'), 'QR payload must NOT contain Tag No');
-const qrWithNw = window.createTagQrMatrix(payloadWithNw);
-assert.strictEqual(qrWithNw._eccLevel, 'L', 'Long multiline QR must select ECC L so modules stay at >=2 dots @ 203 DPI');
-assert(qrWithNw.getModuleCount() <= 49, `WITH Net Weight 5-line QR must stay <= 49x49 modules, got ${qrWithNw.getModuleCount()}`);
-
 const payloadWithoutNw = window.buildCompactTagQrData('45GNA3', 'Q1', false, '14-11-2026', 'Silver', '22K 925', '1.920g', 'ROYCO JEWELLERS (CHINSURAH)', 'KANBALA', '1.920g', false);
-const linesWithoutNw = payloadWithoutNw.split('\n');
-assert.strictEqual(linesWithoutNw.length, 5, 'WITHOUT Net Weight QR must keep exact 5 lines');
-assert.strictEqual(linesWithoutNw[0], 'JEWELLERS : ROYCO JEWELLERS (CHINSURAH)');
-assert.strictEqual(linesWithoutNw[1], 'ARTICLE : SILVER  PURITY : 22K 925');
-assert.strictEqual(linesWithoutNw[2], 'ORNAMENT : KANBALA');
-assert.strictEqual(linesWithoutNw[3], 'GROSS WEIGHT : 1.920g');
-assert.strictEqual(linesWithoutNw[4], 'HUID CODE : 45GNA3');
-const qrWithoutNw = window.createTagQrMatrix(payloadWithoutNw);
-assert.strictEqual(qrWithoutNw._eccLevel, 'L');
-assert(qrWithoutNw.getModuleCount() <= 45, `WITHOUT Net Weight 5-line QR must stay <= 45x45, got ${qrWithoutNw.getModuleCount()}`);
+assert.strictEqual(payloadWithoutNw, '45GNA3 / ROYCO JEWELLERS CHINSURAH / SILVER 22K 925 / KANBALA / WT 1.920');
+
+// Phones must be able to read every code: squares of at least 0.33 mm with a white edge on the tag
+const jsqrModule = { exports: {} };
+new Function('module', 'exports', 'window', 'self', fs.readFileSync(path.join(__dirname, 'js', 'jsQR.js'), 'utf8'))(jsqrModule, jsqrModule.exports, {}, {});
+const readQr = jsqrModule.exports.default || jsqrModule.exports;
+const longName = 'SHREE GANESH JEWELLERY WORKS AND GOLD ORNAMENTS PRIVATE LIMITED (KOLKATA) & SONS';
+for (const [h, dpm] of [[15, 8], [15, 12], [12, 8], [12, 12], [26, 8]]) {
+  for (const name of ['ROYCO JEWELLERS (CHINSURAH)', longName, '']) {
+    const text = window.buildCompactTagQrData('45GNA3', 'Q1', true, '', 'Gold', '22K 916', '125.990g', name, 'MANGALSUTRA', '125.990g', true, h, dpm);
+    const qr = window.createTagQrMatrix(text, h, dpm);
+    const moduleMm = qr._cellDots / dpm;
+    assert(moduleMm >= 0.33, `QR squares too small to scan on a ${h} mm tag (${moduleMm} mm): ${text}`);
+    assert((qr.getModuleCount() + 3) * qr._cellDots <= h * dpm, 'QR must keep a white edge inside the tag');
+    ['45GNA3', 'GOLD 22K 916', 'MANGALSUTRA', 'NW 125.990'].forEach(t => assert(text.includes(t), `${t} must never be dropped from the QR`));
+  }
+}
+const qrWithNw = window.createTagQrMatrix(payloadWithNw);
+assert(qrWithNw.getModuleCount() <= 33, `QR must stay at 33 squares or fewer, got ${qrWithNw.getModuleCount()}`);
 
 const sampleMods = qrWithNw.getModuleCount();
 const snappedMm = Number((Math.floor(12.25 / (sampleMods * 0.125)) * sampleMods * 0.125).toFixed(3));
 const sampleSvg = window.generateQrCodeSvg(payloadWithNw, 100, { quietMods: 0, mmSize: snappedMm });
-assert(sampleSvg.includes(`viewBox="0 0 ${sampleMods} ${sampleMods}"`) && sampleSvg.includes(`width="${snappedMm}mm" height="${snappedMm}mm"`), 'generateQrCodeSvg must emit exact integer-dot snapped SVG for 5-line payload');
-console.log('  ✓ 5-line JEWELLERS / ARTICLE+PURITY / ORNAMENT / GROSS+NET WEIGHT / HUID CODE QR format verified.');
+assert(sampleSvg.includes(`viewBox="0 0 ${sampleMods} ${sampleMods}"`) && sampleSvg.includes(`width="${snappedMm}mm" height="${snappedMm}mm"`), 'generateQrCodeSvg must emit exact integer-dot snapped SVG for the payload');
+console.log('  ✓ Short QR text with every detail; squares stay big enough for phones on 12, 15 and 26 mm tags.');
 
 // Test Suite 3: Print Document Geometry & Output Verification
 console.log('\n[Suite 3] Print Document Geometry & Tag Layout Rendering:');
@@ -476,13 +475,24 @@ assert(tsplWithTag.includes('DENSITY 8\r\n'), 'TSPL must use crisp balanced DENS
 assert(tsplWithTag.includes('SPEED 2\r\n'), 'TSPL must use SPEED 2');
 assert(tsplWithTag.includes('CLS\r\n'), 'TSPL missing CLS command');
 assert(tsplWithTag.includes('TEXT '), 'TSPL missing TEXT command');
-const tsplQrMatch = tsplWithTag.match(/QRCODE (\d+),(\d+),([LM]),(\d+),A,0,"([^"]+)"/);
-assert(tsplQrMatch, 'TSPL missing hardware QRCODE command');
-const tsplQrX = parseInt(tsplQrMatch[1], 10);
-const tsplQrCell = parseInt(tsplQrMatch[4], 10);
-assert.strictEqual(tsplQrMatch[3], 'L', 'TSPL 5-line labeled QR must use ECC L to stay >=2 dots @ 203 DPI');
-assert(tsplQrCell >= 2, 'TSPL 5-line QR must print cleanly at cellSize >= 2 @ 203 DPI');
-assert(!tsplQrMatch[5].includes('Q1') && tsplQrMatch[5].includes('JEWELLERS :') && tsplQrMatch[5].includes('ARTICLE : GOLD') && tsplQrMatch[5].includes('PURITY : 22K 916') && tsplQrMatch[5].includes('ORNAMENT :') && tsplQrMatch[5].includes('GROSS WEIGHT :') && tsplQrMatch[5].includes('NET WEIGHT :') && tsplQrMatch[5].includes('HUID CODE : 45GNA3'), `TSPL QRCODE must embed exact 5-line fields, got: ${tsplQrMatch[5]}`);
+// Paint the BAR commands like the printer does, then read the code back
+function readPrintedQr(tspl, dpm) {
+  const bars = [...tspl.split('PRINT 1,1')[0].matchAll(/BAR (\d+),(\d+),(\d+),(\d+)/g)].map(m => m.slice(1).map(Number));
+  assert(bars.length > 50, 'TSPL must draw the QR dot by dot with BAR commands');
+  const W = 50 * dpm, H = 15 * dpm, k = 3;
+  const px = new Uint8ClampedArray(W * k * H * k * 4).fill(255);
+  bars.forEach(([x, y, w, h]) => {
+    assert(x >= 0 && y >= 0 && x + w <= W && y + h <= H, 'QR must stay inside the tag');
+    for (let j = y * k; j < (y + h) * k; j++) for (let i = x * k; i < (x + w) * k; i++) { const o = (j * W * k + i) * 4; px[o] = px[o + 1] = px[o + 2] = 0; }
+  });
+  const out = readQr(px, W * k, H * k, { inversionAttempts: 'dontInvert' });
+  return { text: out && out.data, x: Math.min(...bars.map(b => b[0])), cell: bars[0][3] };
+}
+assert(!tsplWithTag.includes('QRCODE'), 'Printer QRCODE command must not be used (defaults to Model 1, unreadable by phones)');
+const printedQr = readPrintedQr(tsplWithTag, 8);
+assert.strictEqual(printedQr.text, '45GNA3 / ROYCO JEWELLERS / GOLD 22K 916 / MIX ORNAMENTS / GW 11.990 NW 11.990', 'Printed QR must scan back to the full details');
+assert(printedQr.cell >= 3, 'QR squares must be at least 3 printer dots (0.375 mm) @ 203 DPI');
+const tsplQrX = printedQr.x;
 const tsplHuidMatch = tsplWithTag.match(/TEXT (\d+),(\d+),"0",270,(\d+),(\d+),/);
 assert(tsplHuidMatch, 'TSPL HUID must be rotated 270 deg vertically before QR code');
 assert(parseInt(tsplHuidMatch[3], 10) >= 10, 'TSPL vertical HUID size ONLY must increase (>=10pt vs 8pt left details)');
@@ -500,15 +510,16 @@ mockElements['tag-tspl-shift-y'].value = '3.5';
 
 const tsplWithoutTag = window.buildTsplTagCommands('without');
 assert(!tsplWithoutTag.includes('Q1') && !tsplWithoutTag.includes('/Q1/'), 'TSPL WITHOUT tag mode must omit Tag No');
-assert(/QRCODE \d+,\d+,L,\d+,A,0,"JEWELLERS : ROYCO/.test(tsplWithoutTag) && tsplWithoutTag.includes('HUID CODE : 45GNA3'), 'TSPL WITHOUT tag mode must output labeled 5-line QRCODE');
+assert.strictEqual(readPrintedQr(tsplWithoutTag, 8).text, printedQr.text, 'WITHOUT tag mode must print the same scannable QR');
 
 mockElements['tag-tspl-dpi'].value = '300';
 const cfg300 = window.getTsplPrinterConfig();
 assert.strictEqual(cfg300.dpm, 12, '300 DPI must map to 12 dots/mm');
 const tspl300 = window.buildTsplTagCommands('with');
-assert(/QRCODE \d+,\d+,L,[234],A,0,"JEWELLERS : ROYCO/.test(tspl300), 'TSPL 300 DPI multiline QR must print at crisp cellSize >= 2');
+const printed300 = readPrintedQr(tspl300, 12);
+assert(printed300.text && printed300.text.includes('45GNA3') && printed300.cell >= 4, '300 DPI QR must scan back with squares of at least 4 dots');
 mockElements['tag-tspl-dpi'].value = '203';
-console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, 5-line QR, enlarged 10pt HUID + spacing) verified.');
+console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, QR read back, enlarged 10pt HUID + spacing) verified.');
 
 // Case 7: QZ Tray Integration (Auto-discover TSC Printer & Print TSPL2 Raw Commands)
 window.initTagGenerationView();
@@ -521,7 +532,7 @@ window.handleExcelGridPaste({
 window.saveTagData();
 
 const tsplEccL = window.buildTsplTagCommands('with');
-assert(tsplEccL.includes('JEWELLERS : ROYCO') && tsplEccL.includes('ORNAMENT : RING') && tsplEccL.includes('HUID CODE : 45GNA3'), 'TSPL payload must include Jewellers, Article+Purity, Ornament, Weight & HUID');
+assert(/RING/.test(readPrintedQr(tsplEccL, 8).text), 'Printed QR must hold the details');
 
 // Restore standard Q1 / 11.990 batch row
 window.handleExcelGridPaste({
@@ -547,7 +558,7 @@ global.qz = {
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'QZ Tray must auto-select TSC printer');
   assert.strictEqual(lastQzPrintData[0].type, 'raw', 'QZ Tray must send raw TSPL commands');
   assert(lastQzPrintData[0].data.includes('Gold  Q1  22K 916'), 'QZ Print WITH Tag No must include Date  Gold  Q1  22K 916');
-  assert(lastQzPrintData[0].data.includes('JEWELLERS : ROYCO') && lastQzPrintData[0].data.includes('HUID CODE : 45GNA3'), 'QZ Print WITH Tag No must send 5-line TSPL QR');
+  assert((readPrintedQr(lastQzPrintData[0].data, 8).text || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
   await window.printTagsViaQzTray('without');
   assert(!lastQzPrintData[0].data.includes('Q1  22K 916'), 'QZ Print WITHOUT Tag No must omit Q1');
   assert(lastQzPrintData[0].data.includes('Gold  22K 916'), 'QZ Print WITHOUT Tag No must show Date  Gold  22K 916');
@@ -684,7 +695,7 @@ global.qz = {
   assert.strictEqual(iframePrintLogs.length, logsBefore, 'Direct QZ Tray handoff must NOT create/open iframe browser print');
   assert.strictEqual(qzFindCalls, qzFindBefore, 'Already-active QZ with selected printer must not re-query qz.printers.find()');
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'printCustomTags must print to selected QZ printer');
-  assert(lastQzPrintData[0].data.includes('JEWELLERS : ROYCO') && lastQzPrintData[0].data.includes('HUID CODE : 45GNA3'), 'Direct QZ handoff must send 5-line TSPL2 raw commands');
+  assert((readPrintedQr(lastQzPrintData[0].data, 8).text || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
 
   // Also test confirmTagPrintWithMode('without') with active QZ
   await window.confirmTagPrintWithMode('without');
