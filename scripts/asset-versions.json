@@ -1,6 +1,6 @@
 {
   "css/app.css": {
-    "v": "4.7",
+    "v": "4.8",
     "hash": "31b2fd40ce2d58a1"
   },
   "css/fonts.css": {
@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "5.7",
-    "hash": "49b2d41b74fde81f"
+    "v": "5.8",
+    "hash": "bbe98f1065b9cf3d"
   },
   "js/dashboard.js": {
     "v": "4.1",

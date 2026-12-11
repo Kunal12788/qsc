@@ -294,6 +294,8 @@ assert.strictEqual(getOrCreateEl('assay-recv-confirm-photo-count').textContent, 
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-employee').textContent, '••••07', 'FAIL: Employee ID must stay hidden on the review page');
 assert.ok(/^ASSAY-\d{2,}$/.test(getOrCreateEl('assay-recv-confirm-receive-no').textContent), 'FAIL: Receive No must look like ASSAY-01');
 
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, true, 'FAIL: Print must stay locked before confirming');
+
 // Edit / Back preserves data
 window.closeAssayRecvConfirmationPage();
 assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), true);
@@ -319,7 +321,17 @@ assert.strictEqual(getOrCreateEl('assay-recv-form-employee-name').value, '', 'FA
 // Verify per-piece articleType mapping across multiple article rows (Ring: 1, Chain: 1)
 assert.strictEqual(created.visualCustody[0].articleType, 'Ring', 'FAIL: Piece 1 should be Ring');
 assert.strictEqual(created.visualCustody[1].articleType, 'Chain', 'FAIL: Piece 2 should be Chain');
-assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), true, 'FAIL: Confirmation page must close after submit');
+assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), false, 'FAIL: Page must stay open after confirming so the receipt can be printed');
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, false, 'FAIL: Print must unlock after confirming');
+assert.strictEqual(window.confirmAndSubmitAssayRecvIntake(), null, 'FAIL: Confirming twice must not save twice');
+for (const mm of [80, 58]) {
+  const receipt = window.generateAssayReceiveReceiptContent(created, mm);
+  ['ASSAY-01', 'TEST GOLD PALACE', '11:30 AM', '92.5 Silver', '48.500 G', 'Ring', 'Chain', '2 PCS'].forEach(t => assert.ok(receipt.includes(t), `FAIL: ${mm} mm receipt must show ${t}`));
+  assert.ok(!receipt.includes('EMP07'), 'FAIL: Employee ID must stay hidden on the receipt');
+}
+window.closeAssayRecvConfirmationPage();
+assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), true, 'FAIL: Done must close the page');
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, true, 'FAIL: Print must lock again for the next intake');
 assert.strictEqual(window.getAssayRecvDraftPhotos().length, 0, 'FAIL: Draft photos must reset after submit');
 console.log('  ✓ Confirmation page, Edit/Back preservation, and Confirm & Submit verified.');
 

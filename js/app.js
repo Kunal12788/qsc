@@ -8530,7 +8530,6 @@
 
   // The batch just confirmed, kept so its receipt can be printed or saved: { batch, scrap }
   let confirmedReceipt = null;
-  let receiptSizeMode = 'print';
 
   // Before confirming: Edit + Confirm. After confirming: Print receipt + Save PDF + Done.
   function setIntakeConfirmState(confirmed) {
@@ -8979,15 +8978,32 @@
   }
 
   // --- Paper size question, asked before every print or PDF ---
+  // The receipt being printed or saved: { mode: 'print'|'pdf', buttonId, name, html(paperMm) }
+  let receiptJob = null;
+
+  function makeBatchReceiptJob(mode) {
+    const { batch, scrap } = confirmedReceipt;
+    return {
+      mode,
+      buttonId: mode === 'pdf' ? 'btn-pdf-intake-receipt' : 'btn-print-intake-receipt',
+      name: batch.receiptNo || '',
+      html: mm => generateIntakeReceiptContent(batch, scrap, mm)
+    };
+  }
+
   function openReceiptSizeModal(mode) {
     if (!confirmedReceipt) {
       showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN PRINT OR SAVE THE RECEIPT.', 'warning');
       return;
     }
-    receiptSizeMode = mode === 'pdf' ? 'pdf' : 'print';
+    askReceiptSize(makeBatchReceiptJob(mode === 'pdf' ? 'pdf' : 'print'));
+  }
+
+  function askReceiptSize(job) {
+    receiptJob = job;
     const modal = document.getElementById('receiptSizeModal');
     const sub = document.getElementById('receipt-size-sub');
-    if (sub) sub.textContent = receiptSizeMode === 'pdf' ? 'The PDF file will be made in this size.' : 'Choose the paper roll in your thermal printer.';
+    if (sub) sub.textContent = job.mode === 'pdf' ? 'The PDF file will be made in this size.' : 'Choose the paper roll in your thermal printer.';
     if (modal) modal.classList.remove('hidden');
     let last = '80';
     try { last = localStorage.getItem('ssr_receipt_size') || '80'; } catch (e) {}
@@ -8999,7 +9015,7 @@
     const modal = document.getElementById('receiptSizeModal');
     if (!modal || modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
-    const btn = document.getElementById(receiptSizeMode === 'pdf' ? 'btn-pdf-intake-receipt' : 'btn-print-intake-receipt');
+    const btn = receiptJob ? document.getElementById(receiptJob.buttonId) : null;
     if (refocus && btn) btn.focus();
   }
 
@@ -9007,12 +9023,12 @@
     const size = Number(paperMm) === 58 ? 58 : 80;
     try { localStorage.setItem('ssr_receipt_size', String(size)); } catch (e) {}
     closeReceiptSizeModal();
-    return receiptSizeMode === 'pdf' ? saveIntakeReceiptPdf(size) : printIntakeReceipt(size);
+    if (!receiptJob) return undefined;
+    return receiptJob.mode === 'pdf' ? saveIntakeReceiptPdf(size, receiptJob) : printIntakeReceipt(size, receiptJob);
   }
 
   // Lays the receipt out in a hidden page of the paper's width; print and PDF both use it.
-  async function buildReceiptFrame(paperMm) {
-    const { batch, scrap } = confirmedReceipt;
+  async function buildReceiptFrame(paperMm, job) {
     const old = document.getElementById('receipt-print-iframe');
     if (old) old.remove();
     const frame = document.createElement('iframe');
@@ -9025,11 +9041,11 @@
     const doc = frame.contentWindow.document;
     doc.open();
     doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${window.location.origin}/">
-      <title>RECEIPT ${escapeHtmlStr(batch.receiptNo || '')}</title>
+      <title>RECEIPT ${escapeHtmlStr(job.name)}</title>
       <style>
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         html, body { margin: 0; padding: 0; width: ${paperMm}mm; background: #fff; color: #000; }
-      </style></head><body>${generateIntakeReceiptContent(batch, scrap, paperMm)}</body></html>`);
+      </style></head><body>${job.html(paperMm)}</body></html>`);
     doc.close();
     const img = doc.querySelector('img');
     if (img && !img.complete) {
@@ -9044,33 +9060,33 @@
     return { frame, doc, root, heightMm };
   }
 
-  async function printIntakeReceipt(paperMm = 80) {
-    if (!confirmedReceipt) {
+  async function printIntakeReceipt(paperMm = 80, job = confirmedReceipt && makeBatchReceiptJob('print')) {
+    if (!job) {
       showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN PRINT THE RECEIPT.', 'warning');
       return;
     }
     try {
-      const { frame } = await buildReceiptFrame(paperMm);
+      const { frame } = await buildReceiptFrame(paperMm, job);
       frame.contentWindow.focus();
       frame.contentWindow.print();
     } catch (err) {
       console.error('Receipt print error:', err);
-      showToast('THE PRINT WINDOW COULD NOT OPEN. TRY AGAIN, OR USE SAVE PDF.', 'error');
+      showToast('THE PRINT WINDOW COULD NOT OPEN. TRY AGAIN.', 'error');
     }
   }
 
   // Draws the laid-out receipt into a PDF of the same size, with real (sharp, searchable) text.
-  async function saveIntakeReceiptPdf(paperMm = 80) {
-    if (!confirmedReceipt) {
+  async function saveIntakeReceiptPdf(paperMm = 80, job = confirmedReceipt && makeBatchReceiptJob('pdf')) {
+    if (!job) {
       showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN SAVE THE RECEIPT.', 'warning');
       return;
     }
     const PdfCtor = window.jspdf && window.jspdf.jsPDF;
     if (!PdfCtor) { showToast('PDF TOOL DID NOT LOAD. REFRESH THE PAGE AND TRY AGAIN.', 'error'); return; }
-    const receiptNo = confirmedReceipt.batch.receiptNo || 'RECEIPT';
+    const receiptNo = job.name || 'RECEIPT';
     let frame = null;
     try {
-      const built = await buildReceiptFrame(paperMm);
+      const built = await buildReceiptFrame(paperMm, job);
       frame = built.frame;
       const { doc, root, heightMm } = built;
       const win = frame.contentWindow;
@@ -14710,6 +14726,7 @@
   let assayRecvDetailReturnFocus = null;
 
   let assayRecvDetailCentrePhotos = [];
+  let assayRecvDetailBatch = null;
 
   // opts.centre: opened from Centre image History -> also shows the centre photos and who took them.
   function openAssayRecvBatchDetail(key, opts = {}) {
@@ -14723,6 +14740,9 @@
 
     const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     const centre = Boolean(opts && opts.centre);
+    assayRecvDetailBatch = batch;
+    const detailPrint = document.getElementById('btn-assay-recv-detail-print');
+    if (detailPrint) detailPrint.classList.toggle('hidden', centre);
     setEl('assay-recv-detail-title', centre
       ? `Centre image${batch.receiveNo ? ' · ' + batch.receiveNo : ''}`
       : (batch.receiveNo ? `Intake ${batch.receiveNo}` : 'Intake details'));
@@ -14814,6 +14834,7 @@
   }
 
   function closeAssayRecvBatchDetail() {
+    closeReceiptSizeModal(false);
     closeAssayRecvPhotoViewer();
     const page = document.getElementById('assay-recv-detail-page');
     if (page) page.classList.add('hidden');
@@ -14867,6 +14888,14 @@
       const pageOpen = page && !page.classList.contains('hidden');
       const viewer = document.getElementById('assay-recv-photo-viewer');
       const viewerOpen = viewer && !viewer.classList.contains('hidden');
+      const confirmPage = document.getElementById('assay-recv-confirmation-page');
+      const confirmOpen = confirmPage && !confirmPage.classList.contains('hidden');
+      const sizeModal = document.getElementById('receiptSizeModal');
+      if (e.key === 'Escape' && (pageOpen || confirmOpen) && sizeModal && !sizeModal.classList.contains('hidden')) {
+        e.preventDefault();
+        closeReceiptSizeModal();
+        return;
+      }
       if (!pageOpen && !viewerOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -15602,6 +15631,7 @@
       `).join('');
     }
 
+    setAssayRecvConfirmState(null);
     const page = document.getElementById('assay-recv-confirmation-page');
     if (page) {
       page.classList.remove('hidden');
@@ -15613,11 +15643,118 @@
     }
   }
 
+  let assayRecvConfirmedBatch = null; // the intake just saved, while its confirmation page is open
+
   function closeAssayRecvConfirmationPage() {
     const page = document.getElementById('assay-recv-confirmation-page');
     if (page) page.classList.add('hidden');
     document.body.style.overflow = '';
+    closeReceiptSizeModal(false);
+    if (assayRecvConfirmedBatch) {
+      // Saved: the next intake starts at the Employee ID
+      setAssayRecvConfirmState(null);
+      const emp = document.getElementById('assay-recv-form-employee-id');
+      if (emp && typeof emp.focus === 'function') emp.focus();
+    }
   }
+
+  // Receipt for one Assay centre receive intake: everything entered on that form.
+  function generateAssayReceiveReceiptContent(batch, paperMm = 80) {
+    if (!batch) return '';
+    const small = Number(paperMm) === 58;
+    const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
+    const fs = px => `font-size: ${small ? Math.max(8.5, Math.round(px * 8) / 10) : px}px;`;
+    const logo = small ? 40 : 58;
+    const esc = v => escapeHtmlStr(v == null || v === '' ? '-' : String(v));
+    const articles = getAssayRecvBatchArticles(batch);
+    const photos = getAssayRecvBatchPhotos(batch).length;
+    const date = String(batch.date || '').trim();
+    const when = getAssayRecvBatchDateTime(batch);
+    const time = date && when.startsWith(date) ? when.slice(date.length).trim() : (date ? '' : when);
+    const watermarkSrc = window.SSR_LOGO_WATERMARK_SRC || 'assets/ssr-logo-bw.png';
+    const row = (label, value) => `
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; ${fs(10)} padding: 3px 0; border-bottom: 1px dashed #000;">
+            <span style="font-weight: bold; flex-shrink: 0;">${label}:</span>
+            <span style="font-weight: 900; ${fs(11)} text-align: right; word-break: break-word; min-width: 0;">${esc(value)}</span>
+          </div>`;
+    return `
+      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; text-transform: uppercase; box-sizing: border-box; overflow: hidden;">
+        <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="" style="width: ${logo}mm; height: ${logo}mm; object-fit: contain; opacity: 0.30;" />
+        </div>
+        <div style="position: relative; z-index: 1;">
+          <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 4px;">
+            <div style="${fs(15)} font-weight: 900; letter-spacing: 0.75px;">SSR HALLMARK CENTER</div>
+            <div style="${fs(9)} font-weight: bold; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
+            <div style="${fs(13)} font-weight: 900; margin-top: 4px; border: 1.5px solid #000; display: inline-block; padding: 2px 8px;">${esc(batch.receiveNo || batch.jobDocket)}</div>
+          </div>
+          <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0;">
+            <div style="${fs(8.5)} font-weight: bold;">CUSTOMER NAME:</div>
+            <div style="${fs(16)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.customer)}</div>
+          </div>
+          ${row('DATE', date)}
+          ${row('TIME', time)}
+          ${row('JOB NUMBER', batch.jobDocket)}
+          ${row('RECEIVED BY', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId))}
+          ${row('ARTICLE METAL', batch.metal)}
+          ${row('DECLARED PURITY', batch.purity)}
+          ${row('WEIGHT', `${Number(batch.grossWt || 0).toFixed(3)} G`)}
+          ${row('PHOTOS TAKEN', String(photos))}
+          <div style="margin-top: 8px; padding: 6px 4px; border: 2.5px solid #000; text-align: center;">
+            <div style="${fs(9)} font-weight: bold;">TOTAL PIECES</div>
+            <div style="${fs(22)} font-weight: 900; line-height: 1.1;">${esc(batch.pcs || 0)} PCS</div>
+          </div>
+          ${articles.length ? `
+          <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000;">
+            <div style="display: flex; justify-content: space-between; ${fs(9)} font-weight: bold; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+              <span>TYPE OF ARTICLES</span><span>PIECES</span>
+            </div>
+            ${articles.map(a => `
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; ${fs(12)} font-weight: 900; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000;">
+              <span style="word-break: break-word; min-width: 0;">${esc(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
+            </div>`).join('')}
+            <div style="display: flex; justify-content: space-between; ${fs(11)} font-weight: 900; padding-top: 3px;"><span>TOTAL</span><span>${esc(batch.pcs || 0)}</span></div>
+          </div>` : ''}
+          <div style="text-align: center; ${fs(8)} margin-top: 6px; font-weight: bold;">*** INTAKE RECEIPT ***</div>
+        </div>
+      </div>`;
+  }
+
+  // Print buttons: on the confirmation page (after confirming) and in Intake History details.
+  function openAssayReceiptPrint(from) {
+    const history = from === 'history';
+    const batch = history ? assayRecvDetailBatch : assayRecvConfirmedBatch;
+    if (!batch) {
+      showToast('CONFIRM THE INTAKE FIRST. THEN YOU CAN PRINT THE RECEIPT.', 'warning');
+      return;
+    }
+    const snapshot = Object.assign({}, batch);
+    askReceiptSize({
+      mode: 'print',
+      buttonId: history ? 'btn-assay-recv-detail-print' : 'btn-assay-recv-confirm-print',
+      name: snapshot.receiveNo || snapshot.jobDocket || '',
+      html: mm => generateAssayReceiveReceiptContent(snapshot, mm)
+    });
+  }
+
+  // Before confirming: Edit + Confirm. After: the intake is saved, Print receipt + Done.
+  function setAssayRecvConfirmState(batch) {
+    assayRecvConfirmedBatch = batch || null;
+    const done = Boolean(batch);
+    const $ = id => document.getElementById(id);
+    const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    set('assay-recv-confirm-title', done ? 'Intake registered' : 'Confirm Assay Center Receive Intake');
+    set('assay-recv-confirm-sub', done ? 'The intake is saved. You can now print its receipt.' : 'Review all entered details and captured photos before final submission');
+    set('assay-recv-confirm-back-label', done ? 'Done' : 'Edit / Back');
+    set('assay-recv-confirm-back-icon', done ? 'check' : 'arrow_back');
+    const note = $('assay-recv-confirm-note');
+    if (note) note.textContent = done ? 'Print receipt asks for the paper size: 80 mm or 58 mm.' : 'Print receipt opens after you confirm.';
+    const printBtn = $('btn-assay-recv-confirm-print');
+    if (printBtn) printBtn.disabled = !done;
+    const submit = $('btn-assay-recv-confirm-submit');
+    if (submit) submit.classList.toggle('hidden', done);
+  }
+
 
   function generateStableUuid() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -15660,6 +15797,7 @@
   }
 
   function confirmAndSubmitAssayRecvIntake() {
+    if (assayRecvConfirmedBatch) return null; // already saved (double click)
     const formProblem = getAssayRecvFormProblem();
     if (formProblem) {
       closeAssayRecvConfirmationPage();
@@ -15878,7 +16016,8 @@
       }
     }
 
-    closeAssayRecvConfirmationPage();
+    // Keep the page open: the receipt can be printed now that the intake is saved
+    setAssayRecvConfirmState(newBatch);
     resetAssayRecvForm();
     populateAssayRecvCustomerDatalist();
     updateAssayCenterReceiveStats();
@@ -15888,7 +16027,8 @@
 
     playAssaySound('complete');
     showToast(`INTAKE ${receiveNo} SAVED & SUBMITTED: ${jobDocket} (${totalPieces} PCS)!`, 'success');
-    ssrStamp('Intake registered', receiveNo + ' · ' + jobDocket + ' · ' + totalPieces + ' pcs');
+    const printBtn = document.getElementById('btn-assay-recv-confirm-print');
+    if (printBtn && typeof printBtn.focus === 'function') printBtn.focus();
     return newBatch;
   }
 
@@ -17603,6 +17743,8 @@
   window.saveIntakeReceiptPdf = saveIntakeReceiptPdf;
   window.openReceiptSizeModal = openReceiptSizeModal;
   window.closeReceiptSizeModal = closeReceiptSizeModal;
+  window.openAssayReceiptPrint = openAssayReceiptPrint;
+  window.generateAssayReceiveReceiptContent = generateAssayReceiveReceiptContent;
   window.chooseReceiptSize = chooseReceiptSize;
   window.generateIntakeReceiptContent = generateIntakeReceiptContent;
   window.initTagGenerationView = initTagGenerationView;

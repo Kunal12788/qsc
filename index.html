@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=4.7"/>
+  <link rel="stylesheet" href="css/app.css?v=4.8"/>
   <link rel="stylesheet" href="css/styles.css?v=4.0"/>
   <link rel="stylesheet" href="css/shell.css?v=4.6"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
@@ -2040,7 +2040,7 @@
                 <span class="material-symbols-outlined text-amber-400 text-2xl">fact_check</span>
                 <div>
                   <h2 id="assay-recv-confirm-title" class="font-headline font-bold text-sm sm:text-base uppercase tracking-wider">Confirm Assay Center Receive Intake</h2>
-                  <p class="text-[11px] text-slate-300 hidden sm:block">Review all entered details and captured photos before final submission</p>
+                  <p id="assay-recv-confirm-sub" class="text-[11px] text-slate-300 hidden sm:block">Review all entered details and captured photos before final submission</p>
                 </div>
               </div>
               <button type="button" onclick="closeAssayRecvConfirmationPage()" aria-label="Close" class="p-1 text-slate-300 hover:text-white cursor-pointer shrink-0">
@@ -2108,15 +2108,21 @@
             </div>
 
             <!-- Footer Actions -->
-            <div class="px-4 sm:px-6 py-3 sm:py-4 bg-surface-container-low border-t border-surface-container flex items-center justify-between gap-3">
+            <div class="px-4 sm:px-6 py-3 sm:py-4 bg-surface-container-low border-t border-surface-container flex flex-wrap items-center justify-between gap-3">
+              <p id="assay-recv-confirm-note" class="w-full text-[11px] text-slate-600 font-medium" aria-live="polite">Print receipt opens after you confirm.</p>
               <button
                 type="button"
                 id="btn-assay-recv-confirm-back"
                 onclick="closeAssayRecvConfirmationPage()"
                 class="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs uppercase tracking-wider cursor-pointer transition-all flex items-center gap-1.5"
               >
-                <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-                <span>Edit / Back</span>
+                <span class="material-symbols-outlined text-[16px]" id="assay-recv-confirm-back-icon">arrow_back</span>
+                <span id="assay-recv-confirm-back-label">Edit / Back</span>
+              </button>
+              <div class="flex flex-wrap items-center gap-2.5">
+              <button type="button" id="btn-assay-recv-confirm-print" onclick="openAssayReceiptPrint('confirm')" disabled aria-describedby="assay-recv-confirm-note" class="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-700 text-slate-900 font-bold text-xs uppercase tracking-wider cursor-pointer transition-all flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed">
+                <span class="material-symbols-outlined text-[18px]">print</span>
+                <span>Print receipt</span>
               </button>
               <button
                 type="button"
@@ -2127,6 +2133,7 @@
                 <span class="material-symbols-outlined text-[18px]">verified</span>
                 <span>Confirm &amp; Submit</span>
               </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2178,7 +2185,11 @@
               </div>
             </div>
 
-            <div class="px-4 sm:px-6 py-3 sm:py-4 bg-surface-container-low border-t border-surface-container flex items-center justify-end">
+            <div class="px-4 sm:px-6 py-3 sm:py-4 bg-surface-container-low border-t border-surface-container flex items-center justify-end gap-2.5">
+              <button type="button" id="btn-assay-recv-detail-print" onclick="openAssayReceiptPrint('history')" class="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-700 text-slate-900 font-bold text-xs uppercase tracking-wider cursor-pointer transition-all flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed">
+                <span class="material-symbols-outlined text-[18px]">print</span>
+                <span>Print receipt</span>
+              </button>
               <button
                 type="button"
                 onclick="closeAssayRecvBatchDetail()"
@@ -6534,7 +6545,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=5.7"></script>
+  <script src="js/app.js?v=5.8"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>
