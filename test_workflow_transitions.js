@@ -50,8 +50,18 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
     });
   }
 
+  const numbers = new Map(); // stands in for assign_intake_numbers() of migration 06
   return {
     _db: db,
+    _numbers: numbers,
+    async rpc(name, args) {
+      if (name !== 'assign_intake_numbers' || db._numbersMissing) return { data: null, error: { code: 'PGRST202', message: `Could not find the function ${name}` } };
+      if (!numbers.has(args.p_workflow_id)) {
+        const n = numbers.size + 1;
+        numbers.set(args.p_workflow_id, { receiveNo: `ASSAY-${String(n).padStart(2, '0')}`, jobDocket: `JOB-2026-${2370 + n}` });
+      }
+      return { data: { ...numbers.get(args.p_workflow_id) }, error: null };
+    },
     auth: {
       async getUser(token) {
         const user = usersByToken[token];
@@ -417,6 +427,56 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     }
   }
   console.log('  ✓ Role-based backend authorization verified for all 10 roles.');
+
+  // -------------------------------------------------------------------------
+  // Receive numbers: given by the database, never by the browser
+  // -------------------------------------------------------------------------
+  {
+    const opClient = createInMemorySupabase();
+    const mainOnly = clientsLib.getProjectClient;
+    clientsLib.getProjectClient = (key) => (key === 'assayReceive'
+      ? { configured: true, project: key, url: 'https://mock01.supabase.co', client: opClient }
+      : mainOnly(key));
+    ['./api/_lib/stage-utils', './api/_handlers/stages/assay-receive'].forEach(m => delete require.cache[require.resolve(m)]);
+    const intakeHandler = require('./api/_handlers/stages/assay-receive');
+    const headers = authHeaders(`token-${authLib.ALL_ROLES.indexOf('ASSAY CENTER RECEIVE')}`);
+    const post = async (body) => {
+      const { req, res } = createMockReqRes({ method: 'POST', headers, body });
+      await intakeHandler(req, res);
+      return res;
+    };
+
+    // 40 open pages press Save together: every one gets its own pair
+    const ids = Array.from({ length: 40 }, () => crypto.randomUUID());
+    const given = await Promise.all(ids.map(workflowId => post({ action: 'ASSIGN_NUMBERS', workflowId })));
+    assert.ok(given.every(r => r.statusCode === 200), JSON.stringify(given[0].body));
+    assert.strictEqual(new Set(given.map(r => r.body.receiveNo)).size, 40, 'Receive numbers must never repeat');
+    assert.strictEqual(new Set(given.map(r => r.body.jobDocket)).size, 40, 'Job numbers must never repeat');
+    const again = await post({ action: 'ASSIGN_NUMBERS', workflowId: ids[3] });
+    assert.strictEqual(again.body.receiveNo, given[3].body.receiveNo, 'Same intake, same number');
+    assert.strictEqual((await post({ action: 'ASSIGN_NUMBERS', workflowId: 'abc' })).statusCode, 400);
+
+    // The saved intake keeps its own number, whatever the browser claims, and the screens can read it back
+    const saved = await post({ workflowId: ids[5], customerName: 'GOLD PALACE', customerId: 'C1', receiveNo: 'ASSAY-01', jobDocket: 'JOB-2026-2371', purity: '22K 916', totalPcs: 2, idempotencyKey: 'idem-intake-5' });
+    assert.strictEqual(saved.statusCode, 201, JSON.stringify(saved.body));
+    assert.strictEqual(saved.body.receiveNo, given[5].body.receiveNo);
+    const row = authMockClient._db.ssr_workflows.find(w => w.id === ids[5]);
+    assert.strictEqual(row.metadata.receiveNo, given[5].body.receiveNo, 'The number must be on the intake itself, or it is lost after a refresh');
+    assert.strictEqual(row.metadata.jobDocket, given[5].body.jobDocket);
+    assert.strictEqual(row.metadata.purity, '22K 916');
+    assert.ok(!('signedInEmployeeId' in row.metadata), 'Who was signed in stays in the history log');
+
+    // Migration 06 not run yet: refuse clearly and save nothing
+    authMockClient._db._numbersMissing = true;
+    const before = opClient._db.assay_receive_records.length;
+    const refused = await post({ workflowId: crypto.randomUUID(), customerName: 'X', idempotencyKey: 'idem-intake-x' });
+    assert.strictEqual(refused.statusCode, 503);
+    assert.strictEqual(refused.body.code, 'NUMBERS_NOT_SET_UP');
+    assert.strictEqual(opClient._db.assay_receive_records.length, before, 'Nothing may be saved without a number');
+    delete authMockClient._db._numbersMissing;
+    clientsLib.getProjectClient = mainOnly;
+    console.log('  ✓ Receive and job numbers come from the database, never repeat and are stored on the intake.');
+  }
 
   // -------------------------------------------------------------------------
   // 3. Idempotency-key deduplication & Stage 5 billing calculation

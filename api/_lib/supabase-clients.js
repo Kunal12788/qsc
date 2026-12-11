@@ -105,6 +105,7 @@ function normalizeError(err, fallbackMessage = 'Supabase request failed') {
  * Implements the subset of @supabase/supabase-js used by the SSR backend:
  *  - client.from(table).select/insert/update/upsert/delete + filters + order + limit + single/maybeSingle
  *  - client.storage.from(bucket).upload / createSignedUrl / remove
+ *  - client.rpc(functionName, args)
  *  - client.auth.getUser(jwt)
  */
 function createFetchClient(baseUrl, secretKey) {
@@ -403,8 +404,18 @@ function createFetchClient(baseUrl, secretKey) {
     }
   };
 
+  async function rpc(functionName, args = {}) {
+    const res = await requestJson(`${cleanBase}/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
+      method: 'POST',
+      headers: buildHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(args || {})
+    });
+    return { data: res.data, error: res.error };
+  }
+
   return {
     from,
+    rpc,
     storage,
     auth,
     __isFetchFallback: true

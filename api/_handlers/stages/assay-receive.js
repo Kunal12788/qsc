@@ -16,6 +16,7 @@ const {
   generateIdempotencyKey,
   checkIdempotency,
   createWorkflowInMain,
+  assignIntakeNumbers,
   upsertOutboxEvent
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages, getQueryParam } = require('../../_lib/stage-utils');
@@ -34,6 +35,16 @@ module.exports = async (req, res) => {
   // and the ID travels in the request body (never in the address).
   if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
     return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
+
+  // Save pressed on the intake form: give this intake its receive number and job number.
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'ASSIGN_NUMBERS') {
+    if (!req.body.workflowId || !isValidUuid(req.body.workflowId)) {
+      return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    }
+    const given = await assignIntakeNumbers(auth.mainClient, req.body.workflowId, auth.profile.email || auth.user.id);
+    if (!given.ok) return res.status(503).json({ error: given.error, code: given.code });
+    return res.status(200).json({ ok: true, workflowId: req.body.workflowId, receiveNo: given.receiveNo, jobDocket: given.jobDocket });
   }
 
   const op = ensureOperationalClient(res, 'assayReceive');
@@ -127,6 +138,13 @@ module.exports = async (req, res) => {
       : { id: normalizeEmployeeId(typedEmployeeId), name: '' }; // list unreachable: keep the typed ID
   }
 
+  // The numbers always come from the database, whatever the browser sent (same intake = same numbers).
+  let numbers = { receiveNo: undefined, jobDocket: undefined };
+  if (action === 'SUBMITTED') {
+    numbers = await assignIntakeNumbers(auth.mainClient, workflowId, auth.profile.email || auth.user.id);
+    if (!numbers.ok) return res.status(503).json({ error: numbers.error, code: numbers.code });
+  }
+
   // 1. Upload images to Supabase 01 private storage bucket
   let imagePaths = Array.isArray(body.imagePaths) ? body.imagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
   if (Array.isArray(body.images) && body.images.length > 0) {
@@ -208,6 +226,21 @@ module.exports = async (req, res) => {
   }
 
   // 4. Create central workflow in Main Supabase with status PENDING_CENTER_IMAGE
+  const intakeMetadata = {
+    jobDocket: numbers.jobDocket,
+    reqNo: sanitizeString(body.reqNo || body.req_no, 64) || undefined,
+    receiveNo: numbers.receiveNo,
+    purity: sanitizeString(body.purity, 40) || undefined,
+    // Who registered the intake (typed on the form, checked above) and who was signed in.
+    employeeId: (intakeEmployee && intakeEmployee.id) || (auth.employee && auth.employee.id) || undefined,
+    employeeName: (intakeEmployee && intakeEmployee.name) || (!intakeEmployee && auth.employee && auth.employee.name) || undefined,
+    signedInEmployeeId: (auth.employee && auth.employee.id) || undefined,
+    totalPcs: operationalRow.total_pcs,
+    grossWt: operationalRow.gross_wt,
+    netWt: operationalRow.net_wt,
+    imageCount: imagePaths.length
+  };
+
   const syncRes = await createWorkflowInMain(auth.mainClient, {
     workflowId,
     customerId,
@@ -215,20 +248,7 @@ module.exports = async (req, res) => {
     assayReceiveRecordId: opRecord.id,
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
-    metadata: {
-      jobDocket: sanitizeString(body.jobDocket || body.job_docket, 64) || undefined,
-      reqNo: sanitizeString(body.reqNo || body.req_no, 64) || undefined,
-      receiveNo: sanitizeString(body.receiveNo || body.receive_no, 32) || undefined,
-      purity: sanitizeString(body.purity, 40) || undefined,
-      // Who registered the intake (typed on the form, checked above) and who was signed in.
-      employeeId: (intakeEmployee && intakeEmployee.id) || (auth.employee && auth.employee.id) || undefined,
-      employeeName: (intakeEmployee && intakeEmployee.name) || (!intakeEmployee && auth.employee && auth.employee.name) || undefined,
-      signedInEmployeeId: (auth.employee && auth.employee.id) || undefined,
-      totalPcs: operationalRow.total_pcs,
-      grossWt: operationalRow.gross_wt,
-      netWt: operationalRow.net_wt,
-      imageCount: imagePaths.length
-    }
+    metadata: intakeMetadata
   });
 
   if (!syncRes.ok) {
@@ -244,7 +264,8 @@ module.exports = async (req, res) => {
         customerId,
         customerName,
         assayReceiveRecordId: opRecord.id,
-        performedBy: auth.profile.email || auth.user.id
+        performedBy: auth.profile.email || auth.user.id,
+        metadata: intakeMetadata
       },
       status: 'FAILED',
       lastError: syncRes.error
@@ -254,6 +275,8 @@ module.exports = async (req, res) => {
       ok: true,
       syncStatus: 'saved_sync_pending',
       workflowId,
+      receiveNo: numbers.receiveNo,
+      jobDocket: numbers.jobDocket,
       record: opRecord,
       warning: 'Assay Center Receive saved in Supabase 01, but Main Supabase sync failed and is queued for retry.',
       syncError: syncRes.error
@@ -270,6 +293,8 @@ module.exports = async (req, res) => {
     ok: true,
     syncStatus: 'synced',
     workflowId,
+    receiveNo: numbers.receiveNo,
+    jobDocket: numbers.jobDocket,
     record: { ...opRecord, status: 'SYNCED' },
     workflow: syncRes.workflow
   });

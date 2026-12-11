@@ -13820,7 +13820,10 @@
     if (elA) elA.value = ampm;
   }
 
-  // Receive numbers run ASSAY-01, ASSAY-02 … (three digits and more once past 99).
+  // Receive numbers run ASSAY-01, ASSAY-02 … (three digits and more once past 99). The cloud gives
+  // them when Save is pressed, so two people can never get the same one. The count below is only
+  // for a copy of the app that has no cloud connected.
+  const ASSAY_RECEIVE_NO_PENDING = 'Given when you save';
   const ASSAY_RECEIVE_NO_RE = /^ASSAY-(\d+)$/i;
   function getNextAssayReceiveNo() {
     let max = 0;
@@ -13833,7 +13836,7 @@
 
   function refreshAssayRecvReceiveNo() {
     const el = document.getElementById('assay-recv-form-receive-no');
-    if (el) el.value = getNextAssayReceiveNo();
+    if (el) el.value = ASSAY_RECEIVE_NO_PENDING;
   }
 
   // The employee ID typed on the sign-in page (kept with the session).
@@ -15410,7 +15413,7 @@
     const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
     refreshAssayRecvReceiveNo();
-    setEl('assay-recv-confirm-receive-no', document.getElementById('assay-recv-form-receive-no')?.value || getNextAssayReceiveNo());
+    setEl('assay-recv-confirm-receive-no', ASSAY_RECEIVE_NO_PENDING);
     setEl('assay-recv-confirm-employee', getAssayRecvEmployeeLabel(assayRecvEmployee.name, assayRecvEmployee.id));
     setEl('assay-recv-confirm-date', dateVal);
     setEl('assay-recv-confirm-time', timeFormatted);
@@ -15458,6 +15461,7 @@
   let assayRecvConfirmedBatch = null; // the intake just saved, while its confirmation page is open
 
   function closeAssayRecvConfirmationPage() {
+    if (assayRecvSaving) return; // the intake is being saved: wait for its number
     const page = document.getElementById('assay-recv-confirmation-page');
     if (page) page.classList.add('hidden');
     document.body.style.overflow = '';
@@ -15559,7 +15563,8 @@
     const $ = id => document.getElementById(id);
     const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
     set('assay-recv-confirm-title', done ? 'Intake registered' : 'Confirm Assay Center Receive Intake');
-    set('assay-recv-confirm-sub', done ? 'The intake is saved. You can now print its receipt.' : 'Review all entered details and captured photos before final submission');
+    if (done) set('assay-recv-confirm-receive-no', batch.receiveNo || '—');
+    set('assay-recv-confirm-sub', done ? `Saved as ${batch.receiveNo || batch.jobDocket}. You can now print its receipt.` : 'Review all entered details and captured photos before final submission');
     set('assay-recv-confirm-back-label', done ? 'Done' : 'Edit / Back');
     set('assay-recv-confirm-back-icon', done ? 'check' : 'arrow_back');
     const note = $('assay-recv-confirm-note');
@@ -15611,8 +15616,69 @@
     return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${info.cls}">${escapeHtmlStr(info.label)}</span>`;
   }
 
+  let assayRecvSaving = false; // waiting for the cloud to give the receive number
+  // The intake on the form keeps one ID until it is saved, so trying again gets the same number.
+  let assayRecvWorkflowId = null;
+
+  function setAssayRecvSaving(saving) {
+    assayRecvSaving = Boolean(saving);
+    const btn = document.getElementById('btn-assay-recv-confirm-submit');
+    if (btn) btn.disabled = assayRecvSaving;
+    const label = document.getElementById('assay-recv-confirm-submit-label');
+    if (label) label.textContent = assayRecvSaving ? 'Getting receive number…' : 'Confirm & Submit';
+  }
+
+  // Numbers from the cloud -> { receiveNo, jobDocket }; null = this copy of the app has no cloud;
+  // an Error when the cloud could not be reached (then nothing may be saved).
+  async function getAssayRecvCloudNumbers(workflowId) {
+    const lab = window.LabSupabase;
+    const hasCloud = () => {
+      const st = lab.state && lab.state.projectStatus;
+      return Boolean((st && (st.main || st.assayReceive)) || (lab.isConfigured && lab.isConfigured()));
+    };
+    if (!hasCloud()) {
+      const cfg = typeof lab.getProjectStatus === 'function' ? await lab.getProjectStatus(true) : null;
+      if (!hasCloud()) {
+        if (cfg && cfg.success) return null;
+        throw new Error('no connection to the cloud');
+      }
+    }
+    const res = await lab.assignIntakeNumbers(workflowId);
+    if (res && res.success && ASSAY_RECEIVE_NO_RE.test(res.receiveNo || '') && res.jobDocket) {
+      return { receiveNo: res.receiveNo, jobDocket: res.jobDocket };
+    }
+    const err = new Error((res && res.error) || 'no answer from the cloud');
+    err.fromServer = Boolean(res && res.status);
+    throw err;
+  }
+
+  // Confirm & Submit. With the cloud connected this returns a promise: first the number, then the save.
   function confirmAndSubmitAssayRecvIntake() {
-    if (assayRecvConfirmedBatch) return null; // already saved (double click)
+    if (assayRecvConfirmedBatch || assayRecvSaving) return null; // already saved / saving (double click)
+    const formProblem = getAssayRecvFormProblem();
+    if (formProblem) {
+      closeAssayRecvConfirmationPage();
+      pointToAssayRecvProblem(formProblem);
+      return null;
+    }
+    if (!assayRecvWorkflowId) assayRecvWorkflowId = generateStableUuid();
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (!lab || typeof lab.assignIntakeNumbers !== 'function') return saveAssayRecvIntake(null);
+
+    setAssayRecvSaving(true);
+    return getAssayRecvCloudNumbers(assayRecvWorkflowId).then(numbers => {
+      setAssayRecvSaving(false);
+      return saveAssayRecvIntake(numbers);
+    }, err => {
+      setAssayRecvSaving(false);
+      showToast(err.fromServer
+        ? `Not saved yet. ${err.message}`
+        : 'Not saved yet: no receive number, because the internet or the cloud did not answer. Your details and photos are still here. Check the internet and press Confirm & Submit again.', 'error');
+      return null;
+    });
+  }
+
+  function saveAssayRecvIntake(cloudNumbers) {
     const formProblem = getAssayRecvFormProblem();
     if (formProblem) {
       closeAssayRecvConfirmationPage();
@@ -15633,22 +15699,17 @@
     const employeeId = getAssayRecvEmployeeId();
     const employeeName = isAssayRecvEmployeeConfirmed() ? (assayRecvEmployee.name || '') : '';
 
-    // The number shown on the form, unless another intake took it meanwhile.
-    const shownReceiveNo = String(document.getElementById('assay-recv-form-receive-no')?.value || '').trim().toUpperCase();
-    const takenReceiveNos = new Set((state.intakeBatches || []).map(b => String(b.receiveNo || '').toUpperCase()).filter(Boolean));
-    const receiveNo = (ASSAY_RECEIVE_NO_RE.test(shownReceiveNo) && !takenReceiveNos.has(shownReceiveNo))
-      ? shownReceiveNo
-      : getNextAssayReceiveNo();
-
-    const year = new Date().getFullYear();
-    let seqNum = 2370 + (state.intakeBatches ? state.intakeBatches.length : 0) + 1;
-    let jobDocket = `JOB-${year}-${seqNum}`;
-    const existingDockets = new Set((state.intakeBatches || []).map(b => b.jobDocket));
-    while (existingDockets.has(jobDocket)) {
-      seqNum++;
+    const receiveNo = cloudNumbers ? cloudNumbers.receiveNo : getNextAssayReceiveNo();
+    let jobDocket = cloudNumbers ? cloudNumbers.jobDocket : '';
+    if (!jobDocket) {
+      const year = new Date().getFullYear();
+      let seqNum = 2370 + (state.intakeBatches ? state.intakeBatches.length : 0) + 1;
+      const existingDockets = new Set((state.intakeBatches || []).map(b => b.jobDocket));
+      while (existingDockets.has(`JOB-${year}-${seqNum}`)) seqNum++;
       jobDocket = `JOB-${year}-${seqNum}`;
     }
-    const reqNo = String(119810000 + Math.floor(1000 + Math.random() * 9000));
+    // Follows the job number, so it is as unique (older intakes used 119811000 to 119819999).
+    const reqNo = String(119820000 + (parseInt(jobDocket.split('-').pop(), 10) || 0));
 
     // Register customer if new with stable UUID/ID and persist via LabSupabase.syncCustomer()
     if (!Array.isArray(state.customers)) state.customers = [];
@@ -15701,7 +15762,8 @@
       });
     }
 
-    const workflowId = generateStableUuid();
+    const workflowId = assayRecvWorkflowId || generateStableUuid();
+    assayRecvWorkflowId = null; // the next intake gets its own
     const idempotencyKey = (window.LabSupabase && typeof window.LabSupabase.generateIdempotencyKey === 'function')
       ? window.LabSupabase.generateIdempotencyKey('assay-receive')
       : generateStableUuid();

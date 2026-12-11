@@ -164,6 +164,36 @@ async function upsertOutboxEvent(mainClient, {
 }
 
 /**
+ * Receive number (ASSAY-nn) and job number for one intake, given by the database one intake at
+ * a time so two people can never get the same one. The same workflowId always gets the same pair.
+ */
+async function assignIntakeNumbers(mainClient, workflowId, assignedBy) {
+  let data = null;
+  let error = null;
+  try {
+    ({ data, error } = await mainClient.rpc('assign_intake_numbers', {
+      p_workflow_id: workflowId,
+      p_assigned_by: assignedBy || null
+    }));
+  } catch (err) {
+    error = err;
+  }
+  if (!error && data && data.receiveNo && data.jobDocket) {
+    return { ok: true, receiveNo: data.receiveNo, jobDocket: data.jobDocket };
+  }
+  // PGRST202 / 42883: the function is not in the database yet.
+  const notSetUp = Boolean(error && (error.code === 'PGRST202' || error.code === '42883'));
+  if (error) console.error('assign_intake_numbers failed:', error.code || '', error.message || error);
+  return {
+    ok: false,
+    code: notSetUp ? 'NUMBERS_NOT_SET_UP' : 'NUMBERS_UNAVAILABLE',
+    error: notSetUp
+      ? 'Receive numbers are not set up in the database yet. Ask the administrator to run migration 06.'
+      : 'Could not get a receive number. Please try again.'
+  };
+}
+
+/**
  * Create initial central workflow in Main Supabase after Stage 1 (Assay Center Receive)
  * operational record + images are saved in Supabase 01.
  */
@@ -215,6 +245,8 @@ async function createWorkflowInMain(mainClient, {
     return { ok: true, workflow: existing, duplicate: true, syncStatus: 'synced' };
   }
 
+  // Who was signed in stays in the history log only; the screens do not need it.
+  const { signedInEmployeeId, ...shownMetadata } = metadata || {};
   const workflowRow = {
     id: workflowId,
     customer_id: customerId,
@@ -222,6 +254,8 @@ async function createWorkflowInMain(mainClient, {
     assay_receive_record_id: assayReceiveRecordId,
     current_stage: STATUS_TO_STAGE.PENDING_CENTER_IMAGE,
     workflow_status: 'PENDING_CENTER_IMAGE',
+    // Receive number, job number, employee, purity: the screens read these back from here.
+    metadata: shownMetadata,
     created_at: now,
     updated_at: now
   };
@@ -506,6 +540,7 @@ module.exports = {
   checkIdempotency,
   appendWorkflowEvent,
   upsertOutboxEvent,
+  assignIntakeNumbers,
   createWorkflowInMain,
   transitionWorkflow,
   retryOutboxItem

@@ -292,7 +292,8 @@ assert.strictEqual(getOrCreateEl('assay-recv-confirm-purity').textContent, '92.5
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-weight').textContent, '48.500 g');
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-photo-count').textContent, '3');
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-employee').textContent, '••••07', 'FAIL: Employee ID must stay hidden on the review page');
-assert.ok(/^ASSAY-\d{2,}$/.test(getOrCreateEl('assay-recv-confirm-receive-no').textContent), 'FAIL: Receive No must look like ASSAY-01');
+assert.strictEqual(getOrCreateEl('assay-recv-confirm-receive-no').textContent, 'Given when you save', 'FAIL: No number may be promised before saving (someone else could get it)');
+assert.strictEqual(getOrCreateEl('assay-recv-form-receive-no').value, 'Given when you save', 'FAIL: The form must not guess a receive number');
 
 assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, true, 'FAIL: Print must stay locked before confirming');
 
@@ -304,16 +305,54 @@ assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3);
 
 // Re-open and Confirm & Submit
 window.openAssayRecvConfirmationPage();
-const created = window.confirmAndSubmitAssayRecvIntake();
+
+// The cloud gives the number. No answer -> nothing is saved and everything stays on the form.
+const numberRequests = [];
+const sentIntakes = [];
+let cloudAnswers = false;
+window.LabSupabase = {
+  state: { projectStatus: { main: true, assayReceive: true } },
+  assignIntakeNumbers: async (workflowId) => {
+    numberRequests.push(workflowId);
+    return cloudAnswers
+      ? { success: true, receiveNo: 'ASSAY-57', jobDocket: 'JOB-2026-2427' }
+      : { success: false, offline: true, error: 'Failed to fetch' };
+  },
+  submitAssayReceive: async (payload) => { sentIntakes.push(payload); return { success: true, workflowId: payload.workflowId }; }
+};
+const failedSave = window.confirmAndSubmitAssayRecvIntake();
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-submit').disabled, true, 'FAIL: The save button must lock while the number is on its way');
+assert.strictEqual(window.confirmAndSubmitAssayRecvIntake(), null, 'FAIL: A second click while saving must do nothing');
+window.closeAssayRecvConfirmationPage();
+assert.strictEqual(getOrCreateEl('assay-recv-confirmation-page').classList.contains('hidden'), false, 'FAIL: The page must stay open while saving');
+assert.strictEqual(await failedSave, null, 'FAIL: Without a number from the cloud nothing may be saved');
+assert.strictEqual(state.intakeBatches.length, initialTotal, 'FAIL: A failed save must not add an intake');
+assert.strictEqual(window.getAssayRecvDraftPhotos().length, 3, 'FAIL: A failed save must keep the photos');
+assert.strictEqual(getOrCreateEl('assay-recv-form-customer').value, 'TEST GOLD PALACE', 'FAIL: A failed save must keep the details');
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-submit').disabled, false, 'FAIL: Saving again must be possible');
+assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, true, 'FAIL: No receipt without a saved intake');
+
+cloudAnswers = true;
+const created = await window.confirmAndSubmitAssayRecvIntake();
+assert.strictEqual(numberRequests.length, 2);
+assert.strictEqual(numberRequests[0], numberRequests[1], 'FAIL: Trying again must ask for the same intake, so no number is used up');
 assert.ok(created, 'FAIL: confirmAndSubmitAssayRecvIntake must return created batch');
 assert.strictEqual(state.intakeBatches.length, initialTotal + 1, 'FAIL: Batch count must increase by 1');
 assert.strictEqual(created.customer, 'TEST GOLD PALACE');
 assert.strictEqual(created.pcs, 2);
 assert.strictEqual(created.visualCustody.filter(p => p.stageA && p.stageA.captured).length, 2);
 assert.strictEqual(created.intakePhotos.length, 3, 'FAIL: Every photo taken must be saved with the batch');
-assert.strictEqual(created.receiveNo, 'ASSAY-01', 'FAIL: First receive number must be ASSAY-01');
+assert.strictEqual(created.receiveNo, 'ASSAY-57', 'FAIL: The intake must use the number from the cloud');
+assert.strictEqual(created.jobDocket, 'JOB-2026-2427', 'FAIL: The intake must use the job number from the cloud');
+assert.strictEqual(created.workflowId, numberRequests[0]);
+assert.strictEqual(created.reqNo, '119822427');
+assert.strictEqual(getOrCreateEl('assay-recv-confirm-receive-no').textContent, 'ASSAY-57', 'FAIL: The saved number must be shown');
+await new Promise(r => setImmediate(r));
+assert.strictEqual(sentIntakes.length, 1, 'FAIL: The intake must be sent to the cloud once');
+assert.strictEqual(sentIntakes[0].workflowId, numberRequests[0], 'FAIL: The intake must be sent under the ID its number belongs to');
+delete window.LabSupabase;
 assert.strictEqual(created.employeeId, 'EMP07', 'FAIL: Employee ID must be saved with the batch');
-assert.strictEqual(window.getNextAssayReceiveNo(), 'ASSAY-02', 'FAIL: Receive numbers must count up');
+assert.strictEqual(window.getNextAssayReceiveNo(), 'ASSAY-58', 'FAIL: Receive numbers must count up');
 assert.strictEqual(getOrCreateEl('assay-recv-form-total-pieces').value, '0', 'FAIL: Total pieces must reset to 0');
 assert.strictEqual(getOrCreateEl('assay-recv-form-metal').value, '', 'FAIL: Metal must reset to nothing selected');
 assert.strictEqual(getOrCreateEl('assay-recv-form-employee-id').value, '', 'FAIL: Employee ID must be cleared for the next intake');
@@ -326,7 +365,7 @@ assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-print').disabled, false
 assert.strictEqual(window.confirmAndSubmitAssayRecvIntake(), null, 'FAIL: Confirming twice must not save twice');
 for (const mm of [80, 58]) {
   const receipt = window.generateAssayReceiveReceiptContent(created, mm);
-  ['ASSAY-01', 'TEST GOLD PALACE', '11:30 AM', '92.5 Silver', '48.500 G', 'Ring', 'Chain', '2 PCS'].forEach(t => assert.ok(receipt.includes(t), `FAIL: ${mm} mm receipt must show ${t}`));
+  ['ASSAY-57', 'TEST GOLD PALACE', '11:30 AM', '92.5 Silver', '48.500 G', 'Ring', 'Chain', '2 PCS'].forEach(t => assert.ok(receipt.includes(t), `FAIL: ${mm} mm receipt must show ${t}`));
   assert.ok(!receipt.includes('EMP07'), 'FAIL: Employee ID must stay hidden on the receipt');
 }
 window.closeAssayRecvConfirmationPage();

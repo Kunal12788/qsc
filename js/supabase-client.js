@@ -706,6 +706,14 @@
   }
 
   // One intake photo -> Supabase 01 storage, before the intake is submitted. -> { success, path }
+  // Save pressed on the intake form: the cloud gives this intake its receive number and job number.
+  // Asking again for the same workflowId gives the same numbers back.
+  async function assignIntakeNumbers(workflowId) {
+    const answer = apiRequest('POST', '/api/stages/assay-receive', { action: 'ASSIGN_NUMBERS', workflowId });
+    const tooSlow = new Promise(resolve => setTimeout(() => resolve({ success: false, offline: true, error: 'No answer from the cloud' }), 20000));
+    return Promise.race([answer, tooSlow]);
+  }
+
   async function uploadAssayReceiveImage(payload) {
     return apiRequest('POST', '/api/stages/assay-receive', Object.assign({ action: 'UPLOAD_IMAGES' }, payload || {}));
   }
@@ -2076,6 +2084,7 @@
     setEmployeeId,
     cancelSignIn,
     lookupEmployee,
+    assignIntakeNumbers,
     uploadAssayReceiveImage,
     listEmployees,
     addEmployee,

@@ -461,3 +461,13 @@ html:not(.icons-ready) .material-symbols-outlined { color: transparent !importan
   .net-status, .idle-card { animation: none; }
   .idle-ring-bar { transition: none; }
 }
+
+/* A full-screen box on the intake page covers the side menu instead of hiding under it.
+   (Messages sit at 50 and the paper size box at 60, so those still show on top.) */
+body:has(#assay-recv-confirmation-page:not(.hidden), #assay-recv-detail-page:not(.hidden)) :is(#app-sidebar, #mobile-drawer) {
+  z-index: 40 !important;
+}
+body:has(#assay-recv-confirmation-page:not(.hidden), #assay-recv-detail-page:not(.hidden)) #main-wrapper {
+  position: relative;
+  z-index: 45;
+}
