@@ -116,7 +116,7 @@ module.exports = async (req, res) => {
     : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
 
   const [
-    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes
   ] = await Promise.all([
     ids.length ? readForIds(main, 'intake_batches', ids) : none,
     ids.length ? readForIds(main, 'ssr_tags', ids) : none,
@@ -131,7 +131,12 @@ module.exports = async (req, res) => {
     isAdmin
       ? main.from('ssr_sync_outbox').select('*').in('status', ['PENDING', 'FAILED']).order('created_at', { ascending: false }).limit(50)
         .then((r) => (r.error ? { rows: [] } : { rows: r.data || [] }), () => ({ rows: [] }))
-      : none
+      : none,
+    // Shared vault trays (migration 08): small tables, always sent whole. null = not set up yet.
+    main.from('ssr_vault_trays').select('*').order('sort_order', { ascending: true })
+      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
+    main.from('ssr_tray_spaces').select('tray_id, slot, workflow_id')
+      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null }))
   ]);
 
   const intakeBatches = take('intakeBatches', intakeRes);
@@ -190,6 +195,8 @@ module.exports = async (req, res) => {
     deliveryVerifications,
     deliveryAssayVerifications,
     locks: take('locks', locksRes),
+    trays: traysRes.rows,
+    traySpaces: spacesRes.rows,
     signedUrlsByWorkflow
   });
 };

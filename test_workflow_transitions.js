@@ -103,6 +103,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
           state.payload = values;
           return builder;
         },
+        delete() {
+          state.op = 'delete';
+          return builder;
+        },
         upsert(rows, opts = {}) {
           state.op = 'upsert';
           state.payload = Array.isArray(rows) ? rows : [rows];
@@ -154,6 +158,18 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
               return { data: matched[0] ? { ...matched[0] } : null, error: null };
             }
             return { data: matched.map((r) => ({ ...r })), error: null };
+          }
+          if (state.op === 'delete') {
+            const gone = rows.filter((r) => matchFilters(r, state.filters));
+            db[table] = rows.filter((r) => !matchFilters(r, state.filters));
+            return { data: gone, error: null };
+          }
+          // Primary keys made of several columns (like the database has)
+          const keyCols = (db._keys || {})[table];
+          if (state.op === 'insert' && keyCols) {
+            const clash = state.payload.some((r, i) => rows.some((x) => keyCols.every((k) => x[k] === r[k])) ||
+              state.payload.some((y, j) => j < i && keyCols.every((k) => y[k] === r[k])));
+            if (clash) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
           }
           if (state.op === 'insert') {
             const inserted = state.payload.map((r) => {
@@ -600,6 +616,57 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       clientsLib.getProjectClient = mainOnly2;
     }
     console.log('  ✓ Many devices: no overwriting, locks respected, never half an intake, only what changed.');
+
+    // ---- Shared vault trays ----
+    {
+      const traysLib = require('./api/_lib/trays');
+      const db = authMockClient._db;
+      db._keys = { ssr_tray_spaces: ['tray_id', 'slot'] };
+      db.ssr_vault_trays = [{ id: 'B1-5', capacity: 5, slot_start: 1 }, { id: 'R25-50', capacity: 26, slot_start: 25 }];
+      db.ssr_tray_spaces = [];
+      const wA = crypto.randomUUID();
+      const wB = crypto.randomUUID();
+      assert.strictEqual((await traysLib.reserveTraySpaces(authMockClient, wA, [{ trayId: 'b1-5', slots: [1, 2] }])).ok, true);
+      const clash = await traysLib.reserveTraySpaces(authMockClient, wB, [{ trayId: 'B1-5', slots: [2, 3] }]);
+      assert.strictEqual(clash.code, 'SPACES_TAKEN', 'A space can belong to one batch only');
+      assert.deepStrictEqual(clash.taken, [{ trayId: 'B1-5', slot: 2 }]);
+      assert.ok(/B1-5 space 2/.test(clash.error));
+      assert.strictEqual(db.ssr_tray_spaces.length, 2, 'Nothing of the refused batch is kept');
+      assert.strictEqual((await traysLib.reserveTraySpaces(authMockClient, wA, [{ trayId: 'B1-5', slots: [1, 2] }])).ok, true, 'Saving the same batch again is fine');
+      assert.strictEqual((await traysLib.reserveTraySpaces(authMockClient, wB, [{ trayId: 'R25-50', slots: [3] }])).code, 'SPACES_INVALID', 'Space 3 is not in tray R25-50 (25 to 50)');
+      // Two devices at the very same moment: the database key refuses the second
+      db.ssr_tray_spaces.push({ tray_id: 'B1-5', slot: 4, workflow_id: wA });
+      const raced = await traysLib.reserveTraySpaces(authMockClient, wB, [{ trayId: 'B1-5', slots: [4] }]);
+      assert.strictEqual(raced.code, 'SPACES_TAKEN');
+      // The check before confirming says which spaces are gone
+      assert.deepStrictEqual((await traysLib.checkTraySpaces(authMockClient, [{ trayId: 'B1-5', slots: [1, 5] }], wB)).taken, [{ trayId: 'B1-5', slot: 1 }]);
+      // Delivered: the spaces are free again
+      await traysLib.releaseTraySpaces(authMockClient, wA);
+      assert.strictEqual(db.ssr_tray_spaces.length, 0);
+
+      // Tray editing: super admin only; a tray with batch pieces cannot shrink past them or be removed
+      delete require.cache[require.resolve('./api/_handlers/admin/vault-trays')];
+      const trayAdmin = require('./api/_handlers/admin/vault-trays');
+      const call = async (role, method, body) => {
+        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
+        await trayAdmin(req, res);
+        return res;
+      };
+      assert.strictEqual((await call('RECEIVE BATCH', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'Only the super admin edits trays');
+      assert.strictEqual((await call('ADMIN', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'Only the super admin edits trays');
+      const added = await call('SUPER ADMIN', 'POST', { id: 'z1-5', capacity: 5, type: 'Rings' });
+      assert.strictEqual(added.statusCode, 200, JSON.stringify(added.body));
+      assert.strictEqual(db.ssr_vault_trays.find(t => t.id === 'Z1-5').capacity, 5);
+      db.ssr_tray_spaces.push({ tray_id: 'Z1-5', slot: 5, workflow_id: wB });
+      assert.strictEqual((await call('SUPER ADMIN', 'POST', { id: 'Z1-5', capacity: 4 })).body.code, 'TRAY_IN_USE', 'Cannot drop a space a batch is in');
+      assert.strictEqual((await call('SUPER ADMIN', 'DELETE', { id: 'Z1-5' })).body.code, 'TRAY_IN_USE', 'Cannot remove a tray a batch is in');
+      assert.strictEqual((await call('SUPER ADMIN', 'POST', { id: 'Z1-5', capacity: 8 })).statusCode, 200, 'Growing is fine');
+      db.ssr_tray_spaces = [];
+      assert.strictEqual((await call('SUPER ADMIN', 'DELETE', { id: 'Z1-5' })).statusCode, 200);
+      assert.ok(!db.ssr_vault_trays.some(t => t.id === 'Z1-5'));
+      delete db._keys;
+    }
+    console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
     console.log('  ✓ Receive and job numbers come from the database, never repeat and are stored on the intake.');
   }
 

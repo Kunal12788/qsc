@@ -21,6 +21,7 @@ const {
   saveStageRecord,
   assignDocumentNumber
 } = require('../../_lib/workflow-engine');
+const { releaseTraySpaces } = require('../../_lib/trays');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
 
 const BUCKET = 'delivery-images';
@@ -226,6 +227,9 @@ module.exports = async (req, res) => {
       error: transRes.error
     });
   }
+
+  // The articles have left the vault: their tray spaces are free for the next batch
+  await releaseTraySpaces(auth.mainClient, wf.id);
 
   return res.status(200).json({
     ok: true,

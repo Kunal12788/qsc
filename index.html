@@ -1314,11 +1314,11 @@
                           </div>
                           <!-- Quick Tray Controls: Add Tray & Delete Tray side by side -->
                           <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
-                            <button type="button" onclick="openAddTrayModal()" class="px-2.5 py-1 text-[11px] font-bold rounded-md bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs cursor-pointer" title="Add a new tray to the allocator">
+                            <button type="button" data-tray-admin onclick="openAddTrayModal()" class="px-2.5 py-1 text-[11px] font-bold rounded-md bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs cursor-pointer" title="Add a new tray to the allocator">
                               <span class="material-symbols-outlined text-[14px] text-amber-400">add_circle</span>
                               <span>Add tray</span>
                             </button>
-                            <button type="button" onclick="removeCurrentVaultTray()" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-1 cursor-pointer" title="Delete this tray from the allocator">
+                            <button type="button" data-tray-admin onclick="removeCurrentVaultTray()" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-1 cursor-pointer" title="Delete this tray from the allocator">
                               <span class="material-symbols-outlined text-[14px]">delete</span>
                               <span>Delete tray</span>
                             </button>
@@ -1347,10 +1347,10 @@
                             </span>
                             <!-- Quick space management & allocation buttons -->
                             <div class="flex items-center gap-1 flex-wrap">
-                              <button type="button" onclick="addSpaceToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 transition-colors flex items-center gap-0.5" title="Add a new space to this tray">
+                              <button type="button" data-tray-admin onclick="addSpaceToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 transition-colors flex items-center gap-0.5" title="Add a new space to this tray">
                                 <span>+</span><span>SPACE</span>
                               </button>
-                              <button type="button" onclick="removeSpaceFromCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-0.5" title="Delete a space from this tray">
+                              <button type="button" data-tray-admin onclick="removeSpaceFromCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-0.5" title="Delete a space from this tray">
                                 <span>-</span><span>SPACE</span>
                               </button>
                               <button type="button" onclick="allocateNeededToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors shadow-2xs" title="Allocate remaining required pieces into this tray">
@@ -1378,12 +1378,8 @@
                             </span>
                             <span class="font-bold text-on-surface font-data-mono text-[11px]" id="selected-seat-label">R25-50 • space #25</span>
                           </div>
-                          <!-- Stage Switcher -->
-                          <div class="inline-flex items-center bg-surface-container-lowest rounded border border-surface-container text-[9.5px]">
-                            <button type="button" onclick="setBoxStage('empty')" class="px-1.5 py-0.5 text-slate-700 hover:bg-slate-100" title="Set Empty">⚪</button>
-                            <button type="button" onclick="setBoxStage('pre-marking')" class="px-1.5 py-0.5 text-red-700 hover:bg-red-50" title="Set Pre-Marking">🔴</button>
-                            <button type="button" onclick="setBoxStage('completed')" class="px-1.5 py-0.5 text-emerald-700 hover:bg-emerald-50" title="Set Done">🟢</button>
-                          </div>
+                          <!-- Tray colour: set by itself from the batches in the tray -->
+                          <span class="text-[9.5px] text-on-surface-variant" title="Grey: empty. Red: its batch is before Tag generation. Green: tags done.">Colour is automatic</span>
                         </div>
 
                       </div>
@@ -5759,14 +5755,7 @@
           </select>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold text-on-surface mb-1">Initial status</label>
-          <select aria-label="Initial status" id="newTrayStatus" class="w-full h-9 px-3 text-xs bg-surface-container-low rounded-lg text-on-surface focus:outline-none">
-            <option value="empty">⚪ EMPTY / READY FOR INTAKE</option>
-            <option value="pre-marking">🔴 PRE-MARKING (IN TESTING)</option>
-            <option value="completed">🟢 MARKING DONE (COMPLETED)</option>
-          </select>
-        </div>
+        <p class="text-[11px] text-on-surface-variant">A new tray starts empty. Every device gets it at once.</p>
 
         <div class="pt-2 flex items-center justify-end gap-2 border-t border-surface-container">
           <button type="button" onclick="closeAddTrayModal()" class="px-3 py-1.5 text-xs rounded-lg text-on-surface-variant hover:bg-surface-container cursor-pointer">CANCEL</button>
@@ -6523,7 +6512,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=4.6"></script>
+  <script src="js/supabase-client.js?v=4.7"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6536,7 +6525,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=6.5"></script>
+  <script src="js/app.js?v=6.6"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

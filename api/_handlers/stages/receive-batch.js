@@ -20,6 +20,7 @@ const {
   saveStageRecord,
   assignDocumentNumber
 } = require('../../_lib/workflow-engine');
+const { checkTraySpaces, reserveTraySpaces, releaseTraySpaces, describeSpaces } = require('../../_lib/trays');
 
 // Job numbers typed by staff: one, or several separated by commas ("123, 124").
 function splitJobNumbers(text) {
@@ -74,7 +75,11 @@ module.exports = async (req, res) => {
     if (!asked) return res.status(400).json({ error: 'Job number is required.' });
     const found = await findUsedJobNumber(auth.mainClient, asked, body.workflowId);
     if (found && found.error) return res.status(502).json({ error: found.error.message || 'Could not check the job number.' });
-    return res.status(200).json(found ? { ok: true, used: true, ...found } : { ok: true, used: false });
+    // The tray spaces chosen for this batch: still free?
+    let spacesTaken = [];
+    try { spacesTaken = (await checkTraySpaces(auth.mainClient, body.traySpaces, body.workflowId)).taken; } catch (_) {}
+    const spaces = spacesTaken.length ? { spacesTaken, spacesMessage: `These tray spaces were just given to another batch: ${describeSpaces(spacesTaken)}. Choose other spaces.` } : {};
+    return res.status(200).json(found ? { ok: true, used: true, ...found, ...spaces } : { ok: true, used: false, ...spaces });
   }
 
   const missing = requireFields(body, ['workflowId', 'jobDocket']);
@@ -138,6 +143,12 @@ module.exports = async (req, res) => {
     });
   }
 
+  // The tray spaces: one batch per space, checked and taken in the cloud
+  const trays = await reserveTraySpaces(auth.mainClient, wf.id, body.traySpaces);
+  if (!trays.ok) {
+    return res.status(trays.code ? 409 : 502).json({ error: trays.error, code: trays.code || 'SPACES_FAILED', taken: trays.taken || [] });
+  }
+
   const now = new Date().toISOString();
   const batchRow = {
     job_docket: jobDocket,
@@ -177,6 +188,7 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: `Job number ${jobDocket} is already used.`, code: 'JOB_NUMBER_USED' });
   }
   if (insertErr) {
+    await releaseTraySpaces(auth.mainClient, wf.id);
     return res.status(502).json({ error: insertErr.message || 'Failed to save intake batch.' });
   }
 

@@ -8498,7 +8498,13 @@
     const receiptNoInput = document.getElementById('receipt-number');
     const receiptNo = receiptNoInput && receiptNoInput.value.trim() ? receiptNoInput.value.trim() : '';
 
+    // The exact tray spaces chosen: reserved in the cloud when the batch is saved
+    const traySpaces = Object.keys(state.allocatedMap || {})
+      .map(id => ({ trayId: id, slots: (state.allocatedMap[id] || []).slice().sort((a, b) => a - b) }))
+      .filter(t => t.slots.length);
+
     const newBatch = {
+      traySpaces: traySpaces,
       receiptNo: receiptNo,
       jobDocket: finalJobDocket,
       customer: customerText,
@@ -8713,6 +8719,19 @@
     else if (note && !confirmedReceipt) note.textContent = 'Print receipt and Save PDF open after you confirm the batch.';
   }
 
+  // Spaces another batch has taken: let them go on this form and say so
+  function refuseTraySpaces(taken, message) {
+    (taken || []).forEach(({ trayId, slot }) => {
+      if (state.allocatedMap && Array.isArray(state.allocatedMap[trayId])) {
+        state.allocatedMap[trayId] = state.allocatedMap[trayId].filter(s => s !== slot);
+        if (!state.allocatedMap[trayId].length) delete state.allocatedMap[trayId];
+      }
+    });
+    if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(false);
+    redrawTrays();
+    showToast(String(message || 'SOME TRAY SPACES WERE JUST TAKEN BY ANOTHER BATCH. CHOOSE OTHER SPACES.').toUpperCase(), 'error');
+  }
+
   // Back to the form, with the cursor on the job number
   function refuseJobNumber(message) {
     showToast(message, 'error');
@@ -8731,12 +8750,15 @@
     if (!((st && st.main) || (lab.isConfigured && lab.isConfigured()))) return;
     const source = activeReceiveSourceDocket ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket) : null;
     setIntakeConfirmChecking(true);
-    return lab.checkJobNumber({ jobDocket: batch.jobDocket, workflowId: (source && source.workflowId) || '' }).catch(() => null).then(res => {
+    return lab.checkJobNumber({ jobDocket: batch.jobDocket, workflowId: (source && source.workflowId) || '', traySpaces: batch.traySpaces || [] }).catch(() => null).then(res => {
       if (activeDraftBatch !== batch) return; // closed meanwhile
       setIntakeConfirmChecking(false);
       if (res && res.success && res.used) {
         closeIntakeConfirmationModal();
         refuseJobNumber(`JOB NUMBER ${res.jobNumber || batch.jobDocket} IS ALREADY USED${res.customer ? ' BY ' + res.customer : ''}. TYPE THE RIGHT ONE.`);
+      } else if (res && res.success && Array.isArray(res.spacesTaken) && res.spacesTaken.length) {
+        closeIntakeConfirmationModal();
+        refuseTraySpaces(res.spacesTaken, res.spacesMessage);
       }
     });
   }
@@ -8844,6 +8866,7 @@
           grossWt: targetBatch.grossWt,
           netWt: targetBatch.netWt,
           tray: targetBatch.tray,
+          traySpaces: targetBatch.traySpaces || [],
           stream: targetBatch.stream,
           depositor: targetBatch.depositor,
           rate: targetBatch.rate,
@@ -8894,8 +8917,9 @@
     activeDraftBatch = null;
     setIntakeConfirmState(true);
 
-    // Reset Form and Allocator for the next batch
+    // Reset Form and Allocator for the next batch; the spaces just used now show as taken
     resetReceiveBatchForm();
+    try { recomputeTrays(); redrawTrays(); } catch (e) {}
     const printBtn = document.getElementById('btn-print-intake-receipt');
     if (printBtn && typeof printBtn.focus === 'function') printBtn.focus();
   }
@@ -9962,7 +9986,7 @@
           const isPre = box.status === 'pre-marking';
           slotsHtml += `
             <div class="seat-pill ${isPre ? 'seat-premarking' : 'seat-completed'}" 
-                 title="Space #${s} • Occupied (${escapeHtmlStr(box.job || 'Active')})">
+                 title="Space #${s} • ${escapeHtmlStr((box.slotOwners && box.slotOwners[s]) || 'Taken by a batch')}">
               <span>${s}</span>
               ${hideSub ? '' : `<span class="text-[7.5px] leading-none mt-0.5">${isPre ? '✕' : '✓'}</span>`}
             </div>
@@ -10058,6 +10082,8 @@
   }
 
   function setBoxStage(newStage) {
+    showToast('TRAY COLOURS ARE SET BY THEMSELVES: GREY EMPTY, RED BEFORE TAGS, GREEN AFTER TAGS.', 'info');
+    if (newStage !== '__manual') return;
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
 
@@ -10127,7 +10153,7 @@
     const id = idInput ? idInput.value.trim().toUpperCase() : '';
     const cap = parseInt(capInput ? capInput.value : 10, 10) || 10;
     const type = typeInput ? typeInput.value : 'General Ornaments';
-    const status = statusInput ? statusInput.value : 'empty';
+    const status = 'empty'; // colours are automatic
 
     if (!id) {
       showToast('Please enter a valid Tray Code/ID.', 'error');
@@ -10136,6 +10162,17 @@
 
     if (state.vaultBoxes.some(b => b.id.toUpperCase() === id)) {
       showToast(`Tray "${id}" already exists. Please choose a unique code.`, 'error');
+      return;
+    }
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD TRAYS.', 'warning'); return; }
+    if (traysInCloud()) {
+      saveTrayToCloud({ id, capacity: cap, type, slotStart: 1 }).then(ok => {
+        if (!ok) return;
+        state.selectedVaultBoxId = id;
+        closeAddTrayModal();
+        redrawTrays();
+        showToast(`Tray "${id}" added with ${cap} spaces for every device.`, 'success');
+      });
       return;
     }
 
@@ -10161,6 +10198,7 @@
   }
 
   function removeCurrentVaultTray() {
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN DELETE TRAYS.', 'warning'); return; }
     if (state.vaultBoxes.length <= 1) {
       showToast('Cannot delete the last remaining vault tray.', 'error');
       return;
@@ -10177,6 +10215,17 @@
       : `Delete Tray "${currentBox.id}"?`;
 
     if (!confirm(confirmMsg)) return;
+
+    if (traysInCloud()) {
+      window.LabSupabase.removeVaultTray(currentBox.id).then(async res => {
+        if (!res || res.success === false) { showToast(`TRAY NOT DELETED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error'); return; }
+        if (state.allocatedMap) delete state.allocatedMap[currentBox.id];
+        await window.ssrCloudSyncNow(true);
+        redrawTrays();
+        showToast(`Tray "${currentBox.id}" deleted for every device.`, 'success');
+      });
+      return;
+    }
 
     // Delete tray
     const idx = state.vaultBoxes.findIndex(b => b.id === currentBox.id);
@@ -10199,6 +10248,12 @@
   function addSpaceToCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (traysInCloud()) {
+      saveTrayToCloud({ id: box.id, name: box.name, type: box.type, slotStart: box.slotStart || 1, capacity: box.capacity + 1 })
+        .then(ok => { if (ok) { redrawTrays(); showToast(`Tray ${box.id} now has ${box.capacity} spaces on every device.`, 'success'); } });
+      return;
+    }
 
     box.capacity += 1;
     const newSlot = (box.slotStart || 1) + box.capacity - 1;
@@ -10213,6 +10268,14 @@
   function removeSpaceFromCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (traysInCloud() && box.capacity > 1) {
+      const last = (box.slotStart || 1) + box.capacity - 1;
+      if (box.occupiedSlots && box.occupiedSlots.includes(last)) { showToast(`Cannot remove space #${last}: a batch is in it.`, 'error'); return; }
+      saveTrayToCloud({ id: box.id, name: box.name, type: box.type, slotStart: box.slotStart || 1, capacity: box.capacity - 1 })
+        .then(ok => { if (ok) { redrawTrays(); showToast(`Tray ${box.id} now has ${box.capacity} spaces on every device.`, 'success'); } });
+      return;
+    }
 
     if (box.capacity <= 1) {
       showToast(`Cannot delete space: Tray ${box.id} must have at least 1 space.`, 'error');
@@ -13763,6 +13826,11 @@
       }
     });
 
+    // Shared vault trays (null when the cloud has not set them up yet)
+    if (Array.isArray(boot.trays)) state.cloudTrays = boot.trays;
+    if (Array.isArray(boot.traySpaces)) state.cloudTraySpaces = boot.traySpaces;
+    try { recomputeTrays(); } catch (e) { console.warn('trays', e); }
+
     // Who is working on which batch
     if (Array.isArray(boot.locks)) {
       state.batchLocks = new Map();
@@ -13802,6 +13870,7 @@
   function refreshListsAfterCloudSync() {
     const safe = fn => { try { fn(); } catch (e) { console.warn('refresh', e); } };
     safe(() => rebuildDeliveryLedger());
+    safe(() => redrawTrays());
     safe(() => updateAssayCenterReceiveStats());
     safe(() => populateAssayRecvCustomerDatalist());
     safe(() => updateCenterImageReceiveStats());
@@ -14149,7 +14218,10 @@
         if (confirmedReceipt && confirmedReceipt.batch.workflowId === job.revert.workflowId) closeIntakeConfirmationModal();
         refreshListsAfterCloudSync();
       }
-      if (res && res.data && res.data.code === 'JOB_NUMBER_USED') {
+      if (res && res.data && res.data.code === 'SPACES_TAKEN') {
+        if (b && !document.getElementById('job-number').value) loadCenterImageBatchIntoReceiveForm(b.jobDocket);
+        refuseTraySpaces(res.data.taken, `NOT SAVED. ${res.error}`);
+      } else if (res && res.data && res.data.code === 'JOB_NUMBER_USED') {
         const jobInput = document.getElementById('job-number');
         if (b && jobInput && !jobInput.value) loadCenterImageBatchIntoReceiveForm(b.jobDocket);
         refuseJobNumber(`NOT SAVED. ${res.error}`);
@@ -14330,6 +14402,95 @@
       showToast(`${job.label} WAS NOT COMPLETED IN THE CLOUD: ${(res && res.error) || 'refused'}.`, 'error');
     }
   };
+
+  // ---- Shared vault trays: one list for every device, one batch per space ----------
+  // The cloud keeps the trays (only the super admin changes them) and which batch holds
+  // which space. Spaces are taken when a Receive batch is saved and freed at its gate pass.
+  // Tray colours follow the batches in them: grey empty, red before tags, green after.
+  function isSuperAdmin() {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    const role = lab && typeof lab.getCurrentRole === 'function' ? lab.getCurrentRole() : 'SUPER ADMIN';
+    return String(role || '').toUpperCase() === 'SUPER ADMIN';
+  }
+  function traysInCloud() { return cloudLocksOn() && Array.isArray(state.cloudTrays); }
+
+  // The spaces a batch holds, as saved with it: [{ trayId, slots }]
+  function batchTraySpaces(b) {
+    return Array.isArray(b && b.traySpaces) ? b.traySpaces : [];
+  }
+  function batchHasLeftVault(b) {
+    return Boolean(b && (b.status === 'Delivered' || b.status === 'Completed' || ['DELIVERY_VERIFIED', 'DELIVERED'].includes(b.deliveryStatus) ||
+      ['DELIVERY_VERIFIED', 'COMPLETED'].includes(b.workflowStatus)));
+  }
+
+  // Works out, for every tray, which spaces are taken and by which batch, and its colour.
+  function recomputeTrays() {
+    if (Array.isArray(state.cloudTrays) && state.cloudTrays.length) {
+      const old = new Map((state.vaultBoxes || []).map(b => [b.id, b]));
+      state.vaultBoxes = state.cloudTrays.map(t => Object.assign(old.get(t.id) || {}, {
+        id: t.id, name: t.name || `Tray ${t.id}`, capacity: Number(t.capacity) || 1,
+        slotStart: Number(t.slot_start) || 1, slotEnd: (Number(t.slot_start) || 1) + (Number(t.capacity) || 1) - 1,
+        type: t.type || 'General Ornaments'
+      }));
+      if (!state.vaultBoxes.some(b => b.id === state.selectedVaultBoxId) && state.vaultBoxes[0]) state.selectedVaultBoxId = state.vaultBoxes[0].id;
+    }
+    const batchByWf = new Map((state.intakeBatches || []).filter(b => b.workflowId).map(b => [b.workflowId, b]));
+    const holders = new Map(); // "tray:slot" -> batch (or null when unknown here)
+    if (Array.isArray(state.cloudTraySpaces) && cloudLocksOn()) {
+      state.cloudTraySpaces.forEach(sp => holders.set(`${sp.tray_id}:${sp.slot}`, batchByWf.get(sp.workflow_id) || null));
+      // Batches saved here but not in the cloud yet hold their spaces too
+      (state.intakeBatches || []).forEach(b => {
+        if (b.workflowId && pendingWorkflowIds.has(b.workflowId)) batchTraySpaces(b).forEach(t => t.slots.forEach(s => holders.set(`${t.trayId}:${s}`, b)));
+      });
+    } else {
+      (state.intakeBatches || []).forEach(b => {
+        if (!batchHasLeftVault(b)) batchTraySpaces(b).forEach(t => t.slots.forEach(s => holders.set(`${t.trayId}:${s}`, b)));
+      });
+    }
+    (state.vaultBoxes || []).forEach(box => {
+      const slots = [];
+      const owners = {};
+      let anyBeforeTags = false;
+      holders.forEach((b, key) => {
+        const [trayId, slot] = key.split(':');
+        if (trayId !== box.id) return;
+        slots.push(Number(slot));
+        owners[slot] = b ? [receiveNoOf(b), b.customer].filter(Boolean).join(' · ') : 'Another batch';
+        if (!b || b.tagStatus !== 'DONE') anyBeforeTags = true;
+      });
+      box.occupiedSlots = slots.sort((x, y) => x - y);
+      box.slotOwners = owners;
+      box.status = !slots.length ? 'empty' : (anyBeforeTags ? 'pre-marking' : 'completed');
+      box.stage = box.status === 'empty' ? 'Empty' : (box.status === 'pre-marking' ? 'Before tags' : 'Tags done');
+      // Spaces chosen on this form that another batch has just taken are let go
+      const mine = state.allocatedMap && state.allocatedMap[box.id];
+      if (Array.isArray(mine) && mine.some(s => box.occupiedSlots.includes(s))) {
+        state.allocatedMap[box.id] = mine.filter(s => !box.occupiedSlots.includes(s));
+        if (!state.allocatedMap[box.id].length) delete state.allocatedMap[box.id];
+        showToast(`SOME SPACES YOU CHOSE IN TRAY ${box.id} WERE JUST TAKEN BY ANOTHER BATCH. CHOOSE THE REMAINING SPACES AGAIN.`, 'warning');
+      }
+    });
+  }
+
+  function redrawTrays() {
+    const safe = fn => { try { fn(); } catch (e) {} };
+    // Only the super admin sees the buttons that change trays
+    safe(() => document.querySelectorAll('[data-tray-admin]').forEach(el => el.classList.toggle('hidden', !isSuperAdmin())));
+    safe(() => renderVaultBoxes());
+    safe(() => { const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId) || state.vaultBoxes[0]; if (box) renderVaultSlots(box); });
+    safe(() => updateCustodyTracker());
+  }
+
+  // Tray changes by the super admin go to the cloud and come back to every device.
+  async function saveTrayToCloud(tray) {
+    const res = await window.LabSupabase.saveVaultTray(tray);
+    if (!res || res.success === false) {
+      showToast(`TRAY NOT SAVED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error');
+      return false;
+    }
+    if (typeof window.ssrCloudSyncNow === 'function') await window.ssrCloudSyncNow(true);
+    return true;
+  }
 
   // After a refresh: saves still waiting on this device come back on screen and are sent.
   async function restoreOutbox() {

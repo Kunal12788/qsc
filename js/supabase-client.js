@@ -736,6 +736,9 @@
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
   function updateEmployee(changes) { return apiRequest('PATCH', '/api/admin/employees', changes || {}); }
+  // Shared vault trays (super admin): add or change one, or remove one.
+  function saveVaultTray(tray) { return apiRequest('POST', '/api/admin/vault-trays', tray || {}); }
+  function removeVaultTray(id) { return apiRequest('DELETE', '/api/admin/vault-trays', { id }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
@@ -1995,6 +1998,8 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_workflows' }, (msg) => {
           if (h.onBatchChange) h.onBatchChange((msg && (msg.new || msg.old)) || {});
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_tray_spaces' }, () => { if (h.onBatchChange) h.onBatchChange({}); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_vault_trays' }, () => { if (h.onBatchChange) h.onBatchChange({}); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_batch_locks' }, (msg) => {
           if (!h.onLockChange || !msg) return;
           const row = (msg.eventType === 'DELETE' ? msg.old : msg.new) || {};
@@ -2247,6 +2252,8 @@
     fetchBootstrapData,
     deviceKey,
     postStage,
+    saveVaultTray,
+    removeVaultTray,
     claimBatch,
     subscribeLiveChanges,
     outbox,
