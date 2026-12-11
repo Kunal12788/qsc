@@ -345,7 +345,10 @@ assert.strictEqual(created.intakePhotos.length, 3, 'FAIL: Every photo taken must
 assert.strictEqual(created.receiveNo, 'ASSAY-57', 'FAIL: The intake must use the number from the cloud');
 assert.strictEqual(created.jobDocket, 'JOB-2026-2427', 'FAIL: The intake must use the job number from the cloud');
 assert.strictEqual(created.workflowId, numberRequests[0]);
-assert.strictEqual(created.reqNo, '119822427');
+assert.strictEqual(created.reqNo, '', 'FAIL: No request number may be made up (staff type it in Receive batch)');
+assert.strictEqual(created.receiptNo, 'ASSAY-57', 'FAIL: The receipt number is the one printed on the customer receipt');
+assert.ok(!getOrCreateEl('assay-recv-history-list').innerHTML.includes('JOB-2026-2427'), 'FAIL: The intake history must not show a job number');
+assert.ok(getOrCreateEl('assay-recv-history-list').innerHTML.includes('ASSAY-57'), 'FAIL: The intake history must show the receive number');
 assert.strictEqual(getOrCreateEl('assay-recv-confirm-receive-no').textContent, 'ASSAY-57', 'FAIL: The saved number must be shown');
 await new Promise(r => setImmediate(r));
 assert.strictEqual(sentIntakes.length, 1, 'FAIL: The intake must be sent to the cloud once');

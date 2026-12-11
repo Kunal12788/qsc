@@ -939,4 +939,88 @@ console.log('\n[Suite 11] Jeweller details and amount in words on the bill:');
   console.log('  ✓ GST check letter verified. Amount in words, with paise, verified.');
 }
 
+// -------------------------------------------------------------
+// SUITE 12: Job number only in Receive batch, Tag generation and Bill generation
+// -------------------------------------------------------------
+console.log('\n[Suite 12] Job number only where it belongs:');
+{
+  const w = global.window;
+  const els = {};
+  const origGet = global.document.getElementById;
+  const el = id => (els[id] = els[id] || { id, value: '', textContent: '', innerHTML: '', className: '', disabled: false, style: {}, children: [], dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, focus() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {}, addEventListener() {} });
+  const done = { workflowId: 'w-done', receiveNo: 'ASSAY-02', jobDocket: '123456789', reqNo: '987654321', receiptNo: 'ASSAY-02', customer: 'GOLD HOUSE', bis: 'HM/C-1', metal: 'GOLD', purity: '22K 916', pcs: 3, grossWt: 12.5, netWt: 12.1, tray: 'A-1',
+    assayCenterReceiveStatus: 'COMPLETED', centerImageReceiveStatus: 'COMPLETED', receiveBatchDone: true, tagStatus: 'DONE', billPrinted: true, billNo: 'B-1', workflowStatus: 'PENDING_DELIVERY', status: 'Processing', date: '2026-12-11', time: '10:00 AM', tagData: [], visualCustody: [] };
+  const waiting = { workflowId: 'w-wait', receiveNo: 'ASSAY-03', jobDocket: 'JOB-2026-2377', reqNo: '119822377', receiptNo: 'REC-22377', customer: 'SILVER HOUSE', metal: 'GOLD', purity: '22K 916', pcs: 2, grossWt: 5, netWt: 5,
+    assayCenterReceiveStatus: 'COMPLETED', centerImageReceiveStatus: 'COMPLETED', workflowStatus: 'IMAGE_VERIFIED', receiveBatchDone: false, tagStatus: 'PENDING', date: '2026-12-11', time: '11:00 AM', articleTypes: [{ type: 'Ring', pieces: 2 }], tagData: [], visualCustody: [] };
+  const keep = global.state.intakeBatches.splice(0);
+  global.state.intakeBatches.push(waiting, done);
+  global.document.getElementById = el;
+  const origCreate = global.document.createElement;
+  global.document.createElement = () => el('tmp-' + Math.random());
+  try {
+    const noJob = (text, where) => ['123456789', 'JOB-2026-2377'].forEach(n => assert.ok(!String(text).includes(n), `FAIL: ${where} must not show job number ${n}`));
+
+    // Delivery pages, centre image history, dashboard: receive number instead
+    w.renderDeliveryQueue();
+
+    const queueHtml = Object.values(els).map(e => e.innerHTML).join('\n').replace(/onclick="[^"]*"/g, '').replace(/value="[^"]*"/g, '');
+    noJob(queueHtml, 'The delivery queue');
+    assert.ok(queueHtml.includes('ASSAY-02'), 'FAIL: The delivery queue must show the receive number');
+
+    // Gate pass: real numbers only
+    const pass = w.generateGatePassHtml(done, 'C', '1', 'R', 'S', 'GP-1', 'now');
+    noJob(pass, 'The gate pass');
+    assert.ok(/RECEIVE NUMBER:<\/strong> ASSAY-02/.test(pass) && /REQUEST NUMBER:<\/strong> 987654321/.test(pass), 'FAIL: The gate pass must show the receive and request number');
+    const bare = w.generateGatePassHtml({ customer: 'X', pcs: 1, grossWt: 1, netWt: 1, purity: '22K' }, 'C', '1', 'R', 'S', 'GP-1', 'now');
+    assert.ok(!/REQ-8831-A|REC-10948|JOB/.test(bare), 'FAIL: The gate pass must not print made-up numbers');
+    assert.ok(/REQUEST NUMBER:<\/strong> —/.test(bare) && /INTAKE RECEIPT #:<\/strong> —/.test(bare));
+
+    // Numbers the app made up count as missing; typed ones are kept
+    assert.strictEqual(w.realReqNo(waiting), '');
+    assert.strictEqual(w.realReqNo({ reqNo: '119811234', receiptNo: 'REC-11234' }), '');
+    assert.strictEqual(w.realReqNo({ reqNo: '119813505', receiptNo: 'REC-11981' }), '119813505');
+
+    // Loading an intake into Receive batch leaves both numbers for staff to type
+    els['req-number'] = el('req-number'); els['req-number'].value = 'old'; el('job-number').value = 'old';
+    w.loadCenterImageBatchIntoReceiveForm('JOB-2026-2377');
+    assert.strictEqual(els['job-number'].value, '', 'FAIL: The job number box must be empty');
+    assert.strictEqual(els['req-number'].value, '', 'FAIL: The request number box must be empty');
+    assert.strictEqual(els['receipt-number'].value, 'ASSAY-03', 'FAIL: The receipt number is the receive number');
+    noJob(els['recv-batch-status-list'] ? els['recv-batch-status-list'].innerHTML : '', 'A waiting batch');
+
+    // One job number, one batch
+    assert.strictEqual(w.findJobNumberOwner('123456789', waiting), done, 'FAIL: A used job number must be found');
+    assert.strictEqual(w.findJobNumberOwner('123456789', done), null);
+    assert.strictEqual(w.findJobNumberOwner('12345', waiting), null, 'FAIL: Part of a job number is not a clash');
+
+    // Delivery scan: the shown code is accepted, and 02 in ASSAY-02 is not taken for the piece
+    const scan = w.validateAssayTag('ASSAY-02-P01', done);
+    assert.strictEqual(scan.success, true, scan.message);
+    assert.strictEqual(scan.pieceIndex, 1, 'FAIL: ASSAY-02-P01 is piece 1');
+    assert.strictEqual(w.validateAssayTag('123456789-P03', done).pieceIndex, 3);
+    const other = w.validateAssayTag('ASSAY-03-P01', done);
+    assert.strictEqual(other.type, 'MISMATCH');
+    noJob(other.message, 'A wrong scan');
+    assert.strictEqual(w.validateAssayTag('ASSAY-021-P01', done).success, false, 'FAIL: ASSAY-021 is not ASSAY-02');
+    assert.strictEqual(w.shownPieceCode('JOB-2026-2377-P02', waiting), 'ASSAY-03-P02');
+    assert.strictEqual(w.shownPieceCode('HUID12', waiting), 'HUID12');
+  } finally {
+    global.document.getElementById = origGet;
+    global.document.createElement = origCreate;
+    global.state.intakeBatches.splice(0);
+    global.state.intakeBatches.push(...keep);
+  }
+  // Page labels
+  const view = id => { const s = indexHtml.indexOf(`<section id="view-${id}"`); const e = indexHtml.indexOf('<section id="view-', s + 10); return indexHtml.slice(s, e < 0 ? undefined : e); };
+  ['assay-center-receive', 'center-image-receive', 'delivery', 'delivery-assay', 'records-history'].forEach(id => {
+    const html = view(id).replace(/<!--[\s\S]*?-->/g, '');
+    assert.ok(html.length > 500, `FAIL: view ${id} not found`);
+    assert.ok(!/job (docket|number|no\b|#)|JOB-20/i.test(html), `FAIL: ${id} still mentions a job number: ${(html.match(/.{40}(job (docket|number|no\b|#)|JOB-20).{30}/i) || [])[0]}`);
+  });
+  ['receive', 'tag-generation', 'bill-generation'].forEach(id => assert.ok(/job (docket|number|#)/i.test(view(id)), `FAIL: ${id} must keep the job number`));
+  console.log('  ✓ Delivery, centre image, records, gate pass and scans use the receive number; made-up numbers never print.');
+  console.log('  ✓ Receive batch asks staff for the job and request number, one job number per batch.');
+}
+
 console.log('\n=== ALL 4-STAGE VISUAL CUSTODY CHAIN TESTS PASSED SUCCESSFULLY! ===');

@@ -1959,6 +1959,13 @@
     return apiRequest('GET', '/api/stages/receive-batch');
   }
 
+  // Is this job number used by another batch already? -> { used, jobNumber, customer }
+  async function checkJobNumber(payload) {
+    const answer = apiRequest('POST', '/api/stages/receive-batch', Object.assign({ action: 'CHECK_JOB_NUMBER' }, payload || {}));
+    const tooSlow = new Promise(resolve => setTimeout(() => resolve({ success: false, offline: true }), 6000));
+    return Promise.race([answer, tooSlow]);
+  }
+
   async function submitReceiveBatch(payload) {
     return apiRequest('POST', '/api/stages/receive-batch', payload || {}, {
       requireIdempotency: true,
@@ -2107,6 +2114,7 @@
     submitCenterImageVerification,
     uploadCenterImageCapture,
     fetchReceiveBatchQueue,
+    checkJobNumber,
     submitReceiveBatch,
     fetchTagGenerationQueue,
     submitTagGeneration,

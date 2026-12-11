@@ -200,9 +200,9 @@
         <span id="shell-crumb-title" class="shell-crumb-title">Dashboard</span>
       </div>
 
-      <button type="button" class="shell-search" onclick="openGlobalSearch()" aria-label="Search screens, jobs and customers (Ctrl+K)">
+      <button type="button" class="shell-search" onclick="openGlobalSearch()" aria-label="Search screens, batches and customers (Ctrl+K)">
         <span class="material-symbols-outlined">search</span>
-        <span class="shell-search-text">Search jobs, receipts, customers</span>
+        <span class="shell-search-text">Search batches, receipts, customers</span>
         <kbd class="shell-kbd">Ctrl K</kbd>
       </button>
 
@@ -398,7 +398,7 @@
                   <label class="dash-search">
                     <span class="material-symbols-outlined" aria-hidden="true">search</span>
                     <span class="sr-only">Search batches</span>
-                    <input id="admin-wf-search" type="search" oninput="renderAdminWorkflowMonitor()" placeholder="Customer or docket" autocomplete="off"/>
+                    <input id="admin-wf-search" type="search" oninput="renderAdminWorkflowMonitor()" placeholder="Customer or receive no" autocomplete="off"/>
                   </label>
                   <button type="button" onclick="renderAdminWorkflowMonitor(true)" class="dash-icon-btn" aria-label="Refresh from cloud" title="Refresh from cloud">
                     <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
@@ -410,7 +410,7 @@
                   <thead>
                     <tr>
                       <th scope="col">Customer</th>
-                      <th scope="col">Docket</th>
+                      <th scope="col">Receive no</th>
                       <th scope="col">Stage</th>
                       <th scope="col">Status</th>
                       <th scope="col"><span class="sr-only">Actions</span></th>
@@ -797,7 +797,7 @@
                 </div>
               </div>
               <div class="w-full sm:w-72">
-                <input id="admin-intake-search" oninput="filterAdminIntakeQueue(this.value)" type="text" placeholder="SEARCH DOCKET, CUSTOMER, DEPOSITOR..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
+                <input id="admin-intake-search" oninput="filterAdminIntakeQueue(this.value)" type="text" placeholder="SEARCH RECEIVE NO, CUSTOMER, DEPOSITOR..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
               </div>
             </div>
 
@@ -805,7 +805,7 @@
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="border-b border-surface-container bg-surface-container-low/50 text-[10.5px] uppercase font-bold text-slate-600 tracking-wider">
-                    <th class="py-2.5 px-3">DOCKET ID</th>
+                    <th class="py-2.5 px-3">RECEIVE NO</th>
                     <th class="py-2.5 px-3">DATE & TIME</th>
                     <th class="py-2.5 px-3">CUSTOMER & BIS</th>
                     <th class="py-2.5 px-3">METAL & PURITY</th>
@@ -887,7 +887,7 @@
                     <!-- LINE 1, ITEM 1: RECEIPT NUMBER -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-4">
                       <label class="text-label-md font-label-md font-semibold text-on-surface" for="receipt-number">Receipt number <span class="text-error">*</span></label>
-                      <input id="receipt-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " placeholder="E.g. REC-00000" type="text" value="REC-10948"/>
+                      <input id="receipt-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " placeholder="Receipt number" type="text" value=""/>
                     </div>
 
                     <!-- LINE 1, ITEM 2: RECEIVE DATE -->
@@ -1018,7 +1018,7 @@
                     <!-- LINE 3, ITEM 3: REQUEST NUMBER (Span 3 columns) -->
                     <div class="flex flex-col gap-1.5 md:col-span-1 lg:col-span-3">
                       <label class="text-label-md font-label-md font-semibold text-on-surface" for="req-number">Request number <span class="text-error">*</span></label>
-                      <input id="req-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" required/>
+                      <input id="req-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" placeholder="Type the request number" autocomplete="off" required/>
                     </div>
 
                     <!-- LINE 3, ITEM 4: DECLARED GOLD PURITY (Span 3 columns) -->
@@ -1106,7 +1106,7 @@
                           <span>+ Add more</span>
                         </button>
                       </div>
-                      <input id="job-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" required/>
+                      <input id="job-number" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none " type="text" value="" placeholder="Type the job number" autocomplete="off" required/>
                     </div>
 
                     <!-- LINE 4, ITEM 3: VAULT TRAY / BOX ASSIGNED (Span 6 columns - BIGGER IN LENGTH) -->
@@ -2276,7 +2276,7 @@
                     type="text"
                     id="center-img-search"
                     oninput="handleCenterImageReceiveSearch(this.value)"
-                    placeholder="Search customer, job docket, req..."
+                    placeholder="Search customer or receive no"
                     class="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-surface-container-low border border-surface-container focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   <button type="button" onclick="clearCenterImageReceiveSearch()" class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 hidden" id="center-img-clear-search">
@@ -2316,7 +2316,7 @@
                 <!-- Metadata Pill Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 text-xs">
                   <div class="p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container">
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Request #</span>
+                    <span class="text-[10px] uppercase font-bold text-slate-500 block">RECEIVE NO</span>
                     <span class="font-mono font-bold text-slate-800 text-xs mt-0.5 block truncate" id="center-img-detail-req">—</span>
                   </div>
                   <div class="p-2.5 rounded-xl bg-surface-container-low/70 border border-surface-container">
@@ -2505,7 +2505,7 @@
                 type="search"
                 id="center-img-history-search"
                 oninput="renderCenterImageHistory()"
-                placeholder="Search customer, receive no or job docket"
+                placeholder="Search customer or receive no"
                 aria-label="Search history"
                 class="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-surface-container-low border border-surface-container focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
               />
@@ -2603,7 +2603,7 @@
 
               <!-- Field 3: Job Docket Number -->
               <div class="p-3 rounded-xl bg-surface-container-low/80 border border-surface-container">
-                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">3. Job docket number</span>
+                <span class="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">3. Job number</span>
                 <span id="tag-meta-job" class="font-bold text-slate-800 font-mono text-xs mt-1 block">-</span>
               </div>
 
@@ -3704,7 +3704,7 @@
             <div class="ssr-kpi-card p-4 sm:p-5 rounded-2xl bg-surface-container-lowest flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
               <div>
                 <span class="text-[10.5px] font-bold uppercase text-slate-500 tracking-wider">Completed today</span>
-                <div class="text-2xl font-black text-primary-container mt-1 font-mono tabular-nums" id="deliv-stat-delivered">5 dockets</div>
+                <div class="text-2xl font-black text-primary-container mt-1 font-mono tabular-nums" id="deliv-stat-delivered">0 BATCHES</div>
                 <span class="text-[10px] text-slate-500 font-bold mt-0.5 block">ACKNOWLEDGED &amp; ARCHIVED</span>
               </div>
               <div class="w-11 h-11 rounded-xl bg-blue-50 text-primary-container flex items-center justify-center border border-blue-200">
@@ -3760,14 +3760,14 @@
                     <span class="material-symbols-outlined text-primary-container text-[20px]">badge</span>
                     <span class="font-bold text-sm text-slate-800 uppercase tracking-wide">1. Dispatch & custody release authorization</span>
                   </div>
-                  <span class="text-[10px] font-bold text-slate-500 font-mono uppercase" id="deliv-gp-badge">GATE PASS #GP-8849</span>
+                  <span class="text-[10px] font-bold text-slate-500 font-mono uppercase" id="deliv-gp-badge">GATE PASS: GIVEN ON DELIVERY</span>
                 </div>
 
                 <form id="delivery-handover-form" onsubmit="handleDeliverySubmit(event)" class="space-y-3.5">
                   <!-- Multi-Parameter Search & Selection Filter -->
                   <div class="space-y-1.5">
                     <label class="block text-xs font-bold text-slate-700 uppercase" for="delivery-batch-search">
-                      Search batch (customer name, job docket #, or req #) <span class="text-error">*</span>
+                      Search batch (customer name, receive no or request no) <span class="text-error">*</span>
                     </label>
                     <div class="relative flex items-center">
                       <span class="material-symbols-outlined absolute left-3 text-slate-400 text-[18px]">search</span>
@@ -3775,7 +3775,7 @@
                         id="delivery-batch-search"
                         type="text"
                         oninput="handleDeliverySearch(this.value)"
-                        placeholder="E.g. 'Malabar', 'JOB-2024-9104', or 'REQ-8831-A'..."
+                        placeholder="Customer name, receive no or request no"
                         class="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"
                       />
                       <button
@@ -3864,7 +3864,7 @@
                       <span class="font-bold text-slate-900 uppercase truncate max-w-[240px]" id="deliv-view-cust">-</span>
                     </div>
                     <div class="flex justify-between items-center">
-                      <span class="text-slate-500">Job docket & req #:</span>
+                      <span class="text-slate-500">Receive no / request no:</span>
                       <span class="font-bold text-slate-800 font-mono" id="deliv-view-job">-</span>
                     </div>
                     <div class="flex justify-between items-center">
@@ -4140,7 +4140,7 @@
               <div class="mt-4 pt-3 border-t border-surface-container flex items-center justify-between text-[11px] text-slate-500 font-medium">
                 <span class="flex items-center gap-1">
                   <span class="material-symbols-outlined text-[14px] text-emerald-600">verified</span>
-                  <span>5-second auto-capture attached to gate pass & BIS audit docket</span>
+                  <span>5-second auto-capture attached to gate pass & BIS audit record</span>
                 </span>
                 <span class="font-bold text-slate-700 font-mono text-[10px]">AUTO-SNAP v3.0</span>
               </div>
@@ -4158,7 +4158,7 @@
                 </div>
               </div>
               <div class="w-full sm:w-64">
-                <input id="deliv-search-input" oninput="filterDeliveryLedger(this.value)" type="text" placeholder="Search docket, runner or customer..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
+                <input id="deliv-search-input" oninput="filterDeliveryLedger(this.value)" type="text" placeholder="Search receive no, gate pass or customer..." class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-semibold border border-outline-variant/30 focus:outline-none uppercase"/>
               </div>
             </div>
 
@@ -4167,7 +4167,7 @@
                 <thead>
                   <tr class="bg-surface-container-low text-slate-500 font-bold uppercase text-[10.5px] border-b border-surface-container">
                     <th class="p-3">Gate pass #</th>
-                    <th class="p-3">Job docket & req #</th>
+                    <th class="p-3">Receive no & req #</th>
                     <th class="p-3">Customer name</th>
                     <th class="p-3 text-center">Article photo</th>
                     <th class="p-3">Pieces & purity</th>
@@ -4249,7 +4249,7 @@
               </div>
 
               <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
-                <span id="lightbox-docket">JOB-2024-XXXX</span>
+                <span id="lightbox-docket">—</span>
                 <span id="lightbox-seal">SEAL-SSR-XXXX</span>
               </div>
             </div>
@@ -4357,7 +4357,7 @@
                   type="text"
                   id="deliv-assay-batch-search"
                   oninput="handleDeliveryAssaySearch(this.value)"
-                  placeholder="Quick search by customer name, job docket (JOB-XXXX), request no, or metal..."
+                  placeholder="Search customer name, receive no, request no or metal..."
                   class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-800 focus:outline-none focus:border-primary focus:bg-white transition-all shadow-inner"
                 />
                 <button
@@ -4401,7 +4401,7 @@
               <!-- Quick Docket Badges -->
               <div class="flex items-center gap-3 flex-wrap">
                 <div class="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10">
-                  <span class="text-[10px] uppercase font-bold text-slate-300 block">JOB NUMBER</span>
+                  <span class="text-[10px] uppercase font-bold text-slate-300 block">RECEIVE NO</span>
                   <span id="deliv-assay-detail-job" class="font-mono text-sm font-black text-amber-300">—</span>
                 </div>
                 <div class="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10">
@@ -4859,7 +4859,7 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-lg font-semibold tracking-tight text-on-surface">History</h2>
               </div>
-              <p class="font-body-md text-body-md text-on-surface-variant">Switch between intake entries and invoices. Filter by docket, customer or date.</p>
+              <p class="font-body-md text-body-md text-on-surface-variant">Switch between intake entries and invoices. Filter by receive number, customer or date.</p>
             </div>
             <div class="xl:col-span-5 flex justify-start xl:justify-end">
               <div class="inline-flex p-1.5 rounded-2xl bg-white border border-surface-container shadow-2xs">
@@ -4882,10 +4882,10 @@
             <div class="flex flex-col gap-space-md">
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
                 <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Job Identifier</label>
+                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Receive number</label>
                   <div class="relative flex items-center">
                     <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">tag</span>
-                    <input aria-label="Job Identifier" id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. JOB-2024-" type="text"/>
+                    <input aria-label="Receive number" id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. ASSAY-02" type="text"/>
                   </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
@@ -4973,7 +4973,7 @@
                   <tr class="bg-surface font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
                     <th class="py-3 px-4 font-semibold">Record ID</th>
                     <th class="py-3 px-4 font-semibold">Date & Time</th>
-                    <th class="py-3 px-4 font-semibold">Job / Req No</th>
+                    <th class="py-3 px-4 font-semibold">Receive / Req No</th>
                     <th class="py-3 px-4 font-semibold">Customer & BIS Lic</th>
                     <th class="py-3 px-3 font-semibold text-right">Pcs</th>
                     <th class="py-3 px-4 font-semibold text-center">Purity</th>
@@ -5343,7 +5343,7 @@
               <span id="visual-modal-title">4-STAGE MULTI-ANGLE VISUAL CUSTODY CHAIN</span>
               <span id="visual-modal-piece-pill" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700">Piece #1</span>
             </h2>
-            <span class="text-[11px] text-slate-300 font-mono" id="visual-modal-subtitle">JOB-2026-2369 • ROYCO JEWELLERS • Gold 22K 916</span>
+            <span class="text-[11px] text-slate-300 font-mono" id="visual-modal-subtitle">—</span>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -5406,7 +5406,7 @@
           </div>
           <div class="flex flex-col">
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="modalRecordTitle" class="font-headline-md text-headline-md text-surface-container-lowest font-bold">Assay Certificate Record: JOB-2024-8841</span>
+              <span id="modalRecordTitle" class="font-headline-md text-headline-md text-surface-container-lowest font-bold">Assay Certificate Record</span>
               <span class="px-2 py-0.5 rounded-full font-data-mono text-[10px] bg-secondary-fixed text-on-secondary-fixed font-bold">BIS compliant</span>
             </div>
             <span class="font-data-mono text-label-sm text-on-primary-container">Laser HUID Registry: —</span>
@@ -5420,7 +5420,7 @@
       <div class="p-4 sm:p-space-lg overflow-y-auto space-y-space-md">
         <div class="p-space-md rounded-xl bg-surface-container-low grid grid-cols-2 md:grid-cols-5 gap-4">
           <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Job Number</span>
+            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Receive Number</span>
             <p id="modalJobNo" class="font-data-mono text-body-md font-bold text-on-surface mt-0.5">—</p>
           </div>
           <div>
@@ -5779,7 +5779,7 @@
     <div class="w-full max-w-2xl bg-surface-container-lowest rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-surface-container">
       <div class="p-3.5 border-b border-surface-container-low flex items-center gap-3">
         <span class="material-symbols-outlined text-outline text-[22px]">search</span>
-        <input id="global-search-input" class="w-full bg-transparent text-on-surface font-body-md text-base focus:outline-none" placeholder="Search any screen, jeweller, docket, or action..." type="text"/>
+        <input id="global-search-input" class="w-full bg-transparent text-on-surface font-body-md text-base focus:outline-none" placeholder="Search any screen, jeweller, receive no or action..." type="text"/>
         <kbd class="px-2 py-0.5 text-xs font-data-mono bg-surface-container rounded text-on-surface-variant">ESC</kbd>
       </div>
       <div id="global-search-results" class="max-h-96 overflow-y-auto p-2">
@@ -6519,7 +6519,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=4.4"></script>
+  <script src="js/supabase-client.js?v=4.5"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6532,7 +6532,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=6.3"></script>
+  <script src="js/app.js?v=6.4"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

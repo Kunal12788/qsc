@@ -122,7 +122,7 @@ module.exports = async (req, res) => {
   const tagRow = {
     id: tagId,
     workflow_id: wf.id,
-    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 100),
+    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 2000),
     tag_codes: body.tagCodes,
     tag_count: Math.floor(parseNonNegativeNumber(body.tagCount, body.tagCodes.length)) || body.tagCodes.length,
     printer_config: body.printerConfig && typeof body.printerConfig === 'object' ? body.printerConfig : {},

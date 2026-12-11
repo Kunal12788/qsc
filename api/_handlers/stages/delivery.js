@@ -132,7 +132,7 @@ module.exports = async (req, res) => {
     customer_name: wf.customer_name,
     bill_id: wf.bill_id,
     bill_no: sanitizeString(body.billNo || body.bill_no, 100) || null,
-    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 100) || null,
+    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 2000) || null,
     article_references: Array.isArray(body.articleReferences) ? body.articleReferences : [],
     delivery_details: body.deliveryDetails && typeof body.deliveryDetails === 'object' ? body.deliveryDetails : {},
     recipient_name: sanitizeString(body.recipientName, 150) || null,

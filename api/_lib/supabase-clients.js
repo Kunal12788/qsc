@@ -224,6 +224,10 @@ function createFetchClient(baseUrl, secretKey) {
         state.filters.push([col, `neq.${val}`]);
         return builder;
       },
+      ilike(col, pattern) {
+        state.filters.push([col, `ilike.${pattern}`]);
+        return builder;
+      },
       in(col, arr) {
         const list = Array.isArray(arr) ? arr.join(',') : '';
         state.filters.push([col, `in.(${list})`]);

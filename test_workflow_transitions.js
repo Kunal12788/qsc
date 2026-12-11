@@ -45,6 +45,7 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
   function matchFilters(row, filters) {
     return filters.every((f) => {
       if (f.type === 'eq') return row[f.col] === f.val;
+      if (f.type === 'ilike') return String(row[f.col] || '').toUpperCase().includes(f.text);
       if (f.type === 'in') return Array.isArray(f.vals) && f.vals.includes(row[f.col]);
       return true;
     });
@@ -100,6 +101,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
         },
         eq(col, val) {
           state.filters.push({ type: 'eq', col, val });
+          return builder;
+        },
+        ilike(col, pattern) {
+          state.filters.push({ type: 'ilike', col, text: pattern.replace(/^%|%$/g, '').replace(/\\(.)/g, '$1').toUpperCase() });
           return builder;
         },
         in(col, vals) {
@@ -475,6 +480,34 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(opClient._db.assay_receive_records.length, before, 'Nothing may be saved without a number');
     delete authMockClient._db._numbersMissing;
     clientsLib.getProjectClient = mainOnly;
+
+    // Job numbers typed in Receive batch: one batch each
+    delete require.cache[require.resolve('./api/_handlers/stages/receive-batch')];
+    const batchHandler = require('./api/_handlers/stages/receive-batch');
+    const batchHeaders = authHeaders(`token-${authLib.ALL_ROLES.indexOf('RECEIVE BATCH')}`);
+    const postBatch = async (body) => {
+      const { req, res } = createMockReqRes({ method: 'POST', headers: batchHeaders, body });
+      await batchHandler(req, res);
+      return res;
+    };
+    const wfs = ['JW-1', 'JW-2', 'JW-3'].map((name) => {
+      const wf = { id: crypto.randomUUID(), customer_id: name, customer_name: name, center_image_record_id: 'CI', assay_receive_record_id: 'AR', workflow_status: 'IMAGE_VERIFIED', current_stage: 'RECEIVE_BATCH', metadata: {} };
+      authMockClient._db.ssr_workflows.push(wf);
+      return wf.id;
+    });
+    const first = await postBatch({ workflowId: wfs[0], jobDocket: ' 111222333 , 111222334', reqNo: 'R1', pcs: 1, idempotencyKey: 'jb-1' });
+    assert.strictEqual(first.statusCode, 201, JSON.stringify(first.body));
+    assert.strictEqual(first.body.batch.job_docket, '111222333, 111222334');
+    const asked = await postBatch({ action: 'CHECK_JOB_NUMBER', jobDocket: '111222334', workflowId: wfs[1] });
+    assert.deepStrictEqual([asked.body.used, asked.body.jobNumber, asked.body.customer], [true, '111222334', 'JW-1']);
+    assert.strictEqual((await postBatch({ action: 'CHECK_JOB_NUMBER', jobDocket: '11122233', workflowId: wfs[1] })).body.used, false, 'Part of a number is free');
+    const second = await postBatch({ workflowId: wfs[1], jobDocket: '111222334', pcs: 1, idempotencyKey: 'jb-2' });
+    assert.strictEqual(second.statusCode, 409);
+    assert.strictEqual(second.body.code, 'JOB_NUMBER_USED');
+    const third = await postBatch({ workflowId: wfs[2], jobDocket: '111222399', pcs: 1, idempotencyKey: 'jb-3' });
+    assert.strictEqual(third.statusCode, 201);
+    assert.strictEqual(third.body.workflow.receive_batch_id, '111222399');
+    console.log('  ✓ A job number typed for one batch is refused for another.');
     console.log('  ✓ Receive and job numbers come from the database, never repeat and are stored on the intake.');
   }
 

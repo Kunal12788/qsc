@@ -437,8 +437,8 @@
         }
       })),
       ...state.intakeBatches.map(b => ({
-        type: 'Job',
-        title: `${b.jobDocket} - ${b.customer}`,
+        type: 'Batch',
+        title: [receiveNoOf(b), b.customer].filter(Boolean).join(' - '),
         subtitle: `${b.purity} • ${b.netWt}g • ${b.status}`,
         icon: 'tag',
         action: () => {
@@ -653,6 +653,17 @@
     if (input) input.focus();
   }
 
+  // Job numbers typed in Receive batch: one, or several separated by commas.
+  function splitJobNumbers(text) {
+    return String(text || '').split(',').map(n => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
+  }
+
+  // The batch (other than `except`) that already has this job number; null when it is free.
+  function findJobNumberOwner(jobNo, except) {
+    return (state.intakeBatches || []).find(b =>
+      b && b !== except && isBatchReceiveDone(b) && splitJobNumbers(b.jobDocket).includes(jobNo)) || null;
+  }
+
   function removeJobRow(btn) {
     const item = btn.closest('.flex');
     if (!item) return;
@@ -680,13 +691,13 @@
     }
   }
 
-  function clearAllAdditionalJobs() {
+  function clearAllAdditionalJobs(silent = false) {
     const grid = document.getElementById('additional-jobs-grid');
     const container = document.getElementById('additional-jobs-container');
     if (grid) grid.innerHTML = '';
     if (container) container.classList.add('hidden');
     updateAdditionalJobsCountBadge();
-    showToast('All additional job numbers cleared.', 'info');
+    if (silent !== true) showToast('All additional job numbers cleared.', 'info');
   }
 
   function setIntakeAmPm(val) {
@@ -2259,7 +2270,7 @@
     if (elCust) elCust.textContent = batch.customer || '-';
     if (elBis) elBis.textContent = batch.bis || 'N/A';
     if (elJob) elJob.textContent = batch.jobDocket || '-';
-    if (elReq) elReq.textContent = batch.reqNo || 'REQ-8831-A';
+    if (elReq) elReq.textContent = realReqNo(batch) || '—';
     if (elPurity) elPurity.textContent = `${batch.metal || 'GOLD'} • ${batch.purity}`;
     if (elPcs) elPcs.textContent = `${batch.pcs} PIECES`;
     if (elGross) elGross.textContent = `${Number(batch.grossWt || 0).toFixed(3)} g`;
@@ -4422,7 +4433,7 @@
 
     if (readyEl) readyEl.textContent = `${readyBatches.length} BATCHES`;
     if (transitEl) transitEl.textContent = `${transitCount} BATCHES`;
-    if (deliveredEl) deliveredEl.textContent = `${deliveredCount} DOCKETS`;
+    if (deliveredEl) deliveredEl.textContent = `${deliveredCount} BATCHES`;
   }
 
   function renderDeliveryQueue(filterOverride) {
@@ -4460,11 +4471,11 @@
 
       if (q) {
         const matchCustomer = (b.customer || '').toUpperCase().includes(q);
-        const matchJob = (b.jobDocket || '').toUpperCase().includes(q);
-        const matchReq = (b.reqNo || '').toUpperCase().includes(q);
+        const matchReceive = receiveNoOf(b).toUpperCase().includes(q);
+        const matchReq = realReqNo(b).toUpperCase().includes(q);
         const matchBis = (b.bis || '').toUpperCase().includes(q);
         const matchReceipt = (b.receiptNo || '').toUpperCase().includes(q);
-        if (!matchCustomer && !matchJob && !matchReq && !matchBis && !matchReceipt) {
+        if (!matchCustomer && !matchReceive && !matchReq && !matchBis && !matchReceipt) {
           return false;
         }
       }
@@ -4489,7 +4500,7 @@
           class="delivery-queue-card p-3.5 rounded-xl bg-white ${isSelected ? 'active-delivery-batch' : 'hover:border-slate-300'}"
         >
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
-            <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(b.jobDocket)}</span>
+            <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
             <div class="flex items-center gap-1">
               ${photoCount > 0 ? `
                 <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
@@ -4497,7 +4508,7 @@
                   <span>${photoCount}</span>
                 </span>
               ` : ''}
-              <span class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${escapeHtmlStr(b.reqNo || 'REQ')}</span>
+              ${realReqNo(b) ? `<span class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${escapeHtmlStr(realReqNo(b))}</span>` : ''}
             </div>
           </div>
 
@@ -4554,8 +4565,8 @@
       if (!q) return true;
       return (
         (b.customer || '').toUpperCase().includes(q) ||
-        (b.jobDocket || '').toUpperCase().includes(q) ||
-        (b.reqNo || '').toUpperCase().includes(q) ||
+        receiveNoOf(b).toUpperCase().includes(q) ||
+        realReqNo(b).toUpperCase().includes(q) ||
         (b.receiptNo || '').toUpperCase().includes(q) ||
         (b.bis || '').toUpperCase().includes(q)
       );
@@ -4599,7 +4610,7 @@
 
     select.innerHTML = list.map(b => `
       <option value="${escapeHtmlStr(b.jobDocket)}" ${activeDeliveryBatch && activeDeliveryBatch.jobDocket === b.jobDocket ? 'selected' : ''}>
-        ${escapeHtmlStr(b.jobDocket)} • ${escapeHtmlStr(b.customer)} (${escapeHtmlStr(b.reqNo || 'REQ')} - ${b.pcs} PCS, ${b.grossWt}g)
+        ${escapeHtmlStr([receiveNoOf(b), b.customer].filter(Boolean).join(' • '))} (${escapeHtmlStr([realReqNo(b), `${b.pcs} PCS`, `${b.grossWt}g`].filter(Boolean).join(', '))})
       </option>
     `).join('');
   }
@@ -4643,11 +4654,11 @@
     const gpBadge = document.getElementById('deliv-gp-badge');
 
     if (custEl) custEl.textContent = batch.customer || '-';
-    if (jobEl) jobEl.textContent = `${batch.jobDocket} (${batch.reqNo || 'REQ-8831-A'})`;
+    if (jobEl) jobEl.textContent = `${receiveNoOf(batch) || '—'} / ${realReqNo(batch) || '—'}`;
     if (metalEl) metalEl.textContent = `${batch.pcs} PIECES • ${batch.metal || 'GOLD'} (${batch.purity})`;
     if (weightEl) weightEl.textContent = `${Number(batch.grossWt || 0).toFixed(3)} GRAMS`;
     if (trayEl) trayEl.textContent = batch.tray || '-';
-    if (gpBadge) gpBadge.textContent = batch.gatePassNo ? `GATE PASS #${batch.gatePassNo}` : 'GATE PASS #GP-8849';
+    if (gpBadge) gpBadge.textContent = batch.gatePassNo ? `GATE PASS #${batch.gatePassNo}` : 'GATE PASS: GIVEN ON DELIVERY';
 
     renderDeliveryGallery();
     updateAttachedPhotosSummary();
@@ -5668,10 +5679,10 @@
 
           <!-- Docket & Items -->
           <div style="font-size: 9px; padding: 3px 0; border-bottom: 1px dashed #000; line-height: 1.35;">
-            <div><strong>JOB DOCKET:</strong> ${escapeHtmlStr(batch.jobDocket)}</div>
-            <div><strong>REQUEST NUMBER:</strong> ${escapeHtmlStr(batch.reqNo || 'REQ-8831-A')}</div>
-            <div><strong>INTAKE RECEIPT #:</strong> ${escapeHtmlStr(batch.receiptNo || 'REC-10948')}</div>
-            <div><strong>VAULT TRAY:</strong> ${escapeHtmlStr(batch.tray)}</div>
+            <div><strong>RECEIVE NUMBER:</strong> ${escapeHtmlStr(receiveNoOf(batch) || '—')}</div>
+            <div><strong>REQUEST NUMBER:</strong> ${escapeHtmlStr(realReqNo(batch) || '—')}</div>
+            <div><strong>INTAKE RECEIPT #:</strong> ${escapeHtmlStr(realReceiptNo(batch) || '—')}</div>
+            <div><strong>VAULT TRAY:</strong> ${escapeHtmlStr(batch.tray || '—')}</div>
             <div><strong>SECURITY SEAL #:</strong> ${escapeHtmlStr(sealNo)}</div>
           </div>
 
@@ -5724,7 +5735,7 @@
     const releasedBy = document.getElementById('deliv-released-by') ? document.getElementById('deliv-released-by').value : 'SARAH JENKINS';
     const sealNo = document.getElementById('deliv-seal-no') ? document.getElementById('deliv-seal-no').value.trim() : 'SEAL-SSR-9021';
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
-    const gpNo = activeDeliveryBatch.gatePassNo || 'GP-8849';
+    const gpNo = activeDeliveryBatch.gatePassNo || '—';
 
     previewEl.innerHTML = generateGatePassHtml(activeDeliveryBatch, collector, collectorId, releasedBy, sealNo, gpNo, nowStr);
   }
@@ -5738,7 +5749,7 @@
     }
 
     if (activeDeliveryBatch.status && activeDeliveryBatch.status.toLowerCase() === 'delivered') {
-      showToast(`BATCH ${activeDeliveryBatch.jobDocket} HAS ALREADY BEEN DELIVERED. CANNOT CREATE DUPLICATE HANDOVER.`, 'warning');
+      showToast(`BATCH ${batchLabel(activeDeliveryBatch)} HAS ALREADY BEEN DELIVERED. CANNOT CREATE DUPLICATE HANDOVER.`, 'warning');
       return;
     }
 
@@ -5752,7 +5763,9 @@
     const newRecord = {
       gatePassNo: newGp,
       jobDocket: activeDeliveryBatch.jobDocket,
-      reqNo: activeDeliveryBatch.reqNo || 'REQ-8831-A',
+      receiveNo: receiveNoOf(activeDeliveryBatch),
+      reqNo: realReqNo(activeDeliveryBatch),
+      receiptNo: realReceiptNo(activeDeliveryBatch),
       customer: activeDeliveryBatch.customer,
       bis: activeDeliveryBatch.bis || 'N/A',
       pcs: activeDeliveryBatch.pcs,
@@ -5808,7 +5821,7 @@
               : 'Verified';
           } else {
             activeDeliveryBatch.syncStatus = 'Synchronization Failed';
-            showToast(`DELIVERY SYNC FAILED FOR ${activeDeliveryBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+            showToast(`DELIVERY SYNC FAILED FOR ${batchLabel(activeDeliveryBatch)}: ${(res && res.error) || 'Backend error'}`, 'error');
           }
           if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
         }).catch(() => {
@@ -5872,7 +5885,7 @@
     const releasedBy = document.getElementById('deliv-released-by') ? document.getElementById('deliv-released-by').value : 'SARAH JENKINS';
     const sealNo = document.getElementById('deliv-seal-no') ? document.getElementById('deliv-seal-no').value.trim() : 'SEAL-SSR-9021';
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
-    const gpNo = customGp || activeDeliveryBatch.gatePassNo || 'GP-8849';
+    const gpNo = customGp || activeDeliveryBatch.gatePassNo || '—';
 
     const slipHtml = generateGatePassHtml(activeDeliveryBatch, collector, collectorId, releasedBy, sealNo, gpNo, nowStr);
 
@@ -5918,6 +5931,14 @@
     }, 200));
   }
 
+  // The batch a line of the delivery ledger belongs to (older lines do not hold its numbers).
+  function ledgerBatch(rec) {
+    return (state.intakeBatches || []).find(b => rec && b.jobDocket && b.jobDocket === rec.jobDocket) || null;
+  }
+  function ledgerReceiveNo(rec) {
+    return receiveNoOf(rec) || receiveNoOf(ledgerBatch(rec));
+  }
+
   function printDeliveryGatePassDirect(gpNo) {
     const rec = state.deliveryLedger.find(d => d.gatePassNo === gpNo);
     if (!rec) return;
@@ -5925,20 +5946,20 @@
     const mockBatch = {
       customer: rec.customer,
       bis: rec.bis,
-      jobDocket: rec.jobDocket,
-      reqNo: rec.reqNo || 'REQ-8831-A',
-      receiptNo: 'REC-10948',
+      receiveNo: ledgerReceiveNo(rec),
+      reqNo: realReqNo(rec) || realReqNo(ledgerBatch(rec)),
+      receiptNo: realReceiptNo(rec) || realReceiptNo(ledgerBatch(rec)),
       pcs: rec.pcs,
       metal: rec.metal,
       purity: rec.purity,
       grossWt: rec.grossWt,
-      netWt: rec.grossWt * 0.95,
+      netWt: rec.netWt != null && rec.netWt !== '' ? rec.netWt : ((ledgerBatch(rec) || {}).netWt || 0),
       tray: 'RELEASED',
       articlePhoto: rec.articlePhoto || (rec.articlePhotos && rec.articlePhotos[0] ? rec.articlePhotos[0].src : null),
       articlePhotos: rec.articlePhotos || []
     };
 
-    const slipHtml = generateGatePassHtml(mockBatch, rec.collector, rec.collectorId, rec.releasedBy, rec.sealNo || 'SEAL-SSR-9021', rec.gatePassNo, rec.dispatchTime);
+    const slipHtml = generateGatePassHtml(mockBatch, rec.collector, rec.collectorId, rec.releasedBy, rec.sealNo || '—', rec.gatePassNo, rec.dispatchTime);
 
     let printFrame = document.getElementById('delivery-print-iframe');
     if (!printFrame) {
@@ -6002,8 +6023,8 @@
         <tr class="hover:bg-slate-50 transition-colors">
           <td class="p-3 font-mono font-bold text-slate-900">${escapeHtmlStr(rec.gatePassNo)}</td>
           <td class="p-3">
-            <div class="font-mono font-bold text-primary-container">${escapeHtmlStr(rec.jobDocket)}</div>
-            <div class="text-[10px] text-amber-800 font-mono font-semibold">${escapeHtmlStr(rec.reqNo || 'REQ')}</div>
+            <div class="font-mono font-bold text-primary-container">${escapeHtmlStr(ledgerReceiveNo(rec) || '—')}</div>
+            <div class="text-[10px] text-amber-800 font-mono font-semibold">${escapeHtmlStr(realReqNo(rec) || '—')}</div>
           </td>
           <td class="p-3 font-bold text-slate-800 uppercase truncate max-w-[170px]" title="${escapeHtmlStr(rec.customer)}">
             ${escapeHtmlStr(rec.customer)}
@@ -6062,8 +6083,8 @@
     const q = query.trim().toUpperCase();
     const filtered = state.deliveryLedger.filter(d =>
       (d.gatePassNo || '').toUpperCase().includes(q) ||
-      (d.jobDocket || '').toUpperCase().includes(q) ||
-      (d.reqNo || '').toUpperCase().includes(q) ||
+      ledgerReceiveNo(d).toUpperCase().includes(q) ||
+      realReqNo(d).toUpperCase().includes(q) ||
       (d.customer || '').toUpperCase().includes(q) ||
       (d.collector || '').toUpperCase().includes(q) ||
       (d.releasedBy || '').toUpperCase().includes(q)
@@ -6088,7 +6109,7 @@
         photoList = [{ id: 'active_photo', src: activeDeliveryPhoto, name: 'ARTICLE_PHOTO.JPG', timestamp: 'TODAY', source: 'VERIFIED' }];
       }
       titleStr = activeDeliveryBatch ? `ARTICLE VERIFICATION • ${activeDeliveryBatch.customer}` : 'ARTICLE VERIFICATION';
-      docketStr = activeDeliveryBatch ? `${activeDeliveryBatch.jobDocket} (${activeDeliveryBatch.reqNo || 'REQ'})` : 'ACTIVE BATCH';
+      docketStr = [receiveNoOf(activeDeliveryBatch), realReqNo(activeDeliveryBatch)].filter(Boolean).join(' / ');
       sealStr = document.getElementById('deliv-seal-no') ? `SEAL: ${document.getElementById('deliv-seal-no').value}` : 'SEAL VERIFIED';
     } else {
       const rec = (state.deliveryLedger || []).find(d => d.gatePassNo === target);
@@ -6099,7 +6120,7 @@
           photoList = [{ id: 'ledger_photo', src: rec.articlePhoto, name: 'ARTICLE.JPG', timestamp: rec.dispatchTime, source: 'DISPATCH' }];
         }
         titleStr = `GATE PASS ${rec.gatePassNo} • ${rec.customer}`;
-        docketStr = `${rec.jobDocket} (${rec.reqNo || 'REQ'})`;
+        docketStr = [ledgerReceiveNo(rec), realReqNo(rec)].filter(Boolean).join(' / ');
         sealStr = `SEAL: ${rec.sealNo || 'N/A'}`;
       }
     }
@@ -6546,8 +6567,8 @@
       const q = deliveryAssaySearch.toUpperCase();
       list = list.filter(b =>
         (b.customer || '').toUpperCase().includes(q) ||
-        (b.jobDocket || '').toUpperCase().includes(q) ||
-        (b.reqNo || '').toUpperCase().includes(q) ||
+        receiveNoOf(b).toUpperCase().includes(q) ||
+        realReqNo(b).toUpperCase().includes(q) ||
         (b.metal || '').toUpperCase().includes(q) ||
         (b.purity || '').toUpperCase().includes(q) ||
         (b.bis || '').toUpperCase().includes(q)
@@ -6591,9 +6612,9 @@
         >
           <div class="flex items-start justify-between gap-2">
             <div>
-              <span class="font-mono text-[10px] font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">${escapeHtmlStr(b.jobDocket)}</span>
+              <span class="font-mono text-[10px] font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
               <h4 class="text-xs font-black text-slate-900 mt-1 uppercase line-clamp-1">${escapeHtmlStr(b.customer)}</h4>
-              <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(b.reqNo || '--')}</span>
+              <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(realReqNo(b) || '—')}</span>
             </div>
             <span class="px-2 py-0.5 rounded text-[9.5px] font-black uppercase shrink-0 ${
               isCompleted
@@ -6654,8 +6675,8 @@
 
     if (elCust) elCust.textContent = batch.customer;
     if (elAddr) elAddr.textContent = (d => `${d.address || 'Address not saved'} • BIS: ${d.bis || '—'}`)(getCustomerDetailsForBill(batch));
-    if (elJob) elJob.textContent = batch.jobDocket;
-    if (elReq) elReq.textContent = batch.reqNo || '--';
+    if (elJob) elJob.textContent = receiveNoOf(batch) || '—';
+    if (elReq) elReq.textContent = realReqNo(batch) || '—';
     if (elTray) elTray.textContent = batch.tray || 'BOX-TR-01';
     if (elGross) elGross.textContent = `${parseFloat(batch.grossWt || 0).toFixed(3)} g`;
     if (elNet) elNet.textContent = `${parseFloat(batch.netWt || 0).toFixed(3)} g`;
@@ -6754,7 +6775,7 @@
     if (verified.length > 0) {
       const last = verified[verified.length - 1];
       if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(last.photoUrl)}" alt="Piece" class="w-full h-full object-cover"/>`;
-      if (info) info.textContent = `Piece #${last.pieceIndex} • ${last.tagCode}`;
+      if (info) info.textContent = `Piece #${last.pieceIndex} • ${shownPieceCode(last.tagCode, activeDeliveryAssayBatch)}`;
       if (time) time.textContent = last.timestamp || '--:--:--';
     } else {
       if (previewBox) previewBox.innerHTML = '<span class="material-symbols-outlined text-[18px]">image</span>';
@@ -6843,7 +6864,8 @@
       const v = verifiedMap.get(i);
       const isVerified = Boolean(v);
       const expectedTag = (batch.tagData && batch.tagData[i - 1] && (batch.tagData[i - 1].huid || batch.tagData[i - 1].barcode))
-        || `${batch.jobDocket}-P${String(i).padStart(2, '0')}`;
+        || pieceCode(batch, i);
+      const shownTag = shownPieceCode(isVerified ? v.tagCode : expectedTag, batch);
 
       html.push(`
         <div class="p-2.5 rounded-xl border flex flex-col justify-between gap-1.5 transition-all ${
@@ -6873,8 +6895,8 @@
             }
           </div>
 
-          <div class="text-[9.5px] font-mono truncate text-slate-700" title="${escapeHtmlStr(isVerified ? v.tagCode : expectedTag)}">
-            ${escapeHtmlStr(isVerified ? v.tagCode : expectedTag)}
+          <div class="text-[9.5px] font-mono truncate text-slate-700" title="${escapeHtmlStr(shownTag)}">
+            ${escapeHtmlStr(shownTag)}
           </div>
         </div>
       `);
@@ -7258,8 +7280,6 @@
     // 1. Check if tag belongs to a DIFFERENT batch in state.intakeBatches
     const otherBatch = (state.intakeBatches || []).find(b => {
       if (b.jobDocket === batch.jobDocket) return false;
-      const otherDocket = (b.jobDocket || '').toUpperCase();
-      const otherReq = (b.reqNo || '').toUpperCase();
       const otherName = (b.customer || '').toUpperCase().split(' ')[0];
       const inOtherTagData = (b.tagData && b.tagData.length > 0) && b.tagData.some(t => {
         const huid = (t.huid || '').toUpperCase();
@@ -7268,8 +7288,9 @@
       });
       return (
         inOtherTagData ||
-        (otherDocket && code.includes(otherDocket)) ||
-        (otherReq && code.includes(otherReq)) ||
+        codeNames(code, receiveNoOf(b)) ||
+        codeNames(code, b.jobDocket) ||
+        codeNames(code, realReqNo(b)) ||
         (otherName && otherName.length > 3 && code.includes(otherName))
       );
     });
@@ -7278,19 +7299,17 @@
       return {
         success: false,
         type: 'MISMATCH',
-        message: `MISMATCH: Article tag belongs to ${otherBatch.customer} (${otherBatch.jobDocket}), NOT active customer ${batch.customer}!`
+        message: `MISMATCH: Article tag belongs to ${[otherBatch.customer, receiveNoOf(otherBatch)].filter(Boolean).join(', ')}, NOT active customer ${batch.customer}!`
       };
     }
 
     // 2. Check if tag matches active customer batch
     const custClean = (batch.customer || '').toUpperCase();
     const custWords = custClean.split(/[\s,()]+/).filter(w => w.length >= 3);
-    const docketClean = (batch.jobDocket || '').toUpperCase();
-    const reqClean = (batch.reqNo || '').toUpperCase();
 
     const matchesCustomer = custWords.some(w => code.includes(w)) || code.includes(custClean);
-    const matchesDocket = docketClean && code.includes(docketClean);
-    const matchesReq = reqClean && code.includes(reqClean);
+    const matchesDocket = codeNames(code, receiveNoOf(batch)) || codeNames(code, batch.jobDocket);
+    const matchesReq = codeNames(code, realReqNo(batch));
 
     // Check against batch tagData items
     let matchedTagItemIndex = -1;
@@ -7312,7 +7331,7 @@
       return {
         success: false,
         type: 'MISMATCH',
-        message: `MISMATCH: Scanned tag "${code.slice(0, 32)}" does not belong to customer ${batch.customer} (${batch.jobDocket})!`
+        message: `MISMATCH: Scanned tag "${code.slice(0, 32)}" does not belong to ${[batch.customer, receiveNoOf(batch)].filter(Boolean).join(', ')}!`
       };
     }
 
@@ -7325,7 +7344,12 @@
     let targetPieceIndex = -1;
 
     // Check if tag mentions piece index directly (e.g., "-P03", "P3", "PIECE 3", "ITEM #3", "-03")
-    const pieceNumMatch = code.match(/(?:-P0*|-0*|PIECE\s*#?0*|SL(?:\.?\s*NO\.?)?\s*#?0*|ITEM\s*#?0*|TAG\s*#?0*|#0*)([1-9]\d*)(?:[^\d]|$)|(?:^|[A-Z_-])0*([1-9]\d*)$/i);
+    // (the batch's own numbers are taken out first: the 02 in ASSAY-02-P01 is not the piece)
+    let pieceText = code;
+    [receiveNoOf(batch), batch.jobDocket].forEach(n => {
+      if (n && codeNames(pieceText, n)) pieceText = pieceText.split(String(n).toUpperCase()).join('');
+    });
+    const pieceNumMatch = pieceText.match(/(?:-P0*|-0*|PIECE\s*#?0*|SL(?:\.?\s*NO\.?)?\s*#?0*|ITEM\s*#?0*|TAG\s*#?0*|#0*)([1-9]\d*)(?:[^\d]|$)|(?:^|[A-Z_-])0*([1-9]\d*)$/i);
     if (pieceNumMatch) {
       const parsedNum = parseInt(pieceNumMatch[1] || pieceNumMatch[2], 10);
       if (parsedNum >= 1 && parsedNum <= total) {
@@ -7434,7 +7458,7 @@
     const tagEl = document.getElementById('deliv-assay-active-piece-tag');
     if (banner) banner.className = 'p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between';
     if (label) label.textContent = `READY FOR PHOTO: PIECE #${result.pieceIndex}`;
-    if (tagEl) tagEl.textContent = `TAG: ${result.tagCode}`;
+    if (tagEl) tagEl.textContent = `TAG: ${shownPieceCode(result.tagCode, activeDeliveryAssayBatch)}`;
 
     const snapBtn = document.getElementById('deliv-assay-snap-btn');
     if (snapBtn) {
@@ -7487,7 +7511,7 @@
       sCtx.fillRect(0, snapCanvas.height - 48, snapCanvas.width, 48);
       sCtx.fillStyle = '#fbbf24';
       sCtx.font = 'bold 16px monospace';
-      sCtx.fillText(`BIS ASSAY VERIFIED • PIECE #${pieceIndex} • ${tagCode}`, 20, snapCanvas.height - 20);
+      sCtx.fillText(`BIS ASSAY VERIFIED • PIECE #${pieceIndex} • ${shownPieceCode(tagCode, activeDeliveryAssayBatch)}`, 20, snapCanvas.height - 20);
       sCtx.fillStyle = '#ffffff';
       sCtx.font = '14px sans-serif';
       sCtx.textAlign = 'right';
@@ -7538,7 +7562,7 @@
     const info = document.getElementById('deliv-assay-thumb-info');
     const time = document.getElementById('deliv-assay-thumb-time');
     if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
-    if (info) info.textContent = `Piece #${pieceIndex} • ${tagCode}`;
+    if (info) info.textContent = `Piece #${pieceIndex} • ${shownPieceCode(tagCode, activeDeliveryAssayBatch)}`;
     if (time) time.textContent = timeStr;
 
     // Disarm shutter until next tag scan
@@ -7654,7 +7678,7 @@
       const info = document.getElementById('deliv-assay-thumb-info');
       const time = document.getElementById('deliv-assay-thumb-time');
       if (previewBox) previewBox.innerHTML = `<img src="${escapeHtmlStr(photoUrl)}" alt="Piece #${pieceIndex}" class="w-full h-full object-cover"/>`;
-      if (info) info.textContent = `Piece #${pieceIndex} • ${tagCode}`;
+      if (info) info.textContent = `Piece #${pieceIndex} • ${shownPieceCode(tagCode, activeDeliveryAssayBatch)}`;
       if (time) time.textContent = timeStr;
 
       playAssaySound('photo');
@@ -7692,7 +7716,7 @@
       }
     }
 
-    const tag = `${batch.jobDocket}-P${String(nextIdx).padStart(2, '0')}`;
+    const tag = pieceCode(batch, nextIdx);
     handleScannedTag(tag);
   }
 
@@ -7712,7 +7736,7 @@
     for (let i = 1; i <= total; i++) {
       if (!verifiedMap.has(i)) {
         const expectedTag = (batch.tagData && batch.tagData[i - 1] && (batch.tagData[i - 1].huid || batch.tagData[i - 1].barcode))
-          || `${batch.jobDocket}-P${String(i).padStart(2, '0')}`;
+          || pieceCode(batch, i);
         const photo = generateSyntheticArticlePhotoUrl(batch.customer, i, batch.metal, batch.purity);
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         batch.assayVerifiedPieces.push({
@@ -7792,7 +7816,7 @@
           customerName: batch.customer || '',
           totalPieces: total,
           verifiedPieces: verified,
-          gatePassNo: batch.gatePassNo || `GP-${batch.jobDocket}`,
+          gatePassNo: batch.gatePassNo || `GP-${receiveNoOf(batch) || batch.jobDocket}`,
           images: finalImages
         }).then(res => {
           if (res && res.success) {
@@ -7802,7 +7826,7 @@
               : 'Completed';
           } else {
             batch.syncStatus = 'Synchronization Failed';
-            showToast(`FINAL DELIVERY ASSAY SYNC FAILED FOR ${batch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+            showToast(`FINAL DELIVERY ASSAY SYNC FAILED FOR ${batchLabel(batch)}: ${(res && res.error) || 'Backend error'}`, 'error');
           }
           if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
         }).catch(() => {
@@ -7827,7 +7851,7 @@
     openDeliveryAssayDossierModal();
     playAssaySound('complete');
     showToast('ASSAY CENTER DELIVERY COMPLETED SUCCESSFULLY!', 'success');
-    ssrStamp('Delivery verified', (activeDeliveryAssayBatch && activeDeliveryAssayBatch.jobDocket) || '');
+    ssrStamp('Delivery verified', activeDeliveryAssayBatch ? batchLabel(activeDeliveryAssayBatch) : '');
 
     // Auto-sync delivery handover to Supabase Cloud
     if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
@@ -7837,7 +7861,7 @@
         totalPieces: total,
         verifiedPieces: verified,
         recipientName: batch.customer,
-        gatepassNumber: batch.gatePassNo || `GP-${batch.jobDocket}`,
+        gatepassNumber: batch.gatePassNo || `GP-${receiveNoOf(batch) || batch.jobDocket}`,
         dispatchTime: batch.deliveryCompletedAt || new Date().toISOString(),
         status: 'COMPLETED',
         stageDVerified: true,
@@ -7871,7 +7895,7 @@
           </div>
           <div class="text-right text-[11px] font-mono">
             <span class="font-bold text-slate-900 block">HANDOVER DOSSIER</span>
-            <span class="text-slate-500">REF: ${escapeHtmlStr(b.jobDocket)}-DOSSIER</span>
+            <span class="text-slate-500">REF: ${escapeHtmlStr(receiveNoOf(b) || b.gatePassNo || '—')}</span>
           </div>
         </div>
 
@@ -7883,9 +7907,9 @@
             <span class="text-[10px] text-slate-500 font-mono">BIS: ${escapeHtmlStr(b.bis || '--')}</span>
           </div>
           <div>
-            <span class="text-[10px] uppercase font-bold text-slate-400 block">DOCKET & REQUEST</span>
-            <span class="font-black font-mono text-amber-700 block">${escapeHtmlStr(b.jobDocket)}</span>
-            <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(b.reqNo || '--')}</span>
+            <span class="text-[10px] uppercase font-bold text-slate-400 block">RECEIVE NO & REQUEST</span>
+            <span class="font-black font-mono text-amber-700 block">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
+            <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(realReqNo(b) || '—')}</span>
           </div>
           <div>
             <span class="text-[10px] uppercase font-bold text-slate-400 block">TOTAL PIECES & METAL</span>
@@ -7915,7 +7939,7 @@
                   <span>#${p.pieceIndex}</span>
                   <span class="text-[9px] text-emerald-700">OK</span>
                 </div>
-                <span class="text-[9px] font-mono text-slate-500 truncate" title="${escapeHtmlStr(p.tagCode)}">${escapeHtmlStr(p.tagCode)}</span>
+                <span class="text-[9px] font-mono text-slate-500 truncate" title="${escapeHtmlStr(shownPieceCode(p.tagCode, b))}">${escapeHtmlStr(shownPieceCode(p.tagCode, b))}</span>
                 <span class="text-[8.5px] font-mono text-slate-400">${escapeHtmlStr(p.timestamp || '--:--')}</span>
               </div>
             `).join('')}
@@ -8311,6 +8335,20 @@
       }
     });
 
+    // One job number belongs to one batch only
+    const sourceBatch = activeReceiveSourceDocket
+      ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket)
+      : null;
+    const typedJobs = new Set();
+    [jobNumberInput, ...extraJobs].forEach(inp => {
+      splitJobNumbers(inp && inp.value).forEach(jobNo => {
+        const owner = findJobNumberOwner(jobNo, sourceBatch);
+        if (owner) addError(inp, `JOB NUMBER ${jobNo} IS ALREADY USED (${[owner.customer, receiveNoOf(owner)].filter(Boolean).join(', ')})`, 'SECTION A');
+        else if (typedJobs.has(jobNo)) addError(inp, `JOB NUMBER ${jobNo} IS TYPED TWICE`, 'SECTION A');
+        typedJobs.add(jobNo);
+      });
+    });
+
     const pcs = (!isNaN(rawPcs) && rawPcs > 0) ? rawPcs : 0;
     const totalAllocated = getTotalAllocatedCount();
     const custodySection = document.getElementById('vault-custody-section');
@@ -8446,9 +8484,8 @@
       : 'N/A';
     
     // Manual Job Number (infinite support) & Single Request Number
-    const enteredJob = jobNumberInput.value.trim();
-    const extraJobs = Array.from(document.querySelectorAll('.additional-job-number')).map(i => i.value.trim()).filter(Boolean);
-    const finalJobDocket = [enteredJob, ...extraJobs].join(', ');
+    const extraJobs = Array.from(document.querySelectorAll('.additional-job-number')).map(i => i.value);
+    const finalJobDocket = splitJobNumbers([jobNumberInput.value, ...extraJobs].join(',')).join(', ');
 
     const finalReqNo = reqNumberInput.value.trim();
     const metal = metalTypeInput && metalTypeInput.value === 'SILVER' ? 'SILVER' : 'GOLD';
@@ -8477,7 +8514,7 @@
     let intakeTime = `${hourVal}:${minVal} ${ampmVal} IST`;
 
     const receiptNoInput = document.getElementById('receipt-number');
-    const receiptNo = receiptNoInput && receiptNoInput.value.trim() ? receiptNoInput.value.trim() : 'REC-10948';
+    const receiptNo = receiptNoInput && receiptNoInput.value.trim() ? receiptNoInput.value.trim() : '';
 
     const newBatch = {
       receiptNo: receiptNo,
@@ -8547,7 +8584,7 @@
           </div>
         </div>
         <div class="px-2.5 py-1 bg-primary-container text-secondary-fixed text-[11px] font-mono font-bold rounded-lg border border-gold/50">
-          ${escapeHtmlStr(batch.receiptNo || 'REC-10948')}
+          ${escapeHtmlStr(batch.receiptNo || '—')}
         </div>
       </div>
 
@@ -8682,6 +8719,44 @@
       const confirmBtn = document.getElementById('btn-confirm-save-docket');
       if (confirmBtn) confirmBtn.focus();
     }, 100);
+
+    checkJobNumberInCloud(batch);
+  }
+
+  function setIntakeConfirmChecking(checking) {
+    const btn = document.getElementById('btn-confirm-save-docket');
+    if (btn) btn.disabled = Boolean(checking);
+    const note = document.getElementById('intake-receipt-note');
+    if (note && checking) note.textContent = 'Checking that this job number is not used yet…';
+    else if (note && !confirmedReceipt) note.textContent = 'Print receipt and Save PDF open after you confirm the batch.';
+  }
+
+  // Back to the form, with the cursor on the job number
+  function refuseJobNumber(message) {
+    showToast(message, 'error');
+    const jobInput = document.getElementById('job-number');
+    if (jobInput) highlightInvalidFields([jobInput]);
+    if (jobInput && typeof jobInput.focus === 'function') jobInput.focus();
+  }
+
+  // Another computer may have used the job number. Ask before the batch can be confirmed.
+  // (No answer: confirming stays possible, the cloud refuses a used number when saving too.)
+  function checkJobNumberInCloud(batch) {
+    setIntakeConfirmChecking(false);
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (!lab || typeof lab.checkJobNumber !== 'function') return;
+    const st = lab.state && lab.state.projectStatus;
+    if (!((st && st.main) || (lab.isConfigured && lab.isConfigured()))) return;
+    const source = activeReceiveSourceDocket ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket) : null;
+    setIntakeConfirmChecking(true);
+    return lab.checkJobNumber({ jobDocket: batch.jobDocket, workflowId: (source && source.workflowId) || '' }).catch(() => null).then(res => {
+      if (activeDraftBatch !== batch) return; // closed meanwhile
+      setIntakeConfirmChecking(false);
+      if (res && res.success && res.used) {
+        closeIntakeConfirmationModal();
+        refuseJobNumber(`JOB NUMBER ${res.jobNumber || batch.jobDocket} IS ALREADY USED${res.customer ? ' BY ' + res.customer : ''}. TYPE THE RIGHT ONE.`);
+      }
+    });
   }
 
   function closeIntakeConfirmationModal() {
@@ -8731,10 +8806,12 @@
     activeDraftBatch.status = 'Processing';
 
     let targetBatch = activeDraftBatch;
+    let beforeBatch = null; // the intake as it was, in case the cloud refuses the job number
     if (activeReceiveSourceDocket) {
       const srcIdx = (state.intakeBatches || []).findIndex(b => b.jobDocket === activeReceiveSourceDocket);
       if (srcIdx !== -1) {
         const srcBatch = state.intakeBatches[srcIdx];
+        beforeBatch = Object.assign({}, srcBatch);
         // Update existing batch in place instead of creating a duplicate entry
         Object.assign(srcBatch, activeDraftBatch, {
           workflowId: srcBatch.workflowId || activeDraftBatch.workflowId,
@@ -8782,6 +8859,16 @@
         }).then(res => {
           if (res && res.success) {
             targetBatch.syncStatus = 'Processing';
+          } else if (beforeBatch && res && res.data && res.data.code === 'JOB_NUMBER_USED') {
+            // Someone saved the same job number a moment earlier: put the intake back to waiting
+            Object.keys(targetBatch).forEach(k => { delete targetBatch[k]; });
+            Object.assign(targetBatch, beforeBatch);
+            if (confirmedReceipt && confirmedReceipt.batch.workflowId === beforeBatch.workflowId) closeIntakeConfirmationModal();
+            renderReceiveBatchStatusPanel();
+            renderTagStatusQueue();
+            renderBillQueue();
+            loadCenterImageBatchIntoReceiveForm(targetBatch.jobDocket);
+            refuseJobNumber(`NOT SAVED. ${res.error}`);
           } else {
             targetBatch.syncStatus = 'Synchronization Failed';
             showToast(`RECEIVE BATCH SYNC FAILED FOR ${targetBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
@@ -8865,7 +8952,7 @@
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
             <div style="font-size: ${small ? 12 : 15}px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
             <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
-              RECEIPT #: ${escapeHtmlStr(batch.receiptNo || 'REC-10948')}
+              RECEIPT #: ${escapeHtmlStr(batch.receiptNo || '—')}
             </div>
             <div style="font-size: ${small ? 8.5 : 8.5}px; margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}</div>
           </div>
@@ -9168,6 +9255,7 @@
       articleTypeInput.classList.remove('field-error-highlight');
     }
     setReceiveArticleRows([]);
+    clearAllAdditionalJobs(true);
     closeArticleTypeDropdown();
     const puritySelect = document.getElementById('purity-select');
     const purityDisplay = document.getElementById('purity-display-text');
@@ -9216,7 +9304,7 @@
         b => `
       <tr class="hover:bg-surface-container-low/40 transition-colors">
         <td class="py-3.5 px-4 font-data-mono text-data-mono font-bold text-on-surface whitespace-nowrap">
-          ${escapeHtmlStr(b.jobDocket)}
+          ${escapeHtmlStr(receiveNoOf(b) || '—')}
         </td>
         <td class="py-3.5 px-4">
           <div class="flex flex-col">
@@ -9224,7 +9312,7 @@
             <span class="font-data-mono text-[11px] text-outline">${escapeHtmlStr(b.bis)}</span>
           </div>
         </td>
-        <td class="py-3.5 px-4 font-data-mono text-data-mono text-on-surface-variant">${escapeHtmlStr(b.reqNo)}</td>
+        <td class="py-3.5 px-4 font-data-mono text-data-mono text-on-surface-variant">${escapeHtmlStr(realReqNo(b) || '—')}</td>
         <td class="py-3.5 px-3 font-data-mono text-data-mono text-center font-semibold">${b.pcs}</td>
         <td class="py-3.5 px-4">
           <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-data-mono font-bold bg-secondary-container/40 text-on-secondary-container">
@@ -9263,10 +9351,10 @@
     const filtered = state.intakeBatches.filter(b => {
       const matchQuery =
         !query ||
-        b.jobDocket.toLowerCase().includes(query) ||
-        b.customer.toLowerCase().includes(query) ||
-        b.bis.toLowerCase().includes(query) ||
-        b.reqNo.toLowerCase().includes(query);
+        receiveNoOf(b).toLowerCase().includes(query) ||
+        String(b.customer || '').toLowerCase().includes(query) ||
+        String(b.bis || '').toLowerCase().includes(query) ||
+        realReqNo(b).toLowerCase().includes(query);
       const matchCustomer = !selectedCustomer || b.customer.toLowerCase().includes(selectedCustomer);
       return matchQuery && matchCustomer;
     });
@@ -11168,7 +11256,7 @@
 
     if (elDocNo) elDocNo.textContent = batch.billNo;
     if (elDocLocation) elDocLocation.textContent = (batch.stream && !/branch/i.test(batch.stream)) ? batch.stream.toUpperCase() : '';
-    if (elDocReq) elDocReq.textContent = batch.reqNo || '—';
+    if (elDocReq) elDocReq.textContent = realReqNo(batch) || '—';
     if (elDocMetal) elDocMetal.textContent = batch.metal ? (batch.metal.charAt(0).toUpperCase() + batch.metal.slice(1).toLowerCase()) : 'Gold';
     if (elDocDepositor) elDocDepositor.textContent = (batch.depositor || '—').toUpperCase();
 
@@ -11709,8 +11797,8 @@
     const wtEl = document.getElementById('modalNetWt');
     const trayEl = document.getElementById('modalTraySlot');
 
-    if (title) title.textContent = `Assay Certificate Record: ${batch.jobDocket}`;
-    if (jobEl) jobEl.textContent = batch.jobDocket;
+    if (title) title.textContent = `Assay Certificate Record: ${batchLabel(batch)}`;
+    if (jobEl) jobEl.textContent = receiveNoOf(batch) || '—';
     if (custEl) custEl.textContent = batch.customer;
     if (finenessEl) finenessEl.textContent = `${batch.purity} Fineness`;
     if (wtEl) wtEl.textContent = `${batch.netWt.toFixed(3)} g`;
@@ -11770,9 +11858,11 @@
 
   // --- EXPORT TO EXCEL / CSV ---
   function exportBatchesToExcel() {
-    let csv = 'Job Docket,Customer,BIS License,Request Number,Pieces,Purity,Stream,Tray,Net Wt,Gross Wt,Depositor,Receiver,Status\n';
+    const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    let csv = 'Receive No,Customer,BIS License,Request Number,Pieces,Purity,Stream,Tray,Net Wt,Gross Wt,Depositor,Receiver,Status\n';
     state.intakeBatches.forEach(b => {
-      csv += `"${b.jobDocket}","${b.customer}","${b.bis}","${b.reqNo}",${b.pcs},"${b.purity}","${b.stream}","${b.tray}",${b.netWt},${b.grossWt},"${b.depositor}","${b.receiver}","${b.status}"\n`;
+      csv += [cell(receiveNoOf(b)), cell(b.customer), cell(b.bis), cell(realReqNo(b)), Number(b.pcs) || 0, cell(b.purity), cell(b.stream), cell(b.tray),
+        Number(b.netWt) || 0, Number(b.grossWt) || 0, cell(b.depositor), cell(b.receiver), cell(b.status)].join(',') + '\n';
     });
     downloadFile(csv, 'SSR_Intake_Batches_Log.csv', 'text/csv');
     showToast('Intake batches exported to CSV/Excel.');
@@ -12983,8 +13073,15 @@
           legacyBatches.forEach(b => {
             const docket = b.job_docket || b.jobDocket;
             if (!docket) return;
-            const existing = state.intakeBatches.find(x => x.jobDocket === docket || (b.workflow_id && x.workflowId === b.workflow_id));
-            if (!existing) {
+            const existing = (b.workflow_id && state.intakeBatches.find(x => x.workflowId === b.workflow_id)) ||
+              state.intakeBatches.find(x => x.jobDocket === docket && (!x.workflowId || !b.workflow_id));
+            if (existing) {
+              // Typed in Receive batch, maybe on another computer
+              existing.jobDocket = docket;
+              if (b.req_no) existing.reqNo = b.req_no;
+              if (b.receipt_no) existing.receiptNo = b.receipt_no;
+              existing.receiveBatchDone = true;
+            } else {
               state.intakeBatches.push(b.jobDocket ? b : {
                 workflowId: b.workflow_id || null,
                 jobDocket: docket,
@@ -13041,10 +13138,8 @@
               derivedDocket = `WF-${String(wfId || '').slice(0, 8).toUpperCase()}`;
             }
 
-            let existing = state.intakeBatches.find(b =>
-              (wfId && b.workflowId === wfId) ||
-              (derivedDocket && b.jobDocket === derivedDocket)
-            );
+            let existing = (wfId && state.intakeBatches.find(b => b.workflowId === wfId)) ||
+              state.intakeBatches.find(b => derivedDocket && b.jobDocket === derivedDocket && (!b.workflowId || !wfId));
 
             const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
             const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
@@ -13102,7 +13197,7 @@
             } else {
               existing.workflowId = existing.workflowId || wfId;
               existing.assayReceiveRecordId = existing.assayReceiveRecordId || rec.id;
-              if (!existing.receiveNo && meta.receiveNo) existing.receiveNo = meta.receiveNo;
+              if (wf.receive_batch_id) existing.jobDocket = wf.receive_batch_id;
               if (!existing.employeeId && meta.employeeId) existing.employeeId = meta.employeeId;
               if (!existing.employeeName && meta.employeeName) existing.employeeName = meta.employeeName;
               existing.workflowStatus = wfStatus;
@@ -13173,6 +13268,23 @@
               });
             }
           }
+
+          // Roles that do not get the intake records (tags, bills, delivery) still need these
+          wfList.forEach(wf => {
+            const known = wf && wf.id && wf.metadata && state.intakeBatches.find(b => b.workflowId === wf.id);
+            if (!known) return;
+            ['receiveNo', 'employeeId', 'employeeName'].forEach(k => { if (!known[k] && wf.metadata[k]) known[k] = wf.metadata[k]; });
+            const order = ['PENDING_CENTER_IMAGE', 'IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'];
+            const at = order.indexOf(wf.workflow_status);
+            if (at < order.indexOf(known.workflowStatus)) return; // this device is ahead (still sending)
+            known.workflowStatus = wf.workflow_status;
+            if (at >= 1) known.centerImageReceiveStatus = 'COMPLETED';
+            if (at >= 2) known.receiveBatchDone = true;
+            if (at >= 3) known.tagStatus = 'DONE';
+            if (at >= 4) known.billPrinted = true;
+            if (at === 6) known.deliveryStatus = 'DELIVERY_VERIFIED';
+            if (at === 7) { known.deliveryStatus = 'DELIVERED'; known.deliveryAssayStatus = 'COMPLETED'; }
+          });
 
           // Also ensure any workflow without an assayReceiveRecord (e.g. non-Stage1 roles) still appears
           for (const wf of wfList) {
@@ -13820,6 +13932,62 @@
     if (elA) elA.value = ampm;
   }
 
+  // The job number belongs to Receive batch, Tag generation and Bill generation only: staff type
+  // it in Receive batch. Every other screen and paper names a batch by its receive number.
+  // (b.jobDocket is also the app's own key for a batch. Until the real number is typed it holds
+  // one the app made, which must never be shown.)
+  function receiveNoOf(b) {
+    return String((b && b.receiveNo) || '').trim();
+  }
+
+  // For messages: the receive number, or the customer for old batches that have none.
+  function batchLabel(b) {
+    return receiveNoOf(b) || String((b && b.customer) || '').trim() || 'this batch';
+  }
+
+  // Request and receipt numbers as staff entered them. Numbers the app used to make up give ''.
+  function hasMadeUpNumbers(b) {
+    const req = String((b && b.reqNo) || '').trim();
+    return /^1198[12]\d{4}$/.test(req) && String(b.receiptNo || '').trim() === 'REC-' + req.slice(-5);
+  }
+  function realReqNo(b) {
+    const v = String((b && b.reqNo) || '').trim();
+    if (!v || v === 'REQ-8831-A' || hasMadeUpNumbers(b)) return '';
+    if (b.assayCenterReceiveStatus && !b.receiveBatchDone) return ''; // typed later, in Receive batch
+    return v;
+  }
+  function realReceiptNo(b) {
+    const v = String((b && b.receiptNo) || '').trim();
+    return (!v || v === 'REC-10948' || hasMadeUpNumbers(b)) ? '' : v;
+  }
+
+  // Code of one piece as shown to staff: ASSAY-02-P01 (the stored code can hold the app's own key).
+  function pieceCode(batch, index) {
+    return `${receiveNoOf(batch) || (batch && batch.jobDocket) || ''}-P${String(index).padStart(2, '0')}`;
+  }
+  function shownPieceCode(code, batch) {
+    const key = String((batch && batch.jobDocket) || '');
+    const text = String(code || '');
+    const piece = text.match(/-(P\d+)$/i);
+    if (!piece) return text;
+    const base = text.slice(0, -piece[0].length);
+    const isKey = (key && base.toUpperCase() === key.toUpperCase()) || /^(JOB-\d{4}-\d+|WF-[0-9A-F]{8})$/i.test(base);
+    if (!isKey) return text;
+    return receiveNoOf(batch) ? `${receiveNoOf(batch)}-${piece[1]}` : piece[1];
+  }
+
+  // True when a scanned code names this number as a whole ("12" is not in "ASSAY-0123").
+  function codeNames(code, number) {
+    return String(number || '').toUpperCase().split(',').map(n => n.trim()).filter(n => n.length >= 3).some(n => {
+      for (let at = code.indexOf(n); at !== -1; at = code.indexOf(n, at + 1)) {
+        const before = code[at - 1] || ' ';
+        const after = code[at + n.length] || ' ';
+        if (!/[A-Z0-9]/.test(before) && !/[A-Z0-9]/.test(after)) return true;
+      }
+      return false;
+    });
+  }
+
   // Receive numbers run ASSAY-01, ASSAY-02 … (three digits and more once past 99). The cloud gives
   // them when Save is pressed, so two people can never get the same one. The count below is only
   // for a copy of the app that has no cloud connected.
@@ -14465,13 +14633,13 @@
       return `
         <button type="button" onclick="openAssayRecvBatchDetail(${jsArg(key)})"
           class="ssr-interactive-card w-full text-left p-3.5 rounded-xl bg-white border border-surface-container hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer transition-all"
-          aria-label="Open intake ${escapeHtmlStr(b.receiveNo || b.jobDocket || '')} for ${escapeHtmlStr(b.customer || 'Unknown')}">
+          aria-label="Open intake ${escapeHtmlStr(receiveNoOf(b))} for ${escapeHtmlStr(b.customer || 'Unknown')}">
           <span class="flex flex-col min-w-0">
             <span class="flex items-center gap-1.5 min-w-0">
               ${b.receiveNo ? `<span class="px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-mono font-bold text-[10px] shrink-0">${escapeHtmlStr(b.receiveNo)}</span>` : ''}
               <span class="font-bold text-slate-900 truncate">${escapeHtmlStr(b.customer || 'Unknown')}</span>
             </span>
-            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(b.jobDocket || '')}${when ? ' • ' + escapeHtmlStr(when) : ''}</span>
+            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(when || '')}</span>
           </span>
           <span class="flex items-center gap-2 font-mono text-[11px] flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-surface-container-low text-slate-800 font-bold border border-surface-container">${b.pcs || 0} PCS</span>
@@ -14561,7 +14729,7 @@
     setEl('assay-recv-detail-title', centre
       ? `Centre image${batch.receiveNo ? ' · ' + batch.receiveNo : ''}`
       : (batch.receiveNo ? `Intake ${batch.receiveNo}` : 'Intake details'));
-    setEl('assay-recv-detail-sub', [batch.customer || 'Unknown', batch.jobDocket || ''].filter(Boolean).join(' · '));
+    setEl('assay-recv-detail-sub', batch.customer || 'Unknown');
 
     const field = (label, value, opts = {}) => `
       <div class="p-3 rounded-xl ${opts.accent ? 'bg-primary/5 border border-primary/20' : 'bg-surface-container-low border border-surface-container'} ${opts.wide ? 'col-span-2' : ''} min-w-0">
@@ -14581,7 +14749,6 @@
         field('Date', date || '—'),
         field('Time (am/pm)', time || '—'),
         field('Customer name', batch.customer || '—', { wide: true, mono: false }),
-        field('Job docket', batch.jobDocket || '—'),
         field('Total pieces', `${batch.pcs || 0} PCS`),
         field('Article metal', batch.metal || '—', { mono: false }),
         field('Declared purity', batch.purity || '—'),
@@ -15551,7 +15718,7 @@
     askReceiptSize({
       mode: 'print',
       buttonId: history ? 'btn-assay-recv-detail-print' : 'btn-assay-recv-confirm-print',
-      name: snapshot.receiveNo || snapshot.jobDocket || '',
+      name: receiveNoOf(snapshot) || 'INTAKE',
       html: mm => generateAssayReceiveReceiptContent(snapshot, mm)
     });
   }
@@ -15564,7 +15731,7 @@
     const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
     set('assay-recv-confirm-title', done ? 'Intake registered' : 'Confirm Assay Center Receive Intake');
     if (done) set('assay-recv-confirm-receive-no', batch.receiveNo || '—');
-    set('assay-recv-confirm-sub', done ? `Saved as ${batch.receiveNo || batch.jobDocket}. You can now print its receipt.` : 'Review all entered details and captured photos before final submission');
+    set('assay-recv-confirm-sub', done ? `Saved as ${batchLabel(batch)}. You can now print its receipt.` : 'Review all entered details and captured photos before final submission');
     set('assay-recv-confirm-back-label', done ? 'Done' : 'Edit / Back');
     set('assay-recv-confirm-back-icon', done ? 'check' : 'arrow_back');
     const note = $('assay-recv-confirm-note');
@@ -15708,8 +15875,7 @@
       while (existingDockets.has(`JOB-${year}-${seqNum}`)) seqNum++;
       jobDocket = `JOB-${year}-${seqNum}`;
     }
-    // Follows the job number, so it is as unique (older intakes used 119811000 to 119819999).
-    const reqNo = String(119820000 + (parseInt(jobDocket.split('-').pop(), 10) || 0));
+    // The request number and the real job number are typed by staff in Receive batch.
 
     // Register customer if new with stable UUID/ID and persist via LabSupabase.syncCustomer()
     if (!Array.isArray(state.customers)) state.customers = [];
@@ -15775,9 +15941,9 @@
       employeeId: employeeId,
       employeeName: employeeName,
       jobDocket: jobDocket,
-      receiptNo: 'REC-' + reqNo.slice(-5),
+      receiptNo: receiveNo, // printed on the receipt the customer gets at the counter
       customer: customerVal,
-      reqNo: reqNo,
+      reqNo: '',
       metal: metalVal,
       purity: purityVal,
       pcs: totalPieces,
@@ -15858,7 +16024,6 @@
           receiveNo: receiveNo,
           employeeId: employeeId,
           jobDocket: jobDocket,
-          reqNo: reqNo,
           purity: purityVal,
           articleDetails: articles,
           metal: metalVal,
@@ -15875,20 +16040,20 @@
             if (Array.isArray(res.imagePaths)) newBatch.assayReceiveImagePaths = res.imagePaths;
             if (res.syncStatus === 'saved_sync_pending' || res.syncPending) {
               newBatch.syncStatus = 'Synchronization Pending';
-              showToast(`INTAKE SAVED LOCALLY IN SUPABASE 01, SYNC PENDING FOR ${jobDocket}.`, 'warning');
+              showToast(`INTAKE SAVED LOCALLY IN SUPABASE 01, SYNC PENDING FOR ${receiveNo}.`, 'warning');
             } else {
               newBatch.syncStatus = 'Submitted';
-              showToast(`STAGE 1 SYNCED TO SUPABASE 01 & MAIN WORKFLOW: ${jobDocket}`, 'success');
+              showToast(`STAGE 1 SYNCED TO SUPABASE 01 & MAIN WORKFLOW: ${receiveNo}`, 'success');
             }
           } else {
             newBatch.syncStatus = 'Synchronization Failed';
-            showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
+            showToast(`SYNCHRONIZATION FAILED FOR ${receiveNo}: ${(res && res.error) || 'Backend error'}`, 'error');
           }
           if (typeof renderAssayCenterReceiveQueue === 'function') renderAssayCenterReceiveQueue();
           if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
         }).catch((err) => {
           newBatch.syncStatus = 'Synchronization Failed';
-          showToast(`SYNCHRONIZATION FAILED FOR ${jobDocket}: ${(err && err.message) || 'Network error'}`, 'error');
+          showToast(`SYNCHRONIZATION FAILED FOR ${receiveNo}: ${(err && err.message) || 'Network error'}`, 'error');
         });
       }
     }
@@ -15903,7 +16068,7 @@
     }
 
     playAssaySound('complete');
-    showToast(`INTAKE ${receiveNo} SAVED & SUBMITTED: ${jobDocket} (${totalPieces} PCS)!`, 'success');
+    showToast(`INTAKE ${receiveNo} SAVED & SUBMITTED (${totalPieces} PCS)!`, 'success');
     const printBtn = document.getElementById('btn-assay-recv-confirm-print');
     if (printBtn && typeof printBtn.focus === 'function') printBtn.focus();
     return newBatch;
@@ -15946,8 +16111,8 @@
     batch.status = 'Stage 1 Intake Completed';
     updateAssayCenterReceiveStats();
     playAssaySound('complete');
-    showToast(`ASSAY CENTER RECEIVE COMPLETED FOR ${batch.jobDocket}!`, 'success');
-    ssrStamp('Intake complete', batch.jobDocket);
+    showToast(`ASSAY CENTER RECEIVE COMPLETED FOR ${batchLabel(batch)}!`, 'success');
+    ssrStamp('Intake complete', batchLabel(batch));
   }
 
     // -------------------------------------------------------------------------
@@ -16577,7 +16742,7 @@
     if (centerImageReceiveSearchQuery) {
       list = list.filter(b => {
         const q = centerImageReceiveSearchQuery;
-        return [b.customer, b.jobDocket, b.reqNo, b.receiveNo].some(v => String(v || '').toLowerCase().includes(q));
+        return [b.customer, b.receiveNo].some(v => String(v || '').toLowerCase().includes(q));
       });
     }
 
@@ -16606,7 +16771,7 @@
               <span class="text-[9.5px] font-mono px-2 py-0.5 rounded-full font-bold shrink-0 bg-amber-500/20 ${isSelected ? 'text-amber-300' : 'text-amber-700'} border border-amber-500/30">${escapeHtmlStr(b.receiveNo || 'PENDING')}</span>
             </span>
             <span class="flex items-center justify-between text-[11px] mt-1 ${isSelected ? 'text-slate-300' : 'text-slate-500'} font-mono">
-              <span>${escapeHtmlStr(b.jobDocket)}</span>
+              <span>${escapeHtmlStr(b.date || '')}</span>
               <span>${b.pcs || 0} PCS • ${Number(b.grossWt || 0).toFixed(3)}g</span>
             </span>
             <span class="flex items-center justify-between text-[10px] mt-1.5 pt-1.5 border-t ${isSelected ? 'border-white/10 text-slate-300' : 'border-surface-container text-slate-500'}">
@@ -16647,8 +16812,8 @@
     const elStatus = document.getElementById('center-img-detail-status');
 
     if (elCust) elCust.textContent = batch.customer || 'Unknown';
-    if (elJob) elJob.textContent = batch.jobDocket || '—';
-    if (elReq) elReq.textContent = batch.reqNo || '—';
+    if (elJob) elJob.textContent = `Received by ${getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId)}`;
+    if (elReq) elReq.textContent = receiveNoOf(batch) || '—';
     const elDt = document.getElementById('center-img-detail-datetime');
     if (elDt) elDt.textContent = getAssayRecvBatchDateTime(batch) || '—';
     if (elPcs) elPcs.textContent = `${batch.pcs || 0} PCS`;
@@ -16953,7 +17118,7 @@
     const photos = batch ? getCenterImageDraft(batch) : [];
     const problem = getCenterImageCaptureProblem(batch);
 
-    if (forEl) forEl.textContent = batch ? `${batch.receiveNo ? batch.receiveNo + ' · ' : ''}${batch.customer || 'Unknown'} · ${batch.jobDocket || ''}` : 'Select a batch on the left';
+    if (forEl) forEl.textContent = batch ? `${batch.receiveNo ? batch.receiveNo + ' · ' : ''}${batch.customer || 'Unknown'}` : 'Select a batch on the left';
     if (countEl) countEl.textContent = `${photos.length} photo${photos.length === 1 ? '' : 's'}`;
     if (snapBtn) snapBtn.disabled = Boolean(problem);
     if (gate && gate.classList) {
@@ -17043,8 +17208,8 @@
 
     const n = batch.centerImagePhotos.length;
     playAssaySound('complete');
-    showToast(`CENTRE IMAGES SUBMITTED FOR ${batch.jobDocket} (${n} PHOTO${n === 1 ? '' : 'S'}). READY FOR RECEIVE BATCH.`, 'success');
-    ssrStamp('Centre images submitted', batch.jobDocket + ' · ' + n + ' photo' + (n === 1 ? '' : 's'));
+    showToast(`CENTRE IMAGES SUBMITTED FOR ${batchLabel(batch)} (${n} PHOTO${n === 1 ? '' : 'S'}). READY FOR RECEIVE BATCH.`, 'success');
+    ssrStamp('Centre images submitted', batchLabel(batch) + ' · ' + n + ' photo' + (n === 1 ? '' : 's'));
     return batch;
   }
 
@@ -17074,7 +17239,7 @@
       batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending) ? 'Synchronization Pending' : 'Verified';
     } catch (err) {
       batch.syncStatus = 'Synchronization Failed';
-      showToast(`CENTRE IMAGES FOR ${batch.jobDocket} WERE NOT SAVED IN THE CLOUD: ${(err && err.message) || 'network error'}.`, 'error');
+      showToast(`CENTRE IMAGES FOR ${batchLabel(batch)} WERE NOT SAVED IN THE CLOUD: ${(err && err.message) || 'network error'}.`, 'error');
     }
     if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
   }
@@ -17086,7 +17251,7 @@
     const qEl = document.getElementById('center-img-history-search');
     const q = String((qEl && qEl.value) || '').trim().toLowerCase();
     let list = getCenterImageSubmittedBatches();
-    if (q) list = list.filter(b => [b.customer, b.jobDocket, b.receiveNo, b.reqNo].some(v => String(v || '').toLowerCase().includes(q)));
+    if (q) list = list.filter(b => [b.customer, b.receiveNo].some(v => String(v || '').toLowerCase().includes(q)));
     if (!list.length) {
       listEl.innerHTML = `<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">${q ? 'No submitted batch matches this search.' : 'No centre images submitted yet.'}</div>`;
       return;
@@ -17099,13 +17264,13 @@
       return `
         <button type="button" onclick="openCenterImageHistoryDetail(${jsArg(key)})"
           class="ssr-interactive-card w-full text-left p-3.5 rounded-xl bg-white border border-surface-container hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer transition-all"
-          aria-label="Open ${escapeHtmlStr(b.receiveNo || b.jobDocket || '')} for ${escapeHtmlStr(b.customer || 'Unknown')}">
+          aria-label="Open ${escapeHtmlStr(receiveNoOf(b))} for ${escapeHtmlStr(b.customer || 'Unknown')}">
           <span class="flex flex-col min-w-0">
             <span class="flex items-center gap-1.5 min-w-0">
               ${b.receiveNo ? `<span class="px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-mono font-bold text-[10px] shrink-0">${escapeHtmlStr(b.receiveNo)}</span>` : ''}
               <span class="font-bold text-slate-900 truncate">${escapeHtmlStr(b.customer || 'Unknown')}</span>
             </span>
-            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr(b.jobDocket || '')}${b.centerImageSubmittedAt ? ' • ' + escapeHtmlStr(b.centerImageSubmittedAt) : ''}${who ? ' • ' + escapeHtmlStr(who) : ''}</span>
+            <span class="text-[10.5px] font-mono text-slate-500 mt-0.5">${escapeHtmlStr([b.centerImageSubmittedAt, who].filter(Boolean).join(' • '))}</span>
           </span>
           <span class="flex items-center gap-2 font-mono text-[11px] flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-surface-container-low text-slate-800 font-bold border border-surface-container">${b.pcs || 0} PCS</span>
@@ -17189,7 +17354,7 @@
         <button type="button" ${clickAttr} class="shrink-0 px-2.5 py-1.5 rounded-xl border ${badgeCls} flex items-center gap-2 text-left transition-all shadow-2xs">
           <div class="flex flex-col leading-tight">
             <span class="text-[11px] font-bold truncate max-w-[140px]">${escapeHtmlStr(b.customer || 'Unknown')}</span>
-            <span class="text-[9.5px] font-mono text-slate-500">${escapeHtmlStr(b.jobDocket)} • ${b.pcs || 0} PCS • ${Number(b.grossWt || 0).toFixed(2)}g</span>
+            <span class="text-[9.5px] font-mono text-slate-500">${[receiveNoOf(b), isPending ? '' : `Job ${b.jobDocket}`].filter(Boolean).map(t => escapeHtmlStr(t) + ' • ').join('')}${b.pcs || 0} PCS • ${Number(b.grossWt || 0).toFixed(2)}g</span>
           </div>
           <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isPending ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'}">
             ${isPending ? 'LOAD' : 'DONE'}
@@ -17214,7 +17379,8 @@
     const netEl = document.getElementById('net-weight');
     const grossEl = document.getElementById('gross-weight');
 
-    if (receiptEl && batch.receiptNo) receiptEl.value = batch.receiptNo;
+    // The receipt the customer holds carries the receive number
+    if (receiptEl) receiptEl.value = receiveNoOf(batch) || realReceiptNo(batch);
     if (dateEl && batch.date) dateEl.value = batch.date;
     if (custEl) custEl.value = batch.customer || '';
     if (pcsEl) pcsEl.value = String(batch.pcs || 1);
@@ -17222,8 +17388,10 @@
     if (!loadedArticles.length && batch.articleType) loadedArticles.push({ type: batch.articleType, pieces: 0 });
     if (loadedArticles.length === 1 && !loadedArticles[0].pieces) loadedArticles[0].pieces = batch.pcs || 1;
     setReceiveArticleRows(loadedArticles);
-    if (reqEl) reqEl.value = batch.reqNo || '';
-    if (jobEl) jobEl.value = batch.jobDocket || '';
+    // Staff type the real request number and job number
+    if (reqEl) reqEl.value = '';
+    if (jobEl) jobEl.value = '';
+    clearAllAdditionalJobs(true);
     if (netEl) netEl.value = Number(batch.netWt || batch.grossWt || 0).toFixed(3);
     if (grossEl) grossEl.value = Number(batch.grossWt || 0).toFixed(3);
 
@@ -17247,7 +17415,7 @@
     if (purityDisplay && batch.purity) purityDisplay.textContent = batch.purity;
     if (typeof calculateTareWeight === 'function') calculateTareWeight();
 
-    showToast(`LOADED ${batch.customer} (${batch.jobDocket}) INTO RECEIVE BATCH FORM`, 'success');
+    showToast(`LOADED ${[batch.customer, receiveNoOf(batch)].filter(Boolean).join(' - ')}. TYPE THE REQUEST NUMBER AND JOB NUMBER.`, 'success');
   }
 
   // -------------------------------------------------------------------------
@@ -17276,7 +17444,7 @@
 
     if (elTitle) elTitle.textContent = '4-STAGE MULTI-ANGLE VISUAL CUSTODY CHAIN';
     if (elPill) elPill.textContent = `PIECE #${piece.pieceIndex} • ${piece.articleType}`;
-    if (elSub) elSub.textContent = `${batch.jobDocket} • ${batch.customer} • ${batch.metal} ${batch.purity}`;
+    if (elSub) elSub.textContent = `${receiveNoOf(batch) ? receiveNoOf(batch) + ' • ' : ''}${batch.customer} • ${batch.metal} ${batch.purity}`;
 
     // Dynamic resolution of photos, timestamps, operators, and match scores across all 4 stages
     const isCapA = Boolean(piece.stageA && piece.stageA.captured);
@@ -17400,7 +17568,7 @@
 
     if (elAudit) {
       elAudit.innerHTML = `
-        <div><span>• Tag Identification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(piece.tagCode)}</span></div>
+        <div><span>• Tag Identification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(shownPieceCode(piece.tagCode, batch))}</span></div>
         <div><span>• Article Classification:</span> <span class="text-slate-900 font-bold">${escapeHtmlStr(piece.articleType)} (${escapeHtmlStr(batch.metal)} ${escapeHtmlStr(batch.purity)})</span></div>
         <div><span>• Stage A Intake:</span> <span class="text-slate-900 font-bold">${isCapA ? `${timeA} • ${escapeHtmlStr(opA)} (${embA_hash})` : 'Pending Intake'}</span></div>
         <div><span>• Stage B Center Receipt:</span> <span class="text-slate-900 font-bold">${isCapB ? `${timeB} • ${escapeHtmlStr(opB)} (${isOverB ? 'Overridden: ' : 'Match: '}${scoreB}%)` : 'Pending Receipt'}</span></div>
@@ -17775,6 +17943,10 @@
   window.toggleDeliveryAssayTorch = toggleDeliveryAssayTorch;
   window.toggleDeliveryAssaySound = toggleDeliveryAssaySound;
   window.validateAssayTag = validateAssayTag;
+  window.generateGatePassHtml = generateGatePassHtml;
+  window.shownPieceCode = shownPieceCode;
+  window.realReqNo = realReqNo;
+  window.findJobNumberOwner = findJobNumberOwner;
   window.handleScannedTag = handleScannedTag;
   window.captureDeliveryAssayPiecePhoto = captureDeliveryAssayPiecePhoto;
   window.handleDeliveryAssayManualTag = handleDeliveryAssayManualTag;
@@ -18206,7 +18378,7 @@
     const filtered = batches.filter(b => {
       if (!query) return true;
       return (b.customer || '').toLowerCase().includes(query) ||
-             (b.jobDocket || '').toLowerCase().includes(query) ||
+             receiveNoOf(b).toLowerCase().includes(query) ||
              (b.workflowId || '').toLowerCase().includes(query);
     });
 
@@ -18336,7 +18508,7 @@
         tbody.innerHTML = rows.slice(0, 25).map(r => {
           const idRef = r.id || r.workflowId || r.jobDocket || '';
           const cust = r.customer_name || r.customer || 'Unknown';
-          const docket = r.receive_batch_id || r.jobDocket || idRef;
+          const docket = receiveNoOf(r) || receiveNoOf(r.metadata) || '—';
           const stageLabel = r.workflow_status ? r.workflow_status.replace(/_/g, ' ') : getBatchStageLabel(r);
           const badgeHtml = getWorkflowStatusBadgeHtml(r.workflow_status ? r.workflow_status : r);
           return `
@@ -18380,9 +18552,9 @@
 
   function buildLocalSevenStageTimeline(batch) {
     return [
-      { stage: 1, name: 'ASSAY CENTER RECEIVE', status: batch.assayCenterReceiveStatus === 'COMPLETED' ? 'Submitted' : 'Pending', employee: batch.receiver || 'Operator', timestamp: batch.time || batch.date || null, recordRef: batch.assayReceiveRecordId || batch.jobDocket, syncError: batch.syncStatus === 'Synchronization Failed' ? 'Sync failed' : null },
+      { stage: 1, name: 'ASSAY CENTER RECEIVE', status: batch.assayCenterReceiveStatus === 'COMPLETED' ? 'Submitted' : 'Pending', employee: batch.receiver || 'Operator', timestamp: batch.time || batch.date || null, recordRef: receiveNoOf(batch) || batch.assayReceiveRecordId || null, syncError: batch.syncStatus === 'Synchronization Failed' ? 'Sync failed' : null },
       { stage: 2, name: 'CENTER IMAGE', status: batch.centerImageReceiveStatus === 'COMPLETED' ? 'Verified' : (batch.workflowStatus === 'PENDING_CENTER_IMAGE' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.centerImageRecordId || null, syncError: null },
-      { stage: 3, name: 'RECEIVE BATCH', status: batch.receiveBatchDone ? 'Created' : (batch.workflowStatus === 'IMAGE_VERIFIED' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.jobDocket || null, syncError: null },
+      { stage: 3, name: 'RECEIVE BATCH', status: batch.receiveBatchDone ? 'Created' : (batch.workflowStatus === 'IMAGE_VERIFIED' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: null, syncError: null },
       { stage: 4, name: 'TAG GENERATION', status: batch.tagStatus === 'DONE' ? 'Generated' : (batch.workflowStatus === 'BATCH_CREATED' ? 'Pending' : 'Waiting'), employee: null, timestamp: null, recordRef: batch.tagRecordId || null, syncError: null },
       { stage: 5, name: 'BILL GENERATION', status: batch.billPrinted ? 'Submitted' : (batch.workflowStatus === 'TAG_GENERATED' ? 'Pending' : 'Waiting'), employee: null, timestamp: batch.billDateTime || null, recordRef: batch.billId || batch.billNo || null, syncError: null },
       { stage: 6, name: 'DELIVERY', status: (batch.deliveryStatus === 'DELIVERY_VERIFIED' || batch.status === 'Delivered') ? 'Verified' : (batch.workflowStatus === 'PENDING_DELIVERY' ? 'Pending' : 'Waiting'), employee: null, timestamp: batch.deliveryTime || null, recordRef: batch.deliveryRecordId || batch.gatePassNo || null, syncError: null },
@@ -18399,8 +18571,8 @@
 
     modal.classList.remove('hidden');
     const localBatch = (state.intakeBatches || []).find(b => b.workflowId === idOrDocket || b.jobDocket === idOrDocket);
-    if (titleEl) titleEl.textContent = `7-Stage Timeline: ${(localBatch && localBatch.customer) || idOrDocket}`;
-    if (subEl) subEl.textContent = `Reference: ${idOrDocket}`;
+    if (titleEl) titleEl.textContent = `7-Stage Timeline: ${(localBatch && localBatch.customer) || 'Batch'}`;
+    if (subEl) subEl.textContent = receiveNoOf(localBatch) ? `Receive number: ${receiveNoOf(localBatch)}` : '';
 
     const renderStages = (stages) => {
       bodyEl.innerHTML = stages.map(s => `
@@ -18412,7 +18584,7 @@
               ${getWorkflowStatusBadgeHtml(s.status)}
             </div>
             <div class="text-[11px] text-slate-500 mt-1 font-mono">
-              Ref: ${escapeHtmlStr(s.recordRef || '—')} • Emp: ${escapeHtmlStr(s.employee || '—')} • Time: ${escapeHtmlStr(s.timestamp || '—')}
+              Ref: ${escapeHtmlStr((s.stage === 3 ? '' : s.recordRef) || '—')} • Emp: ${escapeHtmlStr(s.employee || '—')} • Time: ${escapeHtmlStr(s.timestamp || '—')}
             </div>
             ${s.syncError ? `<div class="text-[11px] text-rose-700 font-semibold mt-1">Sync Error: ${escapeHtmlStr(s.syncError)}</div>` : ''}
           </div>

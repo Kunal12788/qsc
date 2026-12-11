@@ -17,6 +17,27 @@ const {
   transitionWorkflow
 } = require('../../_lib/workflow-engine');
 
+// Job numbers typed by staff: one, or several separated by commas ("123, 124").
+function splitJobNumbers(text) {
+  return String(text || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
+}
+
+// Another batch that already has one of these job numbers -> { jobNumber, customer }, else null.
+async function findUsedJobNumber(mainClient, jobDocket, workflowId) {
+  for (const jobNumber of splitJobNumbers(jobDocket)) {
+    const pattern = `%${jobNumber.replace(/[\\%_]/g, '\\$&')}%`;
+    const { data, error } = await mainClient
+      .from('intake_batches')
+      .select('job_docket, workflow_id, customer')
+      .ilike('job_docket', pattern)
+      .limit(200);
+    if (error) return { error };
+    const owner = (data || []).find((b) => splitJobNumbers(b.job_docket).includes(jobNumber) && (!workflowId || b.workflow_id !== workflowId));
+    if (owner) return { jobNumber, customer: owner.customer || '' };
+  }
+  return null;
+}
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -42,6 +63,16 @@ module.exports = async (req, res) => {
   }
 
   const body = req.body || {};
+
+  // The form asks this before the batch is confirmed.
+  if (String(body.action || '').toUpperCase() === 'CHECK_JOB_NUMBER') {
+    const asked = sanitizeString(body.jobDocket, 2000);
+    if (!asked) return res.status(400).json({ error: 'Job number is required.' });
+    const found = await findUsedJobNumber(auth.mainClient, asked, body.workflowId);
+    if (found && found.error) return res.status(502).json({ error: found.error.message || 'Could not check the job number.' });
+    return res.status(200).json(found ? { ok: true, used: true, ...found } : { ok: true, used: false });
+  }
+
   const missing = requireFields(body, ['workflowId', 'jobDocket']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
@@ -86,16 +117,14 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: `Duplicate batch prevented: workflow already linked to batch "${wf.receive_batch_id}".` });
   }
 
-  const jobDocket = sanitizeString(body.jobDocket || body.job_docket, 100);
-  const { data: existingBatch } = await auth.mainClient
-    .from('intake_batches')
-    .select('job_docket, workflow_id')
-    .eq('job_docket', jobDocket)
-    .maybeSingle();
-
-  if (existingBatch) {
+  const jobDocket = splitJobNumbers(sanitizeString(body.jobDocket || body.job_docket, 2000)).join(', ');
+  if (!jobDocket) return res.status(400).json({ error: 'Job number is required.' });
+  const used = await findUsedJobNumber(auth.mainClient, jobDocket);
+  if (used && used.error) return res.status(502).json({ error: used.error.message || 'Could not check the job number.' });
+  if (used) {
     return res.status(409).json({
-      error: `Duplicate batch prevented: job_docket "${jobDocket}" already exists.`
+      error: `Job number ${used.jobNumber} is already used${used.customer ? ' by ' + used.customer : ''}.`,
+      code: 'JOB_NUMBER_USED'
     });
   }
 
@@ -134,6 +163,10 @@ module.exports = async (req, res) => {
     .select()
     .single();
 
+  if (insertErr && insertErr.code === '23505' && /job_docket|intake_batches_pkey/.test(`${insertErr.message} ${insertErr.details}`)) {
+    // Two computers saved the same job number at the same moment: the second one is refused.
+    return res.status(409).json({ error: `Job number ${jobDocket} is already used.`, code: 'JOB_NUMBER_USED' });
+  }
   if (insertErr) {
     return res.status(502).json({ error: insertErr.message || 'Failed to save intake batch.' });
   }

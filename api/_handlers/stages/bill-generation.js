@@ -131,7 +131,7 @@ module.exports = async (req, res) => {
   const billRow = {
     id: billId,
     bill_no: billNo,
-    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 100),
+    job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 2000),
     customer_name: wf.customer_name,
     customer_bis: sanitizeString(body.customerBis, 100) || null,
     customer_gst: sanitizeString(body.customerGst, 50) || null,
