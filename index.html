@@ -54,8 +54,8 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=4.8"/>
-  <link rel="stylesheet" href="css/styles.css?v=4.0"/>
+  <link rel="stylesheet" href="css/app.css?v=4.9"/>
+  <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.6"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
@@ -3475,196 +3475,164 @@
               </div>
             </div>
 
-            <!-- THE EXACT BILL (MATCHING THE UPLOADED SCANNED INVOICE 100%) -->
-            <div class="flex justify-center w-full overflow-x-auto pb-8">
-              <div id="bill-invoice-paper" class="w-full max-w-[850px] bg-white text-black p-6 sm:p-9 rounded-xl shadow-2xl border border-slate-300 select-text" style="font-family: 'Courier New', Courier, monospace; line-height: 1.25;">
-                
-                <!-- HEADER (SSR Monogram Logo, Title, Address, BIS Logo, Phone Numbers) -->
-                <div class="flex items-center justify-between gap-4 pb-2">
-                  <!-- Left: Oval SS Monogram Logo -->
-                  <div class="shrink-0 flex items-center justify-center">
-                    <div style="width: 64px; height: 54px; border: 2.5px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fff;">
-                      <div style="width: 56px; height: 46px; border: 1.2px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-                        <span style="font-family: 'Times New Roman', Georgia, serif; font-size: 28px; font-weight: 900; font-style: italic; letter-spacing: -2px; line-height: 1;">SS</span>
+            <!-- THE BILL: one A4 sheet (210 x 297 mm). Printing uses this same sheet and this same style,
+                 so the paper always matches the screen. See generateTaxInvoicePrintContent in app.js. -->
+            <style id="bill-sheet-style">
+              .bill-sheet { box-sizing: border-box; width: 210mm; min-height: 296.5mm; padding: 10mm 12mm; display: flex; flex-direction: column; background: #fff; color: #000; font-family: 'Courier New', Courier, monospace; font-size: 14px; font-weight: 400; line-height: 1.5; text-align: left; letter-spacing: 0; }
+              .bill-sheet * { box-sizing: border-box; }
+              .bill-sheet b { font-weight: 900; }
+              .bill-sheet .bs-row { display: flex; justify-content: space-between; align-items: flex-start; }
+              .bill-sheet .bs-col { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+              .bill-sheet .bs-dash { border-top: 1px dashed #000; margin: 14px 0; }
+              .bill-sheet .bs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 2px solid #000; }
+              .bill-sheet .bs-logo { width: 78px; height: 66px; padding: 3px; border: 2.5px solid #000; border-radius: 50%; flex: none; }
+              .bill-sheet .bs-logo span { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border: 1.2px solid #000; border-radius: 50%; font: italic 900 34px/1 'Times New Roman', Georgia, serif; letter-spacing: -2px; }
+              .bill-sheet .bs-brand { flex: 1; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.4; }
+              .bill-sheet .bs-name { font: 900 29px/1.15 'Times New Roman', Times, serif; letter-spacing: .5px; margin-bottom: 3px; white-space: nowrap; }
+              .bill-sheet .bs-gst { font-size: 15px; font-weight: 900; }
+              .bill-sheet .bs-bis { flex: none; text-align: right; font-size: 13px; font-weight: 900; line-height: 1.35; }
+              .bill-sheet .bs-bis svg { display: block; width: 62px; height: 50px; margin: 0 0 3px auto; }
+              .bill-sheet .bs-reserve { height: 38mm; flex: none; }
+              .bill-sheet .bs-title { flex: none; padding: 0 10px; font-size: 18px; font-weight: 900; letter-spacing: .5px; line-height: 1.2; white-space: nowrap; }
+              .bill-sheet .bs-right { text-align: right; }
+              .bill-sheet .bs-copy { font-size: 9.8px; font-weight: 700; white-space: nowrap; line-height: 2.1; }
+              .bill-sheet .bs-counts { margin-top: 8px; }
+              .bill-sheet .bs-counts .bs-col > div { display: flex; }
+              .bill-sheet .bs-counts i { font-style: normal; flex: none; white-space: pre; }
+              .bill-sheet .bs-charges { font-weight: 900; flex: 1 0 auto; min-height: 70px; }
+              .bill-sheet .bs-charges .bs-row + .bs-row { margin-top: 6px; }
+              .bill-sheet .bs-charges .bs-row > * { flex: 1; text-align: right; }
+              .bill-sheet .bs-charges .bs-row > :first-child { flex: 2.2; text-align: left; }
+              .bill-sheet .bs-charges .bs-row > :nth-child(2) { flex: .7; text-align: center; }
+              .bill-sheet .bs-total { width: 290px; flex: none; font-weight: 900; }
+              .bill-sheet .bs-net { margin-top: 5px; padding: 5px 0 4px; border-top: 1px solid #000; border-bottom: 2px solid #000; font-size: 16px; }
+              .bill-sheet .bs-words { margin-top: 18px; font-size: 14.5px; font-weight: 900; }
+              .bill-sheet .bs-sign { margin-top: 24px; font-weight: 900; align-items: flex-end; }
+              .bill-sheet .bs-sign .bs-right > :first-child { margin-bottom: 62px; }
+              .bill-sheet .bs-foot { margin-top: 18px; padding-top: 10px; border-top: 1px dashed #000; font-size: 13px; font-weight: 700; }
+              /* Long article lists: tighter, so the bill still fits on one page */
+              .bill-sheet.bs-long #bill-doc-product { font-size: 12px; line-height: 1.35; }
+              .bill-sheet.bs-long .bs-dash { margin: 9px 0; }
+              .bill-sheet.bs-long .bs-sign { margin-top: 10px; }
+              .bill-sheet.bs-long .bs-sign .bs-right > :first-child { margin-bottom: 40px; }
+              .bill-sheet .bs-head, .bill-sheet .bs-total, .bill-sheet .bs-sign, .bill-sheet .bs-foot { break-inside: avoid; }
+            </style>
+            <div id="bill-sheet-area" class="w-full pb-8">
+              <div id="bill-sheet-fit" class="mx-auto bg-white shadow-2xl border border-slate-300 select-text" style="width: max-content;">
+                <div id="bill-invoice-paper" class="bill-sheet">
+                  <div class="bs-head" data-letterhead>
+                    <div class="bs-logo"><span>SS</span></div>
+                    <div class="bs-brand">
+                      <div class="bs-name">SSR HALLMARKING CENTER</div>
+                      <div>1244, Manindra Gopal Mitra Sarani, Chandannagar, Hooghly-712136</div>
+                      <div>Email:- ssrhallmarkcenter1@gmail.com</div>
+                      <div class="bs-gst">GST-NO. 19BCTPM4362H1Z1</div>
+                    </div>
+                    <div class="bs-bis">
+                      <svg viewBox="0 0 100 80" aria-hidden="true">
+                        <polygon points="50,4 96,76 4,76" fill="none" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
+                        <polygon points="50,22 80,68 20,68" fill="#000"/>
+                        <circle cx="50" cy="49" r="7" fill="#fff"/>
+                      </svg>
+                      <div>9836282449</div>
+                      <div>9836282499</div>
+                    </div>
+                  </div>
+
+                  <div class="bs-row">
+                    <div class="bs-col">
+                      <div><b>TO :</b></div>
+                      <div><b id="bill-cust-name">—</b></div>
+                      <div id="bill-cust-addr" style="font-weight: 700;">—</div>
+                      <div>BIS Regn No : <b id="bill-cust-bis">—</b></div>
+                      <div>GST No : <b id="bill-cust-gst">—</b></div>
+                      <div>State Code : <b id="bill-cust-state">—</b></div>
+                    </div>
+                    <div class="bs-title">TAX INVOICE</div>
+                    <div class="bs-col bs-right">
+                      <div class="bs-copy">Original for Recipient / Duplicate for Supplier</div>
+                      <div>BILL NO : <b id="bill-doc-no">—</b></div>
+                      <div>DATE/Time : <b id="bill-doc-datetime">—</b></div>
+                      <div><b id="bill-doc-location">—</b></div>
+                      <div>Request No : <b id="bill-doc-req">—</b> &nbsp; <b id="bill-doc-metal">—</b></div>
+                      <div>Depositor Name : <b id="bill-doc-depositor">—</b></div>
+                    </div>
+                  </div>
+
+                  <div class="bs-dash"></div>
+
+                  <div>
+                    <div style="overflow-wrap: anywhere;">Product Name : <b id="bill-doc-product">—</b></div>
+                    <div class="bs-row bs-counts">
+                      <div class="bs-col">
+                        <div><i>No of Pcs Received for HALLMARKING : </i><b id="bill-doc-pcs-rec">0</b></div>
+                        <div><i>No of Pcs Rejected                 : </i><b id="bill-doc-pcs-rej">0</b></div>
+                        <div><i>No of Pcs Non-Feasible             : </i><b id="bill-doc-pcs-non">0</b></div>
+                      </div>
+                      <div class="bs-col" style="flex: .8 1 0; padding-left: 16px;">
+                        <div><i>No of Pcs HALLMARKED : </i><b id="bill-doc-pcs-hal">0</b></div>
+                        <div><i>No of Pcs Destroyed  : </i><b id="bill-doc-pcs-des">0</b></div>
+                        <div><i>No of Pcs IRRUCD     : </i><b id="bill-doc-pcs-irr">0</b></div>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Center: Business Information -->
-                  <div class="flex-1 text-center" style="color: #000;">
-                    <div style="font-size: 24px; font-weight: 900; letter-spacing: 0.5px; font-family: 'Times New Roman', Times, serif; line-height: 1.1;">
-                      SSR HALLMARKING CENTER
+                  <div class="bs-dash"></div>
+
+                  <!-- This part takes up the spare height, so the totals and signatures sit at the foot of the page -->
+                  <div class="bs-charges">
+                    <div class="bs-row">
+                      <div>Description of Services</div>
+                      <div id="bill-table-hdr-wt">0</div>
+                      <div>@Rs. <span id="bill-table-hdr-rate">75.00</span></div>
+                      <div id="bill-table-hdr-gross">0.00</div>
                     </div>
-                    <div style="font-size: 11.5px; font-weight: 700; margin-top: 2px;">
-                      1244, Manindra Gopal Mitra Sarani, Chandannagar, Hooghly-712136
-                    </div>
-                    <div style="font-size: 11px; font-weight: 700;">
-                      Email:- ssrhallmarkcenter1@gmail.com
-                    </div>
-                    <div style="font-size: 12.5px; font-weight: 900; margin-top: 1px;">
-                      GST-NO. 19BCTPM4362H1Z1
+                    <div class="bs-row">
+                      <div>HALL MARKING CHARGES for <span id="bill-doc-pcs-charge">0</span> pcs</div>
+                      <div id="bill-table-row-wt">0</div>
+                      <div>@Rs. <span id="bill-table-row-rate">75.00</span></div>
+                      <div id="bill-table-row-amt">0.00</div>
                     </div>
                   </div>
 
-                  <!-- Right: BIS Triangle Hallmark Emblem & Phone Numbers -->
-                  <div class="shrink-0 flex flex-col items-end justify-center" style="color: #000;">
-                    <svg viewBox="0 0 100 80" style="width: 54px; height: 42px;">
-                      <!-- Outer Hallmark Triangle -->
-                      <polygon points="50,4 96,76 4,76" fill="none" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
-                      <!-- Inner Inscription Shape -->
-                      <polygon points="50,22 80,68 20,68" fill="#000"/>
-                      <circle cx="50" cy="49" r="7" fill="#fff"/>
-                    </svg>
-                    <div style="font-size: 11px; font-weight: 900; margin-top: 2px; letter-spacing: 0.5px;">9836282449</div>
-                    <div style="font-size: 11px; font-weight: 900; letter-spacing: 0.5px;">9836282499</div>
-                  </div>
-                </div>
+                  <div class="bs-dash"></div>
 
-                <!-- Full-width Horizontal Divider Line -->
-                <div style="border-top: 2px solid #000; margin: 6px 0 8px 0;"></div>
-
-                <!-- RECIPIENT INFORMATION & INVOICE SPECIFICS -->
-                <div class="flex justify-between items-start gap-4" style="font-size: 11.5px; line-height: 1.35;">
-                  <!-- Left: Customer / TO Details -->
-                  <div style="flex: 1.3;">
-                    <div style="font-weight: 900;">TO :</div>
-                    <div id="bill-cust-name" style="font-weight: 900; font-size: 12.5px; text-transform: uppercase;">—</div>
-                    <div id="bill-cust-addr" style="font-weight: 700; text-transform: uppercase;">—</div>
-                    <div>BIS Regn No : <span id="bill-cust-bis" style="font-weight: 900;">—</span></div>
-                    <div>GST No : <span id="bill-cust-gst" style="font-weight: 900;">—</span> &nbsp;&nbsp;&nbsp; State Code : <span id="bill-cust-state" style="font-weight: 900;">—</span></div>
-                  </div>
-
-                  <!-- Center: TAX INVOICE Title -->
-                  <div style="text-align: center; flex: 0.8; padding-top: 2px;">
-                    <div style="font-size: 15px; font-weight: 900; letter-spacing: 0.75px;">TAX INVOICE</div>
-                  </div>
-
-                  <!-- Right: Docket & Bill Metadata -->
-                  <div style="flex: 1.4; text-align: right;">
-                    <div style="font-size: 10px; font-weight: 700;">Original for Recipient / Duplicate for Supplier</div>
-                    <div>BILL NO : <span id="bill-doc-no" style="font-weight: 900;">—</span></div>
-                    <div>DATE/Time : <span id="bill-doc-datetime" style="font-weight: 900;">—</span></div>
-                    <div id="bill-doc-location" style="font-weight: 900;">—</div>
-                    <div>Request No : <span id="bill-doc-req" style="font-weight: 900;">—</span> &nbsp;&nbsp;&nbsp; <span id="bill-doc-metal" style="font-weight: 900;">—</span></div>
-                    <div>Depositor Name : <span id="bill-doc-depositor" style="font-weight: 900;">—</span></div>
-                  </div>
-                </div>
-
-                <!-- Dividing Dashed Line -->
-                <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-
-                <!-- PRODUCT NAME & PIECE DISPOSITION BREAKDOWN -->
-                <div style="font-size: 11.5px; line-height: 1.4;">
-                  <div>Product Name : <span id="bill-doc-product" style="font-weight: 900;">—</span></div>
-                  
-                  <div class="flex justify-between items-start mt-1">
-                    <!-- Left Breakdown Column -->
-                    <div style="width: 50%;">
-                      <div>No of Pcs Received for HALLMARKING : <span id="bill-doc-pcs-rec" style="font-weight: 900;">0</span></div>
-                      <div>No of Pcs Rejected&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span id="bill-doc-pcs-rej" style="font-weight: 900;">0</span></div>
-                      <div>No of Pcs Non-Feasible&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span id="bill-doc-pcs-non" style="font-weight: 900;">0</span></div>
+                  <div class="bs-row">
+                    <div style="font-weight: 700;">
+                      <div>GST No : <b>19BCTPM4362H1Z1</b></div>
+                      <div>PAN : <b>BCTPM43621Z</b></div>
+                      <div>SAC - <b>998346</b></div>
+                      <div>License No : <b>ERO/RAHC/R-7112060</b></div>
+                      <div>Tax is payable on reverse charge (Yes/No) : <b id="bill-doc-rev-charge">NO</b></div>
                     </div>
+                    <div class="bs-total">
+                      <div class="bs-row"><span>Gross Amount</span><span id="bill-doc-gross">0.00</span></div>
+                      <div class="bs-row"><span>CGST @9%</span><span id="bill-doc-cgst">0.00</span></div>
+                      <div class="bs-row"><span>SGST @9%</span><span id="bill-doc-sgst">0.00</span></div>
+                      <div class="bs-row"><span>Round Off</span><span id="bill-doc-round">.00</span></div>
+                      <div class="bs-row bs-net"><span>Net Amount</span><span id="bill-doc-net">0.00</span></div>
+                    </div>
+                  </div>
 
-                    <!-- Right Breakdown Column -->
-                    <div style="width: 50%;">
-                      <div>No of Pcs HALLMARKED : <span id="bill-doc-pcs-hal" style="font-weight: 900;">0</span></div>
-                      <div>No of Pcs Destroyed&nbsp;&nbsp;: <span id="bill-doc-pcs-des" style="font-weight: 900;">0</span></div>
-                      <div>No of Pcs IRRUCD&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span id="bill-doc-pcs-irr" style="font-weight: 900;">0</span></div>
+                  <div class="bs-words">Rupees <span id="bill-doc-words">Zero</span> only.</div>
+
+                  <div class="bs-row bs-sign">
+                    <div>Customer's Signature</div>
+                    <div class="bs-right">
+                      <div>E &amp; O E</div>
+                      <div>Authorised Signatory</div>
+                    </div>
+                  </div>
+
+                  <div class="bs-foot">
+                    <div>Bank Details : <b>HDFC Bank Ltd , Chandannagar</b></div>
+                    <div>A/C No - <b>50200064805225</b>, IFSCcode : <b>HDFC0000981</b></div>
+                    <div class="bs-row" style="margin-top: 5px; font-weight: 900;">
+                      <span>Record No : F-30</span>
+                      <span>Subject to CHANDANNAGAR Jurisdiction</span>
                     </div>
                   </div>
                 </div>
-
-                <!-- Dividing Dashed Line -->
-                <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-
-                <!-- DESCRIPTION OF SERVICES & CHARGES TABLE -->
-                <div style="font-size: 11.5px; line-height: 1.45;">
-                  <!-- Table Header -->
-                  <div class="flex justify-between font-bold" style="padding-bottom: 2px;">
-                    <div style="flex: 2;">Description of Services</div>
-                    <div style="flex: 1; text-align: center;" id="bill-table-hdr-wt">0</div>
-                    <div style="flex: 1; text-align: right;">@Rs.&nbsp;&nbsp;&nbsp;&nbsp;<span id="bill-table-hdr-rate">75.00</span></div>
-                    <div style="flex: 1; text-align: right;" id="bill-table-hdr-gross">0.00</div>
-                  </div>
-
-                  <!-- Service Row Item -->
-                  <div class="flex justify-between font-bold">
-                    <div style="flex: 2;">HALL MARKING CHARGES for <span id="bill-doc-pcs-charge">0</span> pcs</div>
-                    <div style="flex: 1; text-align: center;" id="bill-table-row-wt">0</div>
-                    <div style="flex: 1; text-align: right;">@Rs.&nbsp;&nbsp;&nbsp;&nbsp;<span id="bill-table-row-rate">75.00</span></div>
-                    <div style="flex: 1; text-align: right;" id="bill-table-row-amt">0.00</div>
-                  </div>
-                </div>
-
-                <!-- Dividing Dashed Line -->
-                <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-
-                <!-- STATUTORY INFORMATION & FINANCIAL SUMMARY -->
-                <div class="flex justify-between items-start gap-4" style="font-size: 11.5px; line-height: 1.4;">
-                  <!-- Left: Statutory Registration Details -->
-                  <div style="flex: 1.3; font-weight: 700;">
-                    <div>GST No : <span style="font-weight: 900;">19BCTPM4362H1Z1</span></div>
-                    <div>PAN : <span style="font-weight: 900;">BCTPM43621Z</span></div>
-                    <div style="margin: 3px 0;">SAC - <span style="font-weight: 900;">998346</span></div>
-                    <div>License No : <span style="font-weight: 900;">ERO/RAHC/R-7112060</span></div>
-                    <div>Tax is payable on reverse charge (Yes/No) : <span id="bill-doc-rev-charge" style="font-weight: 900;">NO</span></div>
-                  </div>
-
-                  <!-- Right: Financial Calculations -->
-                  <div style="flex: 1; text-align: right; font-weight: 900; max-width: 320px;">
-                    <div class="flex justify-between">
-                      <span>Gross Amount</span>
-                      <span id="bill-doc-gross">0.00</span>
-                    </div>
-                    <div class="flex justify-between">
-                      <span>CGST @9%</span>
-                      <span id="bill-doc-cgst">0.00</span>
-                    </div>
-                    <div class="flex justify-between">
-                      <span>SGST @9%</span>
-                      <span id="bill-doc-sgst">0.00</span>
-                    </div>
-                    <div class="flex justify-between">
-                      <span>Round Off</span>
-                      <span id="bill-doc-round">.00</span>
-                    </div>
-                    <!-- Single Solid Divider Line -->
-                    <div style="border-top: 1px solid #000; margin: 4px 0 3px 0;"></div>
-                    <div class="flex justify-between" style="font-size: 12.5px;">
-                      <span>Net Amount</span>
-                      <span id="bill-doc-net">0.00</span>
-                    </div>
-                    <!-- Double Solid Divider Lines -->
-                    <div style="border-top: 2px solid #000; margin: 3px 0 0 0;"></div>
-                  </div>
-                </div>
-
-                <!-- AMOUNT IN WORDS -->
-                <div style="font-size: 12px; font-weight: 900; margin: 10px 0 14px 0;">
-                  Rupees <span id="bill-doc-words">Zero</span> only.
-                </div>
-
-                <!-- SIGNATURES & E & O E -->
-                <div class="flex justify-between items-end" style="font-size: 11px; margin-top: 20px;">
-                  <div style="font-weight: 900;">
-                    Customer's Signature
-                  </div>
-                  <div style="text-align: right; font-weight: 900;">
-                    <div style="margin-bottom: 24px;">E & O E</div>
-                    <div>Authorised Signatory</div>
-                  </div>
-                </div>
-
-                <!-- BANK DETAILS & JURISDICTION FOOTER -->
-                <div style="font-size: 11px; font-weight: 700; line-height: 1.4; margin-top: 14px; border-top: 1px dashed #000; padding-top: 8px;">
-                  <div>Bank Details : <strong style="font-weight: 900;">HDFC Bank Ltd , Chandannagar</strong></div>
-                  <div>A/C No - <strong style="font-weight: 900;">50200064805225</strong>, IFSCcode : <strong style="font-weight: 900;">HDFC0000981</strong></div>
-                  <div class="flex justify-between items-center mt-1" style="font-weight: 900;">
-                    <span>Record No : F-30</span>
-                    <span>Subject to CHANDANNAGAR Jurisdiction</span>
-                  </div>
-                </div>
-
               </div>
             </div>
           </div>
@@ -6545,7 +6513,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=6.0"></script>
+  <script src="js/app.js?v=6.1"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

@@ -1,7 +1,7 @@
 {
   "css/app.css": {
-    "v": "4.8",
-    "hash": "31b2fd40ce2d58a1"
+    "v": "4.9",
+    "hash": "361991344a9755f9"
   },
   "css/fonts.css": {
     "v": "3.4",
@@ -24,16 +24,16 @@
     "hash": "bed4b0139503b9c7"
   },
   "css/styles.css": {
-    "v": "4.0",
-    "hash": "0bcadd8a4d414d09"
+    "v": "4.1",
+    "hash": "de48d0ffd695058d"
   },
   "css/theme.css": {
     "v": "4.3",
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "6.0",
-    "hash": "472faa4c6b232d74"
+    "v": "6.1",
+    "hash": "f58dd1aa21c303e1"
   },
   "js/dashboard.js": {
     "v": "4.1",

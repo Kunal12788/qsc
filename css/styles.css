@@ -166,9 +166,9 @@ body.sign-in-mode {
     display: none !important;
   }
 
-  /* 17.9 cm Total Height Slip Configuration */
+  /* Bills and other full pages print on A4 */
   @page {
-    size: 210mm 17.9cm;
+    size: A4 portrait;
     margin: 0;
   }
 
@@ -196,61 +196,6 @@ body.sign-in-mode {
     max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
-  }
-
-  /* Bill sheet size: Exactly 17.9 cm total height including letterhead reserve */
-  #invoiceSheet {
-    box-shadow: none !important;
-    border: none !important;
-    padding: 0 10mm 4mm 10mm !important;
-    margin: 0 auto !important;
-    width: 210mm !important;
-    max-width: 210mm !important;
-    height: 17.9cm !important;
-    max-height: 17.9cm !important;
-    min-height: 17.9cm !important;
-    box-sizing: border-box !important;
-    position: relative !important;
-    overflow: hidden !important;
-    page-break-after: avoid !important;
-    page-break-inside: avoid !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  /* Letterhead Reserve Space: exactly 3.8 cm blank top space, NO logo or brand text */
-  .print-letterhead-reserve {
-    display: block !important;
-    height: 3.8cm !important;
-    width: 100% !important;
-    background: transparent !important;
-  }
-
-  /* Compact invoice elements on print to strictly fit within 17.9 cm */
-  #invoiceSheet table th,
-  #invoiceSheet table td {
-    padding: 3px 6px !important;
-    font-size: 11px !important;
-    line-height: 1.25 !important;
-  }
-
-  #invoiceSheet .py-4 {
-    padding-top: 5px !important;
-    padding-bottom: 5px !important;
-  }
-
-  #invoiceSheet .my-2 {
-    margin-top: 4px !important;
-    margin-bottom: 4px !important;
-  }
-
-  #invoiceSheet .mt-4 {
-    margin-top: 5px !important;
-  }
-
-  #invoiceSheet .mt-8 {
-    margin-top: 8px !important;
-    padding-top: 8px !important;
   }
 }
 

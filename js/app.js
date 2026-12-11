@@ -11316,6 +11316,8 @@
     const elRevCharge = document.getElementById('bill-doc-rev-charge');
 
     if (elProduct) elProduct.textContent = productVal;
+    const sheet = document.getElementById('bill-invoice-paper');
+    if (sheet) sheet.classList.toggle('bs-long', productVal.length > 350);
     if (elHdrWt) elHdrWt.textContent = weightVal;
     if (elRowWt) elRowWt.textContent = weightVal;
     if (elRevCharge) elRevCharge.textContent = revChargeVal;
@@ -11365,42 +11367,19 @@
     }
   }
 
+  // The printed bill is the A4 sheet shown on the screen (#bill-invoice-paper) with the same style.
+  // Without letterhead, the header is replaced by 38 mm of empty space for pre-printed paper.
   function generateTaxInvoicePrintContent(withLetterhead = true) {
-    if (!activeBillingBatch) return '';
+    const paper = document.getElementById('bill-invoice-paper');
+    const style = document.getElementById('bill-sheet-style');
+    if (!activeBillingBatch || !paper || !style) return '';
 
-    const b = activeBillingBatch;
-    const custInfo = getCustomerDetailsForBill(b.customer);
-
-    const custName = custInfo.name.toUpperCase();
-    const custAddr = (custInfo.address || b.customerAddress || 'CENTRAL MARKET,N.S. ROAD, CHINSURAH,HOOGHLY,712101').toUpperCase();
-    const custBis = custInfo.bis || b.bis || '5439472';
-    const custGst = custInfo.gst || b.customerGst || '19AFKPR4571E1Z3';
-    const custState = custInfo.stateCode || b.customerStateCode || '19';
-
-    const billNo = b.billNo || '26-27/HM/2369';
-    const billDateTime = b.time || (b.date ? `${b.date} / 08:01 PM` : '14-11-2026 / 08:01 PM');
-    const billLocation = (b.stream && !b.stream.includes('Branch')) ? b.stream.toUpperCase() : 'CHINSURAH';
-    const reqNo = b.reqNo || '119813505';
-    const metalName = b.metal ? (b.metal.charAt(0).toUpperCase() + b.metal.slice(1).toLowerCase()) : 'Gold';
-    const depositorName = (b.depositor || 'KOUSHIK GHOSH').toUpperCase();
-
-    const productStr = b.productBreakdown || ',CHAIN-26,TOPS-34,RING-34';
-    const weightVal = b.billWeight || (typeof b.netWt === 'number' ? Math.round(b.netWt) : (parseInt(b.netWt) || 375));
-    const rateVal = parseFloat(b.rate || 75.00);
-
-    const received = b.pcs || 94;
-    const rejected = b.disposition?.rejected || 0;
-    const destroyed = b.disposition?.destroyed || 0;
-    const nonFeasible = b.disposition?.nonFeasible || 0;
-    const irrucd = b.disposition?.irrucd || 0;
-    const hallmarked = b.disposition?.passed !== undefined ? b.disposition.passed : (received - (rejected + destroyed + nonFeasible + irrucd));
-
-    const gross = hallmarked * rateVal;
-    const cgst = Math.round(gross * 9) / 100;
-    const sgst = Math.round(gross * 9) / 100;
-    const net = gross + cgst + sgst;
-    const words = formatRupeesWords(net);
-    const revCharge = b.reverseCharge || 'NO';
+    const sheet = paper.cloneNode(true);
+    if (!withLetterhead) {
+      const reserve = document.createElement('div');
+      reserve.className = 'bs-reserve';
+      sheet.querySelector('[data-letterhead]').replaceWith(reserve);
+    }
 
     return `<!DOCTYPE html>
 <html>
@@ -11408,239 +11387,30 @@
   <meta charset="utf-8">
   <title></title>
   <style>
-    @page {
-      size: A4 portrait;
-      margin: 0 !important;
-    }
-    @media print {
-      @page {
-        size: A4 portrait;
-        margin: 0 !important;
-      }
-      html, body {
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-    }
-    * {
-      box-sizing: border-box;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      background: #ffffff;
-      color: #000000;
-      font-family: 'Courier New', Courier, monospace, monospace;
-      font-size: 13px;
-      line-height: 1.25;
-    }
-    .bill-wrapper {
-      width: 100%;
-      max-width: 210mm;
-      margin: 0 auto;
-      padding: 10mm 12mm 10mm 12mm;
-      background: #ffffff;
-    }
-    .flex-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-    }
-    .bold {
-      font-weight: 900;
-    }
-    .dashed-line {
-      border-top: 1px dashed #000;
-      margin: 6px 0;
-    }
-    .solid-line {
-      border-top: 2px solid #000;
-      margin: 6px 0;
-    }
-    .thin-line {
-      border-top: 1px solid #000;
-      margin: 3px 0;
-    }
-    .double-line {
-      border-top: 2px solid #000;
-      margin: 2px 0 0 0;
-    }
+    @page { size: A4 portrait; margin: 0; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    ${style.textContent}
   </style>
 </head>
-<body>
-  <div class="bill-wrapper">
-    ${withLetterhead ? `
-    <!-- HEADER (SSR Monogram Logo, Title, Address, BIS Logo, Phone Numbers) -->
-    <div class="flex-row" style="align-items: center; padding-bottom: 2px;">
-      <!-- SSR Monogram Logo -->
-      <div style="width: 58px; height: 50px; border: 2px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-        <div style="width: 50px; height: 42px; border: 1px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-          <span style="font-family: 'Times New Roman', Georgia, serif; font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: -2px; line-height: 1;">SS</span>
-        </div>
-      </div>
-
-      <!-- Center Title & Contact -->
-      <div style="text-align: center; flex: 1;">
-        <div style="font-size: 22px; font-weight: 900; letter-spacing: 0.5px; font-family: 'Times New Roman', serif;">SSR HALLMARKING CENTER</div>
-        <div style="font-size: 11px; font-weight: 700; margin-top: 1px;">1244, Manindra Gopal Mitra Sarani, Chandannagar, Hooghly-712136</div>
-        <div style="font-size: 11px; font-weight: 700;">Email:- ssrhallmarkcenter1@gmail.com</div>
-        <div style="font-size: 12px; font-weight: 900; margin-top: 1px;">GST-NO. 19BCTPM4362H1Z1</div>
-      </div>
-
-      <!-- BIS Hallmark Triangle & Phones -->
-      <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end;">
-        <svg viewBox="0 0 100 80" style="width: 48px; height: 38px;">
-          <polygon points="50,4 96,76 4,76" fill="none" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
-          <polygon points="50,22 80,68 20,68" fill="#000"/>
-          <circle cx="50" cy="49" r="7" fill="#fff"/>
-        </svg>
-        <div style="font-size: 10.5px; font-weight: 900; margin-top: 2px;">9836282449</div>
-        <div style="font-size: 10.5px; font-weight: 900;">9836282499</div>
-      </div>
-    </div>
-
-    <div class="solid-line"></div>
-    ` : `
-    <!-- RESERVED EMPTY SPACE FOR PRE-PRINTED LETTERHEAD -->
-    <div style="height: 38mm; width: 100%;"></div>
-    `}
-    <!-- RECIPIENT & DOCKET -->
-    <div class="flex-row" style="font-size: 11.5px; line-height: 1.35;">
-      <!-- TO Section -->
-      <div style="flex: 1.3;">
-        <div class="bold">TO :</div>
-        <div class="bold" style="font-size: 12px;">${escapeHtmlStr(custName)}</div>
-        <div style="font-weight: 700;">${escapeHtmlStr(custAddr)}</div>
-        <div>BIS Regn No : <span class="bold">${escapeHtmlStr(custBis)}</span></div>
-        <div>GST No : <span class="bold">${escapeHtmlStr(custGst)}</span> &nbsp;&nbsp;&nbsp; State Code : <span class="bold">${escapeHtmlStr(custState)}</span></div>
-      </div>
-
-      <!-- TAX INVOICE -->
-      <div style="text-align: center; flex: 0.8;">
-        <div class="bold" style="font-size: 15px; letter-spacing: 0.5px;">TAX INVOICE</div>
-      </div>
-
-      <!-- Right Metadata -->
-      <div style="flex: 1.4; text-align: right;">
-        <div style="font-size: 10px; font-weight: 700;">Original for Recipient / Duplicate for Supplier</div>
-        <div>BILL NO : <span class="bold">${escapeHtmlStr(billNo)}</span></div>
-        <div>DATE/Time : <span class="bold">${escapeHtmlStr(billDateTime)}</span></div>
-        <div class="bold">${escapeHtmlStr(billLocation)}</div>
-        <div>Request No : <span class="bold">${escapeHtmlStr(reqNo)}</span> &nbsp;&nbsp;&nbsp; <span class="bold">${escapeHtmlStr(metalName)}</span></div>
-        <div>Depositor Name : <span class="bold">${escapeHtmlStr(depositorName)}</span></div>
-      </div>
-    </div>
-
-    <div class="dashed-line"></div>
-
-    <!-- PRODUCT BREAKDOWN & PIECE DISPOSITION -->
-    <div style="font-size: 11.5px; line-height: 1.4;">
-      <div>Product Name : <span class="bold">${escapeHtmlStr(productStr)}</span></div>
-      
-      <div class="flex-row" style="margin-top: 3px;">
-        <div style="width: 50%;">
-          <div>No of Pcs Received for HALLMARKING : <span class="bold">${received}</span></div>
-          <div>No of Pcs Rejected&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="bold">${rejected}</span></div>
-          <div>No of Pcs Non-Feasible&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="bold">${nonFeasible}</span></div>
-        </div>
-
-        <div style="width: 50%;">
-          <div>No of Pcs HALLMARKED : <span class="bold">${hallmarked}</span></div>
-          <div>No of Pcs Destroyed&nbsp;&nbsp;: <span class="bold">${destroyed}</span></div>
-          <div>No of Pcs IRRUCD&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <span class="bold">${irrucd}</span></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="dashed-line"></div>
-
-    <!-- SERVICES TABLE -->
-    <div style="font-size: 11.5px; line-height: 1.45;">
-      <div class="flex-row bold" style="padding-bottom: 2px;">
-        <div style="flex: 2;">Description of Services</div>
-        <div style="flex: 1; text-align: center;">${weightVal}</div>
-        <div style="flex: 1; text-align: right;">@Rs.&nbsp;&nbsp;&nbsp;&nbsp;${rateVal.toFixed(2)}</div>
-        <div style="flex: 1; text-align: right;">${gross.toFixed(2)}</div>
-      </div>
-
-      <div class="flex-row bold">
-        <div style="flex: 2;">HALL MARKING CHARGES for ${hallmarked} pcs</div>
-        <div style="flex: 1; text-align: center;">${weightVal}</div>
-        <div style="flex: 1; text-align: right;">@Rs.&nbsp;&nbsp;&nbsp;&nbsp;${rateVal.toFixed(2)}</div>
-        <div style="flex: 1; text-align: right;">${gross.toFixed(2)}</div>
-      </div>
-    </div>
-
-    <div class="dashed-line"></div>
-
-    <!-- STATUTORY & TOTALS -->
-    <div class="flex-row" style="font-size: 11.5px; line-height: 1.4;">
-      <!-- Statutory Left -->
-      <div style="flex: 1.3; font-weight: 700;">
-        <div>GST No : <span class="bold">19BCTPM4362H1Z1</span></div>
-        <div>PAN : <span class="bold">BCTPM43621Z</span></div>
-        <div style="margin: 3px 0;">SAC - <span class="bold">998346</span></div>
-        <div>License No : <span class="bold">ERO/RAHC/R-7112060</span></div>
-        <div>Tax is payable on reverse charge (Yes/No) : <span class="bold">${escapeHtmlStr(revCharge)}</span></div>
-      </div>
-
-      <!-- Calculation Right -->
-      <div style="flex: 1; text-align: right; font-weight: 900; max-width: 320px;">
-        <div class="flex-row">
-          <span>Gross Amount</span>
-          <span>${gross.toFixed(2)}</span>
-        </div>
-        <div class="flex-row">
-          <span>CGST @9%</span>
-          <span>${cgst.toFixed(2)}</span>
-        </div>
-        <div class="flex-row">
-          <span>SGST @9%</span>
-          <span>${sgst.toFixed(2)}</span>
-        </div>
-        <div class="flex-row">
-          <span>Round Off</span>
-          <span>.00</span>
-        </div>
-        <div class="thin-line"></div>
-        <div class="flex-row" style="font-size: 12.5px;">
-          <span>Net Amount</span>
-          <span>${net.toFixed(2)}</span>
-        </div>
-        <div class="double-line"></div>
-      </div>
-    </div>
-
-    <!-- AMOUNT IN WORDS -->
-    <div style="font-size: 12px; font-weight: 900; margin: 9px 0 12px 0;">
-      Rupees ${escapeHtmlStr(words)} only.
-    </div>
-
-    <!-- SIGNATURES -->
-    <div class="flex-row bold" style="font-size: 11px; margin-top: 18px;">
-      <div style="padding-top: 20px;">Customer's Signature</div>
-      <div style="text-align: right;">
-        <div style="margin-bottom: 20px;">E & O E</div>
-        <div>Authorised Signatory</div>
-      </div>
-    </div>
-
-    <!-- BANK DETAILS & JURISDICTION -->
-    <div style="font-size: 11px; font-weight: 700; line-height: 1.4; margin-top: 12px; border-top: 1px dashed #000; padding-top: 6px;">
-      <div>Bank Details : <strong class="bold">HDFC Bank Ltd , Chandannagar</strong></div>
-      <div>A/C No - <strong class="bold">50200064805225</strong>, IFSCcode : <strong class="bold">HDFC0000981</strong></div>
-      <div class="flex-row bold" style="margin-top: 3px;">
-        <span>Record No : F-30</span>
-        <span>Subject to CHANDANNAGAR Jurisdiction</span>
-      </div>
-    </div>
-  </div>
-</body>
+<body>${sheet.outerHTML}</body>
 </html>`;
   }
+
+  // On screens narrower than A4 the whole sheet is shown smaller, like a PDF page.
+  function fitBillSheet() {
+    const area = document.getElementById('bill-sheet-area');
+    const fit = document.getElementById('bill-sheet-fit');
+    const paper = document.getElementById('bill-invoice-paper');
+    if (!area || !fit || !paper || !area.clientWidth) return;
+    const full = paper.offsetWidth + 2;
+    fit.style.zoom = String(Math.min(1, area.clientWidth / full));
+  }
+
+  (function watchBillSheetWidth() {
+    const area = document.getElementById('bill-sheet-area');
+    if (area && window.ResizeObserver) new ResizeObserver(fitBillSheet).observe(area);
+  })();
 
   let isPrintingInvoice = false;
 
