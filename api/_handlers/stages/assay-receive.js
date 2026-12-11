@@ -190,17 +190,19 @@ module.exports = async (req, res) => {
   }
 
   // 3. Ensure customer reference exists in Main Supabase (non-destructive upsert)
+  // Details the intake did not send are left out, so saved ones are never erased.
   try {
-    await auth.mainClient.from('customers').upsert({
+    const customerRow = {
       id: customerId,
       name: customerName,
-      mobile: operationalRow.customer_phone || null,
-      bis: operationalRow.customer_bis || null,
-      gst: operationalRow.customer_gst || null,
-      address: operationalRow.customer_address || null,
       workflow_id: workflowId,
       idempotency_key: idempotencyKey
-    }, { onConflict: 'id' });
+    };
+    if (operationalRow.customer_phone) customerRow.mobile = operationalRow.customer_phone;
+    if (operationalRow.customer_bis) customerRow.bis = operationalRow.customer_bis;
+    if (operationalRow.customer_gst) customerRow.gst = operationalRow.customer_gst;
+    if (operationalRow.customer_address) customerRow.address = operationalRow.customer_address;
+    await auth.mainClient.from('customers').upsert(customerRow, { onConflict: 'id' });
   } catch (_) {
     // Non-fatal if customer already exists
   }

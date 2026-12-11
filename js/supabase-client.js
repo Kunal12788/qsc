@@ -1121,20 +1121,14 @@
     }
 
     try {
-      const payload = {
-        id: customer.id,
-        name: customer.name || 'UNKNOWN JEWELLER',
-        code: customer.code || '',
-        address: customer.address || '',
-        area: customer.area || '',
-        region: customer.region || '',
-        mobile: customer.mobile || '',
-        bis: customer.bis || '',
-        gst: customer.gst || '',
-        state_code: customer.stateCode || customer.state_code || '',
-        active_jobs: parseInt(customer.activeJobs || 0, 10),
-        since: customer.since || ''
-      };
+      // Only fields this record has: one left out keeps the value already saved in the cloud.
+      const payload = { id: customer.id, name: customer.name || 'UNKNOWN JEWELLER' };
+      const stateCode = customer.stateCode !== undefined ? customer.stateCode : customer.state_code;
+      ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst', 'since'].forEach((k) => {
+        if (customer[k] !== undefined && customer[k] !== null) payload[k] = customer[k];
+      });
+      if (stateCode !== undefined && stateCode !== null) payload.state_code = stateCode;
+      if (customer.activeJobs !== undefined) payload.active_jobs = parseInt(customer.activeJobs || 0, 10);
 
       const { data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' });
       if (error) throw error;

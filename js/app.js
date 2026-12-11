@@ -6653,7 +6653,7 @@
     const elStatus = document.getElementById('deliv-assay-detail-status');
 
     if (elCust) elCust.textContent = batch.customer;
-    if (elAddr) elAddr.textContent = `${batch.customerAddress || 'CENTRAL MARKET, N.S. ROAD'} • BIS: ${batch.bis || '5439472'}`;
+    if (elAddr) elAddr.textContent = (d => `${d.address || 'Address not saved'} • BIS: ${d.bis || '—'}`)(getCustomerDetailsForBill(batch));
     if (elJob) elJob.textContent = batch.jobDocket;
     if (elReq) elReq.textContent = batch.reqNo || '--';
     if (elTray) elTray.textContent = batch.tray || 'BOX-TR-01';
@@ -10210,14 +10210,19 @@
     const area = document.getElementById('custAreaInput').value.trim();
     const mobile = document.getElementById('custMobileInput').value.trim();
     const bis = document.getElementById('custBisInput').value.trim().toUpperCase();
+    const gst = document.getElementById('custGstInput').value.replace(/\s+/g, '').toUpperCase();
 
+    if (gst && !isValidGstin(gst)) {
+      showToast('This GST number is not correct. Please check it.', 'error');
+      return;
+    }
     if (!name || !code || !bis) {
       showToast('Please fill in required fields.', 'error');
       return;
     }
 
     const newCust = {
-      id: 'CUST-' + (100 + state.customers.length + 1),
+      id: generateStableUuid(),
       name,
       code,
       address,
@@ -10225,14 +10230,16 @@
       region: area.split(',')[0].trim(),
       mobile,
       bis,
+      gst,
+      stateCode: gst.slice(0, 2),
       activeJobs: 0,
-      since: '2024'
+      since: String(new Date().getFullYear())
     };
 
     state.customers.unshift(newCust);
     renderCustomerTable();
     toggleCustomerDrawer(false);
-    showToast(`Jeweller "${name}" successfully registered and BIS validated.`);
+    saveCustomerToCloud(newCust);
   }
 
   let editingCustomerId = null;
@@ -10255,13 +10262,21 @@
 
     const existing = state.customers.find(c => c.name === name || c.code === code);
     editingCustomerId = existing ? existing.id : null;
+    document.getElementById('custGstInput').value = existing ? realCustomerDetail('gst', existing.gst) : '';
   }
 
   function handleUpdateCustomer() {
     if (!editingCustomerId) return;
     const cust = state.customers.find(c => c.id === editingCustomerId);
     if (!cust) return;
+    const gst = document.getElementById('custGstInput').value.replace(/\s+/g, '').toUpperCase();
+    if (gst && !isValidGstin(gst)) {
+      showToast('This GST number is not correct. Please check it.', 'error');
+      return;
+    }
 
+    cust.gst = gst;
+    if (gst) cust.stateCode = gst.slice(0, 2);
     cust.name = document.getElementById('custNameInput').value.trim();
     cust.code = document.getElementById('custCodeInput').value.trim().toUpperCase();
     cust.address = document.getElementById('custAddressInput').value.trim();
@@ -10271,7 +10286,7 @@
 
     renderCustomerTable();
     toggleCustomerDrawer(false);
-    showToast(`Jeweller details updated for "${cust.name}".`);
+    saveCustomerToCloud(cust);
   }
 
   function promptDeleteCustomer(name, el) {
@@ -10466,7 +10481,7 @@
 
   // --- BILL GENERATION MODULE & LIVE INVOICE PREVIEW ---
   function numberToIndianWords(num) {
-    if (isNaN(num) || num === 0) return 'Zero';
+    if (!(Math.round(num * 100) > 0)) return 'Zero';
 
     const a = [
       '', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ',
@@ -10489,8 +10504,9 @@
       return str;
     }
 
-    const n = Math.floor(num);
-    const paise = Math.round((num - n) * 100);
+    const totalPaise = Math.round(num * 100);
+    const n = Math.floor(totalPaise / 100);
+    const paise = totalPaise % 100;
 
     let crore = Math.floor(n / 10000000);
     let lakh = Math.floor((n % 10000000) / 100000);
@@ -10722,21 +10738,13 @@
         if (!b.billNo) {
           b.billNo = 'BILL-2024-' + String(4192 - idx).padStart(5, '0');
         }
-        // First batch has default billing date/time, others leave open for user configuration
-        if (idx === 0 && !b.billDate) {
-          b.billDate = '2026-11-14';
-          b.billTimeHH = '08';
-          b.billTimeMM = '01';
-          b.billTimeAmPm = 'PM';
-          b.billDateTime = '14-11-2026 / 08:01 PM';
-        }
         if (!b.disposition) {
           b.disposition = {
             rejected: 0,
             destroyed: 0,
             nonFeasible: 0,
             irrucd: 0,
-            passed: b.pcs || 85
+            passed: b.pcs || 0
           };
         }
       });
@@ -10956,79 +10964,136 @@
     }).join('');
   }
 
-  function getCustomerDetailsForBill(custName) {
-    if (!custName) {
-      return {
-        name: 'ROYCO JEWELLERS (CHINSURAH)',
-        address: 'CENTRAL MARKET,N.S. ROAD, CHINSURAH,HOOGHLY,712101',
-        bis: '5439472',
-        gst: '19AFKPR4571E1Z3',
-        stateCode: '19'
-      };
-    }
+  // Values older versions of the app made up when a box was left empty, or used as
+  // placeholders. They are not the jeweller's real details, so they count as "not given".
+  function realCustomerDetail(kind, value) {
+    const v = String(value == null ? '' : value).trim();
+    if (!v || /^(n\/?a|-+|—|none|null|undefined)$/i.test(v)) return '';
+    if (kind === 'gst' && /^19AAACR\d{4}A1Z5$/i.test(v) && !isValidGstin(v)) return '';
+    if (kind === 'bis' && /^BIS-WB-(2026-)?\d{4}$/i.test(v)) return '';
+    if (kind === 'address' && /^(registered bis jewellery counter|main market, local city|central market, goldsmith lane)$/i.test(v)) return '';
+    return v;
+  }
 
-    const raw = String(custName).trim();
-    if (raw.toUpperCase().includes('MALABAR')) {
-      return {
-        name: 'MALABAR GOLD & DIAMONDS TRADE HUB',
-        address: 'FLAGSHIP ZAVERI BAZAR, MUMBAI - 400002',
-        bis: 'JWL-99210-W',
-        gst: '27AABCT3920F1ZV',
-        stateCode: '27'
-      };
+  // 15 characters, and the last one must match the rest (catches most typing mistakes).
+  function isValidGstin(value) {
+    const g = String(value || '').trim().toUpperCase();
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return false;
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    let sum = 0;
+    for (let i = 0; i < 14; i++) {
+      const p = chars.indexOf(g[i]) * (i % 2 ? 2 : 1);
+      sum += Math.floor(p / 36) + (p % 36);
     }
-    if (raw.toUpperCase().includes('KALYAN')) {
-      return {
-        name: 'KALYAN HERITAGE JEWELLERS',
-        address: 'CENTRAL MARKET, N.S. ROAD, CHINSURAH, HOOGHLY, 712101',
-        bis: '5439472',
-        gst: '19AFKPR4571E1Z3',
-        stateCode: '19'
-      };
-    }
-    if (raw.toUpperCase().includes('TANISHQ')) {
-      return {
-        name: 'TANISHQ STUDIO BOUTIQUE',
-        address: 'COMMERCIAL HUB, SECTOR 18, NOIDA, UP - 201301',
-        bis: 'JWL-10882-T',
-        gst: '09AAACT2201M1ZX',
-        stateCode: '09'
-      };
-    }
-    if (raw.toUpperCase().includes('NAVRATHAN')) {
-      return {
-        name: 'NAVRATHAN JEWELLERS LTD',
-        address: 'M.G. ROAD, BENGALURU, KARNATAKA - 560001',
-        bis: 'JWL-44219-N',
-        gst: '29AABCN8832L1Z5',
-        stateCode: '29'
-      };
-    }
-    if (raw.toUpperCase().includes('JOYALUKKAS')) {
-      return {
-        name: 'JOYALUKKAS INDIA PVT LTD',
-        address: 'PARK STREET PLAZA, KOLKATA, WEST BENGAL - 700016',
-        bis: 'JWL-77123-J',
-        gst: '19AAACJ3341P1Z9',
-        stateCode: '19'
-      };
-    }
+    return chars[(36 - (sum % 36)) % 36] === g[14];
+  }
 
+  function findCustomerForBatch(batch) {
+    const list = state.customers || [];
+    const name = normalizeCustomerName(batch.customer);
+    return (batch.customerId && list.find(c => c.id === batch.customerId)) ||
+      (name && list.find(c => normalizeCustomerName(c.name) === name)) || null;
+  }
+
+  function normalizeCustomerName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  }
+
+  // The jeweller's saved details; what was saved with the batch fills any gaps.
+  // Anything not saved stays empty: the bill must never show another jeweller's details.
+  function getCustomerDetailsForBill(batch) {
+    const cust = findCustomerForBatch(batch) || {};
+    const gst = (realCustomerDetail('gst', cust.gst) || realCustomerDetail('gst', batch.customerGst)).toUpperCase();
     return {
-      name: raw.toUpperCase(),
-      address: 'CENTRAL MARKET, N.S. ROAD, CHINSURAH, HOOGHLY, 712101',
-      bis: '5439472',
-      gst: '19AFKPR4571E1Z3',
-      stateCode: '19'
+      name: String(batch.customer || cust.name || '').trim(),
+      address: realCustomerDetail('address', cust.address) || realCustomerDetail('address', batch.customerAddress),
+      bis: realCustomerDetail('bis', cust.bis) || realCustomerDetail('bis', batch.bis),
+      gst,
+      // The first two digits of a GST number are the state code.
+      stateCode: /^\d{2}/.test(gst) ? gst.slice(0, 2) : (cust.stateCode || batch.customerStateCode || '')
     };
   }
 
+  // For "Rupees ... only." on the bill.
   function formatRupeesWords(amount) {
-    const raw = Math.round(Number(amount) || 0);
-    if (raw === 8319) return 'Eight Thousand Three Hundred Nineteen Only';
-    if (raw === 3717) return 'Three Thousand Seven Hundred Seventeen Only';
-    if (raw === 0) return 'Zero Rupees Only';
-    return `Rupees ${raw} Only`;
+    return numberToIndianWords(amount).replace(/^Indian Rupees /, '').replace(/ Only$/, '');
+  }
+
+  function renderBillCustomerDetails() {
+    if (!activeBillingBatch) return;
+    const d = getCustomerDetailsForBill(activeBillingBatch);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '—'; };
+    set('bill-cust-name', d.name.toUpperCase());
+    set('bill-cust-addr', d.address.toUpperCase());
+    set('bill-cust-bis', d.bis.toUpperCase());
+    set('bill-cust-gst', d.gst);
+    set('bill-cust-state', d.stateCode);
+
+    const hint = document.getElementById('bill-cust-hint');
+    if (!hint) return;
+    const missing = [!d.address && 'address', !d.bis && 'BIS number', !d.gst && 'GST number'].filter(Boolean);
+    let text = '';
+    if (d.gst && !isValidGstin(d.gst)) text = `${d.gst} does not look like a correct GST number. Please check it.`;
+    else if (missing.length) text = `Not saved for this jeweller: ${missing.join(', ')}. Fill it in here and it will be remembered.`;
+    hint.textContent = text;
+    hint.classList.toggle('hidden', !text);
+  }
+
+  function fillBillCustomerInputs() {
+    const d = getCustomerDetailsForBill(activeBillingBatch);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    set('bill-input-cust-addr', d.address);
+    set('bill-input-cust-bis', d.bis);
+    set('bill-input-cust-gst', d.gst);
+  }
+
+  // Saves the address, BIS and GST typed on the bill page to the jeweller's record.
+  async function saveBillCustomerDetails() {
+    const batch = activeBillingBatch;
+    const addrEl = document.getElementById('bill-input-cust-addr');
+    const bisEl = document.getElementById('bill-input-cust-bis');
+    const gstEl = document.getElementById('bill-input-cust-gst');
+    if (!batch || !addrEl || !bisEl || !gstEl) return;
+
+    const next = {
+      address: addrEl.value.trim(),
+      bis: bisEl.value.trim().toUpperCase(),
+      gst: gstEl.value.replace(/\s+/g, '').toUpperCase()
+    };
+    const before = getCustomerDetailsForBill(batch);
+
+    let cust = findCustomerForBatch(batch);
+    const same = next.address === before.address && next.bis === before.bis.toUpperCase() && next.gst === before.gst;
+    if (same && !(cust && cust.unsaved)) return;
+    if (!cust) {
+      cust = { id: batch.customerId || generateStableUuid(), name: batch.customer };
+      state.customers.push(cust);
+    }
+    Object.assign(cust, next);
+    if (/^\d{2}/.test(next.gst)) cust.stateCode = next.gst.slice(0, 2);
+    batch.customerAddress = next.address;
+    batch.bis = next.bis;
+    batch.customerGst = next.gst;
+    batch.customerStateCode = cust.stateCode || '';
+
+    renderBillCustomerDetails();
+    await saveCustomerToCloud(cust);
+  }
+
+  // Keeps the record on this device and sends it to the cloud, and says which of the two worked.
+  async function saveCustomerToCloud(cust) {
+    cust.unsaved = true;
+    let res = null;
+    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.syncCustomer === 'function') {
+      try { res = await window.LabSupabase.syncCustomer(cust); } catch (e) { res = null; }
+    }
+    if (res && res.success) {
+      delete cust.unsaved;
+      showToast(`Details saved for ${cust.name}.`, 'success');
+      return true;
+    }
+    showToast(`Details for ${cust.name} are saved on this device only. They could not be sent to the cloud.`, 'warning');
+    return false;
   }
 
   function selectBillingBatch(docket) {
@@ -11052,12 +11117,9 @@
         destroyed: 0,
         nonFeasible: 0,
         irrucd: 0,
-        passed: batch.pcs || 94
+        passed: batch.pcs || 0
       };
     }
-
-    // Customer specifics
-    const custInfo = getCustomerDetailsForBill(batch.customer);
 
     // 1. Populate Toolbar Controls
     const inputRate = document.getElementById('bill-input-rate');
@@ -11066,7 +11128,7 @@
 
     if (inputRate) inputRate.value = parseFloat(batch.rate || 75.00).toFixed(2);
     if (inputProduct) {
-      inputProduct.value = batch.productBreakdown || (',' + (batch.articleType || 'MIX ITEM') + '-' + (batch.pcs || 94));
+      inputProduct.value = batch.productBreakdown || (',' + (batch.articleType || 'MIX ITEM') + '-' + (batch.pcs || 0));
     }
     if (inputRevCharge) inputRevCharge.value = batch.reverseCharge || 'NO';
 
@@ -11088,24 +11150,15 @@
     const ctrlNonFeasible = document.getElementById('bill-ctrl-disp-nonfeasible');
     const ctrlIrrucd = document.getElementById('bill-ctrl-disp-irrucd');
 
-    if (ctrlReceived) ctrlReceived.textContent = batch.pcs || 94;
+    if (ctrlReceived) ctrlReceived.textContent = batch.pcs || 0;
     if (ctrlRejected) ctrlRejected.value = batch.disposition.rejected || 0;
     if (ctrlDestroyed) ctrlDestroyed.value = batch.disposition.destroyed || 0;
     if (ctrlNonFeasible) ctrlNonFeasible.value = batch.disposition.nonFeasible || 0;
     if (ctrlIrrucd) ctrlIrrucd.value = batch.disposition.irrucd || 0;
 
     // 2. Populate Bill Preview DOM
-    const elCustName = document.getElementById('bill-cust-name');
-    const elCustAddr = document.getElementById('bill-cust-addr');
-    const elCustBis = document.getElementById('bill-cust-bis');
-    const elCustGst = document.getElementById('bill-cust-gst');
-    const elCustState = document.getElementById('bill-cust-state');
-
-    if (elCustName) elCustName.textContent = custInfo.name.toUpperCase();
-    if (elCustAddr) elCustAddr.textContent = (custInfo.address || batch.customerAddress || 'CENTRAL MARKET,N.S. ROAD, CHINSURAH,HOOGHLY,712101').toUpperCase();
-    if (elCustBis) elCustBis.textContent = custInfo.bis || batch.bis || '5439472';
-    if (elCustGst) elCustGst.textContent = custInfo.gst || batch.customerGst || '19AFKPR4571E1Z3';
-    if (elCustState) elCustState.textContent = custInfo.stateCode || batch.customerStateCode || '19';
+    fillBillCustomerInputs();
+    renderBillCustomerDetails();
 
     const elDocNo = document.getElementById('bill-doc-no');
     const elDocLocation = document.getElementById('bill-doc-location');
@@ -11114,10 +11167,10 @@
     const elDocDepositor = document.getElementById('bill-doc-depositor');
 
     if (elDocNo) elDocNo.textContent = batch.billNo;
-    if (elDocLocation) elDocLocation.textContent = (batch.stream && !batch.stream.includes('Branch')) ? batch.stream.toUpperCase() : 'CHINSURAH';
-    if (elDocReq) elDocReq.textContent = batch.reqNo || '119813505';
+    if (elDocLocation) elDocLocation.textContent = (batch.stream && !/branch/i.test(batch.stream)) ? batch.stream.toUpperCase() : '';
+    if (elDocReq) elDocReq.textContent = batch.reqNo || '—';
     if (elDocMetal) elDocMetal.textContent = batch.metal ? (batch.metal.charAt(0).toUpperCase() + batch.metal.slice(1).toLowerCase()) : 'Gold';
-    if (elDocDepositor) elDocDepositor.textContent = (batch.depositor || 'KOUSHIK GHOSH').toUpperCase();
+    if (elDocDepositor) elDocDepositor.textContent = (batch.depositor || '—').toUpperCase();
 
     // 3. Update Dynamic Disposition, Date/Time, and Calculations
     updateExactBillDisposition();
@@ -11212,7 +11265,7 @@
   function updateExactBillDisposition() {
     if (!activeBillingBatch) return;
 
-    const received = activeBillingBatch.pcs || 94;
+    const received = activeBillingBatch.pcs || 0;
     const rejected = Math.max(0, parseInt(document.getElementById('bill-ctrl-disp-rejected')?.value) || 0);
     const destroyed = Math.max(0, parseInt(document.getElementById('bill-ctrl-disp-destroyed')?.value) || 0);
     const nonFeasible = Math.max(0, parseInt(document.getElementById('bill-ctrl-disp-nonfeasible')?.value) || 0);
@@ -11264,7 +11317,7 @@
 
     const hallmarked = activeBillingBatch.disposition?.passed !== undefined 
       ? activeBillingBatch.disposition.passed 
-      : (activeBillingBatch.pcs || 94);
+      : (activeBillingBatch.pcs || 0);
 
     const gross = hallmarked * rate;
     const cgst = Math.round(gross * 9) / 100;
@@ -11305,7 +11358,7 @@
 
     const productVal = inputProduct ? inputProduct.value.trim() : ',CHAIN-26,TOPS-34,RING-34';
     const revChargeVal = inputRevCharge ? inputRevCharge.value : (activeBillingBatch.reverseCharge || 'NO');
-    const weightVal = activeBillingBatch.billWeight || (typeof activeBillingBatch.netWt === 'number' ? Math.round(activeBillingBatch.netWt) : (parseInt(activeBillingBatch.netWt) || 375));
+    const weightVal = activeBillingBatch.billWeight || (typeof activeBillingBatch.netWt === 'number' ? Math.round(activeBillingBatch.netWt) : (parseInt(activeBillingBatch.netWt) || '—'));
 
     activeBillingBatch.productBreakdown = productVal;
     activeBillingBatch.reverseCharge = revChargeVal;
@@ -11350,6 +11403,8 @@
     if (inputRevCharge) {
       activeBillingBatch.reverseCharge = inputRevCharge.value;
     }
+
+    saveBillCustomerDetails();
 
     // Save Date & Time
     updateExactBillDateTime();
@@ -12901,7 +12956,14 @@
           customersList.forEach(c => {
             const name = c.name || '';
             if (!name) return;
-            if (!state.customers.some(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()))) {
+            const known = state.customers.find(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()));
+            if (known) {
+              // The cloud copy is newer, unless this device has details it could not send yet.
+              if (!known.unsaved) {
+                ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst'].forEach(k => { if (c[k]) known[k] = c[k]; });
+                if (c.state_code || c.stateCode) known.stateCode = c.state_code || c.stateCode;
+              }
+            } else {
               state.customers.push({
                 id: c.id,
                 name,
@@ -15986,13 +16048,13 @@
     }
 
     const jobDocket = docketInput ? docketInput.value.trim() : ('JOB-2026-' + Math.floor(1000 + Math.random() * 9000));
-    const bisLicense = bisInput ? bisInput.value.trim() : ('BIS-WB-' + Math.floor(1000 + Math.random() * 9000));
+    const bisLicense = bisInput ? bisInput.value.trim() : '';
     const reqNo = reqInput ? reqInput.value.trim() : ('REQ-' + Date.now().toString().slice(-6));
     const metal = metalSelect ? metalSelect.value : 'Gold';
     const purity = puritySelect ? puritySelect.value : '22K 916';
     const articleType = articleInput ? articleInput.value.trim() : 'MIX ORNAMENTS';
     const tray = trayInput ? trayInput.value.trim() : 'BOX-TR-01';
-    const depositor = depositorInput ? depositorInput.value.trim() : 'KOUSHIK GHOSH';
+    const depositor = depositorInput ? depositorInput.value.trim() : '';
     const receiver = receiverInput ? receiverInput.value.trim() : 'Sarah Jenkins';
 
     // If customer is not in state.customers, register customer
@@ -16003,10 +16065,10 @@
           id: 'CUST-' + (state.customers.length + 120),
           name: customerName,
           code: customerName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 6) || 'CUST',
-          address: 'Main Market, Local City',
-          area: 'Registered BIS Jeweller',
-          region: 'West Bengal',
-          mobile: '+91 98300 ' + Math.floor(10000 + Math.random() * 90000),
+          address: '',
+          area: '',
+          region: '',
+          mobile: '',
           bis: bisLicense,
           activeJobs: 1,
           since: new Date().getFullYear().toString()
@@ -16019,10 +16081,7 @@
       jobDocket: jobDocket,
       receiptNo: 'REC-' + (11980 + (state.intakeBatches ? state.intakeBatches.length : 0)),
       customer: customerName,
-      customerAddress: 'Registered BIS Jewellery Counter',
       bis: bisLicense,
-      customerGst: '19AAACR' + Math.floor(1000 + Math.random() * 9000) + 'A1Z5',
-      customerStateCode: '19',
       reqNo: reqNo,
       metal: metal,
       purity: purity,
@@ -16119,7 +16178,11 @@
     const modal = document.getElementById('modal-add-customer-name');
     if (!modal) return;
 
-    regenerateQuickCustBis();
+    // Start empty, so one jeweller's details are never saved for the next one.
+    ['bis', 'mobile', 'depositor', 'region', 'address', 'gst'].forEach(f => {
+      const el = document.getElementById(`quick-cust-${f}`);
+      if (el) el.value = '';
+    });
 
     const nameInput = document.getElementById('quick-cust-name');
     if (nameInput) {
@@ -16148,11 +16211,11 @@
     quickCustReturnToBatch = false;
   }
 
+  // Clears the box. A BIS number is never made up: it is printed on the bill.
   function regenerateQuickCustBis() {
     const bisInput = document.getElementById('quick-cust-bis');
     if (!bisInput) return;
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    bisInput.value = 'BIS-WB-2026-' + rand;
+    bisInput.value = '';
   }
 
   function submitQuickAddCustomer(andOpenBatch = false) {
@@ -16171,12 +16234,12 @@
       return;
     }
 
-    const bis = bisInput && bisInput.value.trim() ? bisInput.value.trim().toUpperCase() : ('BIS-WB-2026-' + Math.floor(1000 + Math.random() * 9000));
-    const mobile = mobileInput && mobileInput.value.trim() ? mobileInput.value.trim() : ('+91 98300 ' + Math.floor(10000 + Math.random() * 90000));
+    const bis = bisInput && bisInput.value.trim() ? bisInput.value.trim().toUpperCase() : '';
+    const mobile = mobileInput && mobileInput.value.trim() ? mobileInput.value.trim() : '';
     const depositor = depositorInput && depositorInput.value.trim() ? depositorInput.value.trim().toUpperCase() : 'AUTHORISED AGENT';
     const region = regionInput && regionInput.value.trim() ? regionInput.value.trim() : 'West Bengal';
-    const address = addressInput && addressInput.value.trim() ? addressInput.value.trim() : 'Central Market, Goldsmith Lane';
-    const gst = gstInput && gstInput.value.trim() ? gstInput.value.trim().toUpperCase() : ('19AAACR' + Math.floor(1000 + Math.random() * 9000) + 'A1Z5');
+    const address = addressInput && addressInput.value.trim() ? addressInput.value.trim() : '';
+    const gst = gstInput && gstInput.value.trim() ? gstInput.value.trim().toUpperCase() : '';
 
     if (!Array.isArray(state.customers)) state.customers = [];
 
@@ -16191,7 +16254,7 @@
       mobile: mobile,
       bis: bis,
       gst: gst,
-      stateCode: '19',
+      stateCode: gst.slice(0, 2),
       activeJobs: 1,
       since: new Date().getFullYear().toString(),
       depositor: depositor
@@ -16214,7 +16277,7 @@
     closeQuickAddCustomerModal();
 
     playAssaySound('save');
-    showToast('JEWELLER "' + name + '" REGISTERED SUCCESSFULLY (BIS: ' + bis + ').', 'success');
+    showToast('JEWELLER "' + name + '" REGISTERED SUCCESSFULLY.', 'success');
 
     if (andOpenBatch || quickCustReturnToBatch) {
       openNewIntakeBatchModal();
@@ -17618,6 +17681,10 @@
   window.updateExactBillDateTime = updateExactBillDateTime;
   window.setBillingDateTimeNow = setBillingDateTimeNow;
   window.selectBillingBatch = selectBillingBatch;
+  window.saveBillCustomerDetails = saveBillCustomerDetails;
+  window.getCustomerDetailsForBill = getCustomerDetailsForBill;
+  window.formatRupeesWords = formatRupeesWords;
+  window.isValidGstin = isValidGstin;
   window.updateExactBillDisposition = updateExactBillDisposition;
   window.updateExactBillCalculations = updateExactBillCalculations;
   window.updateExactBillPreview = updateExactBillPreview;

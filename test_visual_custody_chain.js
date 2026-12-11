@@ -849,7 +849,8 @@ console.log('  ✓ New batch unshifted to state.intakeBatches and immediately se
 console.log('  ✓ All 5 piece visual custody baseline slots initialized in PENDING state.');
 // 8. Test Quick Add Customer Name feature (Step 1 requirement)
 global.window.openQuickAddCustomerModal();
-assert.strictEqual(mockQuickBis.value.startsWith('BIS-WB-2026-'), true, 'FAIL: Quick customer BIS must auto-generate');
+assert.strictEqual(mockQuickBis.value, '', 'FAIL: A BIS number must never be made up');
+assert.strictEqual(mockQuickGst.value, '', 'FAIL: GST box must start empty');
 
 const quickCustName = 'KALYAN MALABAR GUILD';
 mockQuickName.value = quickCustName;
@@ -897,5 +898,45 @@ console.log('  ✓ Step 1 Quick Add Customer Name modal registers jewellers with
 console.log('  ✓ Quick Add Customer "Save & Start Intake Batch" pre-fills batch particulars.');
 console.log('  ✓ Rejection of invalid net weight exceeding gross weight verified.');
 console.log('  ✓ Step 1 completion status transition to "Stage 1 Intake Completed" verified.');
+
+// -------------------------------------------------------------
+// SUITE 11: Jeweller details and amount in words on the bill
+// -------------------------------------------------------------
+console.log('\n[Suite 11] Jeweller details and amount in words on the bill:');
+{
+  const details = global.window.getCustomerDetailsForBill;
+  const words = global.window.formatRupeesWords;
+  global.state.customers.push(
+    { id: 'B-1', name: 'Bill Test  Jewellers', address: '12 Station Road, Chandannagar', bis: 'HM/C-5551234', gst: '27AAPFU0939F1ZV' },
+    { id: 'B-2', name: 'MADE UP JEWELLERS', address: 'Central Market, Goldsmith Lane', bis: 'BIS-WB-2026-4821', gst: '19AAACR4821A1Z5', stateCode: '' }
+  );
+  // Saved details are used, whatever the capitals and spaces in the name.
+  assert.deepStrictEqual(details({ customer: 'BILL TEST JEWELLERS' }), {
+    name: 'BILL TEST JEWELLERS', address: '12 Station Road, Chandannagar', bis: 'HM/C-5551234', gst: '27AAPFU0939F1ZV', stateCode: '27'
+  }, 'FAIL: Bill must use the saved jeweller details');
+  // A renamed jeweller is still found by ID.
+  assert.strictEqual(details({ customer: 'OLD NAME', customerId: 'B-1' }).gst, '27AAPFU0939F1ZV');
+  // Unknown jeweller: empty, never somebody else's details.
+  assert.deepStrictEqual(details({ customer: 'NOBODY KNOWN' }), { name: 'NOBODY KNOWN', address: '', bis: '', gst: '', stateCode: '' });
+  for (const n of ['MALABAR GOLD', 'KALYAN X', 'TANISHQ X', 'NAVRATHAN X', 'JOYALUKKAS X']) {
+    assert.strictEqual(details({ customer: n }).gst, '', `FAIL: ${n} must not get a built-in GST number`);
+  }
+  // Details made up by older versions count as missing.
+  assert.deepStrictEqual(details({ customer: 'MADE UP JEWELLERS' }), { name: 'MADE UP JEWELLERS', address: '', bis: '', gst: '', stateCode: '' });
+  // The batch's own details fill gaps.
+  assert.strictEqual(details({ customer: 'MADE UP JEWELLERS', customerGst: '27AAPFU0939F1ZV', bis: 'N/A' }).gst, '27AAPFU0939F1ZV');
+
+  assert.strictEqual(global.window.isValidGstin('27AAPFU0939F1ZV'), true);
+  assert.strictEqual(global.window.isValidGstin('27AAPFU0939F1ZA'), false, 'FAIL: Wrong check letter must be caught');
+
+  assert.strictEqual(words(11328), 'Eleven Thousand Three Hundred Twenty Eight');
+  assert.strictEqual(words(8319), 'Eight Thousand Three Hundred Nineteen');
+  assert.strictEqual(words(88.5), 'Eighty Eight and Fifty Paise');
+  assert.strictEqual(words(1250000), 'Twelve Lakh Fifty Thousand');
+  assert.strictEqual(words(100), 'One Hundred');
+  assert.strictEqual(words(0), 'Zero');
+  console.log('  ✓ Saved details are used; unknown or made-up ones stay empty.');
+  console.log('  ✓ GST check letter verified. Amount in words, with paise, verified.');
+}
 
 console.log('\n=== ALL 4-STAGE VISUAL CUSTODY CHAIN TESTS PASSED SUCCESSFULLY! ===');
