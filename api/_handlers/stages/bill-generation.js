@@ -15,7 +15,11 @@ const {
 const {
   generateIdempotencyKey,
   checkIdempotency,
-  transitionWorkflow
+  transitionWorkflow,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 
 module.exports = async (req, res) => {
@@ -62,7 +66,7 @@ module.exports = async (req, res) => {
   }
 
   const body = req.body || {};
-  const missing = requireFields(body, ['workflowId', 'billNo']);
+  const missing = requireFields(body, ['workflowId']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
   }
@@ -94,7 +98,9 @@ module.exports = async (req, res) => {
 
   if (wfErr) return res.status(502).json({ error: wfErr.message });
   if (!wf) return res.status(404).json({ error: 'Workflow not found.' });
-  if (wf.workflow_status !== 'TAG_GENERATED') {
+  // BILL_GENERATED: this bill was saved but the batch did not reach Delivery yet (finish it now).
+  const resuming = wf.workflow_status === 'BILL_GENERATED' && wf.bill_id;
+  if (wf.workflow_status !== 'TAG_GENERATED' && !resuming) {
     return res.status(409).json({
       error: `Cannot generate bill: workflow is "${wf.workflow_status}", expected "TAG_GENERATED".`
     });
@@ -102,24 +108,25 @@ module.exports = async (req, res) => {
   if (!wf.tag_record_id) {
     return res.status(409).json({ error: 'Tag generation record is required before billing.' });
   }
-  if (wf.bill_id) {
+  if (wf.bill_id && !resuming) {
     return res.status(409).json({ error: `Duplicate bill prevented: workflow already has bill "${wf.bill_id}".` });
   }
 
-  const billNo = sanitizeString(body.billNo || body.bill_no, 100);
-  const { data: existingBill } = await auth.mainClient
-    .from('bills')
-    .select('id, bill_no')
-    .eq('bill_no', billNo)
-    .maybeSingle();
-
-  if (existingBill) {
-    return res.status(409).json({ error: `Duplicate bill prevented: bill_no "${billNo}" already exists.` });
+  // Another employee has this batch open at this stage
+  const lock = await checkBatchLock(auth.mainClient, wf.id, 'bill-generation', deviceKeyOf(req));
+  if (!lock.ok) {
+    return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
   }
 
+  // The bill number comes from the cloud: BILL-0001, BILL-0002 … never the same twice.
+  const given = await assignDocumentNumber(auth.mainClient, 'bill_no', wf.id, auth.profile.email || auth.user.id);
+  if (!given.ok) return res.status(503).json({ error: given.error, code: given.code });
+  const billNo = given.number;
+
   // Exact SSR billing math: passed * rate, CGST 9%, SGST 9%
-  const passed = Math.floor(parseNonNegativeNumber(body.passed !== undefined ? body.passed : body.pcs, 0));
-  const rate = parseNonNegativeNumber(body.rate !== undefined ? body.rate : body.ratePerPiece, 75);
+  const passedIn = body.passedPieces !== undefined ? body.passedPieces : (body.passed !== undefined ? body.passed : body.pcs);
+  const passed = Math.floor(parseNonNegativeNumber(passedIn, 0));
+  const rate = parseNonNegativeNumber(body.ratePerPiece !== undefined ? body.ratePerPiece : body.rate, 75);
   const gross = Math.round(passed * rate * 100) / 100;
   const cgst = Math.round(gross * 9) / 100;
   const sgst = Math.round(gross * 9) / 100;
@@ -148,15 +155,15 @@ module.exports = async (req, res) => {
     payment_mode: sanitizeString(body.paymentMode || body.payment_mode, 30) || 'CASH',
     date: sanitizeString(body.date, 30) || now.slice(0, 10),
     time: sanitizeString(body.time, 30) || now.slice(11, 19),
+    details: body.details && typeof body.details === 'object' ? body.details : {},
     workflow_id: wf.id,
     idempotency_key: idempotencyKey
   };
 
-  const { data: savedBill, error: billErr } = await auth.mainClient
-    .from('bills')
-    .insert(billRow)
-    .select()
-    .single();
+  const saved = await saveStageRecord(auth.mainClient, 'bills', billRow);
+  if (saved.busy) return res.status(409).json({ error: 'Another device is saving this batch right now. Wait a moment and look again.', code: 'BUSY' });
+  const savedBill = saved.row;
+  const billErr = saved.ok ? null : saved.error;
 
   if (billErr) {
     return res.status(502).json({ error: billErr.message || 'Failed to save bill.' });
@@ -170,8 +177,10 @@ module.exports = async (req, res) => {
       .eq('job_docket', billRow.job_docket);
   }
 
+  const billSummary = { billNo: savedBill.bill_no, totalAmount, subtotal: gross, cgst, sgst, passed, rate, date: savedBill.date, time: savedBill.time, details: billRow.details, employeeName: (auth.employee && auth.employee.name) || null };
+
   // Step 5a: TAG_GENERATED -> BILL_GENERATED
-  const step1 = await transitionWorkflow(auth.mainClient, {
+  const step1 = resuming ? { ok: true } : await transitionWorkflow(auth.mainClient, {
     workflowId: wf.id,
     targetStatus: 'BILL_GENERATED',
     sourceProject: 'main',
@@ -180,7 +189,8 @@ module.exports = async (req, res) => {
     idempotencyKey: `${idempotencyKey}:bill`,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      bill_id: savedBill.id
+      bill_id: savedBill.id,
+      metadata: Object.assign({}, wf.metadata || {}, { bill: billSummary })
     },
     metadata: {
       billNo: savedBill.bill_no,
@@ -210,7 +220,8 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      bill_id: savedBill.id
+      bill_id: savedBill.id,
+      metadata: Object.assign({}, wf.metadata || {}, { bill: billSummary })
     },
     metadata: {
       billNo: savedBill.bill_no,

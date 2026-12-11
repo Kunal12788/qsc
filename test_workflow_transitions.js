@@ -45,6 +45,7 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
   function matchFilters(row, filters) {
     return filters.every((f) => {
       if (f.type === 'eq') return row[f.col] === f.val;
+      if (f.type === 'gte') return String(row[f.col] || '') >= String(f.val);
       if (f.type === 'ilike') return String(row[f.col] || '').toUpperCase().includes(f.text);
       if (f.type === 'in') return Array.isArray(f.vals) && f.vals.includes(row[f.col]);
       return true;
@@ -56,6 +57,15 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
     _db: db,
     _numbers: numbers,
     async rpc(name, args) {
+      if (name === 'assign_document_number' && !db._numbersMissing) {
+        const key = `${args.p_kind}:${args.p_workflow_id}`;
+        db._docNumbers = db._docNumbers || new Map();
+        if (!db._docNumbers.has(key)) {
+          const n = [...db._docNumbers.keys()].filter(k => k.startsWith(args.p_kind + ':')).length + 1;
+          db._docNumbers.set(key, args.p_kind === 'bill_no' ? `BILL-${String(n).padStart(4, '0')}` : `GP-${String(n).padStart(5, '0')}`);
+        }
+        return { data: db._docNumbers.get(key), error: null };
+      }
       if (name !== 'assign_intake_numbers' || db._numbersMissing) return { data: null, error: { code: 'PGRST202', message: `Could not find the function ${name}` } };
       if (!numbers.has(args.p_workflow_id)) {
         const n = numbers.size + 1;
@@ -101,6 +111,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
         },
         eq(col, val) {
           state.filters.push({ type: 'eq', col, val });
+          return builder;
+        },
+        gte(col, val) {
+          state.filters.push({ type: 'gte', col, val });
           return builder;
         },
         ilike(col, pattern) {
@@ -508,6 +522,84 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(third.statusCode, 201);
     assert.strictEqual(third.body.workflow.receive_batch_id, '111222399');
     console.log('  ✓ A job number typed for one batch is refused for another.');
+
+    // ---- Many devices at once ----
+    const engine = require('./api/_lib/workflow-engine');
+    // Two people save the same batch at once: the second is refused, a retry of the first is fine
+    {
+      const db = createInMemorySupabase();
+      const row = (key) => ({ id: crypto.randomUUID(), workflow_id: 'wf-x', idempotency_key: key, note: key, created_at: new Date().toISOString() });
+      assert.strictEqual((await engine.saveStageRecord(db, 'center_image_verifications', row('first'))).ok, true);
+      const second = await engine.saveStageRecord(db, 'center_image_verifications', row('second'));
+      assert.strictEqual(second.busy, true, 'Another person saving the same batch a moment later must be refused');
+      assert.strictEqual(db._db.center_image_verifications[0].note, 'first', 'The first save must not be overwritten');
+      assert.strictEqual((await engine.saveStageRecord(db, 'center_image_verifications', row('first'))).ok, true, 'A retry of the same save is fine');
+      db._db.center_image_verifications[0].created_at = new Date(Date.now() - 10 * 60000).toISOString();
+      assert.strictEqual((await engine.saveStageRecord(db, 'center_image_verifications', row('third'))).ok, true, 'A save that never finished can be taken over');
+      assert.strictEqual(db._db.center_image_verifications.length, 1);
+    }
+    // A batch locked by another device cannot be saved from this one
+    {
+      const md5 = (k) => crypto.createHash('md5').update(k).digest('hex');
+      authMockClient._db.ssr_batch_locks = [{ workflow_id: wfs[2], stage: 'tag', holder_hash: md5('device-amit-000000000000'), employee_name: 'Amit', expires_at: new Date(Date.now() + 60000).toISOString() }];
+      assert.deepStrictEqual(await engine.checkBatchLock(authMockClient, wfs[2], 'tag-generation', 'device-rina-000000000000'), { ok: false, employeeName: 'Amit' });
+      assert.strictEqual((await engine.checkBatchLock(authMockClient, wfs[2], 'tag-generation', 'device-amit-000000000000')).ok, true, 'The lock holder may save');
+      authMockClient._db.ssr_batch_locks[0].expires_at = new Date(Date.now() - 1000).toISOString();
+      assert.strictEqual((await engine.checkBatchLock(authMockClient, wfs[2], 'tag-generation', 'device-rina-000000000000')).ok, true, 'An expired lock blocks nobody');
+      authMockClient._db.ssr_batch_locks[0].expires_at = new Date(Date.now() + 60000).toISOString();
+      delete require.cache[require.resolve('./api/_handlers/stages/tag-generation')];
+      const tagHandler = require('./api/_handlers/stages/tag-generation');
+      const tagHeaders = Object.assign(authHeaders(`token-${authLib.ALL_ROLES.indexOf('TAG GENERATION')}`), { 'x-device-key': 'device-rina-000000000000' });
+      const { req, res } = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-lock' } });
+      await tagHandler(req, res);
+      assert.strictEqual(res.statusCode, 409);
+      assert.strictEqual(res.body.code, 'BATCH_LOCKED');
+      assert.ok(/Amit/.test(res.body.error));
+      authMockClient._db.ssr_batch_locks = [];
+      const again = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-ok' } });
+      await tagHandler(again.req, again.res);
+      assert.strictEqual(again.res.statusCode, 201, JSON.stringify(again.res.body));
+      const wfRow = authMockClient._db.ssr_workflows.find(w => w.id === wfs[2]);
+      assert.strictEqual(wfRow.metadata.tags.count, 1, 'The batch row itself says the tags are saved');
+      assert.strictEqual(wfRow.metadata.batch.jobDocket, '111222399', 'Earlier stages stay on the batch row');
+    }
+    // The start-up data: never half an intake, only what changed when asked
+    {
+      const op01 = createInMemorySupabase();
+      const ready = { id: crypto.randomUUID(), customer_id: 'c', customer_name: 'READY', workflow_status: 'PENDING_CENTER_IMAGE', metadata: { receiveNo: 'ASSAY-09', purity: '18K 750' }, updated_at: new Date(Date.now() - 60000).toISOString() };
+      authMockClient._db.ssr_workflows.push(ready);
+      op01._db.assay_receive_records = op01._db.assay_receive_records || [];
+      op01._db.assay_receive_records.push({ id: 'r-ready', workflow_id: ready.id, customer_name: 'READY', metal: 'Gold' });
+      op01._db.assay_receive_records.push({ id: 'r-half', workflow_id: crypto.randomUUID(), customer_name: 'HALF SAVED', metal: 'Gold' });
+      const mainOnly2 = clientsLib.getProjectClient;
+      clientsLib.getProjectClient = (key) => (key === 'assayReceive' ? { configured: true, project: key, client: op01 } : mainOnly2(key));
+      delete require.cache[require.resolve('./api/_handlers/stages/bootstrap')];
+      const boot = require('./api/_handlers/stages/bootstrap');
+      const ask = async (query) => {
+        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf('SUPER ADMIN')}`), query });
+        await boot(req, res);
+        return res;
+      };
+      const full = await ask({});
+      assert.strictEqual(full.statusCode, 200, JSON.stringify(full.body));
+      assert.ok(full.body.assayReceiveRecords.some(r => r.id === 'r-ready'));
+      assert.ok(!full.body.assayReceiveRecords.some(r => r.id === 'r-half'), 'An intake whose batch row is not saved yet must not be sent');
+      assert.strictEqual(full.body.workflows.find(w => w.id === ready.id).metadata.purity, '18K 750');
+      assert.deepStrictEqual(full.body.partial, []);
+      const later = new Date(Date.now() - 1000).toISOString();
+      const fresh = { id: crypto.randomUUID(), customer_id: 'c', customer_name: 'FRESH', workflow_status: 'PENDING_CENTER_IMAGE', metadata: {}, updated_at: new Date().toISOString() };
+      authMockClient._db.ssr_workflows.push(fresh);
+      const delta = await ask({ since: later });
+      assert.ok(delta.body.workflows.some(w => w.id === fresh.id), 'What changed is sent');
+      assert.ok(!delta.body.workflows.some(w => w.id === ready.id), 'Nothing older than asked is sent');
+      assert.strictEqual(delta.body.mode, 'delta');
+      // One part of the cloud cannot be read: the answer says so instead of sending nothing
+      op01.from = () => { throw new Error('down'); };
+      const broken = await ask({});
+      assert.deepStrictEqual(broken.body.partial, ['assayReceive']);
+      clientsLib.getProjectClient = mainOnly2;
+    }
+    console.log('  ✓ Many devices: no overwriting, locks respected, never half an intake, only what changed.');
     console.log('  ✓ Receive and job numbers come from the database, never repeat and are stored on the intake.');
   }
 

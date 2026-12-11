@@ -163,6 +163,98 @@ async function upsertOutboxEvent(mainClient, {
   return { data, error };
 }
 
+// ---------------------------------------------------------------------------
+// Many devices at once
+// ---------------------------------------------------------------------------
+
+// The lock names used by the app for each stage endpoint.
+const LOCK_STAGE = {
+  'center-image': 'center_image',
+  'receive-batch': 'receive_batch',
+  'tag-generation': 'tag',
+  'bill-generation': 'bill',
+  delivery: 'delivery',
+  'delivery-assay': 'delivery_assay'
+};
+
+function deviceKeyOf(req) {
+  const v = req && req.headers && (req.headers['x-device-key'] || req.headers['X-Device-Key']);
+  return typeof v === 'string' ? v.trim().slice(0, 80) : '';
+}
+
+// Someone else is working on this batch at this stage (their lock has not run out).
+// -> { ok: true } or { ok: false, employeeName }. Without the lock table (migration 07 not
+// run yet) nothing is blocked.
+async function checkBatchLock(mainClient, workflowId, endpoint, deviceKey) {
+  const stage = LOCK_STAGE[endpoint];
+  if (!stage || !workflowId) return { ok: true };
+  try {
+    const { data, error } = await mainClient
+      .from('ssr_batch_locks')
+      .select('holder_hash, employee_name, expires_at')
+      .eq('workflow_id', workflowId)
+      .eq('stage', stage)
+      .maybeSingle();
+    if (error || !data) return { ok: true };
+    const stillHeld = new Date(data.expires_at).getTime() > Date.now();
+    const mine = Boolean(deviceKey) && data.holder_hash === crypto.createHash('md5').update(deviceKey).digest('hex');
+    if (stillHeld && !mine) return { ok: false, employeeName: data.employee_name || 'Another employee' };
+  } catch (_) {}
+  return { ok: true };
+}
+
+// Bill number (BILL-0001) or gate pass number (GP-00001). The same batch always gets the same one.
+async function assignDocumentNumber(mainClient, kind, workflowId, assignedBy) {
+  let data = null;
+  let error = null;
+  try {
+    ({ data, error } = await mainClient.rpc('assign_document_number', {
+      p_kind: kind,
+      p_workflow_id: workflowId,
+      p_assigned_by: assignedBy || null
+    }));
+  } catch (err) {
+    error = err;
+  }
+  if (!error && typeof data === 'string' && data) return { ok: true, number: data };
+  const notSetUp = Boolean(error && (error.code === 'PGRST202' || error.code === '42883'));
+  if (error) console.error('assign_document_number failed:', error.code || '', error.message || error);
+  return {
+    ok: false,
+    code: notSetUp ? 'NUMBERS_NOT_SET_UP' : 'NUMBERS_UNAVAILABLE',
+    error: notSetUp
+      ? 'Bill and gate pass numbers are not set up in the database yet. Ask the administrator to run migration 07.'
+      : 'Could not get a number from the cloud. Please try again.'
+  };
+}
+
+// Saves the one record a batch has at a stage, without ever overwriting someone else's:
+//  - nothing saved yet: insert it
+//  - saved earlier by this same submission (same idempotency key): update it (a retry)
+//  - saved by a submission that never finished (older than staleMs): take it over
+//  - saved by another submission moments ago: refuse (two people at once)
+// -> { ok: true, row } or { ok: false, busy: true } or { ok: false, error }
+async function saveStageRecord(client, table, row, { staleMs = 120000 } = {}) {
+  const readExisting = () => client.from(table).select('*').eq('workflow_id', row.workflow_id).maybeSingle();
+  let { data: existing, error: readErr } = await readExisting();
+  if (readErr) return { ok: false, error: readErr };
+  if (!existing) {
+    const ins = await client.from(table).insert(row).select().single();
+    if (!ins.error) return { ok: true, row: ins.data };
+    if (ins.error.code !== '23505') return { ok: false, error: ins.error };
+    ({ data: existing } = await readExisting()); // someone else saved it a moment ago
+    if (!existing) return { ok: false, error: ins.error };
+  }
+  const sameSubmission = Boolean(row.idempotency_key) && existing.idempotency_key === row.idempotency_key;
+  const savedAt = new Date(existing.updated_at || existing.created_at || 0).getTime();
+  if (!sameSubmission && Date.now() - savedAt < staleMs) return { ok: false, busy: true };
+  const patch = Object.assign({}, row);
+  delete patch.id; // the record keeps its own id
+  const upd = await client.from(table).update(patch).eq('workflow_id', row.workflow_id).select().single();
+  if (upd.error) return { ok: false, error: upd.error };
+  return { ok: true, row: upd.data, resumed: true };
+}
+
 /**
  * Receive number (ASSAY-nn) and job number for one intake, given by the database one intake at
  * a time so two people can never get the same one. The same workflowId always gets the same pair.
@@ -541,6 +633,11 @@ module.exports = {
   appendWorkflowEvent,
   upsertOutboxEvent,
   assignIntakeNumbers,
+  assignDocumentNumber,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  LOCK_STAGE,
   createWorkflowInMain,
   transitionWorkflow,
   retryOutboxItem

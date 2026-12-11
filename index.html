@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.0"/>
+  <link rel="stylesheet" href="css/app.css?v=5.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=4.7"/>
@@ -3290,7 +3290,7 @@
                   <input 
                     id="bill-search-input" 
                     type="text" 
-                    placeholder="Search name, job #, req #..." 
+                    placeholder="Search name, job #, req #, bill #..." 
                     oninput="handleBillSearch(this.value)"
                     class="w-full h-8 pl-9 pr-8 text-xs bg-surface-container-low hover:bg-surface-container text-on-surface placeholder:text-on-surface-variant/70 rounded-lg border border-surface-container focus:outline-none focus:ring-1 focus:ring-secondary focus:bg-surface-container-lowest transition-all"
                   />
@@ -3328,6 +3328,10 @@
 
                 <!-- Action Buttons: Print, Save Changes -->
                 <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="btnConfirmBill" onclick="confirmCurrentBill()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-xs">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified</span>
+                    <span id="btnConfirmBillLabel">Confirm bill</span>
+                  </button>
                   <button type="button" id="btnPrintTaxInvoice" onclick="printTaxInvoice()" class="px-5 py-2 rounded-xl bg-primary-container hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-md cursor-pointer border border-gold/50">
                     <span class="material-symbols-outlined text-[18px] text-amber-400">print</span>
                     <span>Print Tax Invoice</span>
@@ -6519,7 +6523,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=4.5"></script>
+  <script src="js/supabase-client.js?v=4.6"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6532,7 +6536,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=6.4"></script>
+  <script src="js/app.js?v=6.5"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

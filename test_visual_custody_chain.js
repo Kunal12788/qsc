@@ -1023,4 +1023,54 @@ console.log('\n[Suite 12] Job number only where it belongs:');
   console.log('  ✓ Receive batch asks staff for the job and request number, one job number per batch.');
 }
 
+// -------------------------------------------------------------
+// SUITE 13: Many devices: the cloud copy always wins
+// -------------------------------------------------------------
+console.log('\n[Suite 13] Many devices: the cloud copy always wins:');
+{
+  const c = global.window.ssrCloudInternals;
+  const keep = global.state.intakeBatches.splice(0);
+  const wf = (id, status, meta, updated) => ({ id, customer_id: 'c-' + id, customer_name: 'SHOP ' + id, workflow_status: status, metadata: meta, created_at: updated, updated_at: updated });
+  // The bug that was seen: a device showed a guessed purity (22K 916) next to the right receive number
+  global.state.intakeBatches.push({ workflowId: 'w1', receiveNo: 'ASSAY-05', customer: 'SHOP w1', purity: '22K 916', metal: '', employeeName: '', jobDocket: 'JOB-2026-2381', visualCustody: [] });
+  c.applyCloudSnapshot({ workflows: [wf('w1', 'PENDING_CENTER_IMAGE', { receiveNo: 'ASSAY-05', purity: '18K 750', metal: 'Gold', employeeName: 'Amit', totalPcs: 3, grossWt: 20.5, netWt: 20.5, receiveDate: '2026-12-12', receiveTime: '10:00 AM', articleDetails: [{ type: 'Ring', pieces: 3 }] }, '2026-12-12T04:30:00Z')] }, false);
+  const b1 = global.state.intakeBatches.find(b => b.workflowId === 'w1');
+  assert.deepStrictEqual([b1.purity, b1.metal, b1.employeeName, b1.pcs, b1.grossWt, b1.date, b1.articleTypes[0].type], ['18K 750', 'Gold', 'Amit', 3, 20.5, '2026-12-12', 'Ring'], 'FAIL: The cloud copy must replace wrong details on this device');
+
+  // A later stage done on another device shows up here
+  c.applyCloudSnapshot({ workflows: [wf('w1', 'BATCH_CREATED', { receiveNo: 'ASSAY-05', purity: '18K 750', centre: { employeeName: 'Rina', submittedAt: '2026-12-12T05:00:00Z' } }, '2026-12-12T05:10:00Z')],
+    intakeBatches: [{ workflow_id: 'w1', job_docket: '4455', req_no: 'R-9', receipt_no: 'ASSAY-05', pcs: 3, gross_wt: 20.4, net_wt: 20.1 }] }, false);
+  assert.deepStrictEqual([b1.jobDocket, b1.reqNo, b1.receiveBatchDone, b1.centerImageEmployeeName, b1.netWt], ['4455', 'R-9', true, 'Rina', 20.1]);
+
+  // A save still on its way from this device is not undone by an older cloud copy
+  b1.workflowStatus = 'TAG_GENERATED'; b1.tagStatus = 'DONE';
+  c.pendingWorkflowIds.add('w1');
+  c.applyCloudSnapshot({ workflows: [wf('w1', 'BATCH_CREATED', { receiveNo: 'ASSAY-05' }, '2026-12-12T05:11:00Z')] }, false);
+  assert.deepStrictEqual([b1.workflowStatus, b1.tagStatus], ['TAG_GENERATED', 'DONE'], 'FAIL: This device\'s own save must stay until the cloud has it');
+  c.pendingWorkflowIds.delete('w1');
+
+  // Full list: gone from the cloud = gone here; older than the list and still waiting to send = kept
+  global.state.intakeBatches.push({ workflowId: 'w-old', cloudUpdatedAt: '2026-11-01T00:00:00Z', receiveNo: 'ASSAY-01', visualCustody: [] });
+  global.state.intakeBatches.push({ workflowId: 'w-deleted', cloudUpdatedAt: '2026-12-12T06:00:00Z', visualCustody: [] });
+  global.state.intakeBatches.push({ workflowId: 'w-sending', syncStatus: 'Synchronization Pending', visualCustody: [] });
+  c.applyCloudSnapshot({ complete: false, oldestUpdatedAt: '2026-12-01T00:00:00Z', workflows: [wf('w1', 'BATCH_CREATED', { receiveNo: 'ASSAY-05' }, '2026-12-12T05:11:00Z')] }, true);
+  const ids = global.state.intakeBatches.map(b => b.workflowId);
+  assert.ok(ids.includes('w1') && ids.includes('w-old') && ids.includes('w-sending') && !ids.includes('w-deleted'), 'FAIL: wrong batches kept: ' + ids.join(','));
+
+  // Two devices, same order: newest intake first
+  c.applyCloudSnapshot({ workflows: [wf('w2', 'PENDING_CENTER_IMAGE', { receiveNo: 'ASSAY-06' }, '2026-12-12T07:00:00Z')] }, false);
+  assert.strictEqual(global.state.intakeBatches[0].receiveNo, 'ASSAY-06');
+
+  // Locks: shown for others, not for a finished batch
+  c.setBatchLock({ workflowId: 'w2', stage: 'center_image', employeeName: 'Amit', expiresAt: new Date(Date.now() + 60000).toISOString() });
+  const b2 = global.state.intakeBatches.find(b => b.workflowId === 'w2');
+  assert.strictEqual(c.lockedBy(b2, 'center_image'), 'Amit');
+  c.setBatchLock({ workflowId: 'w2', stage: 'center_image', removed: true });
+  assert.strictEqual(c.lockedBy(b2, 'center_image'), null);
+  assert.strictEqual(c.isWaitingAt('center_image', b1), false, 'FAIL: A batch past this stage needs no lock');
+  global.state.intakeBatches.splice(0);
+  global.state.intakeBatches.push(...keep);
+  console.log('  ✓ Wrong details are replaced by the cloud copy; own unsent saves stay; same order on every device; locks.');
+}
+
 console.log('\n=== ALL 4-STAGE VISUAL CUSTODY CHAIN TESTS PASSED SUCCESSFULLY! ===');

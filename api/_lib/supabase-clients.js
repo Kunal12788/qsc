@@ -224,6 +224,14 @@ function createFetchClient(baseUrl, secretKey) {
         state.filters.push([col, `neq.${val}`]);
         return builder;
       },
+      gte(col, val) {
+        state.filters.push([col, `gte.${val}`]);
+        return builder;
+      },
+      lte(col, val) {
+        state.filters.push([col, `lte.${val}`]);
+        return builder;
+      },
       ilike(col, pattern) {
         state.filters.push([col, `ilike.${pattern}`]);
         return builder;

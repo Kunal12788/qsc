@@ -853,7 +853,8 @@
   async function signOut() {
     if (state.client && state.client.auth && typeof state.client.auth.signOut === 'function') {
       try {
-        await state.client.auth.signOut();
+        // Only this device: the role account is shared, other devices stay signed in.
+        await state.client.auth.signOut({ scope: 'local' });
       } catch (e) {
         console.warn('Supabase sign-out error:', e);
       }
@@ -1839,6 +1840,7 @@
     if (staffPass) {
       headers['X-Staff-Session'] = staffPass;
     }
+    headers['X-Device-Key'] = deviceKey();
 
     let requestBody = body;
     if (body && typeof body === 'object' && !(typeof FormData !== 'undefined' && body instanceof FormData)) {
@@ -1921,10 +1923,146 @@
     };
   }
 
-  // Fast single-round-trip bootstrap across all 5 Supabase projects
-  async function fetchBootstrapData() {
-    return apiRequest('GET', '/api/stages/bootstrap');
+  // Any stage endpoint (the save queue in the app uses this)
+  const STAGE_URLS = {
+    'assay-receive': '/api/stages/assay-receive',
+    'center-image': '/api/stages/center-image',
+    'receive-batch': '/api/stages/receive-batch',
+    'tag-generation': '/api/stages/tag-generation',
+    'bill-generation': '/api/stages/bill-generation',
+    'delivery': '/api/stages/delivery',
+    'delivery-assay': '/api/stages/delivery-assay'
+  };
+  async function postStage(endpoint, body) {
+    const url = STAGE_URLS[endpoint];
+    if (!url) return { success: false, status: 400, error: 'Unknown stage: ' + endpoint };
+    return apiRequest('POST', url, body || {});
   }
+
+  // Everything the screens need (since: only what changed after that time)
+  async function fetchBootstrapData(since) {
+    return apiRequest('GET', '/api/stages/bootstrap' + (since ? '?since=' + encodeURIComponent(since) : ''));
+  }
+
+  // ==========================================================================
+  // MANY DEVICES AT ONCE
+  // ==========================================================================
+
+  // This device's own key (kept in the browser). Batch locks belong to a device, so two
+  // employees signed in on the same role account still see each other's locks.
+  function deviceKey() {
+    let key = '';
+    try { key = localStorage.getItem('ssr_device_key') || ''; } catch (e) {}
+    if (!/^[A-Za-z0-9-]{16,80}$/.test(key)) {
+      key = 'dev-' + generateIdempotencyKey('').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
+      try { localStorage.setItem('ssr_device_key', key); } catch (e) {}
+    }
+    return key;
+  }
+
+  // Take (or keep) this device's lock on a batch at a stage, or give it back.
+  // -> { ok: true } | { ok: false, employeeName } | { ok: true, unknown: true } when it could not be checked
+  async function claimBatch(workflowId, stage, release) {
+    if (!state.client || typeof state.client.rpc !== 'function' || !workflowId) return { ok: true, unknown: true };
+    try {
+      const { data, error } = await state.client.rpc('claim_batch', {
+        p_workflow_id: workflowId,
+        p_stage: stage,
+        p_holder: deviceKey(),
+        p_seconds: 180,
+        p_release: Boolean(release)
+      });
+      if (error || !data) return { ok: true, unknown: true };
+      return data.ok ? { ok: true } : { ok: false, employeeName: data.employeeName || 'Another employee', expiresAt: data.expiresAt };
+    } catch (e) {
+      return { ok: true, unknown: true };
+    }
+  }
+
+  // Live updates: the cloud tells this device when a batch or a lock changes.
+  // handlers: { onBatchChange(row), onLockChange({ workflowId, stage, employeeName, expiresAt, removed }), onStatus(connected) }
+  let liveChannel = null;
+  function subscribeLiveChanges(handlers) {
+    const h = handlers || {};
+    if (!state.client || typeof state.client.channel !== 'function') {
+      if (h.onStatus) h.onStatus(false);
+      return () => {};
+    }
+    try {
+      if (liveChannel) state.client.removeChannel(liveChannel);
+      liveChannel = state.client
+        .channel('ssr-live-' + deviceKey().slice(-8))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_workflows' }, (msg) => {
+          if (h.onBatchChange) h.onBatchChange((msg && (msg.new || msg.old)) || {});
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_batch_locks' }, (msg) => {
+          if (!h.onLockChange || !msg) return;
+          const row = (msg.eventType === 'DELETE' ? msg.old : msg.new) || {};
+          h.onLockChange({
+            workflowId: row.workflow_id,
+            stage: row.stage,
+            employeeName: row.employee_name,
+            expiresAt: row.expires_at,
+            removed: msg.eventType === 'DELETE'
+          });
+        })
+        .subscribe((status) => { if (h.onStatus) h.onStatus(status === 'SUBSCRIBED'); });
+    } catch (e) {
+      if (h.onStatus) h.onStatus(false);
+    }
+    return () => {
+      try { if (liveChannel) state.client.removeChannel(liveChannel); } catch (e) {}
+      liveChannel = null;
+    };
+  }
+
+  // Saves that could not reach the cloud yet wait here (in this browser), so nothing is lost
+  // when the internet drops, the page is refreshed or the computer restarts.
+  const OUTBOX_DB = 'ssr-outbox';
+  const OUTBOX_STORE = 'jobs';
+  const memoryOutbox = new Map();
+  function openOutboxDb() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined') return resolve(null);
+        const req = indexedDB.open(OUTBOX_DB, 1);
+        req.onupgradeneeded = () => { req.result.createObjectStore(OUTBOX_STORE, { keyPath: 'id' }); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+  async function outboxDo(mode, fn) {
+    const db = await openOutboxDb();
+    if (!db) return fn(null);
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(OUTBOX_STORE, mode);
+        const out = fn(tx.objectStore(OUTBOX_STORE));
+        tx.oncomplete = () => { db.close(); resolve(out && out.result !== undefined ? out.result : out); };
+        tx.onerror = () => { db.close(); resolve(null); };
+      } catch (e) { resolve(fn(null)); }
+    });
+  }
+  const outbox = {
+    async put(job) {
+      memoryOutbox.set(job.id, job);
+      await outboxDo('readwrite', (s) => s && s.put(job));
+      return job;
+    },
+    async remove(id) {
+      memoryOutbox.delete(id);
+      await outboxDo('readwrite', (s) => s && s.delete(id));
+    },
+    async list() {
+      const stored = await outboxDo('readonly', (s) => (s ? s.getAll() : null));
+      const all = new Map(memoryOutbox);
+      if (Array.isArray(stored)) stored.forEach((j) => { if (j && j.id) all.set(j.id, j); });
+      return [...all.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    }
+  };
+
+
 
   // Stage 1: ASSAY CENTER RECEIVE (Supabase 01 + Main Workflow Creation)
   async function submitAssayReceive(payload) {
@@ -2107,6 +2245,11 @@
     getRole: () => state.currentRole,
     getProjectStatus,
     fetchBootstrapData,
+    deviceKey,
+    postStage,
+    claimBatch,
+    subscribeLiveChanges,
+    outbox,
     generateIdempotencyKey,
     fetchAssayReceiveRecords,
     submitAssayReceive,

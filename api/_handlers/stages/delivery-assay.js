@@ -15,7 +15,11 @@ const {
 const {
   generateIdempotencyKey,
   checkIdempotency,
-  transitionWorkflow
+  transitionWorkflow,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
 
@@ -82,6 +86,17 @@ module.exports = async (req, res) => {
   if (!op04.ok) return;
 
   const body = req.body || {};
+
+  // Piece photos go up one at a time first (one request with every photo would be too big)
+  if (String(body.action || '').toUpperCase() === 'UPLOAD_IMAGES') {
+    if (!body.workflowId || !isValidUuid(body.workflowId)) return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    const imgs = body.dataUrl ? [{ dataUrl: body.dataUrl, fileName: body.fileName || 'piece.jpg' }] : [];
+    if (!imgs.length) return res.status(400).json({ error: 'No image data provided.' });
+    const up = await uploadStageImages(op04.client, BUCKET, body.workflowId, sanitizeString(body.customerId, 100) || 'cust', imgs);
+    if (!up.paths.length) return res.status(502).json({ error: 'Failed to upload the piece photo.', details: up.failed });
+    return res.status(200).json({ ok: true, path: up.paths[0] });
+  }
+
   const missing = requireFields(body, ['workflowId']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
@@ -125,7 +140,13 @@ module.exports = async (req, res) => {
     });
   }
 
-  let imagePaths = Array.isArray(body.deliveryAssayImagePaths) ? body.deliveryAssayImagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
+  // Another employee has this batch open at this stage
+  const lock = await checkBatchLock(auth.mainClient, wf.id, 'delivery-assay', deviceKeyOf(req));
+  if (!lock.ok) {
+    return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
+  }
+
+  let imagePaths = Array.isArray(body.deliveryAssayImagePaths || body.imagePaths) ? (body.deliveryAssayImagePaths || body.imagePaths).map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
   if (Array.isArray(body.images) && body.images.length > 0) {
     const uploadRes = await uploadStageImages(op04.client, BUCKET, wf.id, wf.customer_id, body.images);
     if (uploadRes.failed.length > 0 && uploadRes.paths.length === 0) {
@@ -159,11 +180,10 @@ module.exports = async (req, res) => {
     completed_at: now
   };
 
-  const { data: savedFinal, error: saveErr } = await op04.client
-    .from('delivery_assay_verifications')
-    .upsert(verifRow, { onConflict: 'workflow_id' })
-    .select()
-    .single();
+  const saved = await saveStageRecord(op04.client, 'delivery_assay_verifications', verifRow);
+  if (saved.busy) return res.status(409).json({ error: 'Another device is saving this batch right now. Wait a moment and look again.', code: 'BUSY' });
+  const savedFinal = saved.row;
+  const saveErr = saved.ok ? null : saved.error;
 
   if (saveErr) {
     return res.status(502).json({
@@ -181,7 +201,14 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      delivery_assay_record_id: savedFinal.id
+      delivery_assay_record_id: savedFinal.id,
+      metadata: Object.assign({}, wf.metadata || {}, { final: {
+        verifiedPieces: Array.isArray(body.verifiedPieces) ? body.verifiedPieces.length : (Number(body.verifiedPieces) || null),
+        totalPieces: Number(body.totalPieces) || null,
+        photoCount: imagePaths.length,
+        completedAt: now,
+        employeeName: (auth.employee && auth.employee.name) || null
+      } })
     },
     metadata: {
       billId: wf.bill_id,

@@ -71,7 +71,7 @@ function checkRateLimit(key, { windowMs = 60000, maxRequests = 120 } = {}) {
 function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', methods);
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key, X-Staff-Session');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key, X-Staff-Session, X-Device-Key');
   res.setHeader('Content-Type', 'application/json; charset=UTF-8');
 }
 
@@ -153,9 +153,15 @@ function jwtSessionId(token) {
 }
 
 async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
+  // Limits are per sign-in (one device), not per internet connection: a whole lab shares one
+  // connection. The connection itself gets a much higher limit.
   const rateMax = options.maxRequests || 120;
   const ip = getClientIp(req);
-  const rl = checkRateLimit(`${operationKey}:${ip}`, { windowMs: 60000, maxRequests: rateMax });
+  const rawToken = extractBearerToken(req);
+  const device = (rawToken && (jwtSessionId(rawToken) || jwtSubject(rawToken))) || '';
+  const perDevice = device ? checkRateLimit(`${operationKey}:s:${device}`, { windowMs: 60000, maxRequests: rateMax }) : { allowed: true };
+  const perConnection = checkRateLimit(`${operationKey}:ip:${ip}`, { windowMs: 60000, maxRequests: rateMax * (device ? 40 : 1) });
+  const rl = !perDevice.allowed ? perDevice : perConnection;
   if (!rl.allowed) {
     res.status(429).json({
       error: 'Too many requests. Please wait before retrying.',

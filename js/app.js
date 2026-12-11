@@ -1557,7 +1557,7 @@
         >
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
             <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(b.jobDocket)}</span>
-            <span class="text-[9.5px] font-mono text-slate-400">${escapeHtmlStr(b.receiptNo || 'REC')}</span>
+            ${lockBadgeHtml(b, 'tag') || `<span class="text-[9.5px] font-mono text-slate-400">${escapeHtmlStr(receiveNoOf(b) || b.receiptNo || '')}</span>`}
           </div>
 
           <div class="font-bold text-slate-900 text-xs uppercase truncate mb-1" title="${escapeHtmlStr(b.customer)}">
@@ -2768,6 +2768,8 @@
       showToast('NO ACTIVE BATCH SELECTED TO SAVE.', 'warning');
       return;
     }
+    const waitForLock = lockBeforeSave('tag', activeTagBatch, saveTagData);
+    if (waitForLock) return waitForLock;
 
     const rows = convertExcelSheetToRows(excelSheetData);
 
@@ -2788,30 +2790,26 @@
     activeTagBatch.workflowStatus = 'TAG_GENERATED';
     activeTagBatch.status = 'Processing';
 
-    // Persist Stage 4 (TAG_GENERATED) to Main Supabase when configured
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitTagGeneration === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
-      if (shouldCallBackend && activeTagBatch.workflowId) {
-        activeTagBatch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitTagGeneration({
-          workflowId: activeTagBatch.workflowId,
-          jobDocket: activeTagBatch.jobDocket,
-          tagData: rows,
-          tagDimensions: activeTagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' }
-        }).then(res => {
-          if (res && res.success) {
-            if (res.recordId) activeTagBatch.tagRecordId = res.recordId;
-            activeTagBatch.syncStatus = 'Processing';
-          } else {
-            activeTagBatch.syncStatus = 'Synchronization Failed';
-            showToast(`TAG GENERATION SYNC FAILED FOR ${activeTagBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
-          activeTagBatch.syncStatus = 'Synchronization Failed';
-        });
-      }
+    // Send to the cloud through the save queue
+    if (cloudLocksOn() && activeTagBatch.workflowId) {
+      const tagBatch = activeTagBatch;
+      tagBatch.syncStatus = 'Synchronization Pending';
+      queueCloudSave({
+        kind: 'tags',
+        endpoint: 'tag-generation',
+        workflowId: tagBatch.workflowId,
+        label: batchLabel(tagBatch),
+        localPatch: { tagStatus: 'DONE', workflowStatus: 'TAG_GENERATED', tagData: rows },
+        payload: {
+          workflowId: tagBatch.workflowId,
+          jobDocket: tagBatch.jobDocket,
+          tagCodes: rows,
+          tagCount: rows.length,
+          printerConfig: tagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' }
+        }
+      }).then(out => {
+        if (out && out.queued) showToast(`TAGS FOR ${batchLabel(tagBatch)} ARE SAVED ON THIS DEVICE AND WILL BE SENT BY THEMSELVES WHEN THE INTERNET IS BACK.`, 'warning');
+      });
     }
 
     syncTagPrintButtonState();
@@ -4502,6 +4500,7 @@
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
             <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
             <div class="flex items-center gap-1">
+              ${lockBadgeHtml(b, 'delivery')}
               ${photoCount > 0 ? `
                 <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
                   <span class="material-symbols-outlined text-[10px]">photo_camera</span>
@@ -5752,13 +5751,17 @@
       showToast(`BATCH ${batchLabel(activeDeliveryBatch)} HAS ALREADY BEEN DELIVERED. CANNOT CREATE DUPLICATE HANDOVER.`, 'warning');
       return;
     }
+    const waitForLock = lockBeforeSave('delivery', activeDeliveryBatch, () => handleDeliverySubmit());
+    if (waitForLock) return waitForLock;
+    const deliveryCloud = cloudLocksOn() && Boolean(activeDeliveryBatch.workflowId);
 
     const collector = document.getElementById('deliv-collector').value.trim();
     const collectorId = document.getElementById('deliv-collector-id').value.trim();
     const releasedBy = document.getElementById('deliv-released-by').value;
     const sealNo = document.getElementById('deliv-seal-no').value.trim();
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
-    const newGp = `GP-${Math.floor(1000 + Math.random() * 9000)}`;
+    // The gate pass number comes from the cloud (GP-00001 …). A copy without the cloud counts its own.
+    const newGp = deliveryCloud ? '' : `GP-${String((state.deliveryLedger || []).length + 1).padStart(5, '0')}`;
 
     const newRecord = {
       gatePassNo: newGp,
@@ -5793,58 +5796,36 @@
 
     state.deliveryLedger.unshift(newRecord);
 
-    // Persist Stage 6 (PENDING_DELIVERY -> DELIVERY_VERIFIED) to Supabase 03 + Main Supabase when configured
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitDeliveryVerification === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean((projStatus && (projStatus.main || projStatus.delivery)) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
-      if (shouldCallBackend && activeDeliveryBatch.workflowId) {
-        const deliveryImages = (newRecord.articlePhotos && newRecord.articlePhotos.length > 0)
-          ? newRecord.articlePhotos.map((p, idx) => ({ dataUrl: p, pieceIndex: idx + 1 }))
-          : (activeDeliveryPhoto ? [{ dataUrl: activeDeliveryPhoto, pieceIndex: 1 }] : []);
-        activeDeliveryBatch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitDeliveryVerification({
-          workflowId: activeDeliveryBatch.workflowId,
-          billId: activeDeliveryBatch.billId || null,
-          customerId: activeDeliveryBatch.customerId || '',
-          customerName: activeDeliveryBatch.customer || '',
-          gatePassNo: newGp,
+    // Send to the cloud through the save queue; the gate pass prints once it has its number
+    if (deliveryCloud) {
+      const deliveredBatch = activeDeliveryBatch;
+      deliveredBatch.syncStatus = 'Synchronization Pending';
+      newRecord.gatePassNo = 'WAITING';
+      const photos = (newRecord.articlePhotos || []).map(p => (p && (p.src || p.photoUrl)) || p).filter(src => typeof src === 'string' && src.startsWith('data:'));
+      queueCloudSave({
+        kind: 'delivery',
+        endpoint: 'delivery',
+        workflowId: deliveredBatch.workflowId,
+        customerId: deliveredBatch.customerId || '',
+        label: batchLabel(deliveredBatch),
+        printWhenDone: true,
+        uploads: photos.map((src, i) => ({ action: 'UPLOAD_IMAGES', dataUrl: src, fileName: `delivery_${i + 1}.jpg` })),
+        pathsField: 'imagePaths',
+        localPatch: { status: 'Delivered', workflowStatus: 'DELIVERY_VERIFIED', deliveryStatus: 'DELIVERY_VERIFIED' },
+        payload: {
+          workflowId: deliveredBatch.workflowId,
+          billId: deliveredBatch.billId || null,
+          billNo: deliveredBatch.billNo || '',
+          customerId: deliveredBatch.customerId || '',
+          customerName: deliveredBatch.customer || '',
           collectorName: collector,
           collectorId: collectorId,
           releasedBy: releasedBy,
-          sealNo: sealNo,
-          images: deliveryImages
-        }).then(res => {
-          if (res && res.success) {
-            if (res.recordId) activeDeliveryBatch.deliveryRecordId = res.recordId;
-            activeDeliveryBatch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
-              ? 'Synchronization Pending'
-              : 'Verified';
-          } else {
-            activeDeliveryBatch.syncStatus = 'Synchronization Failed';
-            showToast(`DELIVERY SYNC FAILED FOR ${batchLabel(activeDeliveryBatch)}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
-          activeDeliveryBatch.syncStatus = 'Synchronization Failed';
-        });
-      }
-    }
-
-    // Auto-sync gatepass delivery to legacy Supabase Cloud if enabled
-    if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
-      window.LabSupabase.syncDelivery({
-        jobDocket: activeDeliveryBatch.jobDocket,
-        customerName: activeDeliveryBatch.customer,
-        totalPieces: activeDeliveryBatch.pcs,
-        verifiedPieces: activeDeliveryBatch.pcs,
-        recipientName: collector,
-        recipientPhone: collectorId,
-        gatepassNumber: newGp,
-        dispatchTime: nowStr,
-        status: 'DELIVERED',
-        stageDVerified: true
+          sealNo: sealNo
+        }
+      }).then(out => {
+        if (out && out.queued) showToast('THE DELIVERY IS SAVED ON THIS DEVICE. THE GATE PASS NUMBER COMES WHEN THE INTERNET IS BACK; PRINT IT FROM THE LEDGER THEN.', 'warning');
       });
-      window.LabSupabase.syncBatch(activeDeliveryBatch);
     }
 
     renderDeliveryLedgerTable();
@@ -5853,6 +5834,10 @@
     renderDeliveryGallery();
     if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
 
+    if (deliveryCloud) {
+      showToast(`DELIVERY SAVED FOR ${activeDeliveryBatch.customer}. GETTING THE GATE PASS NUMBER…`, 'info');
+      return;
+    }
     showToast(`DELIVERY COMPLETED FOR ${activeDeliveryBatch.customer} (GATE PASS: ${newGp}).`, 'success');
     ssrStamp('Released from custody', 'Gate pass ' + newGp);
 
@@ -6613,6 +6598,7 @@
           <div class="flex items-start justify-between gap-2">
             <div>
               <span class="font-mono text-[10px] font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
+              ${lockBadgeHtml(b, 'delivery_assay')}
               <h4 class="text-xs font-black text-slate-900 mt-1 uppercase line-clamp-1">${escapeHtmlStr(b.customer)}</h4>
               <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(realReqNo(b) || '—')}</span>
             </div>
@@ -7786,6 +7772,9 @@
       return;
     }
 
+    const waitForLock = lockBeforeSave('delivery_assay', batch, completeDeliveryAssaySubmission);
+    if (waitForLock) return waitForLock;
+
     // STRICT COMPLETION GATE CHECK
     if (verified < total || total === 0) {
       showToast(`DELIVERY LOCKED: ONLY ${verified} OF ${total} PIECES VERIFIED. ALL PIECES MUST BE SCANNED & PHOTOGRAPHED.`, 'warning');
@@ -7800,39 +7789,32 @@
     batch.status = 'Completed';
     batch.deliveryCompletedAt = new Date().toLocaleString();
 
-    // Persist Stage 7 (DELIVERY_VERIFIED -> COMPLETED) to Supabase 04 + Main Supabase when configured
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitDeliveryAssayVerification === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean((projStatus && (projStatus.main || projStatus.deliveryAssay)) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
-      if (shouldCallBackend && batch.workflowId) {
-        const finalImages = (batch.visualCustody || [])
-          .filter(p => p.stageD && p.stageD.photoUrl)
-          .map(p => ({ dataUrl: p.stageD.photoUrl, pieceIndex: p.pieceIndex }));
-        batch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitDeliveryAssayVerification({
+    // Send to the cloud through the save queue (photos one at a time)
+    if (cloudLocksOn() && batch.workflowId) {
+      const finalPhotos = (batch.visualCustody || []).filter(p => p.stageD && typeof p.stageD.photoUrl === 'string' && p.stageD.photoUrl.startsWith('data:'));
+      batch.syncStatus = 'Synchronization Pending';
+      queueCloudSave({
+        kind: 'final',
+        endpoint: 'delivery-assay',
+        workflowId: batch.workflowId,
+        customerId: batch.customerId || '',
+        label: batchLabel(batch),
+        uploads: finalPhotos.map(p => ({ action: 'UPLOAD_IMAGES', dataUrl: p.stageD.photoUrl, fileName: `piece_${p.pieceIndex}.jpg` })),
+        pathsField: 'imagePaths',
+        localPatch: { deliveryAssayStatus: 'COMPLETED', deliveryStatus: 'DELIVERED', workflowStatus: 'COMPLETED', status: 'Completed' },
+        payload: {
           workflowId: batch.workflowId,
           deliveryRecordId: batch.deliveryRecordId || null,
+          billNo: batch.billNo || '',
           customerId: batch.customerId || '',
           customerName: batch.customer || '',
           totalPieces: total,
           verifiedPieces: verified,
-          gatePassNo: batch.gatePassNo || `GP-${receiveNoOf(batch) || batch.jobDocket}`,
-          images: finalImages
-        }).then(res => {
-          if (res && res.success) {
-            if (res.recordId) batch.deliveryAssayRecordId = res.recordId;
-            batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending)
-              ? 'Synchronization Pending'
-              : 'Completed';
-          } else {
-            batch.syncStatus = 'Synchronization Failed';
-            showToast(`FINAL DELIVERY ASSAY SYNC FAILED FOR ${batchLabel(batch)}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
-          batch.syncStatus = 'Synchronization Failed';
-        });
-      }
+          gatePassNo: batch.gatePassNo || ''
+        }
+      }).then(out => {
+        if (out && out.queued) showToast(`${batchLabel(batch)} IS SAVED ON THIS DEVICE AND WILL BE SENT BY ITSELF WHEN THE INTERNET IS BACK.`, 'warning');
+      });
     }
 
     // Update details card status badge
@@ -8783,11 +8765,13 @@
 
   function executeSaveReceiveEntry() {
     if (!activeDraftBatch) return;
+    const sourceForLock = activeReceiveSourceDocket ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket) : null;
+    const waitForLock = lockBeforeSave('receive_batch', sourceForLock, executeSaveReceiveEntry);
+    if (waitForLock) return waitForLock;
 
     // Attach billing, tag generation, and piece disposition metadata so batch progresses cleanly
     const totalPcs = activeDraftBatch.pcs || 0;
-    const nextSeq = 4193 + (state.intakeBatches ? state.intakeBatches.length : 0);
-    activeDraftBatch.billNo = activeDraftBatch.billNo || ('BILL-2024-' + String(nextSeq).padStart(5, '0'));
+    activeDraftBatch.billNo = ''; // given by the cloud when the bill is confirmed
     activeDraftBatch.billPrinted = false; // Newly submitted batch is NOT printed yet
     activeDraftBatch.disposition = activeDraftBatch.disposition || {
       rejected: 0,
@@ -8835,19 +8819,23 @@
 
     ensureBatchVisualCustody(targetBatch);
 
-    // Persist Stage 3 (BATCH_CREATED) to Main Supabase when configured
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitReceiveBatch === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
-      if (shouldCallBackend && targetBatch.workflowId) {
-        targetBatch.syncStatus = 'Synchronization Pending';
-        window.LabSupabase.submitReceiveBatch({
+    // Send to the cloud through the save queue
+    if (cloudLocksOn() && targetBatch.workflowId) {
+      targetBatch.syncStatus = 'Synchronization Pending';
+      queueCloudSave({
+        kind: 'receive-batch',
+        endpoint: 'receive-batch',
+        workflowId: targetBatch.workflowId,
+        label: batchLabel(targetBatch),
+        revert: beforeBatch,
+        localPatch: { receiveBatchDone: true, workflowStatus: 'BATCH_CREATED', status: 'Processing', jobDocket: targetBatch.jobDocket, reqNo: targetBatch.reqNo, receiptNo: targetBatch.receiptNo },
+        payload: {
           workflowId: targetBatch.workflowId,
           jobDocket: targetBatch.jobDocket,
           receiptNo: targetBatch.receiptNo,
           reqNo: targetBatch.reqNo,
           customerName: targetBatch.customer,
-          customerBis: targetBatch.bis,
+          bis: targetBatch.bis,
           metal: targetBatch.metal,
           purity: targetBatch.purity,
           articleType: targetBatch.articleType,
@@ -8855,33 +8843,20 @@
           pcs: targetBatch.pcs,
           grossWt: targetBatch.grossWt,
           netWt: targetBatch.netWt,
-          tray: targetBatch.tray
-        }).then(res => {
-          if (res && res.success) {
-            targetBatch.syncStatus = 'Processing';
-          } else if (beforeBatch && res && res.data && res.data.code === 'JOB_NUMBER_USED') {
-            // Someone saved the same job number a moment earlier: put the intake back to waiting
-            Object.keys(targetBatch).forEach(k => { delete targetBatch[k]; });
-            Object.assign(targetBatch, beforeBatch);
-            if (confirmedReceipt && confirmedReceipt.batch.workflowId === beforeBatch.workflowId) closeIntakeConfirmationModal();
-            renderReceiveBatchStatusPanel();
-            renderTagStatusQueue();
-            renderBillQueue();
-            loadCenterImageBatchIntoReceiveForm(targetBatch.jobDocket);
-            refuseJobNumber(`NOT SAVED. ${res.error}`);
-          } else {
-            targetBatch.syncStatus = 'Synchronization Failed';
-            showToast(`RECEIVE BATCH SYNC FAILED FOR ${targetBatch.jobDocket}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch(() => {
-          targetBatch.syncStatus = 'Synchronization Failed';
-        });
-      }
+          tray: targetBatch.tray,
+          stream: targetBatch.stream,
+          depositor: targetBatch.depositor,
+          rate: targetBatch.rate,
+          date: targetBatch.date,
+          time: targetBatch.time
+        }
+      }).then(out => {
+        if (out && out.queued) showToast(`BATCH ${batchLabel(targetBatch)} IS SAVED ON THIS DEVICE AND WILL BE SENT BY ITSELF WHEN THE INTERNET IS BACK.`, 'warning');
+      });
     }
 
     renderIntakeBatchesTable();
-    showToast(`BATCH ${targetBatch.jobDocket} CONFIRMED & QUEUED TO TAG GENERATION.`, 'success');
+    showToast(`BATCH ${batchLabel(targetBatch)} (JOB ${targetBatch.jobDocket}) CONFIRMED & QUEUED TO TAG GENERATION.`, 'success');
 
     // Automatically update downstream queues
     activeBillingBatch = targetBatch;
@@ -10823,9 +10798,6 @@
   function initBillGenerationView() {
     if (state.intakeBatches && state.intakeBatches.length > 0) {
       state.intakeBatches.forEach((b, idx) => {
-        if (!b.billNo) {
-          b.billNo = 'BILL-2024-' + String(4192 - idx).padStart(5, '0');
-        }
         if (!b.disposition) {
           b.disposition = {
             rejected: 0,
@@ -11002,8 +10974,9 @@
           <div class="flex items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-slate-100">
             <div class="flex items-center gap-1 font-mono min-w-0">
               <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 shrink-0">BILL:</span>
-              <span class="text-xs font-bold text-slate-900 group-hover:text-primary-container transition-colors truncate">${escapeHtmlStr(b.billNo || 'BILL-PENDING')}</span>
+              <span class="text-xs font-bold text-slate-900 group-hover:text-primary-container transition-colors truncate">${escapeHtmlStr(b.billConfirmed ? b.billNo : 'NOT CONFIRMED')}</span>
             </div>
+            ${lockBadgeHtml(b, 'bill')}
             <span class="font-mono text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">${escapeHtmlStr(b.jobDocket || b.receiptNo)}</span>
           </div>
 
@@ -11194,10 +11167,6 @@
 
     activeBillingBatch = batch;
 
-    if (!batch.billNo) {
-      const seq = batch.jobDocket ? batch.jobDocket.replace(/\D/g, '').slice(-4) : '2369';
-      batch.billNo = `26-27/HM/${seq}`;
-    }
     if (batch.rate === undefined) batch.rate = 75.00;
     if (!batch.disposition) {
       batch.disposition = {
@@ -11254,7 +11223,7 @@
     const elDocMetal = document.getElementById('bill-doc-metal');
     const elDocDepositor = document.getElementById('bill-doc-depositor');
 
-    if (elDocNo) elDocNo.textContent = batch.billNo;
+    if (elDocNo) elDocNo.textContent = batch.billConfirmed ? batch.billNo : 'Given when you confirm';
     if (elDocLocation) elDocLocation.textContent = (batch.stream && !/branch/i.test(batch.stream)) ? batch.stream.toUpperCase() : '';
     if (elDocReq) elDocReq.textContent = realReqNo(batch) || '—';
     if (elDocMetal) elDocMetal.textContent = batch.metal ? (batch.metal.charAt(0).toUpperCase() + batch.metal.slice(1).toLowerCase()) : 'Gold';
@@ -11265,6 +11234,7 @@
     updateExactBillDateTime();
     updateExactBillPreview();
     renderBillQueue();
+    applyBillConfirmState(batch);
   }
 
   function updateExactBillDateTime() {
@@ -11567,6 +11537,10 @@
       showToast('Please select a batch first to print its bill.', 'warning');
       return;
     }
+    if (!activeBillingBatch.billConfirmed) {
+      showToast('CONFIRM THE BILL FIRST: THE CLOUD GIVES IT ITS BILL NUMBER.', 'warning');
+      return;
+    }
 
     // Mandatory check: Date & Time must be saved before printing!
     if (!activeBillingBatch.billDateTime) {
@@ -11611,6 +11585,10 @@
     }
     if (!activeBillingBatch) {
       showToast('Please select a batch first to print its bill.', 'warning');
+      return;
+    }
+    if (!activeBillingBatch.billConfirmed) {
+      showToast('CONFIRM THE BILL FIRST: THE CLOUD GIVES IT ITS BILL NUMBER.', 'warning');
       return;
     }
 
@@ -11669,94 +11647,10 @@
   function renderBillingItemsForm() {}
   function addBillingItemRow() {}
   function syncInvoicePreviewHeader() {}
+  // Old name, kept for anything that still calls it
   function finalizeCurrentBill() {
-    if (activeBillingBatch) {
-      const passed = activeBillingBatch.disposition?.passed !== undefined
-        ? activeBillingBatch.disposition.passed
-        : (activeBillingBatch.pcs || 0);
-      const rate = parseFloat(activeBillingBatch.rate) || 75.00;
-      const gross = passed * rate;
-      const cgst = Math.round(gross * 9) / 100;
-      const sgst = Math.round(gross * 9) / 100;
-      const net = gross + cgst + sgst;
-
-      activeBillingBatch.billPrinted = true;
-      activeBillingBatch.workflowStatus = 'PENDING_DELIVERY';
-      activeBillingBatch.deliveryStatus = 'READY';
-      activeBillingBatch.status = 'Submitted';
-      updatePrintStatusUI(true);
-      renderBillQueue();
-      if (typeof renderDeliveryQueue === 'function') renderDeliveryQueue();
-      showToast(`Tax Invoice ${activeBillingBatch.billNo} successfully recorded and finalized in BIS Audit Ledger.`, 'success');
-      ssrStamp('Invoice recorded', activeBillingBatch.billNo || '');
-
-      // Persist Stage 5 (TAG_GENERATED -> BILL_GENERATED -> PENDING_DELIVERY) via Backend API when configured
-      if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitBillGeneration === 'function') {
-        const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-        const shouldCallBackend = Boolean((projStatus && projStatus.main) || (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()));
-        if (shouldCallBackend && activeBillingBatch.workflowId) {
-          activeBillingBatch.syncStatus = 'Synchronization Pending';
-          window.LabSupabase.submitBillGeneration({
-            workflowId: activeBillingBatch.workflowId,
-            billNo: activeBillingBatch.billNo,
-            jobDocket: activeBillingBatch.jobDocket,
-            customerName: activeBillingBatch.customer,
-            customerBis: activeBillingBatch.bis,
-            customerGst: activeBillingBatch.customerGst,
-            metal: activeBillingBatch.metal,
-            pcs: activeBillingBatch.pcs,
-            passedPieces: passed,
-            grossWeight: activeBillingBatch.grossWt,
-            netWeight: activeBillingBatch.netWt,
-            ratePerPiece: rate,
-            subtotal: gross,
-            cgst: cgst,
-            sgst: sgst,
-            totalAmount: net,
-            status: 'PAID',
-            date: activeBillingBatch.billDate || activeBillingBatch.date,
-            time: activeBillingBatch.billTime || activeBillingBatch.time
-          }).then(res => {
-            if (res && res.success) {
-              if (res.billId) activeBillingBatch.billId = res.billId;
-              activeBillingBatch.syncStatus = 'Submitted';
-            } else {
-              activeBillingBatch.syncStatus = 'Synchronization Failed';
-              showToast(`BILL SYNC FAILED FOR ${activeBillingBatch.billNo}: ${(res && res.error) || 'Backend error'}`, 'error');
-            }
-            if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-          }).catch(() => {
-            activeBillingBatch.syncStatus = 'Synchronization Failed';
-          });
-        }
-      }
-
-      // Auto-sync invoice to legacy Supabase Cloud if enabled
-      if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
-        window.LabSupabase.syncBill({
-          billNo: activeBillingBatch.billNo,
-          jobDocket: activeBillingBatch.jobDocket,
-          customerName: activeBillingBatch.customer,
-          customerBis: activeBillingBatch.bis,
-          customerGst: activeBillingBatch.customerGst,
-          metal: activeBillingBatch.metal,
-          pcs: activeBillingBatch.pcs,
-          grossWeight: activeBillingBatch.grossWt,
-          netWeight: activeBillingBatch.netWt,
-          ratePerPiece: rate,
-          subtotal: gross,
-          cgst: cgst,
-          sgst: sgst,
-          totalAmount: net,
-          status: 'PAID',
-          date: activeBillingBatch.billDate || activeBillingBatch.date,
-          time: activeBillingBatch.billTime || activeBillingBatch.time
-        });
-        window.LabSupabase.syncBatch(activeBillingBatch);
-      }
-    }
+    return confirmCurrentBill();
   }
-
   // --- RECORDS / HISTORY MODULE ---
   function switchHistoryTab(tab) {
     const btnEntries = document.getElementById('btnTabEntries');
@@ -12830,6 +12724,8 @@
         // Instant render from user's last live cloud snapshot (<5ms) while fresh data fetches in background
         const sessionUserId = (sessionObj && sessionObj.user && sessionObj.user.id) || 'anon';
         restoreLiveCloudSnapshot(sessionUserId);
+        // Saves that were still waiting on this device come back and are sent
+        restoreOutbox();
 
         // Re-apply role permissions after session role hydration
         const hydratedRole = window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : currRole;
@@ -12930,9 +12826,16 @@
       else if (activeRoute === 'delivery-assay') initDeliveryAssayView();
     }
 
-    function scheduleBackgroundLiveSync() {
-      const now = Date.now();
-      if (now - lastCloudSyncAt < 4000) return;
+    // ---- Cloud copy -> this device -------------------------------------------------
+    // Every device asks the cloud what changed and shows exactly that. The cloud copy always
+    // wins, except for a save that is still on its way from this device.
+    let cloudSince = null;          // ask only for what changed after this (cloud time)
+    let lastFullSyncAt = 0;
+    let cloudSyncQueued = false;
+    let cloudSyncFailures = 0;
+
+    function scheduleBackgroundLiveSync(force) {
+      if (!force && Date.now() - lastCloudSyncAt < 4000) return;
       if (window.LabSupabase && window.LabSupabase.isConfigured && window.LabSupabase.isConfigured()) {
         hydrateAppStateFromBackend({ background: true });
       }
@@ -12940,402 +12843,48 @@
     window.scheduleBackgroundLiveSync = scheduleBackgroundLiveSync;
 
     async function hydrateAppStateFromBackend(opts = {}) {
-      if (!window.LabSupabase) return;
-      if (cloudSyncInFlight) return cloudSyncInFlight;
+      if (!window.LabSupabase || typeof window.LabSupabase.fetchBootstrapData !== 'function') return;
+      if (cloudSyncInFlight) { cloudSyncQueued = true; return cloudSyncInFlight; }
+      const full = Boolean(opts.full) || !cloudSince || Date.now() - lastFullSyncAt > 10 * 60 * 1000;
+      const firstLoad = !lastFullSyncAt;
 
       cloudSyncInFlight = (async () => {
         try {
-          let boot = null;
-          if (typeof window.LabSupabase.fetchBootstrapData === 'function') {
-            boot = await window.LabSupabase.fetchBootstrapData();
+          const boot = await window.LabSupabase.fetchBootstrapData(full ? null : cloudSince);
+          if (!boot || !boot.ok) {
+            cloudSyncFailures++;
+            reportCloudSync(false, boot);
+            return;
           }
-
-          let wfList = [];
-          let assayRecords = [];
-          let customersList = [];
-          let legacyBatches = [];
-          let signedMap = {};
-          let tagsList = [];
-          let billsList = [];
-
-          if (boot && boot.ok) {
-            wfList = Array.isArray(boot.workflows) ? boot.workflows : [];
-            assayRecords = Array.isArray(boot.assayReceiveRecords) ? boot.assayReceiveRecords : [];
-            customersList = Array.isArray(boot.customers) ? boot.customers : [];
-            legacyBatches = Array.isArray(boot.intakeBatches) ? boot.intakeBatches : [];
-            tagsList = Array.isArray(boot.tags) ? boot.tags : [];
-            billsList = Array.isArray(boot.bills) ? boot.bills : [];
-            signedMap = boot.signedUrlsByWorkflow || {};
-
-            // Authoritative reconciliation: remove cached records that were deleted from Supabase
-            const cloudWfIds = new Set();
-            const cloudDockets = new Set();
-            wfList.forEach(w => {
-              if (w && w.id) cloudWfIds.add(w.id);
-              if (w && w.receive_batch_id) cloudDockets.add(w.receive_batch_id);
-              if (w && w.metadata && w.metadata.jobDocket) cloudDockets.add(w.metadata.jobDocket);
-            });
-            assayRecords.forEach(r => {
-              if (r && r.workflow_id) cloudWfIds.add(r.workflow_id);
-              const paths = Array.isArray(r && r.image_paths) ? r.image_paths : [];
-              if (paths.length > 0) {
-                const m = String(paths[0]).match(/(JOB-\d{4}-\d+)/i);
-                if (m) cloudDockets.add(m[1].toUpperCase());
-              }
-            });
-            legacyBatches.forEach(b => {
-              const d = b && (b.job_docket || b.jobDocket);
-              if (d) cloudDockets.add(d);
-              if (b && b.workflow_id) cloudWfIds.add(b.workflow_id);
-            });
-
-            const keptBatches = state.intakeBatches.filter(b => {
-              if (!b) return false;
-              if (b.syncStatus === 'Synchronization Pending') return true;
-              if (b.workflowId && cloudWfIds.has(b.workflowId)) return true;
-              if (b.jobDocket && cloudDockets.has(b.jobDocket)) return true;
-              return false;
-            });
-            state.intakeBatches.splice(0, state.intakeBatches.length, ...keptBatches);
-
-            const cloudCustIds = new Set();
-            const cloudCustNames = new Set();
-            customersList.forEach(c => {
-              if (c && c.id) cloudCustIds.add(c.id);
-              if (c && c.name) cloudCustNames.add(c.name.toUpperCase());
-            });
-            assayRecords.forEach(r => {
-              if (r && r.customer_id) cloudCustIds.add(r.customer_id);
-              if (r && r.customer_name) cloudCustNames.add(r.customer_name.toUpperCase());
-            });
-            wfList.forEach(w => {
-              if (w && w.customer_id) cloudCustIds.add(w.customer_id);
-              if (w && w.customer_name) cloudCustNames.add(w.customer_name.toUpperCase());
-            });
-            const keptCustomers = state.customers.filter(c => {
-              if (!c) return false;
-              if (c.id && cloudCustIds.has(c.id)) return true;
-              if (c.name && cloudCustNames.has(c.name.toUpperCase())) return true;
-              return state.intakeBatches.some(b => b.customer && c.name && b.customer.toUpperCase() === c.name.toUpperCase());
-            });
-            state.customers.splice(0, state.customers.length, ...keptCustomers);
-
-            // Reset stale active batch pointers if their batch was deleted in Supabase
-            const stillExists = (b) => b && state.intakeBatches.some(x => (b.workflowId && x.workflowId === b.workflowId) || (b.jobDocket && x.jobDocket === b.jobDocket));
-            if (typeof activeCenterImageReceiveBatch !== 'undefined' && activeCenterImageReceiveBatch && !stillExists(activeCenterImageReceiveBatch)) activeCenterImageReceiveBatch = null;
-            if (typeof activeTagBatch !== 'undefined' && activeTagBatch && !stillExists(activeTagBatch)) activeTagBatch = null;
-            if (typeof activeBillingBatch !== 'undefined' && activeBillingBatch && !stillExists(activeBillingBatch)) activeBillingBatch = null;
-            if (typeof activeDeliveryBatch !== 'undefined' && activeDeliveryBatch && !stillExists(activeDeliveryBatch)) activeDeliveryBatch = null;
-            if (typeof activeDeliveryAssayBatch !== 'undefined' && activeDeliveryAssayBatch && !stillExists(activeDeliveryAssayBatch)) activeDeliveryAssayBatch = null;
-          } else {
-            // Parallel fallback when bootstrap isn't available
-            const [pullRes, monRes, arRes] = await Promise.all([
-              typeof window.LabSupabase.pullAllData === 'function' ? window.LabSupabase.pullAllData().catch(() => null) : Promise.resolve(null),
-              typeof window.LabSupabase.fetchWorkflowMonitor === 'function' ? window.LabSupabase.fetchWorkflowMonitor().catch(() => null) : Promise.resolve(null),
-              typeof window.LabSupabase.fetchAssayReceiveRecords === 'function' ? window.LabSupabase.fetchAssayReceiveRecords().catch(() => null) : Promise.resolve(null)
-            ]);
-            if (pullRes && pullRes.success && pullRes.data) {
-              customersList = pullRes.data.customers || [];
-              legacyBatches = pullRes.data.intakeBatches || [];
-            }
-            if (monRes && monRes.success && Array.isArray(monRes.workflows)) wfList = monRes.workflows;
-            if (arRes && arRes.success && Array.isArray(arRes.records)) assayRecords = arRes.records;
-          }
-
-          // Merge customers
-          customersList.forEach(c => {
-            const name = c.name || '';
-            if (!name) return;
-            const known = state.customers.find(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()));
-            if (known) {
-              // The cloud copy is newer, unless this device has details it could not send yet.
-              if (!known.unsaved) {
-                ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst'].forEach(k => { if (c[k]) known[k] = c[k]; });
-                if (c.state_code || c.stateCode) known.stateCode = c.state_code || c.stateCode;
-              }
-            } else {
-              state.customers.push({
-                id: c.id,
-                name,
-                code: c.code || '',
-                address: c.address || '',
-                area: c.area || '',
-                region: c.region || '',
-                mobile: c.mobile || '',
-                bis: c.bis || '',
-                gst: c.gst || '',
-                stateCode: c.state_code || c.stateCode || ''
-              });
-            }
-          });
-
-          // Merge legacy/Main intake_batches
-          legacyBatches.forEach(b => {
-            const docket = b.job_docket || b.jobDocket;
-            if (!docket) return;
-            const existing = (b.workflow_id && state.intakeBatches.find(x => x.workflowId === b.workflow_id)) ||
-              state.intakeBatches.find(x => x.jobDocket === docket && (!x.workflowId || !b.workflow_id));
-            if (existing) {
-              // Typed in Receive batch, maybe on another computer
-              existing.jobDocket = docket;
-              if (b.req_no) existing.reqNo = b.req_no;
-              if (b.receipt_no) existing.receiptNo = b.receipt_no;
-              existing.receiveBatchDone = true;
-            } else {
-              state.intakeBatches.push(b.jobDocket ? b : {
-                workflowId: b.workflow_id || null,
-                jobDocket: docket,
-                receiptNo: b.receipt_no || '',
-                customer: b.customer || '',
-                customerAddress: b.customer_address || '',
-                bis: b.bis || '',
-                customerGst: b.customer_gst || '',
-                customerStateCode: b.customer_state_code || '',
-                reqNo: b.req_no || '',
-                metal: b.metal || 'Gold',
-                articleType: b.article_type || '',
-                articleDetails: Array.isArray(b.product_breakdown) ? b.product_breakdown : [],
-                productBreakdown: Array.isArray(b.product_breakdown)
-                  ? (b.product_breakdown.length ? ',' + b.product_breakdown.map(a => `${String(a.type || a.name || 'ITEM').toUpperCase()}-${a.pieces || a.pcs || 1}`).join(',') : '')
-                  : (b.product_breakdown || ''),
-                pcs: Number(b.pcs || 1),
-                purity: b.purity || '22K 916',
-                rate: Number(b.rate || 75),
-                stream: b.stream || '',
-                tray: b.tray || '',
-                netWt: Number(b.net_wt || 0),
-                grossWt: Number(b.gross_wt || 0),
-                depositor: b.depositor || '',
-                receiver: b.receiver || '',
-                date: b.date || '',
-                time: b.time || '',
-                status: b.status || 'RECEIVED',
-                billNo: b.bill_no || '',
-                visualCustody: b.visual_custody || []
-              });
-            }
-          });
-
-          const wfById = new Map();
-          wfList.forEach(w => { if (w && w.id) wfById.set(w.id, w); });
-          const tagsByWf = new Map();
-          tagsList.forEach(t => { if (t && t.workflow_id) tagsByWf.set(t.workflow_id, t); });
-          const billsByWf = new Map();
-          billsList.forEach(bl => { if (bl && bl.workflow_id) billsByWf.set(bl.workflow_id, bl); });
-
-          // Merge Supabase 01 Assay Receive records + workflows + pre-signed URLs
-          for (const rec of assayRecords) {
-            const wfId = rec.workflow_id;
-            const wf = wfById.get(wfId) || {};
-            const meta = (wf && wf.metadata) || {};
-            const paths = Array.isArray(rec.image_paths) ? rec.image_paths : [];
-            let derivedDocket = wf.receive_batch_id || meta.jobDocket || rec.job_docket || '';
-            if (!derivedDocket && paths.length > 0) {
-              const m = String(paths[0]).match(/(JOB-\d{4}-\d+)/i);
-              if (m) derivedDocket = m[1].toUpperCase();
-            }
-            if (!derivedDocket) {
-              derivedDocket = `WF-${String(wfId || '').slice(0, 8).toUpperCase()}`;
-            }
-
-            let existing = (wfId && state.intakeBatches.find(b => b.workflowId === wfId)) ||
-              state.intakeBatches.find(b => derivedDocket && b.jobDocket === derivedDocket && (!b.workflowId || !wfId));
-
-            const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
-            const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-            const stage3Done = ['BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-            const stage4Done = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-            const stage5Done = ['BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-            const stage6Done = ['DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-            const stage7Done = wfStatus === 'COMPLETED';
-            const tagRec = tagsByWf.get(wfId);
-            const billRec = billsByWf.get(wfId);
-
-            if (!existing) {
-              existing = {
-                workflowId: wfId,
-                assayReceiveRecordId: rec.id,
-                centerImageRecordId: wf.center_image_record_id || null,
-                customerId: rec.customer_id || wf.customer_id,
-                jobDocket: derivedDocket,
-                receiptNo: meta.receiptNo || '',
-                receiveNo: meta.receiveNo || '',
-                employeeId: meta.employeeId || '',
-                employeeName: meta.employeeName || '',
-                customer: rec.customer_name || wf.customer_name || 'Unknown Jeweller',
-                customerAddress: rec.customer_address || '',
-                bis: rec.customer_bis || '',
-                customerGst: rec.customer_gst || '',
-                reqNo: meta.reqNo || '',
-                metal: rec.metal || 'Gold',
-                purity: meta.purity || '22K 916',
-                articleType: Array.isArray(rec.article_details) && rec.article_details[0] ? (rec.article_details[0].type || 'Gold Article') : 'Gold Article',
-                articleDetails: Array.isArray(rec.article_details) ? rec.article_details : [],
-                productBreakdown: Array.isArray(rec.article_details) && rec.article_details.length > 0
-                  ? ',' + rec.article_details.map(a => `${String(a.type || a.name || 'ITEM').toUpperCase()}-${a.pieces || a.pcs || 1}`).join(',')
-                  : '',
-                pcs: Number(rec.total_pcs || meta.totalPcs || paths.length || 1),
-                grossWt: Number(rec.gross_wt || meta.grossWt || 0),
-                netWt: Number(rec.net_wt || meta.netWt || 0),
-                date: rec.receive_date || '',
-                time: rec.receive_time || '',
-                workflowStatus: wfStatus,
-                syncStatus: rec.status === 'SYNCED' ? 'synced' : 'pending',
-                assayCenterReceiveStatus: rec.status === 'SUBMITTED' || rec.status === 'SYNCED' ? 'COMPLETED' : 'PENDING',
-                centerImageReceiveStatus: stage2Done ? 'COMPLETED' : 'PENDING',
-                receiveBatchDone: stage3Done,
-                tagStatus: stage4Done ? 'DONE' : 'PENDING',
-                tagData: tagRec && Array.isArray(tagRec.tag_codes) ? tagRec.tag_codes : [],
-                billNo: billRec ? billRec.bill_no : '',
-                billPrinted: stage5Done,
-                deliveryStatus: stage7Done ? 'DELIVERED' : (stage6Done ? 'DELIVERY_VERIFIED' : (stage5Done ? 'READY' : 'PENDING')),
-                deliveryAssayStatus: stage7Done ? 'COMPLETED' : 'PENDING',
-                status: stage7Done ? 'Dispatched' : (stage6Done ? 'Delivered' : 'RECEIVED'),
-                visualCustody: []
-              };
-              state.intakeBatches.unshift(existing);
-            } else {
-              existing.workflowId = existing.workflowId || wfId;
-              existing.assayReceiveRecordId = existing.assayReceiveRecordId || rec.id;
-              if (wf.receive_batch_id) existing.jobDocket = wf.receive_batch_id;
-              if (!existing.employeeId && meta.employeeId) existing.employeeId = meta.employeeId;
-              if (!existing.employeeName && meta.employeeName) existing.employeeName = meta.employeeName;
-              existing.workflowStatus = wfStatus;
-              existing.centerImageReceiveStatus = stage2Done ? 'COMPLETED' : (existing.centerImageReceiveStatus || 'PENDING');
-              existing.receiveBatchDone = existing.receiveBatchDone || stage3Done;
-              if (stage4Done) existing.tagStatus = 'DONE';
-              if (stage5Done) existing.billPrinted = true;
-              if (stage7Done) {
-                existing.deliveryAssayStatus = 'COMPLETED';
-                existing.deliveryStatus = 'DELIVERED';
-              } else if (stage6Done) {
-                existing.deliveryStatus = 'DELIVERY_VERIFIED';
-              }
-            }
-
-            if (existing.customer && !state.customers.some(c => (c.id && existing.customerId && c.id === existing.customerId) || (c.name && c.name.toUpperCase() === existing.customer.toUpperCase()))) {
-              state.customers.push({
-                id: existing.customerId || `CUST-${state.customers.length + 1}`,
-                name: existing.customer,
-                address: existing.customerAddress || '',
-                bis: existing.bis || '',
-                gst: existing.customerGst || ''
-              });
-            }
-
-            // Attach pre-signed URLs from bootstrap response (ZERO extra network calls!)
-            const wfSigned = signedMap[wfId] || {};
-            if (Array.isArray(wfSigned.stageA) && wfSigned.stageA.length > 0) {
-              // Keep every intake photo (there can be more photos than pieces) for Intake History.
-              const hasLocalPhotos = Array.isArray(existing.intakePhotos) &&
-                existing.intakePhotos.some(p => p && String(p.photoUrl || '').startsWith('data:'));
-              if (!hasLocalPhotos) {
-                existing.intakePhotos = wfSigned.stageA
-                  .filter(entry => entry && entry.signedUrl)
-                  .map((entry, idx) => ({ photoIndex: idx + 1, photoUrl: entry.signedUrl, storagePath: entry.path }));
-              }
-              ensureBatchVisualCustody(existing);
-              wfSigned.stageA.forEach((entry, idx) => {
-                const slot = existing.visualCustody[idx];
-                if (slot && entry && entry.signedUrl) {
-                  slot.stageA = Object.assign({}, slot.stageA || {}, {
-                    photoUrl: entry.signedUrl,
-                    storagePath: entry.path,
-                    captured: true
-                  });
-                }
-              });
-            }
-            if (Array.isArray(wfSigned.stageB) && wfSigned.stageB.length > 0) {
-              // Every centre photo submitted for the batch (there can be more photos than pieces).
-              const hasLocalCentre = Array.isArray(existing.centerImagePhotos) &&
-                existing.centerImagePhotos.some(p => p && String(p.photoUrl || '').startsWith('data:'));
-              if (!hasLocalCentre) {
-                existing.centerImagePhotos = wfSigned.stageB
-                  .filter(entry => entry && entry.signedUrl)
-                  .map((entry, idx) => ({ photoIndex: idx + 1, photoUrl: entry.signedUrl, storagePath: entry.path }));
-              }
-              ensureBatchVisualCustody(existing);
-              wfSigned.stageB.forEach((entry, idx) => {
-                const slot = existing.visualCustody[idx];
-                if (slot && entry && entry.signedUrl) {
-                  slot.stageB = Object.assign({}, slot.stageB || {}, {
-                    photoUrl: entry.signedUrl,
-                    storagePath: entry.path,
-                    captured: true
-                  });
-                }
-              });
-            }
-          }
-
-          // Roles that do not get the intake records (tags, bills, delivery) still need these
-          wfList.forEach(wf => {
-            const known = wf && wf.id && wf.metadata && state.intakeBatches.find(b => b.workflowId === wf.id);
-            if (!known) return;
-            ['receiveNo', 'employeeId', 'employeeName'].forEach(k => { if (!known[k] && wf.metadata[k]) known[k] = wf.metadata[k]; });
-            const order = ['PENDING_CENTER_IMAGE', 'IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'];
-            const at = order.indexOf(wf.workflow_status);
-            if (at < order.indexOf(known.workflowStatus)) return; // this device is ahead (still sending)
-            known.workflowStatus = wf.workflow_status;
-            if (at >= 1) known.centerImageReceiveStatus = 'COMPLETED';
-            if (at >= 2) known.receiveBatchDone = true;
-            if (at >= 3) known.tagStatus = 'DONE';
-            if (at >= 4) known.billPrinted = true;
-            if (at === 6) known.deliveryStatus = 'DELIVERY_VERIFIED';
-            if (at === 7) { known.deliveryStatus = 'DELIVERED'; known.deliveryAssayStatus = 'COMPLETED'; }
-          });
-
-          // Also ensure any workflow without an assayReceiveRecord (e.g. non-Stage1 roles) still appears
-          for (const wf of wfList) {
-            if (!wf || !wf.id) continue;
-            const exists = state.intakeBatches.some(b => b.workflowId === wf.id || (wf.receive_batch_id && b.jobDocket === wf.receive_batch_id));
-            if (!exists) {
-              const meta = wf.metadata || {};
-              const wfStatus = wf.workflow_status || 'PENDING_CENTER_IMAGE';
-              const stage2Done = ['IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-              const stage3Done = ['BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-              const stage4Done = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-              const stage5Done = ['BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-              const stage6Done = ['DELIVERY_VERIFIED', 'COMPLETED'].includes(wfStatus);
-              const stage7Done = wfStatus === 'COMPLETED';
-              state.intakeBatches.unshift({
-                workflowId: wf.id,
-                customerId: wf.customer_id,
-                jobDocket: wf.receive_batch_id || meta.jobDocket || `WF-${String(wf.id).slice(0, 8).toUpperCase()}`,
-                customer: wf.customer_name || 'Unknown Jeweller',
-                receiveNo: meta.receiveNo || '',
-                employeeId: meta.employeeId || '',
-                employeeName: meta.employeeName || '',
-                purity: meta.purity || '',
-                reqNo: meta.reqNo || '',
-                pcs: Number(meta.totalPcs || 1),
-                grossWt: Number(meta.grossWt || 0),
-                netWt: Number(meta.netWt || 0),
-                workflowStatus: wfStatus,
-                assayCenterReceiveStatus: 'COMPLETED',
-                centerImageReceiveStatus: stage2Done ? 'COMPLETED' : 'PENDING',
-                receiveBatchDone: stage3Done,
-                tagStatus: stage4Done ? 'DONE' : 'PENDING',
-                billPrinted: stage5Done,
-                deliveryStatus: stage7Done ? 'DELIVERED' : (stage6Done ? 'DELIVERY_VERIFIED' : (stage5Done ? 'READY' : 'PENDING')),
-                deliveryAssayStatus: stage7Done ? 'COMPLETED' : 'PENDING',
-                visualCustody: []
-              });
-            }
-          }
-
+          cloudSyncFailures = 0;
+          applyCloudSnapshot(boot, full);
+          const cloudNow = Date.parse(boot.serverTime || boot.fetchedAt || '') || Date.now();
+          cloudSince = new Date(cloudNow - 120000).toISOString(); // overlap: nothing slips between two asks
+          if (full) lastFullSyncAt = Date.now();
           lastCloudSyncAt = Date.now();
+          reportCloudSync(true, boot);
           const currentUser = window.LabSupabase.getCurrentUser ? window.LabSupabase.getCurrentUser() : null;
           saveLiveCloudSnapshot(opts.userId || (currentUser && currentUser.id));
-          refreshAllStageViewsAfterHydration();
+          if (firstLoad) refreshAllStageViewsAfterHydration();
+          else refreshListsAfterCloudSync();
         } catch (err) {
+          cloudSyncFailures++;
+          reportCloudSync(false, { error: (err && err.message) || 'network error', offline: true });
         } finally {
           cloudSyncInFlight = null;
+          if (cloudSyncQueued) {
+            cloudSyncQueued = false;
+            setTimeout(() => hydrateAppStateFromBackend({ background: true }), 300);
+          }
         }
       })();
       return cloudSyncInFlight;
     }
+    window.ssrCloudSyncNow = (full) => hydrateAppStateFromBackend({ full: Boolean(full), background: true });
+
+    // Keeps every open device up to date: live messages from the cloud, plus a regular check
+    // in case those are not getting through. Hidden tabs wait until they are looked at again.
+    startLiveCloudUpdates(() => scheduleBackgroundLiveSync(true));
 
     if (typeof renderAdminWorkflowMonitor === 'function') {
       renderAdminWorkflowMonitor();
@@ -13930,6 +13479,875 @@
       elM.value = m;
     }
     if (elA) elA.value = ampm;
+  }
+
+  // ==========================================================================
+  // MANY DEVICES AT ONCE: the cloud copy of every batch, live updates, batch locks and
+  // saves that wait on this device until they reach the cloud.
+  // ==========================================================================
+  const WORKFLOW_ORDER = ['PENDING_CENTER_IMAGE', 'IMAGE_VERIFIED', 'BATCH_CREATED', 'TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'];
+  function workflowStep(status) { return WORKFLOW_ORDER.indexOf(status); }
+
+  // Workflow ids with a save still on its way from this device (see the outbox below)
+  const pendingWorkflowIds = new Set();
+
+  function cloudDateTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function articlesFrom(list) {
+    return (Array.isArray(list) ? list : [])
+      .map(a => ({ type: String((a && (a.type || a.name)) || '').trim(), pieces: parseInt(a && (a.pieces != null ? a.pieces : a.pcs), 10) || 0 }))
+      .filter(a => a.type);
+  }
+
+  // One batch exactly as the cloud has it. Fields the cloud does not know are left out
+  // (undefined), so whatever this device has for them stays.
+  function buildBatchFromCloud(wf, parts, signed) {
+    const m = (wf && wf.metadata) || {};
+    const rec = parts.assay || null;
+    const ib = parts.intake || null;
+    const tag = parts.tag || null;
+    const bill = parts.bill || null;
+    const dv = parts.delivery || null;
+    const step = workflowStep(wf.workflow_status);
+    const set = (obj, key, val) => { if (val !== undefined && val !== null) obj[key] = val; };
+    const b = {
+      workflowId: wf.id,
+      cloudUpdatedAt: wf.updated_at,
+      createdAt: wf.created_at,
+      customerId: wf.customer_id,
+      customer: wf.customer_name,
+      workflowStatus: wf.workflow_status,
+      assayCenterReceiveStatus: 'COMPLETED',
+      centerImageReceiveStatus: step >= 1 ? 'COMPLETED' : 'PENDING',
+      receiveBatchDone: step >= 2,
+      tagStatus: step >= 3 ? 'DONE' : 'PENDING',
+      billPrinted: step >= 4,
+      deliveryStatus: step >= 7 ? 'DELIVERED' : (step >= 6 ? 'DELIVERY_VERIFIED' : (step >= 4 ? 'READY' : 'PENDING')),
+      deliveryAssayStatus: step >= 7 ? 'COMPLETED' : 'PENDING',
+      status: step >= 7 ? 'Completed' : (step >= 6 ? 'Delivered' : (step >= 2 ? 'Processing' : 'Submitted')),
+      syncStatus: 'Submitted'
+    };
+    set(b, 'assayReceiveRecordId', wf.assay_receive_record_id || (rec && rec.id));
+    set(b, 'centerImageRecordId', wf.center_image_record_id);
+    set(b, 'tagRecordId', wf.tag_record_id);
+    set(b, 'billId', wf.bill_id);
+    set(b, 'deliveryRecordId', wf.delivery_record_id);
+    set(b, 'deliveryAssayRecordId', wf.delivery_assay_record_id);
+
+    // Assay centre receive: the intake as it was saved at the counter
+    let jobKey = wf.receive_batch_id || m.jobDocket || '';
+    if (!jobKey && rec && Array.isArray(rec.image_paths) && rec.image_paths.length) {
+      const found = String(rec.image_paths[0]).match(/(JOB-\d{4}-\d+)/i);
+      if (found) jobKey = found[1].toUpperCase();
+    }
+    b.jobDocket = jobKey || `WF-${String(wf.id).slice(0, 8).toUpperCase()}`;
+    set(b, 'receiveNo', m.receiveNo);
+    set(b, 'receiptNo', m.receiveNo);
+    set(b, 'employeeId', m.employeeId);
+    set(b, 'employeeName', m.employeeName);
+    set(b, 'purity', m.purity);
+    set(b, 'metal', m.metal || (rec && rec.metal));
+    const pcs = m.totalPcs != null ? m.totalPcs : (rec && rec.total_pcs);
+    if (pcs != null) b.pcs = Number(pcs) || 0;
+    const gross = m.grossWt != null ? m.grossWt : (rec && rec.gross_wt);
+    if (gross != null) { b.grossWt = Number(gross) || 0; b.netWt = Number(m.netWt != null ? m.netWt : (rec ? rec.net_wt : gross)) || 0; }
+    const arts = articlesFrom(m.articleDetails || (rec && rec.article_details));
+    if (arts.length) {
+      b.articleTypes = arts;
+      b.articleDetails = arts;
+      b.articleType = arts.map(a => a.type.toUpperCase()).join(', ');
+      b.productBreakdown = ',' + arts.map(a => `${a.type.toUpperCase()}-${a.pieces}`).join(',');
+    }
+    set(b, 'date', m.receiveDate || (rec && rec.receive_date));
+    set(b, 'time', m.receiveTime || (rec && rec.receive_time));
+    if (rec) {
+      set(b, 'customerAddress', rec.customer_address || undefined);
+      set(b, 'bis', rec.customer_bis || undefined);
+      set(b, 'customerGst', rec.customer_gst || undefined);
+    }
+    if (signed && Array.isArray(signed.stageA) && signed.stageA.length) {
+      b.intakePhotos = signed.stageA.filter(e => e && e.signedUrl).map((e, i) => ({ photoIndex: i + 1, photoUrl: e.signedUrl, storagePath: e.path }));
+    }
+
+    // Centre image
+    if (m.centre) {
+      set(b, 'centerImageEmployeeId', m.centre.employeeId);
+      set(b, 'centerImageEmployeeName', m.centre.employeeName);
+      if (m.centre.submittedAt) b.centerImageSubmittedAt = cloudDateTime(m.centre.submittedAt);
+    }
+    if (signed && Array.isArray(signed.stageB) && signed.stageB.length) {
+      b.centerImagePhotos = signed.stageB.filter(e => e && e.signedUrl).map((e, i) => ({ photoIndex: i + 1, photoUrl: e.signedUrl, storagePath: e.path }));
+    }
+
+    // Receive batch: the numbers and weights typed there
+    const rb = ib ? {
+      jobDocket: ib.job_docket, reqNo: ib.req_no, receiptNo: ib.receipt_no, tray: ib.tray, stream: ib.stream,
+      depositor: ib.depositor, receiver: ib.receiver, pcs: ib.pcs, grossWt: ib.gross_wt, netWt: ib.net_wt,
+      bis: ib.bis, rate: ib.rate, articleType: ib.article_type, productBreakdown: ib.product_breakdown, purity: ib.purity, metal: ib.metal
+    } : (m.batch || null);
+    if (rb && step >= 2) {
+      set(b, 'jobDocket', rb.jobDocket || undefined);
+      set(b, 'reqNo', rb.reqNo || undefined);
+      set(b, 'receiptNo', rb.receiptNo || undefined);
+      set(b, 'tray', rb.tray || undefined);
+      set(b, 'stream', rb.stream || undefined);
+      set(b, 'depositor', rb.depositor || undefined);
+      set(b, 'receiver', rb.receiver || undefined);
+      if (rb.pcs != null) b.pcs = Number(rb.pcs) || b.pcs;
+      if (rb.grossWt != null) b.grossWt = Number(rb.grossWt) || 0;
+      if (rb.netWt != null) b.netWt = Number(rb.netWt) || 0;
+      if (rb.bis && rb.bis !== 'N/A') b.bis = rb.bis;
+      if (rb.rate != null) b.rate = Number(rb.rate) || b.rate;
+      set(b, 'purity', rb.purity || undefined);
+    }
+
+    // Tags
+    if (tag && Array.isArray(tag.tag_codes) && tag.tag_codes.length && typeof tag.tag_codes[0] === 'object') {
+      b.tagData = tag.tag_codes;
+    }
+
+    // Bill (confirmed: fixed from then on)
+    const bm = m.bill || null;
+    if (bill || bm) {
+      set(b, 'billNo', (bill && bill.bill_no) || (bm && bm.billNo));
+      set(b, 'billDate', (bill && bill.date) || (bm && bm.date));
+      set(b, 'billTime', (bill && bill.time) || (bm && bm.time));
+      const rate = bill ? bill.rate_per_piece : (bm && bm.rate);
+      if (rate != null) b.rate = Number(rate) || b.rate;
+      const details = (bill && bill.details) || (bm && bm.details) || {};
+      if (details && details.disposition) b.disposition = details.disposition;
+      if (details && details.billDateTime) b.billDateTime = details.billDateTime;
+      ['billDate', 'billTimeHH', 'billTimeMM', 'billTimeAmPm', 'reverseCharge', 'productBreakdown'].forEach(k => { if (details && details[k]) b[k] = details[k]; });
+      b.billConfirmed = true;
+    }
+
+    // Delivery
+    const dm = m.delivery || null;
+    if (dm || dv) {
+      set(b, 'gatePassNo', (dm && dm.gatePassNo) || (dv && dv.gatepass_number));
+      if (dm && dm.dispatchedAt) b.deliveryTime = cloudDateTime(dm.dispatchedAt);
+      set(b, 'collector', (dm && dm.collector) || (dv && dv.recipient_name));
+      b.deliveryInfo = Object.assign({}, dm || {}, dv ? { collectorId: dv.delivery_details && dv.delivery_details.collectorId, releasedBy: dv.delivery_details && dv.delivery_details.releasedBy, sealNo: dv.delivery_details && dv.delivery_details.sealNo } : {});
+    }
+    if (m.final && m.final.completedAt) b.deliveryCompletedAt = cloudDateTime(m.final.completedAt);
+    return b;
+  }
+
+  // Stage fields: they say how far a batch has gone
+  const STAGE_FIELDS = ['workflowStatus', 'centerImageReceiveStatus', 'receiveBatchDone', 'tagStatus', 'billPrinted', 'deliveryStatus', 'deliveryAssayStatus', 'status', 'syncStatus'];
+
+  function mergeCloudBatch(existing, cloud) {
+    const sendingFromHere = pendingWorkflowIds.has(existing.workflowId || cloud.workflowId);
+    const localAhead = sendingFromHere && workflowStep(existing.workflowStatus) > workflowStep(cloud.workflowStatus);
+    Object.keys(cloud).forEach(k => {
+      if (cloud[k] === undefined) return;
+      if (localAhead && STAGE_FIELDS.includes(k)) return; // this device's save is still on its way
+      if (sendingFromHere && k === 'syncStatus') return;
+      // Photos just taken on this device stay until the cloud has links for them
+      if ((k === 'intakePhotos' || k === 'centerImagePhotos') && Array.isArray(existing[k]) &&
+          existing[k].some(p => p && String(p.photoUrl || '').startsWith('data:')) && !(cloud[k] || []).length) return;
+      existing[k] = cloud[k];
+    });
+    return existing;
+  }
+
+  // Older batches that only exist as an intake_batches row (from before the workflow)
+  function buildLegacyBatch(b) {
+    return {
+      workflowId: b.workflow_id || null,
+      jobDocket: b.job_docket,
+      receiptNo: b.receipt_no || '',
+      customer: b.customer || '',
+      customerAddress: b.customer_address || '',
+      bis: b.bis || '',
+      customerGst: b.customer_gst || '',
+      reqNo: b.req_no || '',
+      metal: b.metal || '',
+      articleType: b.article_type || '',
+      productBreakdown: typeof b.product_breakdown === 'string' ? b.product_breakdown : '',
+      pcs: Number(b.pcs || 0),
+      purity: b.purity || '',
+      rate: Number(b.rate || 75),
+      stream: b.stream || '',
+      tray: b.tray || '',
+      netWt: Number(b.net_wt || 0),
+      grossWt: Number(b.gross_wt || 0),
+      depositor: b.depositor || '',
+      receiver: b.receiver || '',
+      date: b.date || '',
+      time: b.time || '',
+      status: b.status || 'RECEIVED',
+      billNo: b.bill_no || '',
+      createdAt: b.created_at,
+      visualCustody: Array.isArray(b.visual_custody) ? b.visual_custody : []
+    };
+  }
+
+  // Puts what the cloud sent into this device's list. full = the cloud sent its whole list.
+  function applyCloudSnapshot(boot, full) {
+    if (!Array.isArray(state.intakeBatches)) state.intakeBatches = [];
+    if (!Array.isArray(state.customers)) state.customers = [];
+    const byWf = (rows) => { const m = new Map(); (rows || []).forEach(r => { if (r && r.workflow_id) m.set(r.workflow_id, r); }); return m; };
+    const assay = byWf(boot.assayReceiveRecords);
+    const intake = byWf(boot.intakeBatches);
+    const tags = byWf(boot.tags);
+    const bills = byWf(boot.bills);
+    const deliv = byWf(boot.deliveryVerifications);
+    const signedMap = boot.signedUrlsByWorkflow || {};
+    const workflows = Array.isArray(boot.workflows) ? boot.workflows : [];
+    const seen = new Set();
+
+    workflows.forEach(wf => {
+      if (!wf || !wf.id) return;
+      seen.add(wf.id);
+      const cloud = buildBatchFromCloud(wf, {
+        assay: assay.get(wf.id), intake: intake.get(wf.id), tag: tags.get(wf.id), bill: bills.get(wf.id), delivery: deliv.get(wf.id)
+      }, signedMap[wf.id]);
+      let existing = state.intakeBatches.find(b => b.workflowId === wf.id) ||
+        state.intakeBatches.find(b => !b.workflowId && b.jobDocket && b.jobDocket === cloud.jobDocket);
+      if (existing) mergeCloudBatch(existing, cloud);
+      else { existing = cloud; state.intakeBatches.push(existing); }
+      // Intake photos from the cloud also fill the per-piece custody slots
+      const stageA = signedMap[wf.id] && signedMap[wf.id].stageA;
+      if (Array.isArray(stageA) && stageA.length) {
+        ensureBatchVisualCustody(existing);
+        stageA.forEach((entry, idx) => {
+          const slot = existing.visualCustody[idx];
+          if (slot && entry && entry.signedUrl) slot.stageA = Object.assign({}, slot.stageA || {}, { photoUrl: entry.signedUrl, storagePath: entry.path, captured: true });
+        });
+      }
+    });
+
+    // Rows from before the workflow existed
+    (boot.intakeBatches || []).filter(r => r && !r.workflow_id && r.job_docket).forEach(r => {
+      if (!state.intakeBatches.some(b => b.jobDocket === r.job_docket)) state.intakeBatches.push(buildLegacyBatch(r));
+    });
+
+    // A full list: batches the cloud no longer has are removed, unless this device is still
+    // sending them, or they are older than the oldest batch the cloud sent.
+    if (full) {
+      const oldest = boot.complete ? 0 : (Date.parse(boot.oldestUpdatedAt || '') || 0);
+      const keep = state.intakeBatches.filter(b => {
+        if (!b) return false;
+        if (!b.workflowId) return !b.cloudUpdatedAt; // demo or older batches made on this device
+        if (seen.has(b.workflowId) || pendingWorkflowIds.has(b.workflowId)) return true;
+        if (b.syncStatus === 'Synchronization Pending') return true;
+        if (!b.cloudUpdatedAt) return false;
+        return (Date.parse(b.cloudUpdatedAt) || 0) < oldest;
+      });
+      state.intakeBatches.splice(0, state.intakeBatches.length, ...keep);
+    }
+
+    // Newest intake first, the same order on every device
+    const when = b => Date.parse(b.createdAt || '') || (b.workflowId && pendingWorkflowIds.has(b.workflowId) ? Date.now() : 0);
+    state.intakeBatches.sort((a, b) => when(b) - when(a));
+
+    // Jewellers: the cloud copy is newer, unless this device has details it could not send yet
+    (boot.customers || []).forEach(c => {
+      const name = c && c.name;
+      if (!name) return;
+      const known = state.customers.find(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()));
+      if (known) {
+        if (!known.unsaved) {
+          ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst'].forEach(k => { if (c[k] != null) known[k] = c[k]; });
+          if (c.state_code || c.stateCode) known.stateCode = c.state_code || c.stateCode;
+          if (!known.id && c.id) known.id = c.id;
+        }
+      } else {
+        state.customers.push({ id: c.id, name, code: c.code || '', address: c.address || '', area: c.area || '', region: c.region || '', mobile: c.mobile || '', bis: c.bis || '', gst: c.gst || '', stateCode: c.state_code || c.stateCode || '' });
+      }
+    });
+
+    // Who is working on which batch
+    if (Array.isArray(boot.locks)) {
+      state.batchLocks = new Map();
+      boot.locks.forEach(l => setBatchLock({ workflowId: l.workflow_id, stage: l.stage, employeeName: l.employee_name, expiresAt: l.expires_at }));
+    }
+
+    // Selections that point at a batch that is gone
+    const stillThere = b => b && state.intakeBatches.includes(b);
+    if (activeCenterImageReceiveBatch && !stillThere(activeCenterImageReceiveBatch)) activeCenterImageReceiveBatch = null;
+    if (activeTagBatch && !stillThere(activeTagBatch)) activeTagBatch = null;
+    if (activeBillingBatch && !stillThere(activeBillingBatch)) activeBillingBatch = null;
+    if (activeDeliveryBatch && !stillThere(activeDeliveryBatch)) activeDeliveryBatch = null;
+    if (activeDeliveryAssayBatch && !stillThere(activeDeliveryAssayBatch)) activeDeliveryAssayBatch = null;
+    return { count: workflows.length };
+  }
+
+  // The delivery ledger on every device: one line per batch delivered (from the cloud copy).
+  function rebuildDeliveryLedger() {
+    if (!Array.isArray(state.deliveryLedger)) state.deliveryLedger = [];
+    (state.intakeBatches || []).forEach(b => {
+      if (!b.gatePassNo || b.gatePassNo === 'WAITING') return;
+      if (state.deliveryLedger.some(r => r.gatePassNo === b.gatePassNo)) return;
+      const d = b.deliveryInfo || {};
+      state.deliveryLedger.push({
+        gatePassNo: b.gatePassNo, jobDocket: b.jobDocket, receiveNo: receiveNoOf(b), reqNo: realReqNo(b), receiptNo: realReceiptNo(b),
+        customer: b.customer, bis: b.bis || '', pcs: b.pcs, metal: b.metal, purity: b.purity, grossWt: b.grossWt, netWt: b.netWt, tray: b.tray,
+        collector: d.collector || b.collector || '', collectorId: d.collectorId || '', releasedBy: d.releasedBy || '', sealNo: d.sealNo || '',
+        articlePhotos: [], articlePhoto: null, dispatchTime: b.deliveryTime || '', status: 'DELIVERED'
+      });
+    });
+    // Newest first
+    const order = r => { const b = (state.intakeBatches || []).find(x => x.gatePassNo === r.gatePassNo); return (b && Date.parse(b.cloudUpdatedAt || '')) || Date.now(); };
+    state.deliveryLedger.sort((a, b) => order(b) - order(a));
+  }
+
+  // After a background update: redraw the lists, never the form someone is typing in.
+  function refreshListsAfterCloudSync() {
+    const safe = fn => { try { fn(); } catch (e) { console.warn('refresh', e); } };
+    safe(() => rebuildDeliveryLedger());
+    safe(() => updateAssayCenterReceiveStats());
+    safe(() => populateAssayRecvCustomerDatalist());
+    safe(() => updateCenterImageReceiveStats());
+    safe(() => renderCenterImageReceiveQueue(true));
+    safe(() => renderCenterImageHistory());
+    safe(() => renderReceiveBatchStatusPanel());
+    safe(() => renderTagStatusQueue());
+    safe(() => renderBillQueue());
+    safe(() => updateDeliveryStats());
+    safe(() => renderDeliveryQueue());
+    safe(() => renderDeliveryLedgerTable());
+    safe(() => updateDeliveryAssayStats());
+    safe(() => renderDeliveryAssayQueue(false));
+    safe(() => renderAdminWorkflowMonitor());
+    if (typeof updateDashboardTelemetry === 'function') safe(() => updateDashboardTelemetry());
+  }
+
+  // The "Synced" sign in the top bar says when this device last heard from the cloud.
+  let lastCloudReport = null;
+  function reportCloudSync(ok, info) {
+    lastCloudReport = { ok, at: Date.now(), info };
+    const pill = document.getElementById('supabase-status-pill');
+    const label = document.getElementById('supabase-status-label');
+    const waiting = pendingWorkflowIds.size;
+    if (pill && label) {
+      if (ok) {
+        if (typeof pill.setAttribute === 'function') pill.setAttribute('data-state', waiting ? 'partial' : 'ok');
+        const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        label.textContent = waiting ? `${waiting} waiting to send` : 'Synced';
+        pill.title = `Up to date with the cloud at ${t}.` + (waiting ? ` ${waiting} save${waiting === 1 ? '' : 's'} from this device still on the way.` : '');
+      } else {
+        if (typeof pill.setAttribute === 'function') pill.setAttribute('data-state', 'partial');
+        label.textContent = 'Not synced';
+        pill.title = `Could not reach the cloud: ${(info && (info.error || info.message)) || 'no answer'}. Trying again by itself.`;
+      }
+    }
+    // Signed out on the cloud side (session ended): this device has to sign in again.
+    if (!ok && info && info.status === 401 && cloudSignInLost()) {
+      showToast('YOUR SIGN-IN HAS ENDED ON THIS DEVICE. SIGN IN AGAIN — NOTHING WAITING TO BE SENT IS LOST.', 'error');
+      setTimeout(() => { try { window.location.replace('login.html'); } catch (e) {} }, 2500);
+    }
+  }
+  let signInLostCount = 0;
+  function cloudSignInLost() { signInLostCount++; return signInLostCount === 2; }
+
+  // Live messages from the cloud, plus a regular check in case they are not getting through.
+  let liveConnected = false;
+  let liveTimer = null;
+  function startLiveCloudUpdates(syncNow) {
+    if (liveTimer || typeof window === 'undefined' || !window.LabSupabase) return;
+    let soon = null;
+    const syncSoon = () => {
+      if (soon) return;
+      soon = setTimeout(() => { soon = null; syncNow(); }, 700 + Math.floor(Math.random() * 900)); // not all devices at once
+    };
+    if (typeof window.LabSupabase.subscribeLiveChanges === 'function') {
+      window.LabSupabase.subscribeLiveChanges({
+        onBatchChange: () => syncSoon(),
+        onLockChange: (l) => { setBatchLock(l); refreshLockBadges(); },
+        onStatus: (connected) => { liveConnected = connected; }
+      });
+    }
+    const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    liveTimer = setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      processOutboxSoon(); // saves waiting on this device go out even while the tab is in the background
+      if (!visible()) return;
+      const every = liveConnected ? 60000 : 15000;
+      if (Date.now() - (lastCloudReport ? lastCloudReport.at : 0) >= every) syncNow();
+    }, 5000);
+    const wake = () => { if (visible()) { syncNow(); processOutboxSoon(); } };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('focus', wake);
+  }
+
+  // ---- Batch locks: the first person to open a batch at a stage works on it ----------
+  // Others see "Amit is working on this" and cannot save it. A lock ends when its holder
+  // saves, opens another batch, leaves the page, or does nothing for 3 minutes.
+  function lockKey(workflowId, stage) { return `${workflowId}:${stage}`; }
+  function setBatchLock(l) {
+    if (!l || !l.workflowId || !l.stage) return;
+    if (!(state.batchLocks instanceof Map)) state.batchLocks = new Map();
+    const key = lockKey(l.workflowId, l.stage);
+    const ends = Date.parse(l.expiresAt || '') || 0;
+    if (l.removed || ends <= Date.now()) state.batchLocks.delete(key);
+    else state.batchLocks.set(key, { employeeName: l.employeeName || 'Another employee', expiresAt: l.expiresAt });
+  }
+
+  let heldLock = null;            // { workflowId, stage } held by this device
+  let lockHeartbeat = null;
+  let lastUserActivity = Date.now();
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastUserActivity = Date.now(); }, true));
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => { releaseHeldLock(); });
+  }
+
+  function cloudLocksOn() {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (!lab || typeof lab.claimBatch !== 'function') return false;
+    const st = lab.state && lab.state.projectStatus;
+    return Boolean((st && st.main) || (lab.isConfigured && lab.isConfigured()));
+  }
+
+  // The name of whoever else is working on this batch at this stage, or null.
+  function lockedBy(batch, stage) {
+    if (!batch || !batch.workflowId || !(state.batchLocks instanceof Map)) return null;
+    if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return null;
+    const l = state.batchLocks.get(lockKey(batch.workflowId, stage));
+    if (!l || (Date.parse(l.expiresAt || '') || 0) <= Date.now()) return null;
+    return l.employeeName;
+  }
+
+  function lockBadgeHtml(batch, stage) {
+    const who = lockedBy(batch, stage);
+    return who
+      ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[9.5px] font-bold shrink-0" title="${escapeHtmlStr(who)} is working on this batch"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">lock</span>${escapeHtmlStr(who)}</span>`
+      : '';
+  }
+
+  // Is the batch still waiting for this stage? (Finished batches can be looked at freely.)
+  function isWaitingAt(stage, b) {
+    if (!b) return false;
+    const s = b.workflowStatus;
+    switch (stage) {
+      case 'center_image': return s === 'PENDING_CENTER_IMAGE' || (!s && b.centerImageReceiveStatus !== 'COMPLETED');
+      case 'receive_batch': return !b.receiveBatchDone;
+      case 'tag': return b.tagStatus !== 'DONE';
+      case 'bill': return !b.billConfirmed && !b.billPrinted;
+      case 'delivery': return b.status !== 'Delivered' && b.deliveryStatus !== 'DELIVERY_VERIFIED' && b.deliveryStatus !== 'DELIVERED';
+      case 'delivery_assay': return b.deliveryAssayStatus !== 'COMPLETED';
+      default: return false;
+    }
+  }
+
+  function stopLockHeartbeat() { if (lockHeartbeat) { clearInterval(lockHeartbeat); lockHeartbeat = null; } }
+
+  function releaseHeldLock() {
+    stopLockHeartbeat();
+    if (!heldLock) return;
+    const l = heldLock;
+    heldLock = null;
+    try { window.LabSupabase.claimBatch(l.workflowId, l.stage, true); } catch (e) {}
+  }
+
+  // Take the lock before working on a batch. -> true when this device may work on it.
+  async function claimForWork(stage, batch) {
+    if (!batch || !batch.workflowId || !cloudLocksOn() || !isWaitingAt(stage, batch)) return true;
+    if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return true;
+    releaseHeldLock();
+    const res = await window.LabSupabase.claimBatch(batch.workflowId, stage);
+    if (res && res.ok) {
+      heldLock = { workflowId: batch.workflowId, stage };
+      if (state.batchLocks instanceof Map) state.batchLocks.delete(lockKey(batch.workflowId, stage));
+      lastUserActivity = Date.now();
+      lockHeartbeat = setInterval(async () => {
+        if (!heldLock) return stopLockHeartbeat();
+        if (Date.now() - lastUserActivity > 3 * 60 * 1000) { releaseHeldLock(); refreshLockBadges(); return; } // stepped away
+        const again = await window.LabSupabase.claimBatch(heldLock.workflowId, heldLock.stage);
+        if (again && !again.ok) {
+          showToast(`${again.employeeName} HAS TAKEN OVER THIS BATCH (YOU WERE AWAY). CHOOSE ANOTHER BATCH.`, 'warning');
+          setBatchLock({ workflowId: heldLock.workflowId, stage: heldLock.stage, employeeName: again.employeeName, expiresAt: again.expiresAt });
+          heldLock = null;
+          stopLockHeartbeat();
+          refreshLockBadges();
+        }
+      }, 60000);
+      return true;
+    }
+    setBatchLock({ workflowId: batch.workflowId, stage, employeeName: res && res.employeeName, expiresAt: (res && res.expiresAt) || new Date(Date.now() + 60000).toISOString() });
+    refreshLockBadges();
+    showToast(`${(res && res.employeeName) || 'ANOTHER EMPLOYEE'} IS WORKING ON ${batchLabel(batch)}. CHOOSE ANOTHER BATCH.`, 'warning');
+    return false;
+  }
+
+  // Wraps what a click on a batch does: take its lock first, then open it.
+  function withBatchLock(stage, open) {
+    return function (key, ...rest) {
+      const batch = (state.intakeBatches || []).find(b => b.jobDocket === key || b.workflowId === key);
+      if (!batch || !batch.workflowId || !cloudLocksOn() || !isWaitingAt(stage, batch)) return open(key, ...rest);
+      if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return open(key, ...rest);
+      return claimForWork(stage, batch).then(ok => (ok ? open(key, ...rest) : null));
+    };
+  }
+
+  // Used by every save: true = go ahead now; a promise = wait for the lock first.
+  function lockBeforeSave(stage, batch, save) {
+    if (!batch || !batch.workflowId || !cloudLocksOn() || !isWaitingAt(stage, batch)) return null;
+    if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return null;
+    return claimForWork(stage, batch).then(ok => (ok ? save() : null));
+  }
+
+  function refreshLockBadges() {
+    const safe = fn => { try { fn(); } catch (e) {} };
+    safe(() => renderCenterImageReceiveQueue(true));
+    safe(() => renderReceiveBatchStatusPanel());
+    safe(() => renderTagStatusQueue());
+    safe(() => renderBillQueue());
+    safe(() => renderDeliveryQueue());
+    safe(() => renderDeliveryAssayQueue(false));
+  }
+
+  // ---- Saves that wait on this device until the cloud has them --------------------
+  // Every save goes into a queue kept in this browser first, then to the cloud. If the
+  // internet drops or the page is closed, it is sent by itself later. Only a definite "no"
+  // from the cloud (someone else already did it, the batch is locked …) takes it out.
+  const outboxResolvers = new Map();
+  const outboxHandlers = {};       // kind -> { done(job, res), rejected(job, res) }
+  const memoryOutboxStore = new Map();
+  let outboxRunning = false;
+  let outboxRetryAt = 0;
+
+  function outboxStore() {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (lab && lab.outbox) return lab.outbox;
+    return {
+      put: async j => { memoryOutboxStore.set(j.id, j); return j; },
+      remove: async id => { memoryOutboxStore.delete(id); },
+      list: async () => [...memoryOutboxStore.values()].sort((a, b) => a.createdAt - b.createdAt)
+    };
+  }
+
+  function postToCloud(endpoint, body) {
+    const lab = window.LabSupabase;
+    if (typeof lab.postStage === 'function') return lab.postStage(endpoint, body);
+    return Promise.resolve({ success: false, offline: true, error: 'Cloud connection not ready' });
+  }
+
+  // Keep it and try again later (no internet, cloud busy, signed out) or give up (a real "no")?
+  function outboxOutcome(res) {
+    if (res && res.success !== false) return 'sent';
+    const status = res && res.status;
+    if (!status || res.offline || status >= 500 || status === 429 || status === 408 || status === 401) return 'retry';
+    return 'rejected';
+  }
+
+  // Puts a save in the queue and sends it. -> promise: { sent, res } | { queued } | { rejected, res }
+  async function queueCloudSave(job) {
+    job.id = job.id || generateStableUuid();
+    job.createdAt = job.createdAt || Date.now();
+    job.attempts = 0;
+    job.payload = job.payload || {};
+    if (!job.payload.idempotency_key) {
+      const lab = window.LabSupabase;
+      job.payload.idempotency_key = (lab && typeof lab.generateIdempotencyKey === 'function') ? lab.generateIdempotencyKey(job.endpoint) : generateStableUuid();
+    }
+    if (job.workflowId) pendingWorkflowIds.add(job.workflowId);
+    const result = new Promise(resolve => outboxResolvers.set(job.id, resolve));
+    await outboxStore().put(job);
+    outboxRetryAt = 0;
+    runOutbox();
+    return result;
+  }
+
+  function processOutboxSoon() {
+    if (Date.now() >= outboxRetryAt) runOutbox();
+  }
+
+  async function sendOutboxJob(job) {
+    for (const up of job.uploads || []) {
+      if (up.path) continue;
+      const r = await postToCloud(job.endpoint, { action: up.action, workflowId: job.workflowId, customerId: job.customerId || '', dataUrl: up.dataUrl, fileName: up.fileName, skipSignedUrl: true });
+      if (!r || r.success === false || !r.path) return { outcome: outboxOutcome(r || {}), res: r };
+      up.path = r.path;
+      await outboxStore().put(job); // the photos already sent are not sent again
+    }
+    const body = Object.assign({}, job.payload);
+    if (job.pathsField) body[job.pathsField] = (Array.isArray(body[job.pathsField]) ? body[job.pathsField] : []).concat((job.uploads || []).map(u => u.path));
+    const res = await postToCloud(job.endpoint, body);
+    return { outcome: outboxOutcome(res || {}), res };
+  }
+
+  async function runOutbox() {
+    if (outboxRunning || typeof window === 'undefined' || !window.LabSupabase) return;
+    outboxRunning = true;
+    try {
+      const jobs = await outboxStore().list();
+      for (const job of jobs) {
+        let sent;
+        try { sent = await sendOutboxJob(job); } catch (e) { sent = { outcome: 'retry', res: { error: e.message } }; }
+        const finish = () => {
+          if (!jobs.some(j => j !== job && j.workflowId === job.workflowId && !j.finished)) pendingWorkflowIds.delete(job.workflowId);
+        };
+        if (sent.outcome === 'retry') {
+          job.attempts = (job.attempts || 0) + 1;
+          job.lastError = (sent.res && sent.res.error) || 'no answer';
+          await outboxStore().put(job);
+          outboxRetryAt = Date.now() + Math.min(60000, 5000 * job.attempts);
+          const wait = outboxResolvers.get(job.id);
+          if (wait) { outboxResolvers.delete(job.id); wait({ queued: true, res: sent.res }); }
+          break; // keep the order: later saves wait for this one
+        }
+        job.finished = true;
+        await outboxStore().remove(job.id);
+        finish();
+        const handler = outboxHandlers[job.kind] || {};
+        try {
+          if (sent.outcome === 'sent') { if (handler.done) handler.done(job, sent.res); }
+          else if (handler.rejected) handler.rejected(job, sent.res);
+          else showToast(`NOT SAVED: ${(sent.res && sent.res.error) || 'the cloud refused it'}.`, 'error');
+        } catch (e) { console.warn('outbox handler', e); }
+        const wait = outboxResolvers.get(job.id);
+        if (wait) { outboxResolvers.delete(job.id); wait(sent.outcome === 'sent' ? { sent: true, res: sent.res } : { rejected: true, res: sent.res }); }
+        if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(sent.outcome !== 'sent');
+      }
+    } finally {
+      outboxRunning = false;
+      if (typeof reportCloudSync === 'function' && lastCloudReport) reportCloudSync(lastCloudReport.ok, lastCloudReport.info);
+    }
+  }
+
+  function batchOfJob(job) {
+    return (state.intakeBatches || []).find(b => job.workflowId && b.workflowId === job.workflowId) || null;
+  }
+  outboxHandlers.intake = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      if (b) {
+        if (res && res.recordId) b.assayReceiveRecordId = res.recordId;
+        b.syncStatus = 'Submitted';
+      }
+      if (job.attempts) showToast(`INTAKE ${job.label} HAS NOW REACHED THE CLOUD.`, 'success');
+    },
+    rejected(job, res) {
+      const b = batchOfJob(job);
+      if (b) b.syncStatus = 'Synchronization Failed';
+      showToast(`INTAKE ${job.label} WAS NOT SAVED IN THE CLOUD: ${(res && res.error) || 'refused'}. Please enter it again.`, 'error');
+    }
+  };
+
+  outboxHandlers['receive-batch'] = {
+    done(job) {
+      const b = batchOfJob(job);
+      if (b) b.syncStatus = 'Processing';
+      releaseHeldLock();
+    },
+    rejected(job, res) {
+      // Not saved (job number used meanwhile, someone else did it, …): the intake waits again
+      const b = batchOfJob(job);
+      if (b && job.revert) {
+        Object.keys(b).forEach(k => { delete b[k]; });
+        Object.assign(b, job.revert);
+        if (confirmedReceipt && confirmedReceipt.batch.workflowId === job.revert.workflowId) closeIntakeConfirmationModal();
+        refreshListsAfterCloudSync();
+      }
+      if (res && res.data && res.data.code === 'JOB_NUMBER_USED') {
+        const jobInput = document.getElementById('job-number');
+        if (b && jobInput && !jobInput.value) loadCenterImageBatchIntoReceiveForm(b.jobDocket);
+        refuseJobNumber(`NOT SAVED. ${res.error}`);
+      } else {
+        showToast(`BATCH ${job.label} WAS NOT SAVED: ${(res && res.error) || 'refused'}.`, 'error');
+      }
+    }
+  };
+
+  outboxHandlers.tags = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      if (b) { if (res && res.tags && res.tags.id) b.tagRecordId = res.tags.id; b.syncStatus = 'Processing'; }
+      releaseHeldLock();
+    },
+    rejected(job, res) {
+      showToast(`TAGS FOR ${job.label} WERE NOT SAVED: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
+
+  // ---- Confirm bill: the cloud gives the bill number and the batch moves on to Delivery ----
+  const BILL_EDIT_IDS = ['bill-input-rate', 'bill-input-product-name', 'bill-input-rev-charge', 'bill-input-date', 'bill-input-time-hh',
+    'bill-input-time-mm', 'bill-input-time-ampm', 'bill-input-cust-addr', 'bill-input-cust-bis', 'bill-input-cust-gst',
+    'bill-ctrl-disp-rejected', 'bill-ctrl-disp-destroyed', 'bill-ctrl-disp-nonfeasible', 'bill-ctrl-disp-irrucd', 'btnSaveBillChanges'];
+  let billConfirmInFlight = null;
+
+  // Confirmed bills are fixed: they can be printed again, not changed.
+  function applyBillConfirmState(batch) {
+    const confirmed = Boolean(batch && batch.billConfirmed);
+    const waiting = Boolean(batch && !confirmed && batch.workflowId && pendingWorkflowIds.has(batch.workflowId) && batch.billPrinted);
+    BILL_EDIT_IDS.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = confirmed || waiting; });
+    const confirmBtn = document.getElementById('btnConfirmBill');
+    const confirmLabel = document.getElementById('btnConfirmBillLabel');
+    if (confirmBtn) {
+      confirmBtn.classList.toggle('hidden', confirmed);
+      confirmBtn.disabled = Boolean(billConfirmInFlight) || waiting || !batch;
+    }
+    if (confirmLabel) confirmLabel.textContent = billConfirmInFlight ? 'Confirming…' : (waiting ? 'Waiting for the cloud' : 'Confirm bill');
+    const printBtn = document.getElementById('btnPrintTaxInvoice');
+    if (printBtn) {
+      printBtn.disabled = !confirmed;
+      printBtn.title = confirmed ? '' : 'Confirm the bill first: the cloud gives it its bill number.';
+    }
+    const docNo = document.getElementById('bill-doc-no');
+    if (docNo) docNo.textContent = confirmed ? (batch.billNo || '—') : (waiting ? 'Waiting for the cloud' : 'Given when you confirm');
+  }
+
+  function markBillConfirmed(b) {
+    b.billConfirmed = true;
+    b.billPrinted = true;
+    b.workflowStatus = 'PENDING_DELIVERY';
+    b.deliveryStatus = 'READY';
+    b.status = 'Submitted';
+    const safe = fn => { try { fn(); } catch (e) {} };
+    safe(() => renderBillQueue());
+    safe(() => renderDeliveryQueue());
+    if (b === activeBillingBatch) applyBillConfirmState(b);
+  }
+
+  function confirmCurrentBill() {
+    const batch = activeBillingBatch;
+    if (!batch) { showToast('SELECT A BATCH FIRST.', 'warning'); return null; }
+    if (batch.billConfirmed) { showToast(`BILL ${batch.billNo} IS ALREADY CONFIRMED. YOU CAN PRINT IT.`, 'info'); return null; }
+    if (billConfirmInFlight) return billConfirmInFlight;
+    const waitForLock = lockBeforeSave('bill', batch, confirmCurrentBill);
+    if (waitForLock) return waitForLock;
+
+    saveActiveBillChanges(true);
+    if (!batch.billDateTime) {
+      showToast('SET THE BILLING DATE & TIME FIRST, THEN CONFIRM THE BILL.', 'warning');
+      const d = document.getElementById('bill-input-date');
+      if (d && typeof d.focus === 'function') d.focus();
+      return null;
+    }
+    const passed = batch.disposition && batch.disposition.passed !== undefined ? batch.disposition.passed : (batch.pcs || 0);
+    const rate = parseFloat(batch.rate) || 75.00;
+
+    // A copy of the app without the cloud numbers its own bills
+    if (!cloudLocksOn() || !batch.workflowId) {
+      const used = (state.intakeBatches || []).filter(b => b.billConfirmed).length;
+      batch.billNo = `BILL-${String(used + 1).padStart(4, '0')}`;
+      markBillConfirmed(batch);
+      showToast(`BILL ${batch.billNo} CONFIRMED. YOU CAN PRINT IT NOW.`, 'success');
+      return batch;
+    }
+
+    const cust = getCustomerDetailsForBill(batch);
+    billConfirmInFlight = queueCloudSave({
+      kind: 'bill',
+      endpoint: 'bill-generation',
+      workflowId: batch.workflowId,
+      label: batchLabel(batch),
+      localPatch: { billPrinted: true },
+      payload: {
+        workflowId: batch.workflowId,
+        jobDocket: batch.jobDocket,
+        customerName: batch.customer,
+        customerBis: cust.bis || batch.bis || '',
+        customerGst: cust.gst || batch.customerGst || '',
+        metal: batch.metal,
+        pcs: batch.pcs,
+        passedPieces: passed,
+        grossWeight: batch.grossWt,
+        netWeight: batch.netWt,
+        ratePerPiece: rate,
+        status: 'PAID',
+        date: batch.billDate || batch.date,
+        time: batch.billTime || batch.time,
+        details: {
+          disposition: batch.disposition,
+          billDateTime: batch.billDateTime || null,
+          billDate: batch.billDate || '',
+          billTimeHH: batch.billTimeHH || '',
+          billTimeMM: batch.billTimeMM || '',
+          billTimeAmPm: batch.billTimeAmPm || '',
+          productBreakdown: batch.productBreakdown || '',
+          reverseCharge: batch.reverseCharge || 'NO',
+          customer: cust
+        }
+      }
+    }).then(out => {
+      billConfirmInFlight = null;
+      if (out && out.queued) {
+        batch.billPrinted = true; // waiting: no changes until the cloud has answered
+        showToast('THE BILL IS SAVED ON THIS DEVICE. ITS NUMBER COMES WHEN THE INTERNET IS BACK; PRINTING OPENS THEN.', 'warning');
+      }
+      if (batch === activeBillingBatch) applyBillConfirmState(batch);
+      return out;
+    });
+    applyBillConfirmState(batch);
+    return billConfirmInFlight;
+  }
+
+  outboxHandlers.bill = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      if (!b) return;
+      if (res && res.bill) { b.billNo = res.bill.bill_no; b.billId = res.bill.id; }
+      markBillConfirmed(b);
+      releaseHeldLock();
+      if (b === activeBillingBatch) { try { selectBillingBatch(b.jobDocket); } catch (e) {} }
+      showToast(`BILL ${b.billNo} CONFIRMED. YOU CAN PRINT IT NOW.`, 'success');
+      ssrStamp('Bill confirmed', b.billNo || '');
+    },
+    rejected(job, res) {
+      const b = batchOfJob(job);
+      if (b) { b.billPrinted = false; if (b === activeBillingBatch) applyBillConfirmState(b); }
+      showToast(`THE BILL FOR ${job.label} WAS NOT CONFIRMED: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
+
+  outboxHandlers.delivery = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      const gp = (res && res.gatePassNo) || '';
+      if (b) { b.gatePassNo = gp; b.syncStatus = 'Verified'; if (res && res.recordId) b.deliveryRecordId = res.recordId; }
+      (state.deliveryLedger || []).forEach(r => { if (r.gatePassNo === 'WAITING' && b && r.jobDocket === b.jobDocket) r.gatePassNo = gp; });
+      releaseHeldLock();
+      try { renderDeliveryLedgerTable(); } catch (e) {}
+      showToast(`DELIVERY CONFIRMED FOR ${job.label} (GATE PASS ${gp}).`, 'success');
+      ssrStamp('Released from custody', 'Gate pass ' + gp);
+      // Print now only if this person is still on that batch; otherwise it is in the ledger
+      if (gp && b && b === activeDeliveryBatch && !job.attempts) setTimeout(() => printDeliveryGatePassDirect(gp), 300); // from the saved record: the form may be cleared by now
+    },
+    rejected(job, res) {
+      state.deliveryLedger = (state.deliveryLedger || []).filter(r => !(r.gatePassNo === 'WAITING' && r.label === job.label));
+      showToast(`THE DELIVERY OF ${job.label} WAS NOT SAVED: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
+
+  outboxHandlers.final = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      if (b) { b.syncStatus = 'Completed'; if (res && res.recordId) b.deliveryAssayRecordId = res.recordId; }
+      releaseHeldLock();
+    },
+    rejected(job, res) {
+      showToast(`${job.label} WAS NOT COMPLETED IN THE CLOUD: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
+
+  // After a refresh: saves still waiting on this device come back on screen and are sent.
+  async function restoreOutbox() {
+    const jobs = await outboxStore().list();
+    jobs.forEach(job => {
+      if (job.workflowId) pendingWorkflowIds.add(job.workflowId);
+      let batch = (state.intakeBatches || []).find(b => b.workflowId && b.workflowId === job.workflowId);
+      if (!batch && job.batchSnapshot) {
+        batch = Object.assign({}, job.batchSnapshot);
+        state.intakeBatches.unshift(batch);
+      }
+      if (batch) {
+        if (job.localPatch) Object.assign(batch, job.localPatch);
+        batch.syncStatus = 'Synchronization Pending';
+      }
+    });
+    if (jobs.length) { refreshListsAfterCloudSync(); runOutbox(); }
+    return jobs.length;
   }
 
   // The job number belongs to Receive batch, Tag generation and Bill generation only: staff type
@@ -15981,36 +16399,25 @@
     state.intakeBatches.unshift(newBatch);
     activeAssayCenterReceiveBatch = newBatch;
 
-    // Submit Stage 1 to Supabase 01 + Main Supabase when configured
+    // Send to the cloud through the save queue: kept on this device until the cloud has it,
+    // so a dropped connection or a refresh never loses an intake.
     const capturedImages = (assayRecvDraftPhotos || [])
       .map((d, idx) => d && d.photoUrl ? { dataUrl: d.photoUrl, pieceIndex: idx + 1, fileName: `${jobDocket}-P${String(idx + 1).padStart(2, '0')}.jpg` } : null)
       .filter(Boolean);
+    newBatch.createdAt = new Date().toISOString();
 
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.submitAssayReceive === 'function') {
-      const projStatus = window.LabSupabase.state && window.LabSupabase.state.projectStatus;
-      const shouldCallBackend = Boolean(
-        (projStatus && (projStatus.main || projStatus.assayReceive)) ||
-        (window.LabSupabase.isConfigured && window.LabSupabase.isConfigured())
-      );
-      if (shouldCallBackend) {
-        newBatch.syncStatus = 'Synchronization Pending';
-        const lab = window.LabSupabase;
-        // Photos go up one by one first (one request carrying every photo would be too big once
-        // there are many), then the intake itself with the saved photo paths.
-        const uploadIntakePhotos = async () => {
-          if (typeof lab.uploadAssayReceiveImage !== 'function') return null;
-          const paths = [];
-          for (const img of capturedImages) {
-            let up = null;
-            for (let attempt = 0; attempt < 2 && !(up && up.success !== false && up.path); attempt++) {
-              up = await lab.uploadAssayReceiveImage({ workflowId, customerId: custRecord.id, fileName: img.fileName, dataUrl: img.dataUrl });
-            }
-            if (!(up && up.success !== false && up.path)) throw new Error(`photo ${img.pieceIndex} could not be uploaded`);
-            paths.push(up.path);
-          }
-          return paths;
-        };
-        uploadIntakePhotos().then(uploadedPaths => lab.submitAssayReceive({
+    if (cloudNumbers) {
+      newBatch.syncStatus = 'Synchronization Pending';
+      queueCloudSave({
+        kind: 'intake',
+        endpoint: 'assay-receive',
+        workflowId,
+        customerId: custRecord.id,
+        label: receiveNo,
+        uploads: capturedImages.map(img => ({ action: 'UPLOAD_IMAGES', dataUrl: img.dataUrl, fileName: img.fileName })),
+        pathsField: 'imagePaths',
+        batchSnapshot: newBatch,
+        payload: {
           workflowId: workflowId,
           idempotency_key: idempotencyKey,
           customerId: custRecord.id,
@@ -16030,32 +16437,12 @@
           totalPcs: totalPieces,
           grossWt: weightVal,
           netWt: weightVal,
-          images: uploadedPaths ? [] : capturedImages,
-          imagePaths: uploadedPaths || [],
+          images: [],
           action: 'SUBMIT'
-        })).then(res => {
-          if (res && res.success) {
-            if (res.workflowId) newBatch.workflowId = res.workflowId;
-            if (res.recordId) newBatch.assayReceiveRecordId = res.recordId;
-            if (Array.isArray(res.imagePaths)) newBatch.assayReceiveImagePaths = res.imagePaths;
-            if (res.syncStatus === 'saved_sync_pending' || res.syncPending) {
-              newBatch.syncStatus = 'Synchronization Pending';
-              showToast(`INTAKE SAVED LOCALLY IN SUPABASE 01, SYNC PENDING FOR ${receiveNo}.`, 'warning');
-            } else {
-              newBatch.syncStatus = 'Submitted';
-              showToast(`STAGE 1 SYNCED TO SUPABASE 01 & MAIN WORKFLOW: ${receiveNo}`, 'success');
-            }
-          } else {
-            newBatch.syncStatus = 'Synchronization Failed';
-            showToast(`SYNCHRONIZATION FAILED FOR ${receiveNo}: ${(res && res.error) || 'Backend error'}`, 'error');
-          }
-          if (typeof renderAssayCenterReceiveQueue === 'function') renderAssayCenterReceiveQueue();
-          if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
-        }).catch((err) => {
-          newBatch.syncStatus = 'Synchronization Failed';
-          showToast(`SYNCHRONIZATION FAILED FOR ${receiveNo}: ${(err && err.message) || 'Network error'}`, 'error');
-        });
-      }
+        }
+      }).then(out => {
+        if (out && out.queued) showToast(`INTAKE ${receiveNo} IS SAVED ON THIS DEVICE. IT WILL BE SENT TO THE CLOUD BY ITSELF WHEN THE INTERNET IS BACK.`, 'warning');
+      });
     }
 
     // Keep the page open: the receipt can be printed now that the intake is saved
@@ -16289,7 +16676,7 @@
       const exists = state.customers.some(c => c.name && c.name.toLowerCase() === customerName.toLowerCase());
       if (!exists) {
         state.customers.push({
-          id: 'CUST-' + (state.customers.length + 120),
+          id: generateStableUuid(),
           name: customerName,
           code: customerName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 6) || 'CUST',
           address: '',
@@ -16472,7 +16859,7 @@
 
     const existingIdx = state.customers.findIndex(c => c.name && c.name.toLowerCase() === name.toLowerCase());
     const custObj = {
-      id: existingIdx >= 0 ? state.customers[existingIdx].id : ('CUST-' + (state.customers.length + 120)),
+      id: existingIdx >= 0 ? state.customers[existingIdx].id : generateStableUuid(),
       name: name,
       code: name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 6) || 'CUST',
       address: address,
@@ -16768,6 +17155,7 @@
           >
             <span class="flex items-center justify-between gap-2">
               <span class="font-headline font-bold text-xs truncate">${escapeHtmlStr(b.customer || 'Unknown Jeweller')}</span>
+              ${lockBadgeHtml(b, 'center_image')}
               <span class="text-[9.5px] font-mono px-2 py-0.5 rounded-full font-bold shrink-0 bg-amber-500/20 ${isSelected ? 'text-amber-300' : 'text-amber-700'} border border-amber-500/30">${escapeHtmlStr(b.receiveNo || 'PENDING')}</span>
             </span>
             <span class="flex items-center justify-between text-[11px] mt-1 ${isSelected ? 'text-slate-300' : 'text-slate-500'} font-mono">
@@ -17168,6 +17556,8 @@
   function submitCenterImagePhotos() {
     const batch = activeCenterImageReceiveBatch;
     if (!batch) { showToast('SELECT A BATCH ON THE LEFT FIRST.', 'warning'); return null; }
+    const waitForLock = lockBeforeSave('center_image', batch, submitCenterImagePhotos);
+    if (waitForLock) return waitForLock;
     if (isCenterImageBatchSubmitted(batch)) { showToast('CENTRE IMAGES WERE ALREADY SUBMITTED FOR THIS BATCH.', 'info'); return null; }
     const problem = getCenterImageCaptureProblem(batch);
     if (problem) { showToast(problem, 'warning'); return null; }
@@ -17213,36 +17603,45 @@
     return batch;
   }
 
+  // Photos already uploaded while they were taken are not sent again; any that did not go up
+  // are sent by the save queue, which keeps trying until the cloud has everything.
   async function syncCenterImageSubmission(batch, draft, emp) {
-    try {
-      await Promise.all(draft.map(p => p.promise).filter(Boolean));
-      // Try any photo that did not go up once more
-      draft.filter(p => p.upload !== 'done').forEach(p => queueCenterImageUpload(batch, p));
-      await Promise.all(draft.map(p => p.promise).filter(Boolean));
-      const notUploaded = draft.filter(p => p.upload !== 'done').length;
-      if (notUploaded) throw new Error(`${notUploaded} photo${notUploaded === 1 ? '' : 's'} could not be uploaded`);
-      draft.forEach((p, i) => { if (batch.centerImagePhotos[i]) batch.centerImagePhotos[i].storagePath = p.storagePath; });
-      const intakeRefs = (batch.visualCustody || []).filter(p => p.stageA && p.stageA.captured).map(p => p.stageA.storagePath || p.tagCode);
-      const res = await window.LabSupabase.submitCenterImageVerification({
+    try { await Promise.all(draft.map(p => p.promise).filter(Boolean)); } catch (e) {}
+    const intakeRefs = (batch.visualCustody || []).filter(p => p.stageA && p.stageA.captured).map(p => p.stageA.storagePath || p.tagCode);
+    const out = await queueCloudSave({
+      kind: 'centre',
+      endpoint: 'center-image',
+      workflowId: batch.workflowId,
+      customerId: batch.customerId || '',
+      label: batchLabel(batch),
+      uploads: draft.map((p, i) => ({ action: 'UPLOAD_CAPTURE', dataUrl: p.storagePath ? null : p.photoUrl, path: p.storagePath || null, fileName: `centre_${i + 1}.jpg` })),
+      pathsField: 'capturedImagePaths',
+      localPatch: { centerImageReceiveStatus: 'COMPLETED', workflowStatus: 'IMAGE_VERIFIED', status: 'Verified' },
+      payload: {
         workflowId: batch.workflowId,
         assayReceiveRecordId: batch.assayReceiveRecordId || null,
         customerId: batch.customerId || '',
         customerName: batch.customer || '',
         originalImageRefs: intakeRefs,
         selectedImageRef: intakeRefs[0] || `${batch.jobDocket || 'BATCH'}-P01`,
-        capturedImagePaths: draft.map(p => p.storagePath),
         employeeId: emp.id,
         verificationNotes: `${draft.length} centre photo${draft.length === 1 ? '' : 's'} submitted`
-      });
-      if (!res || !res.success) throw new Error((res && res.error) || 'Server error');
-      if (res.recordId) batch.centerImageRecordId = res.recordId;
-      batch.syncStatus = (res.syncStatus === 'saved_sync_pending' || res.syncPending) ? 'Synchronization Pending' : 'Verified';
-    } catch (err) {
-      batch.syncStatus = 'Synchronization Failed';
-      showToast(`CENTRE IMAGES FOR ${batchLabel(batch)} WERE NOT SAVED IN THE CLOUD: ${(err && err.message) || 'network error'}.`, 'error');
-    }
+      }
+    });
+    if (out && out.queued) showToast(`CENTRE IMAGES FOR ${batchLabel(batch)} ARE SAVED ON THIS DEVICE AND WILL BE SENT BY THEMSELVES WHEN THE INTERNET IS BACK.`, 'warning');
     if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
   }
+
+  outboxHandlers.centre = {
+    done(job, res) {
+      const b = batchOfJob(job);
+      if (b) { if (res && res.recordId) b.centerImageRecordId = res.recordId; b.syncStatus = 'Verified'; }
+      releaseHeldLock();
+    },
+    rejected(job, res) {
+      showToast(`CENTRE IMAGES FOR ${job.label} WERE NOT SAVED: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
 
   // History: every batch whose centre images were submitted.
   function renderCenterImageHistory() {
@@ -17354,6 +17753,7 @@
         <button type="button" ${clickAttr} class="shrink-0 px-2.5 py-1.5 rounded-xl border ${badgeCls} flex items-center gap-2 text-left transition-all shadow-2xs">
           <div class="flex flex-col leading-tight">
             <span class="text-[11px] font-bold truncate max-w-[140px]">${escapeHtmlStr(b.customer || 'Unknown')}</span>
+            ${isPending ? lockBadgeHtml(b, 'receive_batch') : ''}
             <span class="text-[9.5px] font-mono text-slate-500">${[receiveNoOf(b), isPending ? '' : `Job ${b.jobDocket}`].filter(Boolean).map(t => escapeHtmlStr(t) + ' • ').join('')}${b.pcs || 0} PCS • ${Number(b.grossWt || 0).toFixed(2)}g</span>
           </div>
           <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isPending ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'}">
@@ -17796,7 +18196,7 @@
   window.initTagGenerationView = initTagGenerationView;
   window.renderTagStatusQueue = renderTagStatusQueue;
   window.filterTagQueue = filterTagQueue;
-  window.selectTagBatch = selectTagBatch;
+  window.selectTagBatch = withBatchLock('tag', selectTagBatch); // a click takes the batch's lock first
   window.renderExcelGrid = renderExcelGrid;
   window.onExcelCellFocus = onExcelCellFocus;
   window.onExcelCellInput = onExcelCellInput;
@@ -17888,8 +18288,8 @@
   window.filterDeliveryQueue = filterDeliveryQueue;
   window.handleDeliverySearch = handleDeliverySearch;
   window.clearDeliverySearch = clearDeliverySearch;
-  window.selectDeliveryBatch = selectDeliveryBatch;
-  window.onDeliveryBatchSelected = onDeliveryBatchSelected;
+  window.selectDeliveryBatch = withBatchLock('delivery', selectDeliveryBatch); // a click takes the batch's lock first
+  window.onDeliveryBatchSelected = withBatchLock('delivery', onDeliveryBatchSelected); // a click takes the batch's lock first
   window.handleArticlePhotoUpload = handleArticlePhotoUpload;
   window.removeArticlePhoto = removeArticlePhoto;
   window.handlePhotoDragOver = handlePhotoDragOver;
@@ -17910,7 +18310,7 @@
   window.filterBillQueueByDateTime = filterBillQueueByDateTime;
   window.updateExactBillDateTime = updateExactBillDateTime;
   window.setBillingDateTimeNow = setBillingDateTimeNow;
-  window.selectBillingBatch = selectBillingBatch;
+  window.selectBillingBatch = withBatchLock('bill', selectBillingBatch); // a click takes the batch's lock first
   window.saveBillCustomerDetails = saveBillCustomerDetails;
   window.getCustomerDetailsForBill = getCustomerDetailsForBill;
   window.formatRupeesWords = formatRupeesWords;
@@ -17926,13 +18326,14 @@
   window.generateTaxInvoicePrintContent = generateTaxInvoicePrintContent;
   window.toggleActiveBillPrintStatus = toggleActiveBillPrintStatus;
   window.finalizeCurrentBill = finalizeCurrentBill;
+  window.confirmCurrentBill = confirmCurrentBill;
   window.initDeliveryAssayView = initDeliveryAssayView;
   window.updateDeliveryAssayStats = updateDeliveryAssayStats;
   window.filterDeliveryAssayQueue = filterDeliveryAssayQueue;
   window.handleDeliveryAssaySearch = handleDeliveryAssaySearch;
   window.clearDeliveryAssaySearch = clearDeliveryAssaySearch;
   window.renderDeliveryAssayQueue = renderDeliveryAssayQueue;
-  window.selectDeliveryAssayBatch = selectDeliveryAssayBatch;
+  window.selectDeliveryAssayBatch = withBatchLock('delivery_assay', selectDeliveryAssayBatch); // a click takes the batch's lock first
   window.updateDeliveryAssayProgress = updateDeliveryAssayProgress;
   window.renderDeliveryAssayPiecesGrid = renderDeliveryAssayPiecesGrid;
   window.startDeliveryAssayScanner = startDeliveryAssayScanner;
@@ -17943,6 +18344,7 @@
   window.toggleDeliveryAssayTorch = toggleDeliveryAssayTorch;
   window.toggleDeliveryAssaySound = toggleDeliveryAssaySound;
   window.validateAssayTag = validateAssayTag;
+  window.ssrCloudInternals = { applyCloudSnapshot, buildBatchFromCloud, pendingWorkflowIds, lockedBy, setBatchLock, isWaitingAt }; // for the tests
   window.generateGatePassHtml = generateGatePassHtml;
   window.shownPieceCode = shownPieceCode;
   window.realReqNo = realReqNo;
@@ -18057,7 +18459,7 @@
   window.handleCenterImageReceiveSearch = handleCenterImageReceiveSearch;
   window.clearCenterImageReceiveSearch = clearCenterImageReceiveSearch;
   window.renderCenterImageReceiveQueue = renderCenterImageReceiveQueue;
-  window.selectCenterImageReceiveBatch = selectCenterImageReceiveBatch;
+  window.selectCenterImageReceiveBatch = withBatchLock('center_image', selectCenterImageReceiveBatch); // a click takes the batch's lock first
   window.startCenterImageCamera = startCenterImageCamera;
   window.stopCenterImageCameraStream = stopCenterImageCameraStream;
   window.populateCenterImageCameraDevices = populateCenterImageCameraDevices;
@@ -18078,7 +18480,7 @@
   };
   window.renderReceiveBatchStatusPanel = renderReceiveBatchStatusPanel;
   window.filterReceiveBatchStatusPanel = filterReceiveBatchStatusPanel;
-  window.loadCenterImageBatchIntoReceiveForm = loadCenterImageBatchIntoReceiveForm;
+  window.loadCenterImageBatchIntoReceiveForm = withBatchLock('receive_batch', loadCenterImageBatchIntoReceiveForm); // a click takes the batch's lock first
 
 
   // ==========================================================================

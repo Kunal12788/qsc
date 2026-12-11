@@ -238,6 +238,10 @@ module.exports = async (req, res) => {
     totalPcs: operationalRow.total_pcs,
     grossWt: operationalRow.gross_wt,
     netWt: operationalRow.net_wt,
+    metal: operationalRow.metal,
+    articleDetails: operationalRow.article_details,
+    receiveDate: operationalRow.receive_date,
+    receiveTime: operationalRow.receive_time,
     imageCount: imagePaths.length
   };
 

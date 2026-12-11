@@ -14,7 +14,11 @@ const {
 const {
   generateIdempotencyKey,
   checkIdempotency,
-  transitionWorkflow
+  transitionWorkflow,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 
 // Job numbers typed by staff: one, or several separated by commas ("123, 124").
@@ -117,9 +121,15 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: `Duplicate batch prevented: workflow already linked to batch "${wf.receive_batch_id}".` });
   }
 
+  // Another employee has this batch open at this stage
+  const lock = await checkBatchLock(auth.mainClient, wf.id, 'receive-batch', deviceKeyOf(req));
+  if (!lock.ok) {
+    return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
+  }
+
   const jobDocket = splitJobNumbers(sanitizeString(body.jobDocket || body.job_docket, 2000)).join(', ');
   if (!jobDocket) return res.status(400).json({ error: 'Job number is required.' });
-  const used = await findUsedJobNumber(auth.mainClient, jobDocket);
+  const used = await findUsedJobNumber(auth.mainClient, jobDocket, wf.id);
   if (used && used.error) return res.status(502).json({ error: used.error.message || 'Could not check the job number.' });
   if (used) {
     return res.status(409).json({
@@ -134,7 +144,7 @@ module.exports = async (req, res) => {
     receipt_no: sanitizeString(body.receiptNo || body.receipt_no, 100) || null,
     customer: wf.customer_name,
     customer_address: sanitizeString(body.customerAddress, 400) || null,
-    bis: sanitizeString(body.bis, 100) || null,
+    bis: sanitizeString(body.bis || body.customerBis, 100) || null,
     customer_gst: sanitizeString(body.customerGst, 50) || null,
     customer_state_code: sanitizeString(body.customerStateCode, 20) || null,
     req_no: sanitizeString(body.reqNo, 100) || null,
@@ -157,11 +167,10 @@ module.exports = async (req, res) => {
     idempotency_key: idempotencyKey
   };
 
-  const { data: savedBatch, error: insertErr } = await auth.mainClient
-    .from('intake_batches')
-    .insert(batchRow)
-    .select()
-    .single();
+  const saved = await saveStageRecord(auth.mainClient, 'intake_batches', batchRow);
+  if (saved.busy) return res.status(409).json({ error: 'Another device is saving this batch right now. Wait a moment and look again.', code: 'BUSY' });
+  const savedBatch = saved.row;
+  const insertErr = saved.ok ? null : saved.error;
 
   if (insertErr && insertErr.code === '23505' && /job_docket|intake_batches_pkey/.test(`${insertErr.message} ${insertErr.details}`)) {
     // Two computers saved the same job number at the same moment: the second one is refused.
@@ -180,7 +189,22 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      receive_batch_id: savedBatch.job_docket
+      receive_batch_id: savedBatch.job_docket,
+      metadata: Object.assign({}, wf.metadata || {}, { batch: {
+        jobDocket: savedBatch.job_docket,
+        reqNo: savedBatch.req_no,
+        receiptNo: savedBatch.receipt_no,
+        tray: savedBatch.tray,
+        stream: savedBatch.stream,
+        depositor: savedBatch.depositor,
+        receiver: savedBatch.receiver,
+        pcs: savedBatch.pcs,
+        grossWt: savedBatch.gross_wt,
+        netWt: savedBatch.net_wt,
+        date: savedBatch.date,
+        time: savedBatch.time,
+        employeeName: (auth.employee && auth.employee.name) || null
+      } })
     },
     metadata: {
       jobDocket: savedBatch.job_docket,

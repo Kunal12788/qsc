@@ -1,19 +1,40 @@
 // api/stages/bootstrap.js
-// Single-round-trip parallel bootstrap endpoint across all 5 Supabase projects.
-// Fetches role-authorized workflows, operational records, and pre-signed private image URLs in parallel.
+// Everything a device needs to show the batches, in one request, the same for every device.
+//
+//   GET /api/stages/bootstrap               the most recent batches (full refresh)
+//   GET /api/stages/bootstrap?since=<time>  only the batches that changed since then
+//
+// The batch rows (ssr_workflows) are read first; every other record is then read for exactly
+// those batches. So a device never gets half an intake (an intake whose batch row is not
+// saved yet is left out until it is). If something can't be read, the answer says so
+// ("partial") instead of quietly sending nothing, so the device keeps what it has.
 
 const {
   setCorsHeaders,
-  authenticateAndAuthorize
+  authenticateAndAuthorize,
+  sanitizeString
 } = require('../../_lib/auth');
 const { getProjectClient } = require('../../_lib/supabase-clients');
+const { getQueryParam } = require('../../_lib/stage-utils');
 
-async function safeQuery(promise) {
-  try {
-    const res = await promise;
-    if (res && !res.error) return res.data || [];
-  } catch (_) {}
-  return [];
+const FULL_LIMIT = 400;   // batches in a full refresh (the newest ones)
+const DELTA_LIMIT = 500;  // batches in one "what changed" answer
+const ID_CHUNK = 120;     // ids per "in (...)" query (keeps the request short)
+const SIGN_LIMIT = 40;    // batches whose photos get ready-made links in one answer
+
+// Reads one table for a list of batch ids, in chunks -> { rows } or { failed: true }
+async function readForIds(client, table, ids, column = 'workflow_id') {
+  const rows = [];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    try {
+      const { data, error } = await client.from(table).select('*').in(column, ids.slice(i, i + ID_CHUNK));
+      if (error) return { failed: true, error };
+      if (Array.isArray(data)) rows.push(...data);
+    } catch (error) {
+      return { failed: true, error };
+    }
+  }
+  return { rows };
 }
 
 async function signBucketPaths(client, bucket, paths, expiresIn = 3600) {
@@ -35,9 +56,7 @@ async function signBucketPaths(client, bucket, paths, expiresIn = 3600) {
       if (!p) return null;
       try {
         const { data, error } = await storageBucket.createSignedUrl(p, expiresIn);
-        if (!error && data && data.signedUrl) {
-          return { path: p, signedUrl: data.signedUrl };
-        }
+        if (!error && data && data.signedUrl) return { path: p, signedUrl: data.signedUrl };
       } catch (_) {}
       return { path: p, signedUrl: null };
     })
@@ -47,6 +66,7 @@ async function signBucketPaths(client, bucket, paths, expiresIn = 3600) {
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, OPTIONS');
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -65,83 +85,111 @@ module.exports = async (req, res) => {
   const op03 = canDelivery ? getProjectClient('delivery') : { configured: false };
   const op04 = canDeliveryAssay ? getProjectClient('deliveryAssay') : { configured: false };
 
+  const serverTime = new Date().toISOString();
+  const sinceRaw = sanitizeString(getQueryParam(req, 'since'), 40);
+  const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : '';
+  const main = auth.mainClient;
+
+  // 1. The batches themselves. Without these nothing else makes sense: say so.
+  let wfQuery = main.from('ssr_workflows').select('*').order('updated_at', { ascending: false });
+  wfQuery = since ? wfQuery.gte('updated_at', since).limit(DELTA_LIMIT) : wfQuery.limit(FULL_LIMIT);
+  const { data: wfData, error: wfErr } = await wfQuery;
+  if (wfErr) {
+    return res.status(502).json({ error: 'Could not read the batches from the cloud. Try again.', code: 'READ_FAILED' });
+  }
+  const workflows = wfData || [];
+  const ids = workflows.map((w) => w.id).filter(Boolean);
+  const limit = since ? DELTA_LIMIT : FULL_LIMIT;
+
+  // 2. Every other record, for exactly these batches.
+  const partial = [];
+  const take = (name, result) => {
+    if (result && result.failed) {
+      partial.push(name);
+      return [];
+    }
+    return (result && result.rows) || [];
+  };
+  const none = Promise.resolve({ rows: [] });
+  const customersQuery = since
+    ? main.from('customers').select('*').gte('updated_at', since).limit(1000)
+    : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
+
   const [
-    workflows,
-    customers,
-    intakeBatches,
-    tags,
-    bills,
-    deliveryRecords,
-    syncFailures,
-    assayReceiveRecords,
-    centerImageVerifications,
-    deliveryVerifications,
-    deliveryAssayVerifications
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes
   ] = await Promise.all([
-    safeQuery(auth.mainClient.from('ssr_workflows').select('*').order('updated_at', { ascending: false }).limit(150)),
-    safeQuery(auth.mainClient.from('customers').select('*').order('name', { ascending: true }).limit(250)),
-    safeQuery(auth.mainClient.from('intake_batches').select('*').order('created_at', { ascending: false }).limit(150)),
-    safeQuery(auth.mainClient.from('ssr_tags').select('*').order('generated_at', { ascending: false }).limit(150)),
-    safeQuery(auth.mainClient.from('bills').select('*').order('created_at', { ascending: false }).limit(150)),
-    safeQuery(auth.mainClient.from('delivery_records').select('*').order('created_at', { ascending: false }).limit(150)),
+    ids.length ? readForIds(main, 'intake_batches', ids) : none,
+    ids.length ? readForIds(main, 'ssr_tags', ids) : none,
+    ids.length ? readForIds(main, 'bills', ids) : none,
+    ids.length && op01.configured ? readForIds(op01.client, 'assay_receive_records', ids) : none,
+    ids.length && op02.configured ? readForIds(op02.client, 'center_image_verifications', ids) : none,
+    ids.length && op03.configured ? readForIds(op03.client, 'delivery_verifications', ids) : none,
+    ids.length && op04.configured ? readForIds(op04.client, 'delivery_assay_verifications', ids) : none,
+    customersQuery.then((r) => (r.error ? { failed: true } : { rows: r.data || [] }), () => ({ failed: true })),
+    main.from('ssr_batch_locks').select('workflow_id, stage, employee_name, expires_at').gte('expires_at', serverTime)
+      .then((r) => (r.error ? { rows: [] } : { rows: r.data || [] }), () => ({ rows: [] })), // no lock table yet: no locks
     isAdmin
-      ? safeQuery(auth.mainClient.from('ssr_sync_outbox').select('*').in('status', ['PENDING', 'FAILED']).order('created_at', { ascending: false }).limit(50))
-      : Promise.resolve([]),
-    op01.configured
-      ? safeQuery(op01.client.from('assay_receive_records').select('*').order('created_at', { ascending: false }).limit(150))
-      : Promise.resolve([]),
-    op02.configured
-      ? safeQuery(op02.client.from('center_image_verifications').select('*').order('created_at', { ascending: false }).limit(150))
-      : Promise.resolve([]),
-    op03.configured
-      ? safeQuery(op03.client.from('delivery_verifications').select('*').order('created_at', { ascending: false }).limit(150))
-      : Promise.resolve([]),
-    op04.configured
-      ? safeQuery(op04.client.from('delivery_assay_verifications').select('*').order('created_at', { ascending: false }).limit(150))
-      : Promise.resolve([])
+      ? main.from('ssr_sync_outbox').select('*').in('status', ['PENDING', 'FAILED']).order('created_at', { ascending: false }).limit(50)
+        .then((r) => (r.error ? { rows: [] } : { rows: r.data || [] }), () => ({ rows: [] }))
+      : none
   ]);
 
-  // Pre-sign Supabase 01 and Supabase 02 image paths in parallel (top 25 records to keep payload fast)
-  const signedUrlsByWorkflow = {};
-  if (op01.configured && assayReceiveRecords.length > 0) {
-    await Promise.all(
-      assayReceiveRecords.slice(0, 25).map(async (rec) => {
-        const paths = Array.isArray(rec.image_paths) ? rec.image_paths : [];
-        if (!paths.length || !rec.workflow_id) return;
-        const signed = await signBucketPaths(op01.client, 'assay-receive-images', paths, 3600);
-        signedUrlsByWorkflow[rec.workflow_id] = signedUrlsByWorkflow[rec.workflow_id] || {};
-        signedUrlsByWorkflow[rec.workflow_id].stageA = signed;
-      })
-    );
-  }
+  const intakeBatches = take('intakeBatches', intakeRes);
+  const tags = take('tags', tagsRes);
+  const bills = take('bills', billsRes);
+  const assayReceiveRecords = take('assayReceive', assayRes);
+  const centerImageVerifications = take('centerImage', centreRes);
+  const deliveryVerifications = take('delivery', deliveryRes);
+  const deliveryAssayVerifications = take('deliveryAssay', finalRes);
+  const customers = take('customers', customersRes);
 
-  if (op02.configured && centerImageVerifications.length > 0) {
-    await Promise.all(
-      centerImageVerifications.slice(0, 25).map(async (rec) => {
-        const paths = Array.isArray(rec.captured_image_paths) ? rec.captured_image_paths : [];
-        if (!paths.length || !rec.workflow_id) return;
-        const signed = await signBucketPaths(op02.client, 'center-image-captures', paths, 3600);
-        signedUrlsByWorkflow[rec.workflow_id] = signedUrlsByWorkflow[rec.workflow_id] || {};
-        signedUrlsByWorkflow[rec.workflow_id].stageB = signed;
-      })
-    );
+  // 3. Ready-made photo links for the newest batches (others are fetched when opened)
+  const signedUrlsByWorkflow = {};
+  const byNewest = new Map(workflows.slice(0, SIGN_LIMIT).map((w, i) => [w.id, i]));
+  const signJobs = [];
+  if (op01.configured) {
+    assayReceiveRecords.filter((r) => byNewest.has(r.workflow_id)).forEach((rec) => {
+      const paths = Array.isArray(rec.image_paths) ? rec.image_paths : [];
+      if (!paths.length) return;
+      signJobs.push(signBucketPaths(op01.client, 'assay-receive-images', paths).then((signed) => {
+        signedUrlsByWorkflow[rec.workflow_id] = Object.assign(signedUrlsByWorkflow[rec.workflow_id] || {}, { stageA: signed });
+      }));
+    });
   }
+  if (op02.configured) {
+    centerImageVerifications.filter((r) => byNewest.has(r.workflow_id)).forEach((rec) => {
+      const paths = Array.isArray(rec.captured_image_paths) ? rec.captured_image_paths : [];
+      if (!paths.length) return;
+      signJobs.push(signBucketPaths(op02.client, 'center-image-captures', paths).then((signed) => {
+        signedUrlsByWorkflow[rec.workflow_id] = Object.assign(signedUrlsByWorkflow[rec.workflow_id] || {}, { stageB: signed });
+      }));
+    });
+  }
+  await Promise.all(signJobs.map((p) => p.catch(() => {})));
 
   return res.status(200).json({
     ok: true,
     role,
-    fetchedAt: new Date().toISOString(),
+    mode: since ? 'delta' : 'full',
+    since: since || null,
+    serverTime,
+    fetchedAt: serverTime,
+    // A full answer holds every batch changed on or after this time (older ones were left out).
+    complete: workflows.length < limit,
+    oldestUpdatedAt: workflows.length ? workflows[workflows.length - 1].updated_at : null,
+    partial,
     workflows,
     customers,
     intakeBatches,
     tags,
     bills,
-    deliveryRecords,
-    syncFailures,
+    deliveryRecords: [],
+    syncFailures: take('outbox', outboxRes),
     assayReceiveRecords,
     centerImageVerifications,
     deliveryVerifications,
     deliveryAssayVerifications,
+    locks: take('locks', locksRes),
     signedUrlsByWorkflow
   });
 };

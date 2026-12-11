@@ -15,7 +15,11 @@ const {
 const {
   generateIdempotencyKey,
   checkIdempotency,
-  transitionWorkflow
+  transitionWorkflow,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
 
@@ -68,6 +72,17 @@ module.exports = async (req, res) => {
   if (!op03.ok) return;
 
   const body = req.body || {};
+
+  // Delivery photos go up one at a time first (one request with every photo would be too big)
+  if (String(body.action || '').toUpperCase() === 'UPLOAD_IMAGES') {
+    if (!body.workflowId || !isValidUuid(body.workflowId)) return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    const imgs = body.dataUrl ? [{ dataUrl: body.dataUrl, fileName: body.fileName || 'delivery.jpg' }] : [];
+    if (!imgs.length) return res.status(400).json({ error: 'No image data provided.' });
+    const up = await uploadStageImages(op03.client, BUCKET, body.workflowId, sanitizeString(body.customerId, 100) || 'cust', imgs);
+    if (!up.paths.length) return res.status(502).json({ error: 'Failed to upload the delivery photo.', details: up.failed });
+    return res.status(200).json({ ok: true, path: up.paths[0] });
+  }
+
   const missing = requireFields(body, ['workflowId']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
@@ -109,8 +124,18 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Submitted bill is required before delivery verification.' });
   }
 
+  // Another employee has this batch open at this stage
+  const lock = await checkBatchLock(auth.mainClient, wf.id, 'delivery', deviceKeyOf(req));
+  if (!lock.ok) {
+    return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
+  }
+
+  // The gate pass number comes from the cloud: GP-00001, GP-00002 … never the same twice.
+  const gate = await assignDocumentNumber(auth.mainClient, 'gate_pass', wf.id, auth.profile.email || auth.user.id);
+  if (!gate.ok) return res.status(503).json({ error: gate.error, code: gate.code });
+
   // Upload delivery images (if captured) to Supabase 03 private bucket
-  let imagePaths = Array.isArray(body.deliveryImagePaths) ? body.deliveryImagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
+  let imagePaths = Array.isArray(body.deliveryImagePaths || body.imagePaths) ? (body.deliveryImagePaths || body.imagePaths).map((p) => sanitizeString(p, 500)).filter(Boolean) : [];
   if (Array.isArray(body.images) && body.images.length > 0) {
     const uploadRes = await uploadStageImages(op03.client, BUCKET, wf.id, wf.customer_id, body.images);
     if (uploadRes.failed.length > 0 && uploadRes.paths.length === 0) {
@@ -134,10 +159,14 @@ module.exports = async (req, res) => {
     bill_no: sanitizeString(body.billNo || body.bill_no, 100) || null,
     job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 2000) || null,
     article_references: Array.isArray(body.articleReferences) ? body.articleReferences : [],
-    delivery_details: body.deliveryDetails && typeof body.deliveryDetails === 'object' ? body.deliveryDetails : {},
-    recipient_name: sanitizeString(body.recipientName, 150) || null,
+    delivery_details: {
+      collectorId: sanitizeString(body.collectorId, 100) || null,
+      releasedBy: sanitizeString(body.releasedBy, 150) || null,
+      sealNo: sanitizeString(body.sealNo, 100) || null
+    },
+    recipient_name: sanitizeString(body.recipientName || body.collectorName, 150) || null,
     recipient_phone: sanitizeString(body.recipientPhone, 50) || null,
-    gatepass_number: sanitizeString(body.gatepassNumber, 100) || null,
+    gatepass_number: gate.number,
     delivery_image_paths: imagePaths,
     verification_status: 'DELIVERY_VERIFIED',
     verified_by: auth.profile.email || auth.user.id,
@@ -146,11 +175,10 @@ module.exports = async (req, res) => {
     submitted_at: now
   };
 
-  const { data: savedVerif, error: saveErr } = await op03.client
-    .from('delivery_verifications')
-    .upsert(verifRow, { onConflict: 'workflow_id' })
-    .select()
-    .single();
+  const saved = await saveStageRecord(op03.client, 'delivery_verifications', verifRow);
+  if (saved.busy) return res.status(409).json({ error: 'Another device is saving this batch right now. Wait a moment and look again.', code: 'BUSY' });
+  const savedVerif = saved.row;
+  const saveErr = saved.ok ? null : saved.error;
 
   if (saveErr) {
     return res.status(502).json({
@@ -168,7 +196,17 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      delivery_record_id: savedVerif.id
+      delivery_record_id: savedVerif.id,
+      metadata: Object.assign({}, wf.metadata || {}, { delivery: {
+        gatePassNo: gate.number,
+        collector: verifRow.recipient_name,
+        collectorId: verifRow.delivery_details.collectorId,
+        releasedBy: verifRow.delivery_details.releasedBy,
+        sealNo: verifRow.delivery_details.sealNo,
+        photoCount: imagePaths.length,
+        dispatchedAt: now,
+        employeeName: (auth.employee && auth.employee.name) || null
+      } })
     },
     metadata: {
       billId: wf.bill_id,
@@ -183,6 +221,7 @@ module.exports = async (req, res) => {
       ok: transRes.syncStatus !== 'rejected',
       syncStatus: transRes.syncStatus === 'rejected' ? 'rejected' : 'saved_sync_pending',
       workflowId: wf.id,
+      gatePassNo: gate.number,
       verification: savedVerif,
       error: transRes.error
     });
@@ -192,6 +231,7 @@ module.exports = async (req, res) => {
     ok: true,
     syncStatus: 'synced',
     workflowId: wf.id,
+    gatePassNo: gate.number,
     verification: savedVerif,
     workflow: transRes.workflow
   });

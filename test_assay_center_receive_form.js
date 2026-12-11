@@ -318,7 +318,13 @@ window.LabSupabase = {
       ? { success: true, receiveNo: 'ASSAY-57', jobDocket: 'JOB-2026-2427' }
       : { success: false, offline: true, error: 'Failed to fetch' };
   },
-  submitAssayReceive: async (payload) => { sentIntakes.push(payload); return { success: true, workflowId: payload.workflowId }; }
+  generateIdempotencyKey: (p) => p + '-key-' + Math.random(),
+  // Photos go up one at a time, then the intake itself
+  postStage: async (endpoint, payload) => {
+    if (payload.action === 'UPLOAD_IMAGES') return { success: true, path: 'w/' + payload.fileName };
+    sentIntakes.push(payload);
+    return { success: true, workflowId: payload.workflowId };
+  }
 };
 const failedSave = window.confirmAndSubmitAssayRecvIntake();
 assert.strictEqual(getOrCreateEl('btn-assay-recv-confirm-submit').disabled, true, 'FAIL: The save button must lock while the number is on its way');
@@ -353,6 +359,8 @@ assert.strictEqual(getOrCreateEl('assay-recv-confirm-receive-no').textContent, '
 await new Promise(r => setImmediate(r));
 assert.strictEqual(sentIntakes.length, 1, 'FAIL: The intake must be sent to the cloud once');
 assert.strictEqual(sentIntakes[0].workflowId, numberRequests[0], 'FAIL: The intake must be sent under the ID its number belongs to');
+assert.strictEqual(sentIntakes[0].imagePaths.length, 3, 'FAIL: Every photo must be sent with the intake');
+assert.strictEqual(created.syncStatus, 'Submitted', 'FAIL: The intake must show as sent once the cloud has it');
 delete window.LabSupabase;
 assert.strictEqual(created.employeeId, 'EMP07', 'FAIL: Employee ID must be saved with the batch');
 assert.strictEqual(window.getNextAssayReceiveNo(), 'ASSAY-58', 'FAIL: Receive numbers must count up');

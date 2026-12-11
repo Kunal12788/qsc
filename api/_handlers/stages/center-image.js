@@ -14,7 +14,11 @@ const {
 const {
   generateIdempotencyKey,
   checkIdempotency,
-  transitionWorkflow
+  transitionWorkflow,
+  checkBatchLock,
+  deviceKeyOf,
+  saveStageRecord,
+  assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
 const { normalizeEmployeeId, findActiveEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
@@ -188,6 +192,12 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Missing Stage 1 assay_receive_record_id prerequisite.' });
   }
 
+  // Another employee has this batch open at this stage
+  const lock = await checkBatchLock(auth.mainClient, wf.id, 'center-image', deviceKeyOf(req));
+  if (!lock.ok) {
+    return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
+  }
+
   // The employee typed on the centre image card must be on the employee list.
   const typedEmployeeId = sanitizeString(body.employeeId || body.employee_id, 32);
   let centreEmployee = null;
@@ -230,11 +240,10 @@ module.exports = async (req, res) => {
     submitted_at: now
   };
 
-  const { data: savedVerif, error: saveErr } = await op02.client
-    .from('center_image_verifications')
-    .upsert(verifRow, { onConflict: 'workflow_id' })
-    .select()
-    .single();
+  const saved = await saveStageRecord(op02.client, 'center_image_verifications', verifRow);
+  if (saved.busy) return res.status(409).json({ error: 'Another device is saving this batch right now. Wait a moment and look again.', code: 'BUSY' });
+  const savedVerif = saved.row;
+  const saveErr = saved.ok ? null : saved.error;
 
   if (saveErr) {
     return res.status(502).json({
@@ -252,7 +261,13 @@ module.exports = async (req, res) => {
     idempotencyKey,
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
-      center_image_record_id: savedVerif.id
+      center_image_record_id: savedVerif.id,
+      metadata: Object.assign({}, wf.metadata || {}, { centre: {
+        employeeId: (centreEmployee && centreEmployee.id) || (auth.employee && auth.employee.id) || null,
+        employeeName: (centreEmployee && centreEmployee.name) || (auth.employee && auth.employee.name) || null,
+        photoCount: capturedImagePaths.length,
+        submittedAt: now
+      } })
     },
     metadata: {
       selectedImageRef: verifRow.selected_image_ref,
