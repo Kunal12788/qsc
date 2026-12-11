@@ -15686,21 +15686,24 @@
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 4px;">
             <div style="${fs(15)} font-weight: 900; letter-spacing: 0.75px;">SSR HALLMARK CENTER</div>
             <div style="${fs(9)} font-weight: bold; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
-            <div style="${fs(13)} font-weight: 900; margin-top: 4px; border: 1.5px solid #000; display: inline-block; padding: 2px 8px;">${esc(batch.receiveNo || batch.jobDocket)}</div>
           </div>
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0;">
             <div style="${fs(8.5)} font-weight: bold;">CUSTOMER NAME:</div>
             <div style="${fs(16)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.customer)}</div>
           </div>
+          ${row('RECEIVE NUMBER', batch.receiveNo)}
           ${row('DATE', date)}
           ${row('TIME', time)}
-          ${row('JOB NUMBER', batch.jobDocket)}
           ${row('RECEIVED BY', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId))}
-          ${row('ARTICLE METAL', batch.metal)}
-          ${row('DECLARED PURITY', batch.purity)}
-          ${row('WEIGHT', `${Number(batch.grossWt || 0).toFixed(3)} G`)}
           ${row('PHOTOS TAKEN', String(photos))}
           <div style="margin-top: 8px; padding: 6px 4px; border: 2.5px solid #000; text-align: center;">
+            <div style="${fs(9)} font-weight: bold;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.metal)}</div>
+            <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.purity)}</div>
+            <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
+            <div style="${fs(9)} font-weight: bold;">WEIGHT OF ARTICLES</div>
+            <div style="${fs(24)} font-weight: 900; line-height: 1.15;">${Number(batch.grossWt || 0).toFixed(3)} G</div>
+            <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
             <div style="${fs(9)} font-weight: bold;">TOTAL PIECES</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.1;">${esc(batch.pcs || 0)} PCS</div>
           </div>
