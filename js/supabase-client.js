@@ -1968,13 +1968,16 @@
   async function claimBatch(workflowId, stage, release) {
     if (!state.client || typeof state.client.rpc !== 'function' || !workflowId) return { ok: true, unknown: true };
     try {
-      const { data, error } = await state.client.rpc('claim_batch', {
+      // Never wait long for a lock: no answer in 3 seconds counts as "could not check"
+      const answer = state.client.rpc('claim_batch', {
         p_workflow_id: workflowId,
         p_stage: stage,
         p_holder: deviceKey(),
         p_seconds: 180,
         p_release: Boolean(release)
       });
+      const tooSlow = new Promise(resolve => setTimeout(() => resolve({ data: null, error: { message: 'timeout' } }), 3000));
+      const { data, error } = await Promise.race([answer, tooSlow]);
       if (error || !data) return { ok: true, unknown: true };
       return data.ok ? { ok: true } : { ok: false, employeeName: data.employeeName || 'Another employee', expiresAt: data.expiresAt };
     } catch (e) {

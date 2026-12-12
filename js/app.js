@@ -12913,6 +12913,7 @@
 
       cloudSyncInFlight = (async () => {
         try {
+          const askedAt = Date.now();
           const boot = await window.LabSupabase.fetchBootstrapData(full ? null : cloudSince);
           if (!boot || !boot.ok) {
             cloudSyncFailures++;
@@ -12920,7 +12921,7 @@
             return;
           }
           cloudSyncFailures = 0;
-          applyCloudSnapshot(boot, full);
+          applyCloudSnapshot(boot, full, askedAt);
           const cloudNow = Date.parse(boot.serverTime || boot.fetchedAt || '') || Date.now();
           cloudSince = new Date(cloudNow - 120000).toISOString(); // overlap: nothing slips between two asks
           if (full) lastFullSyncAt = Date.now();
@@ -13553,6 +13554,9 @@
 
   // Workflow ids with a save still on its way from this device (see the outbox below)
   const pendingWorkflowIds = new Set();
+  // When this device's save of a batch reached the cloud. An answer asked for before that
+  // moment is older than the save and must not move the batch back.
+  const savedToCloudAt = new Map();
 
   function cloudDateTime(iso) {
     if (!iso) return '';
@@ -13701,12 +13705,37 @@
     return b;
   }
 
+  // A live message says "batch X is now at stage Y": show the move at once (the details
+  // follow with the fetch that the same message starts).
+  function applyLiveStatus(info) {
+    const wfId = info && info.workflowId;
+    const status = info && info.status;
+    if (!wfId || workflowStep(status) < 0) return false;
+    const b = (state.intakeBatches || []).find(x => x.workflowId === wfId);
+    if (!b || workflowStep(status) <= workflowStep(b.workflowStatus)) return false;
+    const step = workflowStep(status);
+    Object.assign(b, {
+      workflowStatus: status,
+      centerImageReceiveStatus: step >= 1 ? 'COMPLETED' : 'PENDING',
+      receiveBatchDone: step >= 2,
+      tagStatus: step >= 3 ? 'DONE' : 'PENDING',
+      billPrinted: step >= 4,
+      deliveryStatus: step >= 7 ? 'DELIVERED' : (step >= 6 ? 'DELIVERY_VERIFIED' : (step >= 4 ? 'READY' : 'PENDING')),
+      deliveryAssayStatus: step >= 7 ? 'COMPLETED' : 'PENDING'
+    });
+    if (step >= 1 && !b.centerImageSubmittedAt) b.centerImageSubmittedAt = cloudDateTime(new Date().toISOString());
+    refreshListsAfterCloudSync();
+    return true;
+  }
+
   // Stage fields: they say how far a batch has gone
   const STAGE_FIELDS = ['workflowStatus', 'centerImageReceiveStatus', 'receiveBatchDone', 'tagStatus', 'billPrinted', 'deliveryStatus', 'deliveryAssayStatus', 'status', 'syncStatus'];
 
-  function mergeCloudBatch(existing, cloud) {
-    const sendingFromHere = pendingWorkflowIds.has(existing.workflowId || cloud.workflowId);
-    const localAhead = sendingFromHere && workflowStep(existing.workflowStatus) > workflowStep(cloud.workflowStatus);
+  function mergeCloudBatch(existing, cloud, askedAt) {
+    const wfId = existing.workflowId || cloud.workflowId;
+    const sendingFromHere = pendingWorkflowIds.has(wfId);
+    const olderThanMySave = (savedToCloudAt.get(wfId) || 0) > (askedAt || 0);
+    const localAhead = (sendingFromHere || olderThanMySave) && workflowStep(existing.workflowStatus) > workflowStep(cloud.workflowStatus);
     Object.keys(cloud).forEach(k => {
       if (cloud[k] === undefined) return;
       if (localAhead && STAGE_FIELDS.includes(k)) return; // this device's save is still on its way
@@ -13752,7 +13781,7 @@
   }
 
   // Puts what the cloud sent into this device's list. full = the cloud sent its whole list.
-  function applyCloudSnapshot(boot, full) {
+  function applyCloudSnapshot(boot, full, askedAt) {
     if (!Array.isArray(state.intakeBatches)) state.intakeBatches = [];
     if (!Array.isArray(state.customers)) state.customers = [];
     const byWf = (rows) => { const m = new Map(); (rows || []).forEach(r => { if (r && r.workflow_id) m.set(r.workflow_id, r); }); return m; };
@@ -13773,7 +13802,7 @@
       }, signedMap[wf.id]);
       let existing = state.intakeBatches.find(b => b.workflowId === wf.id) ||
         state.intakeBatches.find(b => !b.workflowId && b.jobDocket && b.jobDocket === cloud.jobDocket);
-      if (existing) mergeCloudBatch(existing, cloud);
+      if (existing) mergeCloudBatch(existing, cloud, askedAt || Date.now());
       else { existing = cloud; state.intakeBatches.push(existing); }
       // Intake photos from the cloud also fill the per-piece custody slots
       const stageA = signedMap[wf.id] && signedMap[wf.id].stageA;
@@ -13937,7 +13966,7 @@
       if (!client || (client === subscribedTo && liveConnected) || Date.now() - lastAttempt < 8000) return;
       lastAttempt = Date.now();
       const ok = lab.subscribeLiveChanges({
-        onBatchChange: () => syncSoon(),
+        onBatchChange: (info) => { try { applyLiveStatus(info); } catch (e) {} syncSoon(); },
         onLockChange: (l) => { setBatchLock(l); refreshLockBadges(); },
         onStatus: (connected) => { liveConnected = connected; }
       });
@@ -14071,21 +14100,41 @@
     return false;
   }
 
-  // Wraps what a click on a batch does: take its lock first, then open it.
+  // Wraps what a click on a batch does: it opens at once and its lock is taken alongside.
+  // A batch this device already knows someone else has is not opened. If the cloud says
+  // someone else has it, it is closed again with a message.
   function withBatchLock(stage, open) {
     return function (key, ...rest) {
       const batch = (state.intakeBatches || []).find(b => b.jobDocket === key || b.workflowId === key);
       if (!batch || !batch.workflowId || !cloudLocksOn() || !isWaitingAt(stage, batch)) return open(key, ...rest);
       if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return open(key, ...rest);
-      return claimForWork(stage, batch).then(ok => (ok ? open(key, ...rest) : null));
+      const who = lockedBy(batch, stage);
+      if (who) {
+        showToast(`${who} IS WORKING ON ${batchLabel(batch)}. CHOOSE ANOTHER BATCH.`, 'warning');
+        return null;
+      }
+      const opened = open(key, ...rest);
+      claimForWork(stage, batch).then(ok => {
+        if (!ok && stage === 'center_image' && activeCenterImageReceiveBatch === batch) clearCenterImageSelection();
+      });
+      return opened;
     };
   }
 
   // Used by every save: true = go ahead now; a promise = wait for the lock first.
+  // A save never waits for the lock: it goes ahead at once and the lock is taken alongside.
+  // Only a lock this device already knows another person holds stops it here; the cloud
+  // refuses a save on someone else's lock anyway, and the batch then goes back as it was.
   function lockBeforeSave(stage, batch, save) {
     if (!batch || !batch.workflowId || !cloudLocksOn() || !isWaitingAt(stage, batch)) return null;
     if (heldLock && heldLock.workflowId === batch.workflowId && heldLock.stage === stage) return null;
-    return claimForWork(stage, batch).then(ok => (ok ? save() : null));
+    const who = lockedBy(batch, stage);
+    if (who) {
+      showToast(`${who} IS WORKING ON ${batchLabel(batch)}. CHOOSE ANOTHER BATCH.`, 'warning');
+      return Promise.resolve(null);
+    }
+    claimForWork(stage, batch);
+    return null;
   }
 
   function refreshLockBadges() {
@@ -14199,8 +14248,10 @@
         } catch (e) { console.warn('outbox handler', e); }
         const wait = outboxResolvers.get(job.id);
         if (wait) { outboxResolvers.delete(job.id); wait(sent.outcome === 'sent' ? { sent: true, res: sent.res } : { rejected: true, res: sent.res }); }
+        if (sent.outcome === 'sent' && job.workflowId) savedToCloudAt.set(job.workflowId, Date.now());
         if (sent.outcome === 'sent' && typeof window.LabSupabase.announceChange === 'function') {
-          window.LabSupabase.announceChange('changed', { workflowId: job.workflowId || null, kind: job.kind });
+          const now = batchOfJob(job);
+          window.LabSupabase.announceChange('changed', { workflowId: job.workflowId || null, kind: job.kind, status: (now && now.workflowStatus) || null });
         }
         if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(sent.outcome !== 'sent');
       }
@@ -17135,7 +17186,7 @@
     set('center-img-assay-gallery-count', '0 photos');
     const status = document.getElementById('center-img-detail-status');
     if (status) {
-      status.textContent = 'NO BATCH WAITING';
+      status.textContent = getCenterImagePendingBatches().length ? 'PICK A BATCH' : 'NO BATCH WAITING';
       status.className = 'px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200';
     }
     const gallery = document.getElementById('center-img-assay-gallery');
@@ -17162,9 +17213,10 @@
     centerImageEmployee.render();
     if (state.intakeBatches && state.intakeBatches.length) state.intakeBatches.forEach(b => ensureBatchVisualCustody(b));
 
+    // No batch opens by itself: the employee picks one from the list
     const pending = getCenterImagePendingBatches();
-    if (!activeCenterImageReceiveBatch || !pending.includes(activeCenterImageReceiveBatch)) {
-      activeCenterImageReceiveBatch = pending[0] || null;
+    if (activeCenterImageReceiveBatch && !pending.includes(activeCenterImageReceiveBatch)) {
+      activeCenterImageReceiveBatch = null;
     }
     updateCenterImageReceiveStats();
     renderCenterImageReceiveQueue(true);
@@ -17368,14 +17420,10 @@
     }
     sizeCenterImageQueue();
 
+    // Nothing opens by itself: the employee picks a batch. If the open batch is submitted
+    // (here or on another device) the details close, and the next batch waits to be picked.
     const pendingAll = getCenterImagePendingBatches();
-    const activeStillWaiting = activeCenterImageReceiveBatch && pendingAll.includes(activeCenterImageReceiveBatch);
-    if (!activeStillWaiting && (!preserveSelection || activeCenterImageReceiveBatch)) {
-      if (pendingAll.length) selectCenterImageReceiveBatch(pendingAll[0].jobDocket);
-      else if (activeCenterImageReceiveBatch) clearCenterImageSelection();
-    } else if (!preserveSelection && !activeCenterImageReceiveBatch && pendingAll.length) {
-      selectCenterImageReceiveBatch(pendingAll[0].jobDocket);
-    }
+    if (activeCenterImageReceiveBatch && !pendingAll.includes(activeCenterImageReceiveBatch)) clearCenterImageSelection();
   }
 
   function selectCenterImageReceiveBatch(jobDocket) {
