@@ -44,6 +44,17 @@ async function findUsedJobNumber(mainClient, jobDocket, workflowId) {
   return null;
 }
 
+// Names of active employees (upper case, no IDs), or null if the list could not be read.
+async function activeEmployeeNames(mainClient) {
+  try {
+    const { data, error } = await mainClient.from('staff_employees').select('full_name, active');
+    if (error) return null;
+    return [...new Set((data || []).filter((r) => r.active !== false).map((r) => String(r.full_name || '').trim().toUpperCase()).filter(Boolean))].sort();
+  } catch (e) {
+    return null;
+  }
+}
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -54,6 +65,13 @@ module.exports = async (req, res) => {
   // Section C: typing an employee ID shows that employee's name (ID sent in the body only).
   if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
     return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
+
+  // Name of depositor: the names of active employees only (never their IDs).
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LIST_EMPLOYEE_NAMES') {
+    const names = await activeEmployeeNames(auth.mainClient);
+    if (!names) return res.status(502).json({ error: 'Could not load the employee list. Try again.' });
+    return res.status(200).json({ ok: true, names });
   }
 
   if (req.method === 'GET') {
@@ -151,7 +169,18 @@ module.exports = async (req, res) => {
 
   // Name of depositor and Received by: employees from the employee list, by employee ID
   const people = {};
-  for (const [key, label] of [['depositor', 'Name of depositor'], ['receiver', 'Received by']]) {
+  // Depositor: the batch's customer, or a name on the employee list (no ID)
+  const depositorKind = String(body.depositorKind || '').toUpperCase();
+  if (depositorKind === 'CUSTOMER') {
+    people.depositor = { name: String(wf.customer_name || '').trim().toUpperCase() || 'CUSTOMER' };
+  } else if (depositorKind === 'EMPLOYEE') {
+    const wanted = String(body.depositor || '').trim().toUpperCase();
+    const names = await activeEmployeeNames(auth.mainClient);
+    if (!names) return res.status(502).json({ error: 'Name of depositor: could not check the employee list. Try again.' });
+    if (!wanted || !names.includes(wanted)) return res.status(400).json({ error: 'Name of depositor: this name is not on the employee list.', code: 'EMPLOYEE_NOT_FOUND' });
+    people.depositor = { name: wanted };
+  }
+  for (const [key, label] of [['receiver', 'Received by']]) {
     const typed = body[`${key}EmployeeId`];
     if (!typed) continue; // saved before employee IDs were asked for
     const found = await findActiveEmployee(auth.mainClient, typed);

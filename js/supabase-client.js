@@ -734,6 +734,14 @@
     return { found: false, reason: 'error', error: (res && res.error) || 'Could not check the employee ID.' };
   }
 
+  // Receive batch: names of active employees (no IDs), for "Name of depositor".
+  // -> { names: [...] } | null when it could not be loaded
+  async function listEmployeeNames() {
+    if (!hasCloudAuth() || !state.accessToken) return null;
+    const res = await apiRequest('POST', '/api/stages/receive-batch', { action: 'LIST_EMPLOYEE_NAMES' });
+    return res && res.success && Array.isArray(res.names) ? { names: res.names } : null;
+  }
+
   // Super admin: employees who may sign in, and where their codes go.
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
@@ -2258,6 +2266,7 @@
     setEmployeeId,
     cancelSignIn,
     lookupEmployee,
+    listEmployeeNames,
     assignIntakeNumbers,
     uploadAssayReceiveImage,
     listEmployees,

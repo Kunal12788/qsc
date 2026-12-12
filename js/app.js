@@ -8337,7 +8337,10 @@
 
     // LINE 2: Name of Depositor, Received By (Assay Master / Custodian)
     // Each is an employee ID that must be on the employee list
-    [[recvDepositorEmployee, 'recv-dep-employee-id', 'NAME OF DEPOSITOR'], [recvReceiverEmployee, 'recv-rcv-employee-id', 'RECEIVED BY (ASSAY MASTER / CUSTODIAN)']].forEach(([field, inputId, title]) => {
+    if (!getReceiveDepositor().name) {
+      addError(document.getElementById('recv-depositor-select'), 'NAME OF DEPOSITOR: CHOOSE CUSTOMER OR AN EMPLOYEE', 'SECTION C');
+    }
+    [[recvReceiverEmployee, 'recv-rcv-employee-id', 'RECEIVED BY (ASSAY MASTER / CUSTODIAN)']].forEach(([field, inputId, title]) => {
       const st = field.get();
       if (field.confirmed()) return;
       const why = !field.typedId() ? 'TYPE THE EMPLOYEE ID'
@@ -8470,9 +8473,10 @@
       : (allocatedBoxes.length > 0 ? `${allocatedBoxes.length} BOXES (${totalAllocated} SP): ${allocatedBoxes.join(', ')}` : '-');
     const net = parseFloat(netInput.value);
     const gross = parseFloat(grossInput.value);
-    const depositor = receiveEmployeeName(recvDepositorEmployee);
+    const depositorPick = getReceiveDepositor();
+    const depositor = depositorPick.name;
+    const depositorKind = depositorPick.kind;
     const receiver = receiveEmployeeName(recvReceiverEmployee);
-    const depositorEmployeeId = recvDepositorEmployee.typedId();
     const receiverEmployeeId = recvReceiverEmployee.typedId();
 
     // Stream
@@ -8510,7 +8514,7 @@
       grossWt: gross,
       depositor: depositor,
       receiver: receiver,
-      depositorEmployeeId: depositorEmployeeId,
+      depositorKind: depositorKind,
       receiverEmployeeId: receiverEmployeeId,
       date: receiveDate,
       time: intakeTime,
@@ -8860,7 +8864,7 @@
           stream: targetBatch.stream,
           depositor: targetBatch.depositor,
           receiver: targetBatch.receiver,
-          depositorEmployeeId: targetBatch.depositorEmployeeId || '',
+          depositorKind: targetBatch.depositorKind || '',
           receiverEmployeeId: targetBatch.receiverEmployeeId || '',
           rate: targetBatch.rate,
           date: targetBatch.date,
@@ -12614,7 +12618,7 @@
     pushIfVisible('gross-weight');
 
     // LINE 2: Handover & Authorization (Interactive Dropdowns with ↑↓ & Enter)
-    pushIfVisible('recv-dep-employee-id');
+    pushIfVisible('recv-depositor-select');
     pushIfVisible('recv-rcv-employee-id');
 
     // FINAL STEP: Save Receive Entry Button
@@ -12645,7 +12649,7 @@
           target.id === 'ampm-button-group' ||
           target.id === 'depositor-dropdown-btn' ||
           target.id === 'receiver-dropdown-btn' ||
-          target.id === 'recv-dep-employee-id' ||
+          target.id === 'recv-depositor-select' ||
           target.id === 'recv-rcv-employee-id') {
         return;
       }
@@ -13029,7 +13033,7 @@
     state.allocatedMap = {};
     updateCustodyTracker();
     setupWeightInputs();
-    try { recvDepositorEmployee.bind(); recvReceiverEmployee.bind(); } catch (e) {}
+    try { bindDepositorSelect(); recvReceiverEmployee.bind(); } catch (e) {}
   });
 
 
@@ -17592,19 +17596,77 @@
   function syncReceiveEmployeeNames() {
     const dep = document.getElementById('depositor-name');
     const rcv = document.getElementById('receiver-select');
-    if (dep) dep.value = recvDepositorEmployee.confirmed() ? receiveEmployeeName(recvDepositorEmployee) : '';
+    if (dep) dep.value = getReceiveDepositor().name;
     if (rcv) rcv.value = recvReceiverEmployee.confirmed() ? receiveEmployeeName(recvReceiverEmployee) : '';
+  }
+
+  // Name of depositor: "Customer" (the batch's own customer) or a name from the employee
+  // list. No employee ID is asked for or shown here.
+  let depositorNames = { list: [], at: 0, loading: null };
+  function receiveBatchCustomerName() {
+    const b = typeof receiveSourceBatch === 'function' ? receiveSourceBatch() : null;
+    return String((b && b.customer) || '').trim().toUpperCase();
+  }
+  function getReceiveDepositor() {
+    const sel = document.getElementById('recv-depositor-select');
+    const v = sel ? String(sel.value || '') : '';
+    if (v === 'CUSTOMER') {
+      const cust = receiveBatchCustomerName();
+      return { kind: 'CUSTOMER', name: cust || 'CUSTOMER' };
+    }
+    if (v.startsWith('EMP:')) return { kind: 'EMPLOYEE', name: v.slice(4) };
+    return { kind: '', name: '' };
+  }
+  function renderDepositorOptions() {
+    const sel = document.getElementById('recv-depositor-select');
+    if (!sel) return;
+    const keep = sel.value;
+    const cust = receiveBatchCustomerName();
+    const names = depositorNames.list;
+    sel.innerHTML = '<option value="">Choose the depositor</option>'
+      + `<option value="CUSTOMER">Customer${cust ? ' (' + escapeHtmlStr(cust) + ')' : ''}</option>`
+      + (names.length ? '<optgroup label="Employees">' + names.map(n => `<option value="EMP:${escapeHtmlStr(n)}">${escapeHtmlStr(n)}</option>`).join('') + '</optgroup>' : '');
+    sel.value = [...(sel.options || [])].some(o => o.value === keep) ? keep : '';
+    const hint = document.getElementById('recv-depositor-hint');
+    if (hint) hint.textContent = depositorNames.loading ? 'Loading the employee list…'
+      : (names.length ? 'Customer, or a name from the employee list.' : 'Customer, or a name from the employee list (not loaded: no connection).');
+  }
+  async function loadDepositorNames(force) {
+    if (depositorNames.loading) return depositorNames.loading;
+    if (!force && depositorNames.list.length && Date.now() - depositorNames.at < 5 * 60 * 1000) { renderDepositorOptions(); return; }
+    const lab = (typeof window !== 'undefined') ? window.LabSupabase : null;
+    depositorNames.loading = (async () => {
+      renderDepositorOptions();
+      let names = null;
+      try {
+        if (lab && typeof lab.listEmployeeNames === 'function') {
+          const res = await lab.listEmployeeNames();
+          if (res && Array.isArray(res.names)) names = res.names;
+        }
+      } catch (e) {}
+      if (!names) { const me = getSignedInEmployee(); names = me.name ? [me.name] : depositorNames.list; }
+      depositorNames.list = [...new Set(names.map(n => String(n || '').trim().toUpperCase()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      depositorNames.at = Date.now();
+    })();
+    try { await depositorNames.loading; } finally { depositorNames.loading = null; renderDepositorOptions(); }
+  }
+  function bindDepositorSelect() {
+    const sel = document.getElementById('recv-depositor-select');
+    if (!sel || sel.__bound || typeof sel.addEventListener !== 'function') return;
+    sel.__bound = true;
+    sel.addEventListener('change', () => syncReceiveEmployeeNames());
+    sel.addEventListener('focus', () => { if (!depositorNames.list.length) loadDepositorNames(); });
+    sel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!getReceiveDepositor().name) { showToast('Choose Customer or an employee as the depositor.', 'warning'); return; }
+      focusAndHighlightField(document.getElementById('recv-rcv-employee-id'));
+    });
   }
   function receiveEmployeeName(field) {
     const st = field.get();
     return String(st.name || '').trim().toUpperCase() || (st.status === 'local' ? 'NOT CHECKED (OFFLINE COPY)' : '');
   }
-  const recvDepositorEmployee = createEmployeeField({
-    prefix: 'recv-dep-',
-    stage: 'receive-batch',
-    onChange: () => syncReceiveEmployeeNames(),
-    onFound: () => focusAndHighlightField(document.getElementById('recv-rcv-employee-id'))
-  });
   const recvReceiverEmployee = createEmployeeField({
     prefix: 'recv-rcv-',
     stage: 'receive-batch',
@@ -17612,8 +17674,12 @@
     onFound: () => { const btn = document.getElementById('btn-save-receive-entry'); if (btn && typeof btn.focus === 'function') btn.focus(); }
   });
   function resetReceiveEmployees() {
-    recvDepositorEmployee.bind(); recvReceiverEmployee.bind();
-    recvDepositorEmployee.reset(); recvReceiverEmployee.reset();
+    bindDepositorSelect(); recvReceiverEmployee.bind();
+    const sel = document.getElementById('recv-depositor-select');
+    if (sel) sel.value = '';
+    renderDepositorOptions();
+    loadDepositorNames();
+    recvReceiverEmployee.reset();
     syncReceiveEmployeeNames();
   }
 
