@@ -15207,6 +15207,17 @@
 
   let assayRecvHistoryMode = 'single';
 
+  // History lists: highest receive number first (ASSAY-12, ASSAY-11 …). Batches without a
+  // receive number (from before numbers existed) come last, newest first.
+  function receiveNoValue(b) {
+    const m = receiveNoOf(b).match(/(\d+)\s*$/);
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function byReceiveNoDesc(list) {
+    const when = b => Date.parse(b.createdAt || '') || 0;
+    return list.slice().sort((a, b) => (receiveNoValue(b) - receiveNoValue(a)) || (when(b) - when(a)));
+  }
+
   function getAssayRecvFilteredBatches() {
     const batches = state.intakeBatches || [];
     if (assayRecvHistoryMode === 'range') {
@@ -15240,7 +15251,8 @@
     if (!state.intakeBatches) return;
     const elTotal = document.getElementById('assay-recv-stat-total');
     const elSub = document.getElementById('assay-recv-stat-subtitle');
-    const { batches: matching, label } = getAssayRecvFilteredBatches();
+    const { batches: found, label } = getAssayRecvFilteredBatches();
+    const matching = byReceiveNoDesc(found);
 
     if (elTotal) elTotal.textContent = `${matching.length} BATCH${matching.length === 1 ? '' : 'ES'}`;
     if (elSub) elSub.textContent = label;
@@ -17881,7 +17893,7 @@
     if (!listEl) return;
     const qEl = document.getElementById('center-img-history-search');
     const q = String((qEl && qEl.value) || '').trim().toLowerCase();
-    let list = getCenterImageSubmittedBatches();
+    let list = byReceiveNoDesc(getCenterImageSubmittedBatches());
     if (q) list = list.filter(b => [b.customer, b.receiveNo].some(v => String(v || '').toLowerCase().includes(q)));
     if (!list.length) {
       listEl.innerHTML = `<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">${q ? 'No submitted batch matches this search.' : 'No centre images submitted yet.'}</div>`;
