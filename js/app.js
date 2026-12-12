@@ -1610,8 +1610,9 @@
     const topPdfBtn = document.getElementById('btn-export-tag-pdf-top');
     const botImgBtn = document.getElementById('btn-export-tag-img-bottom');
     const botPdfBtn = document.getElementById('btn-export-tag-pdf-bottom');
+    const stationBtn = document.getElementById('btn-send-print-station');
 
-    [topBtn, bottomBtn, topOpenBtn, bottomOpenBtn, topImgBtn, topPdfBtn, botImgBtn, botPdfBtn].forEach(btn => {
+    [topBtn, bottomBtn, topOpenBtn, bottomOpenBtn, topImgBtn, topPdfBtn, botImgBtn, botPdfBtn, stationBtn].forEach(btn => {
       if (!btn) return;
       if (isDone) {
         btn.disabled = false;
@@ -3788,6 +3789,268 @@
     renderPrinterProfiles();
     showToast(`PROFILE "${p.name}" REMOVED.`, 'success');
     if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(true);
+  }
+
+  // ========================================================
+  // PRINT STATIONS: print tags on another PC (the one with the tag printer). That PC runs
+  // the small SSR print program; nobody signs in there. Settings -> Print stations.
+  // ========================================================
+  const PRINT_STATION_KEY = 'ssr_print_station_id';
+  let tagPrintStations = [];
+  let printJobWatch = null;
+
+  function labApi(name) {
+    const lab = (typeof window !== 'undefined') ? window.LabSupabase : null;
+    return lab && typeof lab[name] === 'function' ? lab[name].bind(lab) : null;
+  }
+  function timeAgo(iso) {
+    const t = iso ? Date.parse(iso) : 0;
+    if (!t) return 'never';
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return `${s} s ago`;
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return new Date(t).toLocaleDateString();
+  }
+  function profileOptionsHtml(selectedId, emptyLabel) {
+    return `<option value="">${escapeHtmlStr(emptyLabel || 'No profile (TSC 203 DPI defaults)')}</option>`
+      + printerProfiles().map(p => `<option value="${escapeHtmlStr(p.id)}"${p.id === selectedId ? ' selected' : ''}>${escapeHtmlStr(p.name)}</option>`).join('');
+  }
+
+  // Apply a profile's settings to the boxes just while fn runs, then put them back
+  function withPrinterSettings(settings, fn) {
+    if (!settings) return fn();
+    const before = {};
+    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      before[id] = el.value;
+      if (settings[key] !== undefined && settings[key] !== null && String(settings[key]) !== '') el.value = String(settings[key]);
+    });
+    try { return fn(); } finally {
+      Object.entries(before).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    }
+  }
+
+  // ---- Settings (super admin) ----
+  let psAdminTimer = null;
+  function psMsg(text, kind) {
+    const el = document.getElementById('ps-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'emp-msg' + (kind === 'error' ? ' is-error' : (kind === 'ok' ? ' is-ok' : ''));
+  }
+  function showPairingBox(station, code, expiresAt) {
+    const box = document.getElementById('ps-pair');
+    if (!box) return;
+    const link = `${location.origin}/api/auth/print-station?code=${encodeURIComponent(code)}`;
+    const a = document.getElementById('ps-pair-link');
+    if (a) { a.textContent = link; a.href = link; }
+    const t = document.getElementById('ps-pair-title');
+    if (t) t.textContent = `Set up “${station.name}” on its PC`;
+    const cd = document.getElementById('ps-pair-code');
+    if (cd) cd.textContent = code;
+    const ex = document.getElementById('ps-pair-expiry');
+    if (ex) ex.textContent = expiresAt ? `· works once, until ${new Date(expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+    box.hidden = false;
+  }
+  function copyPrintStationLink() {
+    const a = document.getElementById('ps-pair-link');
+    const text = a ? a.textContent : '';
+    if (!text) return;
+    const done = () => showToast('LINK COPIED. OPEN IT ON THE PC WITH THE TAG PRINTER.', 'success');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => window.prompt('Copy this link:', text));
+    else window.prompt('Copy this link:', text);
+  }
+  function renderPrintStationsAdmin(stations) {
+    const wrap = document.getElementById('ps-table-wrap');
+    const rows = document.getElementById('ps-rows');
+    const count = document.getElementById('ps-count');
+    const list = Array.isArray(stations) ? stations : [];
+    if (count) count.textContent = list.length ? `${list.filter(s => s.online).length} of ${list.length} online` : '';
+    if (wrap) wrap.hidden = !list.length;
+    if (!rows) return;
+    rows.innerHTML = list.map(st => {
+      const status = !st.paired
+        ? `<span class="emp-status emp-status--off">${st.pairingOpen ? 'Waiting for setup' : 'Not set up'}</span>`
+        : (st.online ? '<span class="emp-status emp-status--on">Online</span>' : `<span class="emp-status emp-status--off">Offline</span><span class="ps-sub">seen ${escapeHtmlStr(timeAgo(st.lastSeenAt))}</span>`);
+      const printer = st.paired ? `${escapeHtmlStr(st.printerName || '—')}<span class="ps-sub">${escapeHtmlStr(st.computerName || '')}</span>` : '—';
+      return `<tr>
+        <td>${escapeHtmlStr(st.name)}</td>
+        <td>${printer}</td>
+        <td><select class="ps-row-select" aria-label="Printer profile for ${escapeHtmlStr(st.name)}" onchange="changePrintStationProfile('${st.id}', this.value)">${profileOptionsHtml(st.profileId)}</select></td>
+        <td>${status}</td>
+        <td><div class="emp-actions">
+          <button type="button" onclick="testPrintStation('${st.id}')"${st.paired ? '' : ' disabled'}>Test print</button>
+          <button type="button" onclick="newPrintStationCode('${st.id}')">${st.paired ? 'Set up again' : 'New code'}</button>
+          <button type="button" data-act="remove" onclick="removePrintStationFromSettings('${st.id}')">Remove</button>
+        </div></td>
+      </tr>`;
+    }).join('');
+  }
+  async function loadPrintStationsAdmin() {
+    const section = document.getElementById('ps-admin');
+    if (!section) return;
+    const api = labApi('listPrintStationsAdmin');
+    const show = isSuperAdmin() && Boolean(api);
+    section.hidden = !show;
+    if (!show) return;
+    const sel = document.getElementById('ps-new-profile');
+    if (sel) sel.innerHTML = profileOptionsHtml(sel.value || (printerProfiles()[0] || {}).id);
+    const res = await api();
+    if (!res || res.success === false) {
+      psMsg((res && res.error) || 'Could not load the print stations.', 'error');
+      return;
+    }
+    renderPrintStationsAdmin(res.stations);
+    if (!psAdminTimer) {
+      psAdminTimer = setInterval(() => {
+        const sec = document.getElementById('ps-admin');
+        const view = document.getElementById('view-settings');
+        if (!sec || sec.hidden || !view || view.classList.contains('hidden') || sec.offsetParent === null) return;
+        const again = labApi('listPrintStationsAdmin');
+        if (again) again().then(r => { if (r && r.success !== false) renderPrintStationsAdmin(r.stations); });
+      }, 15000);
+    }
+  }
+  async function addPrintStation() {
+    const api = labApi('printStationAdmin');
+    const nameEl = document.getElementById('ps-new-name');
+    const name = nameEl ? nameEl.value.trim() : '';
+    if (!name) { psMsg('Give the print station a name, for example "PC 1 – TSC counter".', 'error'); return; }
+    const btn = document.getElementById('ps-add');
+    if (btn) btn.disabled = true;
+    psMsg('Adding…');
+    try {
+      const res = await api({ action: 'CREATE', name, profileId: (document.getElementById('ps-new-profile') || {}).value || null });
+      if (!res || res.success === false) { psMsg((res && res.error) || 'Could not add the print station.', 'error'); return; }
+      psMsg(`Added. Now set it up on its PC (steps below).`, 'ok');
+      if (nameEl) nameEl.value = '';
+      showPairingBox(res.station, res.pairCode, res.pairExpiresAt);
+      loadPrintStationsAdmin();
+    } finally { if (btn) btn.disabled = false; }
+  }
+  async function newPrintStationCode(id) {
+    const res = await labApi('printStationAdmin')({ action: 'NEW_CODE', id });
+    if (!res || res.success === false) { showToast(`NO CODE: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
+    showPairingBox(res.station, res.pairCode, res.pairExpiresAt);
+    const box = document.getElementById('ps-pair');
+    if (box && typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    loadPrintStationsAdmin();
+  }
+  async function changePrintStationProfile(id, profileId) {
+    const res = await labApi('printStationAdmin')({ action: 'UPDATE', id, profileId: profileId || null });
+    if (!res || res.success === false) { showToast(`NOT SAVED: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
+    showToast('PRINTER PROFILE OF THE PRINT STATION SAVED.', 'success');
+  }
+  async function testPrintStation(id) {
+    const res = await labApi('printStationAdmin')({ action: 'TEST', id });
+    if (!res || res.success === false) { showToast(`TEST NOT SENT: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
+    showToast(res.online ? 'TEST PRINT SENT. IT SHOULD COME OUT IN A FEW SECONDS.' : 'TEST PRINT SENT, BUT THE STATION IS OFFLINE: IT PRINTS WHEN ITS PC IS BACK ON (WITHIN 10 MINUTES).', res.online ? 'success' : 'warning');
+    watchPrintJob(res.job && res.job.id, 'Test print');
+  }
+  async function removePrintStationFromSettings(id) {
+    if (typeof window.confirm === 'function' && !window.confirm('Remove this print station? Its PC stops printing at once and removes itself from Startup.')) return;
+    const res = await labApi('removePrintStation')(id);
+    if (!res || res.success === false) { showToast(`NOT REMOVED: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
+    const box = document.getElementById('ps-pair');
+    if (box) box.hidden = true;
+    showToast('PRINT STATION REMOVED.', 'success');
+    loadPrintStationsAdmin();
+  }
+
+  // ---- Tag generation: send the saved tags to a print station ----
+  function psStatus(text, tone) {
+    const el = document.getElementById('tag-ps-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'text-[11px] font-semibold ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
+  }
+  async function loadTagPrintStations() {
+    const sel = document.getElementById('tag-ps-select');
+    const api = labApi('listPrintStations');
+    if (!sel) return;
+    if (!api) { sel.innerHTML = '<option value="">Print stations need the cloud</option>'; psStatus('Print stations work on the live website.', 'bad'); return; }
+    sel.innerHTML = '<option value="">Loading…</option>';
+    const res = await api();
+    tagPrintStations = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
+    if (!tagPrintStations.length) {
+      sel.innerHTML = '<option value="">No print stations yet</option>';
+      psStatus(res && res.success === false ? `Could not load: ${res.error || 'no answer'}` : 'The super admin adds print stations in Settings → User Profile & Team Security.', 'bad');
+      return;
+    }
+    let remembered = '';
+    try { remembered = localStorage.getItem(PRINT_STATION_KEY) || ''; } catch (e) {}
+    sel.innerHTML = tagPrintStations.map(st => `<option value="${escapeHtmlStr(st.id)}">${escapeHtmlStr(st.name)} · ${st.online ? 'Online' : 'Offline'}</option>`).join('');
+    const pick = tagPrintStations.find(st => st.id === remembered) || tagPrintStations.find(st => st.online) || tagPrintStations[0];
+    sel.value = pick.id;
+    psStatus('');
+  }
+  function togglePrintStationPanel() {
+    const panel = document.getElementById('tag-ps-panel');
+    const btn = document.getElementById('btn-send-print-station');
+    if (!panel) return;
+    const open = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      const without = Boolean(document.getElementById('tag-no-without')?.checked);
+      const r = document.getElementById(without ? 'tag-ps-mode-without' : 'tag-ps-mode-with');
+      if (r) r.checked = true;
+      loadTagPrintStations();
+    }
+  }
+  function watchPrintJob(jobId, label) {
+    if (printJobWatch) { clearInterval(printJobWatch); printJobWatch = null; }
+    const api = labApi('printJobStatus');
+    if (!jobId || !api) return;
+    const started = Date.now();
+    const names = { QUEUED: 'Waiting for the print station…', PRINTING: 'Printing…' };
+    const tick = async () => {
+      const res = await api(jobId);
+      const job = res && res.job;
+      if (job && job.status === 'PRINTED') {
+        clearInterval(printJobWatch); printJobWatch = null;
+        psStatus(`✓ ${label}: printed.`, 'ok');
+        showToast(`${String(label).toUpperCase()}: PRINTED ON THE PRINT STATION.`, 'success');
+      } else if (job && job.status === 'FAILED') {
+        clearInterval(printJobWatch); printJobWatch = null;
+        psStatus(`✗ ${label}: not printed. ${job.error || ''}`, 'bad');
+        showToast(`${String(label).toUpperCase()} NOT PRINTED: ${job.error || 'failed'}.`, 'error');
+      } else if (job) {
+        psStatus(`${label}: ${names[job.status] || job.status}`);
+      }
+      if (printJobWatch && Date.now() - started > 11 * 60 * 1000) { clearInterval(printJobWatch); printJobWatch = null; }
+    };
+    printJobWatch = setInterval(tick, 1500);
+    tick();
+  }
+  async function sendTagsToPrintStation() {
+    const rows = getActiveRowsForTagOutput();
+    if (!rows.length) { showToast('NO TAG DATA TO PRINT. SAVE THE TAGS FIRST.', 'warning'); return; }
+    const sel = document.getElementById('tag-ps-select');
+    const st = tagPrintStations.find(x => x.id === (sel && sel.value));
+    if (!st) { showToast('CHOOSE A PRINT STATION.', 'warning'); return; }
+    try { localStorage.setItem(PRINT_STATION_KEY, st.id); } catch (e) {}
+    const mode = document.getElementById('tag-ps-mode-without')?.checked ? 'without' : 'with';
+    const profile = st.profileId ? findPrinterProfile(st.profileId) : null;
+    let commands = '';
+    try {
+      commands = withPrinterSettings(profile && profile.settings, () => buildTsplTagCommands(mode));
+    } catch (e) {
+      showToast('COULD NOT MAKE THE PRINTER COMMANDS FOR THESE TAGS.', 'error');
+      return;
+    }
+    const btn = document.getElementById('btn-tag-ps-send');
+    if (btn) btn.disabled = true;
+    const label = `${activeTagBatch ? batchLabel(activeTagBatch) : 'Tags'} (${rows.length} tag${rows.length === 1 ? '' : 's'})`;
+    psStatus('Sending…');
+    try {
+      const res = await labApi('sendToPrintStation')({ stationId: st.id, commands, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId });
+      if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+      if (res.station && !res.station.online) psStatus(`${st.name} is offline. It prints when its PC is back on (within 10 minutes).`, 'bad');
+      watchPrintJob(res.job && res.job.id, label);
+    } finally { if (btn) btn.disabled = false; }
   }
 
   function selectQzPrinter(printerName) {
@@ -11582,6 +11845,7 @@
   // --- SETTINGS MODULE ---
   function switchSettingsTab(tabIndex) {
     if (tabIndex === 3 && window.SSREmployees) window.SSREmployees.load();
+    if (tabIndex === 3) { try { loadPrintStationsAdmin(); } catch (e) {} }
     const tabs = document.querySelectorAll('.settings-tab-btn');
     const sections = document.querySelectorAll('.settings-section');
 
@@ -18497,6 +18761,15 @@
   window.submitPrinterProfileForm = submitPrinterProfileForm;
   window.removePrinterProfileFromPage = removePrinterProfileFromPage;
   window.renderPrinterProfiles = renderPrinterProfiles;
+  window.addPrintStation = addPrintStation;
+  window.copyPrintStationLink = copyPrintStationLink;
+  window.newPrintStationCode = newPrintStationCode;
+  window.changePrintStationProfile = changePrintStationProfile;
+  window.testPrintStation = testPrintStation;
+  window.removePrintStationFromSettings = removePrintStationFromSettings;
+  window.loadPrintStationsAdmin = loadPrintStationsAdmin;
+  window.togglePrintStationPanel = togglePrintStationPanel;
+  window.sendTagsToPrintStation = sendTagsToPrintStation;
   window.printTagsViaQzTray = printTagsViaQzTray;
   window.downloadTsplPrintFile = downloadTsplPrintFile;
   window.copyTsplToClipboard = copyTsplToClipboard;

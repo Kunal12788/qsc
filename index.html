@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=5.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=4.9"/>
+  <link rel="stylesheet" href="css/pages.css?v=5.0"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -3038,6 +3038,21 @@
                       <span>Print tags</span>
                     </button>
                   </div>
+                  <button type="button" id="btn-send-print-station" onclick="togglePrintStationPanel()" disabled="true" aria-expanded="false" aria-controls="tag-ps-panel" class="btn-print-disabled w-full py-2.5 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">print_connect</span>
+                    <span>Send to print station</span>
+                  </button>
+                  <div id="tag-ps-panel" class="hidden flex flex-col gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <label for="tag-ps-select" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Print on</label>
+                    <select id="tag-ps-select" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-900 cursor-pointer"></select>
+                    <fieldset class="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-800">
+                      <legend class="sr-only">Tag number on the tags</legend>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="tag-ps-mode" id="tag-ps-mode-with" value="with" checked> With tag no.</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="tag-ps-mode" id="tag-ps-mode-without" value="without"> Without tag no.</label>
+                    </fieldset>
+                    <button type="button" id="btn-tag-ps-send" onclick="sendTagsToPrintStation()" class="h-9 px-3 rounded-lg bg-primary-container text-secondary-fixed text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Send</button>
+                    <p id="tag-ps-status" class="text-[11px] font-semibold text-slate-600" role="status" aria-live="polite"></p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -5312,6 +5327,49 @@
                   </div>
                 </section>
 
+                <section class="emp-admin ps-admin" id="ps-admin" aria-labelledby="ps-admin-title" hidden>
+                  <div class="emp-admin__head">
+                    <div>
+                      <h2 id="ps-admin-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Print stations</h2>
+                      <p class="font-body-sm text-on-surface-variant">A PC with a tag printer that prints tags sent from any other computer. It runs a small program in the background; nobody signs in on it.</p>
+                    </div>
+                    <span class="emp-admin__count" id="ps-count" aria-live="polite"></span>
+                  </div>
+
+                  <form class="emp-form" id="ps-form" novalidate onsubmit="event.preventDefault(); addPrintStation();">
+                    <div class="emp-field">
+                      <label for="ps-new-name">Name <span>Which PC and printer</span></label>
+                      <input id="ps-new-name" type="text" maxlength="60" autocomplete="off" placeholder="PC 1 – TSC counter" required>
+                    </div>
+                    <div class="emp-field">
+                      <label for="ps-new-profile">Printer profile <span>Its settings are used</span></label>
+                      <select id="ps-new-profile" class="ps-select"></select>
+                    </div>
+                    <button type="submit" class="dash-btn dash-btn--primary emp-form__add" id="ps-add">Add print station</button>
+                    <p class="emp-msg" id="ps-msg" role="status" aria-live="polite"></p>
+                  </form>
+
+                  <div class="ps-pair" id="ps-pair" hidden>
+                    <h3 class="ps-pair__title" id="ps-pair-title">Set up the print station on its PC</h3>
+                    <ol class="ps-pair__steps">
+                      <li>On the PC with the tag printer, open this link in any browser (no sign-in needed):
+                        <span class="ps-pair__link"><a id="ps-pair-link" href="#" rel="noopener"></a><button type="button" class="ps-copy" onclick="copyPrintStationLink()">Copy link</button></span>
+                      </li>
+                      <li>Run the downloaded file <b>SSR-Print-Station-Setup.cmd</b>. If Windows says “Windows protected your PC”, click <b>More info</b> → <b>Run anyway</b>.</li>
+                      <li>Choose the tag printer when it asks. That's all: it starts by itself with Windows from now on.</li>
+                    </ol>
+                    <p class="ps-pair__code">Pairing code <b id="ps-pair-code"></b> <span id="ps-pair-expiry"></span></p>
+                  </div>
+
+                  <div class="emp-table-wrap" id="ps-table-wrap" hidden>
+                    <table class="emp-table">
+                      <caption class="sr-only">Print stations</caption>
+                      <thead><tr><th scope="col">Name</th><th scope="col">Printer</th><th scope="col">Printer profile</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <tbody id="ps-rows"></tbody>
+                    </table>
+                  </div>
+                </section>
+
                 <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Security & Key Cryptography</h2>
                 <p class="font-body-sm text-on-surface-variant">Hardware security module (HSM) tokens for permanent audit trail sealing.</p>
                 <div class="p-4 bg-surface-container-low rounded-lg flex items-center justify-between">
@@ -6533,7 +6591,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=5.2"></script>
+  <script src="js/supabase-client.js?v=5.3"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6546,7 +6604,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=7.6"></script>
+  <script src="js/app.js?v=7.7"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

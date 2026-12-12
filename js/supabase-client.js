@@ -752,6 +752,14 @@
   // Tag printer profiles (super admin): add or change one, or remove one.
   function savePrinterProfile(profile) { return apiRequest('POST', '/api/admin/printer-profiles', profile || {}); }
   function removePrinterProfile(id) { return apiRequest('DELETE', '/api/admin/printer-profiles', { id }); }
+  // Print stations. Super admin: list, add (gives a pairing code), new code, test, remove.
+  function listPrintStationsAdmin() { return apiRequest('GET', '/api/admin/print-stations'); }
+  function printStationAdmin(body) { return apiRequest('POST', '/api/admin/print-stations', body || {}); }
+  function removePrintStation(id) { return apiRequest('DELETE', '/api/admin/print-stations', { id }); }
+  // Tag staff: the stations, send tags to one, and how a sent job is doing.
+  function listPrintStations() { return apiRequest('POST', '/api/stages/tag-generation', { action: 'LIST_PRINT_STATIONS' }); }
+  function sendToPrintStation(job) { return apiRequest('POST', '/api/stages/tag-generation', Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {})); }
+  function printJobStatus(jobId) { return apiRequest('POST', '/api/stages/tag-generation', { action: 'PRINT_JOB_STATUS', jobId }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
@@ -2292,6 +2300,12 @@
     removeVaultTray,
     savePrinterProfile,
     removePrinterProfile,
+    listPrintStationsAdmin,
+    printStationAdmin,
+    removePrintStation,
+    listPrintStations,
+    sendToPrintStation,
+    printJobStatus,
     claimBatch,
     subscribeLiveChanges,
     announceChange,

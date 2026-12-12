@@ -345,3 +345,17 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 /* Metal from the batch: the chosen one stays clearly marked, the other one plain */
 #view-receive #metal-button-group button[data-from-centre]:disabled { background: transparent !important; color: #94a3b8 !important; box-shadow: none !important; }
 #view-receive #metal-button-group button.bg-primary-container[data-from-centre]:disabled { background: rgb(20, 20, 22) !important; color: rgb(255, 179, 138) !important; }
+
+/* Settings: Print stations (super admin) */
+.ps-admin[hidden], .ps-pair[hidden] { display: none; }
+.ps-select { height: 2.75rem; padding: 0 .75rem; border-radius: .625rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); color: rgb(var(--ink)); font-size: .9375rem; }
+.ps-pair { padding: 1.125rem 1.25rem; border-radius: 1rem; border: 1px solid rgb(var(--gold) / .45); background: rgb(var(--gold-soft)); color: rgb(var(--ink)); }
+.ps-pair__title { margin: 0 0 .5rem; font-size: .9375rem; font-weight: 650; }
+.ps-pair__steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: .5rem; font-size: .875rem; line-height: 1.5; }
+.ps-pair__link { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .25rem; }
+.ps-pair__link a { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; word-break: break-all; color: rgb(var(--gold-ink)); font-weight: 600; }
+.ps-copy { height: 1.875rem; padding: 0 .75rem; border-radius: 999px; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .75rem; font-weight: 600; cursor: pointer; }
+.ps-pair__code { margin: .75rem 0 0; font-size: .8125rem; color: rgb(var(--ink-2)); }
+.ps-pair__code b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1rem; letter-spacing: .08em; color: rgb(var(--ink)); }
+.ps-row-select { height: 2rem; max-width: 12rem; padding: 0 .5rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .8125rem; }
+.ps-sub { display: block; font-size: .75rem; color: rgb(var(--ink-2)); font-weight: 450; }

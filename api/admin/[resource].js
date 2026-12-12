@@ -8,4 +8,5 @@ module.exports = createDispatcher('resource', {
   'workflows': () => require('../_handlers/admin/workflows'),
   'vault-trays': () => require('../_handlers/admin/vault-trays'),
   'printer-profiles': () => require('../_handlers/admin/printer-profiles'),
+  'print-stations': () => require('../_handlers/admin/print-stations'),
 });

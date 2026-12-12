@@ -1,0 +1,108 @@
+# SSR Print Station - the background print program (hidden, starts with Windows)
+# Every 2 seconds it asks the cloud for tags sent to this station, prints them on the
+# tag printer chosen at setup (raw printer commands, no print window), and says
+# "printed" or "failed". It uses a printer key that can do nothing else.
+# If the super admin removes this station, the program stops and removes itself from Startup.
+
+$ErrorActionPreference = 'Continue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$logFile = Join-Path $dir 'station.log'
+
+function Log($text) {
+  try {
+    if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item -Force $logFile ($logFile + '.old') }
+    Add-Content -Path $logFile -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $text)
+  } catch {}
+}
+
+# Only one copy runs at a time
+$mutex = New-Object System.Threading.Mutex($false, 'Local\SSRPrintStation')
+if (-not $mutex.WaitOne(0)) { exit }
+
+$cfg = Get-Content -Raw -Path (Join-Path $dir 'config.json') | ConvertFrom-Json
+if (-not $cfg.key -or -not $cfg.supabaseUrl -or -not $cfg.printer) { Log 'Settings missing. Run the setup again.'; exit 1 }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SsrRawPrinter {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public class DOCINFO {
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
+  }
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool OpenPrinter(string name, out IntPtr h, IntPtr d);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool ClosePrinter(IntPtr h);
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern int StartDocPrinter(IntPtr h, int level, [In] DOCINFO di);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndDocPrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool StartPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError = true)] static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int written);
+  // Sends the bytes to the printer as they are. Returns null when sent, else the problem.
+  public static string Send(string printer, string docName, byte[] data) {
+    IntPtr h;
+    if (!OpenPrinter(printer, out h, IntPtr.Zero)) return "Cannot open the printer '" + printer + "' (Windows error " + Marshal.GetLastWin32Error() + "). Is it connected and switched on?";
+    try {
+      DOCINFO di = new DOCINFO();
+      di.pDocName = docName; di.pDataType = "RAW";
+      if (StartDocPrinter(h, 1, di) == 0) return "The printer refused the job (Windows error " + Marshal.GetLastWin32Error() + ").";
+      try {
+        StartPagePrinter(h);
+        int written;
+        bool ok = WritePrinter(h, data, data.Length, out written);
+        EndPagePrinter(h);
+        if (!ok || written != data.Length) return "Could not send everything to the printer (Windows error " + Marshal.GetLastWin32Error() + ").";
+      } finally { EndDocPrinter(h); }
+    } finally { ClosePrinter(h); }
+    return null;
+  }
+}
+'@
+
+$headers = @{ apikey = $cfg.anonKey; Authorization = ('Bearer ' + $cfg.anonKey) }
+$base = $cfg.supabaseUrl.TrimEnd('/') + '/rest/v1/rpc/'
+Log ("Started. Station: " + $cfg.stationName + " / printer: " + $cfg.printer)
+
+function Report($jobId, [bool]$ok, $problem) {
+  $body = @{ p_key = $cfg.key; p_job = $jobId; p_ok = $ok; p_error = $problem } | ConvertTo-Json
+  for ($try = 0; $try -lt 5; $try++) {
+    try { Invoke-RestMethod -Method Post -Uri ($base + 'ssr_print_station_report') -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 20 | Out-Null; return }
+    catch { Start-Sleep -Seconds 3 }
+  }
+  Log "Could not report job $jobId"
+}
+
+$failures = 0
+while ($true) {
+  $wait = 2
+  try {
+    $r = Invoke-RestMethod -Method Post -Uri ($base + 'ssr_print_station_poll') -Headers $headers -ContentType 'application/json' -Body (@{ p_key = $cfg.key } | ConvertTo-Json) -TimeoutSec 20
+    $failures = 0
+    if (-not $r.ok) {
+      if ($r.code -eq 'REVOKED') {
+        Log 'This print station was removed or set up again elsewhere. Stopping.'
+        Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Startup')) 'SSR Print Station.vbs')
+        exit 0
+      }
+    } else {
+      foreach ($job in @($r.jobs)) {
+        if (-not $job) { continue }
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$job.commands)
+        $copies = [Math]::Max(1, [int]$job.copies)
+        $problem = $null
+        for ($c = 0; $c -lt $copies -and -not $problem; $c++) {
+          $problem = [SsrRawPrinter]::Send([string]$cfg.printer, ('SSR tags: ' + [string]$job.label), $bytes)
+        }
+        if ($problem) { Log ("FAILED " + $job.label + ": " + $problem); Report $job.id $false $problem }
+        else { Log ("Printed " + $job.label); Report $job.id $true $null }
+      }
+    }
+  } catch {
+    $failures++
+    if ($failures -eq 1 -or $failures % 30 -eq 0) { Log ("No connection: " + $_.Exception.Message) }
+    $wait = [Math]::Min(30, 3 * $failures)
+  }
+  Start-Sleep -Seconds $wait
+}

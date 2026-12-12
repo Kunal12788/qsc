@@ -48,6 +48,7 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
       if (f.type === 'gte') return String(row[f.col] || '') >= String(f.val);
       if (f.type === 'ilike') return String(row[f.col] || '').toUpperCase().includes(f.text);
       if (f.type === 'in') return Array.isArray(f.vals) && f.vals.includes(row[f.col]);
+      if (f.type === 'notnull') return row[f.col] !== null && row[f.col] !== undefined;
       return true;
     });
   }
@@ -127,6 +128,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
         },
         in(col, vals) {
           state.filters.push({ type: 'in', col, vals });
+          return builder;
+        },
+        not(col, op, val) {
+          if (op === 'is' && val === null) state.filters.push({ type: 'notnull', col });
           return builder;
         },
         order() {
@@ -697,6 +702,67 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.ok(!db.ssr_printer_profiles.some(r => r.id === row.id));
     }
     console.log('  ✓ Printer profiles: only the super admin saves them; settings stay inside their ranges.');
+
+    // ---- Print stations: add + one-time pairing code, printer key, send tags, job status ----
+    {
+      const db = authMockClient._db;
+      db.ssr_print_stations = [];
+      db.ssr_print_jobs = [];
+      ['admin/print-stations', 'auth/print-station', 'stages/tag-generation'].forEach(h => delete require.cache[require.resolve('./api/_handlers/' + h)]);
+      const psLib = require('./api/_lib/print-stations');
+      const stAdmin = require('./api/_handlers/admin/print-stations');
+      const pairApi = require('./api/_handlers/auth/print-station');
+      const tagApi = require('./api/_handlers/stages/tag-generation');
+      const as = async (handler, role, method, body, query) => {
+        const headers = role ? authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`) : {};
+        const { req, res } = createMockReqRes({ method, headers: Object.assign({ host: 'qsc147.vercel.app' }, headers), body, query });
+        await handler(req, res);
+        return res;
+      };
+      assert.strictEqual((await as(stAdmin, 'TAG GENERATION', 'POST', { action: 'CREATE', name: 'PC 1' })).statusCode, 403, 'Only the super admin adds print stations');
+      const made = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CREATE', name: 'PC 1 – TSC counter' });
+      assert.strictEqual(made.statusCode, 200, JSON.stringify(made.body));
+      const code = made.body.pairCode;
+      assert.ok(/^[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(code), 'A pairing code like 7K4-Q9M-2XD');
+      const row = db.ssr_print_stations[0];
+      assert.ok(row.pair_code_hash && row.pair_code_hash !== code && !JSON.stringify(row).includes(code.replace(/-/g, '')), 'Only the hash of the code is kept');
+      // Staff don't see a station that is not set up yet
+      assert.deepStrictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
+      // The setup file for the PC carries the website and the code
+      const setup = await as(pairApi, null, 'GET', {}, { code: code.toLowerCase() });
+      assert.strictEqual(setup.statusCode, 200);
+      const file = pairApi.setupFile('https://qsc147.vercel.app', code);
+      assert.ok(file.includes('set "SSR_CODE=' + code + '"') && file.includes('/print-station/install.ps1'), 'Setup file has the code and gets the installer from the website');
+      // Pairing: wrong code refused, right code gives a key once
+      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code: 'AAA-BBB-CCC' })).statusCode, 404);
+      const paired = await as(pairApi, null, 'POST', { action: 'PAIR', code: code.replace(/-/g, ' '), printerName: 'TSC TE244', computerName: 'COUNTER-PC1' });
+      assert.strictEqual(paired.statusCode, 200, JSON.stringify(paired.body));
+      assert.ok(paired.body.key && paired.body.key.length >= 40, 'A long printer key');
+      assert.strictEqual(db.ssr_print_stations[0].key_hash, psLib.sha256(paired.body.key), 'Only the hash of the key is kept');
+      assert.strictEqual(db.ssr_print_stations[0].printer_name, 'TSC TE244');
+      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code })).statusCode, 404, 'A code works once');
+      // Staff now see it, online, and can send tags; the job can be followed
+      const list = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
+      assert.strictEqual(list.length, 1);
+      assert.strictEqual(list[0].online, true);
+      assert.ok(!('key' in list[0]) && !JSON.stringify(list).includes('hash'), 'No key or hash goes to the staff');
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: '' })).statusCode, 400, 'Nothing to print is refused');
+      const sent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-07 (2 tags)', copies: 99 });
+      assert.strictEqual(sent.statusCode, 200, JSON.stringify(sent.body));
+      assert.strictEqual(db.ssr_print_jobs[0].copies, 10, 'At most 10 copies');
+      assert.strictEqual(db.ssr_print_jobs[0].station_id, list[0].id);
+      const status = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: db.ssr_print_jobs[0].id });
+      assert.strictEqual(status.statusCode, 200);
+      assert.strictEqual((await as(tagApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
+      // Test print, then removal
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: list[0].id })).statusCode, 200);
+      assert.ok(/SSR TEST PRINT/.test(db.ssr_print_jobs[1].commands));
+      const adminList = (await as(stAdmin, 'SUPER ADMIN', 'GET', {})).body.stations;
+      assert.strictEqual(adminList[0].paired, true);
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'DELETE', { id: list[0].id })).statusCode, 200);
+      assert.strictEqual(db.ssr_print_stations.length, 0);
+    }
+    console.log('  ✓ Print stations: one-time pairing code, hashed printer key, tag staff send tags, super admin manages.');
 
     // Every save tells all open devices at once (Supabase Realtime broadcast, ids only)
     {
