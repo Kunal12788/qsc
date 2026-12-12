@@ -2772,13 +2772,14 @@
     if (!Array.isArray(sheet) || !sheet.length) return { sheet, changed: false };
     const rows = convertExcelSheetToRows(sheet);
     const dataIdx = [];
+    let headerIdx = -1;
     let seen = 0;
     for (let i = 0; i < sheet.length; i++) {
       const r = sheet[i];
       if (!r || !r.length) continue;
       if (!r.some(cell => cell !== undefined && cell !== null && String(cell).trim() !== '')) continue;
       const isHeader = r.some(cc => /^(sl\.?\s*no|s\.?\s*no\.?|huid|item|desc|category|pieces?|pcs|no\.?\s*of\s*unit|tag\s*id|tag\s*no|gross|net|purity|karat|barcode|box|weight)/i.test(String(cc).trim()));
-      if (seen === 0 && isHeader && !r.some(cc => /^HUID-|^JOB-|^GP-|^REQ-/i.test(String(cc).trim()))) continue;
+      if (seen === 0 && isHeader && !r.some(cc => /^HUID-|^JOB-|^GP-|^REQ-/i.test(String(cc).trim()))) { headerIdx = i; continue; }
       dataIdx.push(i);
       seen++;
     }
@@ -2791,6 +2792,12 @@
     if (order.every((o, k) => o.k === k)) return { sheet, changed: false };
     const out = sheet.slice();
     order.forEach((o, k) => { out[dataIdx[k]] = sheet[dataIdx[o.k]]; });
+    // S No. counts 1, 2, 3… in the new order (the S No. column of the header, or the first
+    // column when every row starts with a whole number)
+    let slCol = -1;
+    if (headerIdx >= 0) slCol = (sheet[headerIdx] || []).findIndex(h => /^(sl\.?\s*no\.?|s\.?\s*no\.?)$/i.test(String(h == null ? '' : h).trim()));
+    else if (dataIdx.every(i => /^\d+$/.test(String((sheet[i] || [])[0] == null ? '' : sheet[i][0]).trim()))) slCol = 0;
+    if (slCol >= 0) dataIdx.forEach((i, k) => { const row = out[i].slice(); row[slCol] = String(k + 1); out[i] = row; });
     return { sheet: out, changed: true };
   }
 

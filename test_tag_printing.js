@@ -543,6 +543,7 @@ window.saveTagData();
 const sortedBatch = window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369');
 assert.deepStrictEqual(sortedBatch.tagData.map(r => r.tagNo), ['Q1', 'Q2', 'Q10', ''], 'Saved tags must be in Tag ID order');
 assert.deepStrictEqual(sortedBatch.tagData.map(r => r.huid), ['AAA004', 'AAA003', 'AAA001', 'AAA002'], 'Each row keeps its own details');
+assert.deepStrictEqual(sortedBatch.tagData.map(r => r.slNo), [1, 2, 3, 4], 'S No. is renumbered 1, 2, 3… after arranging');
 console.log('  ✓ Saving arranges the tags by Tag ID, smallest first.');
 
 // Restore standard Q1 / 11.990 batch row
