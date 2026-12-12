@@ -523,6 +523,9 @@ console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, QR read back, enlarg
 
 // Case 7: QZ Tray Integration (Auto-discover TSC Printer & Print TSPL2 Raw Commands)
 window.initTagGenerationView();
+// Nothing opens by itself: pick the batch like an employee does
+assert.strictEqual(global.activeTagBatch || null, null);
+window.selectTagBatch('JOB-2026-2369');
 window.handleExcelGridPaste({
   clipboardData: {
     getData: () => 'S No.\tItem Category\tNo Of Unit\tHUID\tTag Id\tWeight of Article(Gms)\n1\tRING\t1\t45GNA3\tQ1\t11.990'

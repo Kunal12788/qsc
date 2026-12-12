@@ -1428,12 +1428,10 @@
       return;
     }
 
-    if (!activeTagBatch) {
-      activeTagBatch = state.intakeBatches[0];
-    }
-
+    // Nothing opens by itself: the employee picks a batch from the queue
     renderTagStatusQueue();
-    selectTagBatch(activeTagBatch.jobDocket);
+    if (activeTagBatch) selectTagBatch(activeTagBatch.jobDocket);
+    else showBatchWork('tag', false);
 
     // Ensure 50x15mm default preset is active on tag view load if not already customized
     if (typeof onTagPresetChanged === 'function') {
@@ -1634,9 +1632,10 @@
 
   function selectTagBatch(docket) {
     if (!docket) return;
-    const batch = state.intakeBatches.find(b => b.jobDocket === docket) || state.intakeBatches[0];
+    const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
     activeTagBatch = batch;
+    showBatchWork('tag', true);
 
     // Load existing tag data or initialize completely empty Excel spreadsheet
     if (batch.excelData && Array.isArray(batch.excelData) && batch.excelData.length > 0) {
@@ -4323,7 +4322,8 @@
   }
 
     function exportTagsCSV() {
-    const rows = activeTagRows.length ? activeTagRows : generateDefaultTagRows(activeTagBatch || state.intakeBatches[0]);
+    if (!activeTagBatch) { showToast('PICK A BATCH FIRST.', 'warning'); return; }
+    const rows = activeTagRows.length ? activeTagRows : generateDefaultTagRows(activeTagBatch);
     if (!rows.length) {
       showToast('NO TAG DATA AVAILABLE TO EXPORT.', 'warning');
       return;
@@ -4402,12 +4402,9 @@
     renderDeliveryQueue();
     populateDeliverySelect();
 
-    if (!activeDeliveryBatch && state.intakeBatches && state.intakeBatches.length > 0) {
-      const readyBatch = state.intakeBatches.find(b => b.status !== 'Delivered') || state.intakeBatches[0];
-      selectDeliveryBatch(readyBatch.jobDocket);
-    } else if (activeDeliveryBatch) {
-      selectDeliveryBatch(activeDeliveryBatch.jobDocket);
-    }
+    // Nothing opens by itself: the employee picks a batch from the queue
+    if (activeDeliveryBatch) selectDeliveryBatch(activeDeliveryBatch.jobDocket);
+    else showBatchWork('delivery', false);
 
     renderDeliveryLedgerTable();
     populateCameraDevicesList();
@@ -4583,12 +4580,6 @@
     populateDeliverySelect(matched);
     renderDeliveryQueue();
 
-    if (matched.length > 0) {
-      const isAlreadyActive = activeDeliveryBatch && matched.some(m => m.jobDocket === activeDeliveryBatch.jobDocket);
-      if (!isAlreadyActive) {
-        selectDeliveryBatch(matched[0].jobDocket);
-      }
-    }
   }
 
   function clearDeliverySearch() {
@@ -4620,9 +4611,10 @@
 
   function onDeliveryBatchSelected(docket) {
     if (!docket) return;
-    const batch = state.intakeBatches.find(b => b.jobDocket === docket) || state.intakeBatches[0];
+    const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
     activeDeliveryBatch = batch;
+    showBatchWork('delivery', true);
 
     const select = document.getElementById('delivery-batch-select');
     if (select && select.value !== batch.jobDocket) {
@@ -5323,12 +5315,6 @@
       return;
     }
 
-    // Auto-select batch if none is currently active
-    if (!activeDeliveryBatch && state.intakeBatches && state.intakeBatches.length > 0) {
-      const readyBatch = state.intakeBatches.find(b => b.status !== 'Delivered') || state.intakeBatches[0];
-      selectDeliveryBatch(readyBatch.jobDocket);
-    }
-
     if (!activeDeliveryBatch) {
       showToast('PLEASE SELECT A BATCH FROM THE QUEUE FIRST.', 'warning');
       return;
@@ -5393,12 +5379,6 @@
   }
 
   function addPhotoToActiveDeliveryBatch(photoObj) {
-    if (!activeDeliveryBatch) {
-      if (state.intakeBatches && state.intakeBatches.length > 0) {
-        const readyBatch = state.intakeBatches.find(b => b.status !== 'Delivered') || state.intakeBatches[0];
-        selectDeliveryBatch(readyBatch.jobDocket);
-      }
-    }
     if (!activeDeliveryBatch) {
       showToast('PLEASE SELECT A BATCH FROM THE QUEUE FIRST.', 'warning');
       return;
@@ -6441,15 +6421,11 @@
       }
     });
 
-    if (!activeDeliveryAssayBatch) {
-      activeDeliveryAssayBatch = state.intakeBatches.find(b => b.deliveryAssayStatus === 'PENDING') || state.intakeBatches[0];
-    }
-
+    // Nothing opens by itself: the employee picks a batch from the list
     updateDeliveryAssayStats();
     renderDeliveryAssayQueue();
-    if (activeDeliveryAssayBatch) {
-      selectDeliveryAssayBatch(activeDeliveryAssayBatch.jobDocket);
-    }
+    if (activeDeliveryAssayBatch) selectDeliveryAssayBatch(activeDeliveryAssayBatch.jobDocket);
+    else showBatchWork('delivery_assay', false);
     populateDeliveryAssayCameraDevices();
   }
 
@@ -6560,12 +6536,10 @@
       );
     }
 
-    if (autoSelectIfMissing && list.length > 0) {
-      const isCurrentInList = activeDeliveryAssayBatch && list.some(b => b.jobDocket === activeDeliveryAssayBatch.jobDocket);
-      if (!isCurrentInList) {
-        selectDeliveryAssayBatch(list[0].jobDocket);
-        return;
-      }
+    // A filter or search that hides the open batch closes it; nothing else opens by itself
+    if (autoSelectIfMissing && activeDeliveryAssayBatch && !list.includes(activeDeliveryAssayBatch)) {
+      activeDeliveryAssayBatch = null;
+      showBatchWork('delivery_assay', false);
     }
 
     if (!list.length) {
@@ -6637,10 +6611,11 @@
 
   function selectDeliveryAssayBatch(docket) {
     if (!docket || !state.intakeBatches) return;
-    const batch = state.intakeBatches.find(b => b.jobDocket === docket) || state.intakeBatches[0];
+    const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
 
     activeDeliveryAssayBatch = batch;
+    showBatchWork('delivery_assay', true);
     if (!Array.isArray(batch.assayVerifiedPieces)) {
       batch.assayVerifiedPieces = [];
     }
@@ -10872,15 +10847,13 @@
         }
       });
 
-      if (!activeBillingBatch || !state.intakeBatches.some(b => b.jobDocket === activeBillingBatch.jobDocket)) {
-        activeBillingBatch = state.intakeBatches[0];
-      }
+      if (activeBillingBatch && !state.intakeBatches.includes(activeBillingBatch)) activeBillingBatch = null;
     }
 
+    // Nothing opens by itself: the employee picks a batch from the list
     renderBillQueue();
-    if (activeBillingBatch) {
-      selectBillingBatch(activeBillingBatch.jobDocket);
-    }
+    if (activeBillingBatch) selectBillingBatch(activeBillingBatch.jobDocket);
+    else showBatchWork('bill', false);
   }
 
   function filterBillQueue(filter) {
@@ -11221,14 +11194,12 @@
   }
 
   function selectBillingBatch(docket) {
-    if (!docket && state.intakeBatches && state.intakeBatches.length > 0) {
-      docket = state.intakeBatches[0].jobDocket;
-    }
     if (!docket) return;
-    const batch = state.intakeBatches.find(b => b.jobDocket === docket) || state.intakeBatches[0];
+    const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
 
     activeBillingBatch = batch;
+    showBatchWork('bill', true);
 
     if (batch.rate === undefined) batch.rate = 75.00;
     if (!batch.disposition) {
@@ -11502,11 +11473,6 @@
 
   function saveActiveBillChanges(silent = false) {
     if (!activeBillingBatch) {
-      if (state.intakeBatches && state.intakeBatches.length > 0) {
-        activeBillingBatch = state.intakeBatches[0];
-      }
-    }
-    if (!activeBillingBatch) {
       if (!silent) showToast('No batch available to save.', 'warning');
       return;
     }
@@ -11592,11 +11558,6 @@
 
   function openBillPrintOptionsModal() {
     if (!activeBillingBatch) {
-      if (state.intakeBatches && state.intakeBatches.length > 0) {
-        activeBillingBatch = state.intakeBatches[0];
-      }
-    }
-    if (!activeBillingBatch) {
       showToast('Please select a batch first to print its bill.', 'warning');
       return;
     }
@@ -11641,11 +11602,6 @@
     isPrintingInvoice = true;
     setTimeout(() => { isPrintingInvoice = false; }, 1200);
 
-    if (!activeBillingBatch) {
-      if (state.intakeBatches && state.intakeBatches.length > 0) {
-        activeBillingBatch = state.intakeBatches[0];
-      }
-    }
     if (!activeBillingBatch) {
       showToast('Please select a batch first to print its bill.', 'warning');
       return;
@@ -13900,6 +13856,7 @@
     const safe = fn => { try { fn(); } catch (e) { console.warn('refresh', e); } };
     safe(() => rebuildDeliveryLedger());
     safe(() => redrawTrays());
+    safe(() => syncBatchWorkVisibility());
     safe(() => updateAssayCenterReceiveStats());
     safe(() => populateAssayRecvCustomerDatalist());
     safe(() => updateCenterImageReceiveStats());
@@ -13987,6 +13944,20 @@
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     window.addEventListener('focus', wake);
+  }
+
+  // ---- No batch opens by itself: each page shows "Pick a batch" until one is chosen ----
+  function showBatchWork(stage, picked) {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll(`[data-batch-work="${stage}"]`).forEach(el => el.classList.toggle('hidden', !picked));
+    document.querySelectorAll(`[data-pick-batch="${stage}"]`).forEach(el => el.classList.toggle('hidden', Boolean(picked)));
+  }
+  // After a cloud update: a page whose open batch is gone shows "Pick a batch" again
+  function syncBatchWorkVisibility() {
+    showBatchWork('tag', Boolean(activeTagBatch));
+    showBatchWork('bill', Boolean(activeBillingBatch));
+    showBatchWork('delivery', Boolean(activeDeliveryBatch));
+    showBatchWork('delivery_assay', Boolean(activeDeliveryAssayBatch));
   }
 
   // ---- Batch locks: the first person to open a batch at a stage works on it ----------
