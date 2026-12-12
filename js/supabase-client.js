@@ -763,6 +763,8 @@
   function listPrintStations(kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'LIST_PRINT_STATIONS' }); }
   function sendToPrintStation(job, kind) { return apiRequest('POST', stationEndpoint(kind), Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {})); }
   function printJobStatus(jobId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'PRINT_JOB_STATUS', jobId }); }
+  function printQueue(stationId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'PRINT_QUEUE', stationId }); }
+  function cancelPrintJob(jobId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'CANCEL_PRINT_JOB', jobId }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
@@ -2309,6 +2311,8 @@
     listPrintStations,
     sendToPrintStation,
     printJobStatus,
+    printQueue,
+    cancelPrintJob,
     claimBatch,
     subscribeLiveChanges,
     announceChange,

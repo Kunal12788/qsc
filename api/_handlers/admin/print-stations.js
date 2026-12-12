@@ -4,7 +4,9 @@
 // POST { action: 'CREATE', name, profileId? }   -> a new station and its one-time pairing code
 // POST { action: 'NEW_CODE', id }          -> a fresh pairing code (to set the program up again)
 // POST { action: 'UPDATE', id, name?, profileId? }
-// POST { action: 'TEST', id }              -> a test label to that station
+// POST { action: 'TEST', id }              -> a test on each of its printers
+// POST { action: 'QUEUE', id }             -> its print queue (all printers)
+// POST { action: 'CANCEL', id, jobId }     -> cancel a waiting job
 // DELETE { id }                            -> remove it (its program stops at once)
 
 const { setCorsHeaders, authenticateAndAuthorize, sanitizeString, isValidUuid } = require('../../_lib/auth');
@@ -68,6 +70,20 @@ module.exports = async (req, res) => {
 
   if (action === 'NEW_CODE') return withCode(id);
 
+  // The whole queue of a station (all its printers), and cancelling any waiting job
+  if (action === 'QUEUE') {
+    const q = await ps.readQueue(db, id, ['TAGS', 'BILL', 'RECEIPT'], ps.senderKey(auth), true);
+    if (missing(q.error)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
+    if (q.error) return res.status(502).json({ error: q.error.message || 'Could not read the print queue.' });
+    return res.status(200).json(Object.assign({ ok: true }, q));
+  }
+  if (action === 'CANCEL') {
+    const jobId = String(body.jobId || '').trim();
+    if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
+    const r = await ps.cancelJob(db, jobId, ['TAGS', 'BILL', 'RECEIPT'], ps.senderKey(auth), true);
+    return res.status(r.status).json(r.body);
+  }
+
   if (action === 'UPDATE') {
     const changes = {};
     if (body.name !== undefined) {
@@ -99,7 +115,7 @@ module.exports = async (req, res) => {
     const jobs = [];
     for (const t of tests) {
       const { data: job, error } = await db.from('ssr_print_jobs')
-        .insert({ station_id: id, kind: t.kind, label: t.label, commands: t.commands, copies: 1, sent_by: by }).select('id, kind, status, created_at').single();
+        .insert({ station_id: id, kind: t.kind, label: t.label, commands: t.commands, copies: 1, sent_by: by, sent_by_key: ps.senderKey(auth) }).select('id, kind, status, created_at').single();
       if (error) return res.status(502).json({ error: error.message || 'Could not send the test print.' });
       jobs.push(job);
     }

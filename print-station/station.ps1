@@ -192,6 +192,7 @@ while ($true) {
         exit 0
       }
     } else {
+      if (@($r.jobs | Where-Object { $_ }).Count) { $wait = 0 }  # more may be waiting: ask again at once
       foreach ($job in @($r.jobs)) {
         if (-not $job) { continue }
         $problem = Print-Job $job

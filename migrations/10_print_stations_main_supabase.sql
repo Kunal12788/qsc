@@ -9,8 +9,10 @@
 --   * Any PC sends tags to it; the program prints them within a second or two.
 --   * The program never signs in. It holds a printer key that can only collect its
 --     own print jobs and say "printed" or "failed" (the two functions below).
---   * Jobs not collected within 10 minutes are cancelled, so tags never print hours
---     later by surprise. Finished jobs are cleared after 7 days.
+--   * Print queue: each printer (tags, bills, receipts) has its own line, oldest first.
+--     Jobs wait as long as needed (a PC that was off prints them when it is back).
+--     A waiting job can be cancelled by whoever sent it, or by the super admin.
+--     Finished jobs are cleared after 7 days.
 -- ============================================================================
 
 begin;
@@ -41,7 +43,7 @@ create table if not exists public.ssr_print_jobs (
     label text not null default '',
     commands text not null,
     copies integer not null default 1 check (copies between 1 and 10),
-    status text not null default 'QUEUED' check (status in ('QUEUED', 'PRINTING', 'PRINTED', 'FAILED')),
+    status text not null default 'QUEUED',
     error text,
     sent_by text,
     created_at timestamp with time zone not null default timezone('utc'::text, now()),
@@ -57,6 +59,11 @@ alter table public.ssr_print_jobs add column if not exists kind text not null de
 alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_kind_check;
 alter table public.ssr_print_jobs add constraint ssr_print_jobs_kind_check check (kind in ('TAGS', 'BILL', 'RECEIPT'));
 -- A bill page with its logo can be large: allow up to 4 million characters
+-- Print queue: who sent it (to cancel their own) and the CANCELLED state
+alter table public.ssr_print_jobs add column if not exists sent_by_key text;
+alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_status_check;
+alter table public.ssr_print_jobs add constraint ssr_print_jobs_status_check check (status in ('QUEUED', 'PRINTING', 'PRINTED', 'FAILED', 'CANCELLED'));
+create index if not exists idx_ssr_print_jobs_queue on public.ssr_print_jobs (station_id, kind, status, created_at);
 alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_commands_check;
 alter table public.ssr_print_jobs add constraint ssr_print_jobs_commands_check check (char_length(commands) between 1 and 4000000);
 
@@ -73,8 +80,9 @@ revoke all on public.ssr_print_jobs from anon, authenticated;
 grant all on public.ssr_print_stations to service_role;
 grant all on public.ssr_print_jobs to service_role;
 
--- The print program asks for its jobs (every 2 seconds). Returns up to 5 waiting jobs and
--- marks them PRINTING. A removed or re-paired station gets code REVOKED and stops.
+-- The print program asks for its jobs (every 2 seconds). Returns the oldest waiting job of
+-- each printer (tags, bills, receipts: each its own line) and marks them PRINTING.
+-- A removed or re-paired station gets code REVOKED and stops.
 create or replace function public.ssr_print_station_poll(p_key text)
 returns jsonb
 language plpgsql
@@ -95,18 +103,21 @@ begin
     if st.last_seen_at is null or st.last_seen_at < now() - interval '15 seconds' then
         update public.ssr_print_stations set last_seen_at = now() where id = st.id;
     end if;
-    -- Waiting too long (the PC was off): cancelled, so it never prints by surprise later
+    -- Taken but never reported (the PC stopped while printing): not printed again by itself
     update public.ssr_print_jobs
-       set status = 'FAILED', error = 'Not collected within 10 minutes (was the print station PC off?)', done_at = now()
-     where station_id = st.id and status = 'QUEUED' and created_at < now() - interval '10 minutes';
+       set status = 'FAILED', error = 'The print station stopped while printing this. Send it again if it did not come out.', done_at = now()
+     where station_id = st.id and status = 'PRINTING' and claimed_at < now() - interval '15 minutes';
     with claimed as (
         update public.ssr_print_jobs j
            set status = 'PRINTING', claimed_at = now()
          where j.id in (
-             select id from public.ssr_print_jobs
-              where station_id = st.id and status = 'QUEUED'
-              order by created_at
-              limit 5
+             select q.id from public.ssr_print_jobs q
+              where q.station_id = st.id and q.status = 'QUEUED'
+                -- the oldest waiting job of its printer (each printer is its own line)
+                and q.created_at = (select min(o.created_at) from public.ssr_print_jobs o
+                                     where o.station_id = st.id and o.kind = q.kind and o.status = 'QUEUED')
+                -- a printer still busy with its previous job takes no new one
+                and not exists (select 1 from public.ssr_print_jobs b where b.station_id = st.id and b.kind = q.kind and b.status = 'PRINTING')
               for update skip locked)
         returning j.id, j.kind, j.label, j.commands, j.copies, j.created_at
     )
@@ -140,7 +151,7 @@ begin
            done_at = now()
      where id = p_job and station_id = st_id and status = 'PRINTING';
     -- Old finished jobs are cleared
-    delete from public.ssr_print_jobs where station_id = st_id and created_at < now() - interval '7 days';
+    delete from public.ssr_print_jobs where station_id = st_id and status in ('PRINTED', 'FAILED', 'CANCELLED') and created_at < now() - interval '7 days';
     return jsonb_build_object('ok', true);
 end;
 $$;

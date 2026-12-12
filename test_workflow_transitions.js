@@ -774,6 +774,30 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.deepStrictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
       assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');
       assert.strictEqual((await as(recvApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).statusCode, 403, 'Each page only for its own role');
+      // Print queue: each printer its own line by time; cancel own waiting job (or super admin)
+      const tagJob = db.ssr_print_jobs.find(j => j.kind === 'TAGS');
+      assert.ok(tagJob.sent_by_key, 'Who sent it is kept');
+      const more = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-08 (1 tag)' });
+      // The database's defaults (the test database has none): waiting, with the time sent
+      db.ssr_print_jobs.forEach((j, i) => { j.status = j.status || 'QUEUED'; j.kind = j.kind || 'TAGS'; j.created_at = j.created_at || new Date(Date.now() + i * 1000).toISOString(); });
+      const tq = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', stationId: list[0].id })).body;
+      assert.deepStrictEqual(tq.live.map(j => [j.label, j.position]), [['ASSAY-07 (2 tags)', 1], ['ASSAY-08 (1 tag)', 2]], 'Tags in the order they were sent');
+      assert.ok(tq.live.every(j => j.kind === 'TAGS'), 'The Tag page sees only the tag line');
+      const bq = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'PRINT_QUEUE', stationId: list[0].id })).body;
+      assert.deepStrictEqual(bq.live.map(j => [j.kind, j.position]), [['BILL', 1]], 'The bill line is separate: its first job is #1');
+      assert.strictEqual(tq.live[0].canCancel, true, 'Own waiting job can be cancelled');
+      // Someone else (another employee) cannot cancel it; the super admin can
+      db.ssr_print_jobs.find(j => j.id === tagJob.id).sent_by_key = 'emp:SOMEONE-ELSE';
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: tagJob.id })).body.code, 'NOT_YOURS');
+      assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: tagJob.id })).statusCode, 404, 'A page cancels only its own printer\'s jobs');
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: list[0].id, jobId: tagJob.id })).statusCode, 200, 'The super admin cancels any waiting job');
+      assert.strictEqual(db.ssr_print_jobs.find(j => j.id === tagJob.id).status, 'CANCELLED');
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: list[0].id, jobId: tagJob.id })).body.code, 'NOT_WAITING', 'Only waiting jobs can be cancelled');
+      const mineNow = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: more.body.job.id }));
+      assert.strictEqual(mineNow.statusCode, 200, 'Staff cancel their own: ' + JSON.stringify(mineNow.body));
+      const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: list[0].id })).body;
+      assert.deepStrictEqual(aq.live.map(j => j.kind), ['BILL'], 'Settings sees all printers; cancelled ones leave the line');
+      assert.ok(aq.done.some(j => j.status === 'CANCELLED'));
       // Test print: one on each printer it has (tags + bill)
       const tested = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: list[0].id });
       assert.strictEqual(tested.statusCode, 200);

@@ -3884,12 +3884,15 @@
         <td><select class="ps-row-select" aria-label="Printer profile for ${escapeHtmlStr(st.name)}" onchange="changePrintStationProfile('${st.id}', this.value)">${profileOptionsHtml(st.profileId)}</select></td>
         <td>${status}</td>
         <td><div class="emp-actions">
+          <button type="button" onclick="togglePrintStationQueue('${st.id}')"${st.paired ? '' : ' disabled'}>Queue</button>
           <button type="button" onclick="testPrintStation('${st.id}')"${st.paired ? '' : ' disabled'}>Test print</button>
           <button type="button" onclick="newPrintStationCode('${st.id}')">${st.paired ? 'Set up again' : 'New code'}</button>
           <button type="button" data-act="remove" onclick="removePrintStationFromSettings('${st.id}')">Remove</button>
         </div></td>
-      </tr>`;
+      </tr>
+      <tr class="ps-queue-row" id="ps-admin-queue-row-${st.id}" data-station="${st.id}"${openAdminQueue === st.id ? '' : ' hidden'}><td colspan="5"><div class="ps-queue" id="ps-admin-queue-${st.id}"></div></td></tr>`;
     }).join('');
+    if (openAdminQueue) refreshAdminQueue();
   }
   async function loadPrintStationsAdmin() {
     const section = document.getElementById('ps-admin');
@@ -3949,7 +3952,8 @@
   async function testPrintStation(id) {
     const res = await labApi('printStationAdmin')({ action: 'TEST', id });
     if (!res || res.success === false) { showToast(`TEST NOT SENT: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
-    showToast(res.online ? 'TEST PRINT SENT. IT SHOULD COME OUT IN A FEW SECONDS.' : 'TEST PRINT SENT, BUT THE STATION IS OFFLINE: IT PRINTS WHEN ITS PC IS BACK ON (WITHIN 10 MINUTES).', res.online ? 'success' : 'warning');
+    showToast(res.online ? 'TEST PRINT SENT. IT SHOULD COME OUT IN A FEW SECONDS.' : 'TEST PRINT SENT, BUT THE STATION IS OFFLINE: IT WAITS IN THE QUEUE UNTIL ITS PC IS BACK ON.', res.online ? 'success' : 'warning');
+    if (openAdminQueue === id) refreshPrintQueues(true);
     // Only the super admin's own endpoint can see test jobs: no follow-up here
   }
   async function removePrintStationFromSettings(id) {
@@ -3988,6 +3992,7 @@
     const pick = tagPrintStations.find(st => st.id === remembered) || tagPrintStations.find(st => st.online) || tagPrintStations[0];
     sel.value = pick.id;
     psStatus('');
+    refreshPrintQueues(true);
   }
   function togglePrintStationPanel() {
     const panel = document.getElementById('tag-ps-panel');
@@ -4025,7 +4030,7 @@
       } else if (job) {
         report(`${label}: ${names[job.status] || job.status}`);
       }
-      if (printJobWatch && Date.now() - started > 11 * 60 * 1000) { clearInterval(printJobWatch); printJobWatch = null; }
+      if (printJobWatch && Date.now() - started > 30 * 60 * 1000) { clearInterval(printJobWatch); printJobWatch = null; }
     };
     printJobWatch = setInterval(tick, 1500);
     tick();
@@ -4053,9 +4058,90 @@
     try {
       const res = await labApi('sendToPrintStation')({ stationId: st.id, commands, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
       if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) psStatus(`${st.name} is offline. It prints when its PC is back on (within 10 minutes).`, 'bad');
+      if (res.station && !res.station.online) psStatus(`${st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
       watchPrintJob(res.job && res.job.id, label);
+      refreshPrintQueues(true);
     } finally { if (btn) btn.disabled = false; }
+  }
+
+  // ---- Print queue: each printer its own line, oldest first ----
+  const KIND_NAMES = { TAGS: 'Tags', BILL: 'Bill', RECEIPT: 'Receipt' };
+  let queueTimer = null;
+  function clockTime(iso) {
+    const t = iso ? new Date(iso) : null;
+    return t && !isNaN(t) ? t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  }
+  // data: { live, done }; showKind: show Tags/Bill/Receipt on each line; cancel(jobId)
+  function renderPrintQueue(box, data, showKind, cancelFn) {
+    if (!box) return;
+    const live = (data && data.live) || [];
+    const done = (data && data.done) || [];
+    const item = (j) => {
+      const kind = showKind ? `${KIND_NAMES[j.kind] || j.kind} · ` : '';
+      const who = `${escapeHtmlStr(j.sentBy || '—')} · ${clockTime(j.sentAt)}`;
+      let state = '';
+      if (j.status === 'QUEUED') state = `<span class="ps-qitem__state">Waiting</span>`;
+      else if (j.status === 'PRINTING') state = `<span class="ps-qitem__state is-run">Printing now</span>`;
+      else if (j.status === 'PRINTED') state = `<span class="ps-qitem__state is-ok">✓ Printed ${clockTime(j.doneAt)}</span>`;
+      else if (j.status === 'CANCELLED') state = `<span class="ps-qitem__state">Cancelled</span>`;
+      else state = `<span class="ps-qitem__state is-bad" title="${escapeHtmlStr(j.error || '')}">✗ Failed</span>`;
+      const cancel = j.canCancel ? `<button type="button" class="ps-qcancel" data-cancel="${escapeHtmlStr(j.id)}">Cancel</button>` : '';
+      const pos = j.status === 'QUEUED' ? `#${j.position}` : (j.status === 'PRINTING' ? '▶' : '');
+      const cls = ['ps-qitem', j.status === 'PRINTING' ? 'ps-qitem--printing' : '', ['PRINTED', 'FAILED', 'CANCELLED'].includes(j.status) ? 'ps-qitem--done' : '', j.mine ? 'ps-qitem--mine' : ''].filter(Boolean).join(' ');
+      const err = j.status === 'FAILED' && j.error ? `<span>${escapeHtmlStr(j.error)}</span>` : '';
+      return `<li class="${cls}"><span class="ps-qitem__pos" aria-label="${pos ? 'Place ' + pos : ''}">${pos}</span>`
+        + `<span class="ps-qitem__what"><b>${kind}${escapeHtmlStr(j.label || '')}${j.mine ? ' (you)' : ''}</b><span>${who}</span>${err}</span>`
+        + `<span>${state}${cancel ? ' ' + cancel : ''}</span></li>`;
+    };
+    box.innerHTML = `<p class="ps-queue__title">Print queue · ${live.filter(j => j.status === 'QUEUED').length} waiting</p>`
+      + (live.length ? `<ol class="ps-queue__list">${live.map(item).join('')}</ol>` : '<p class="text-[11px] text-slate-500">Nothing waiting. New jobs print in the order they are sent.</p>')
+      + (done.length ? `<p class="ps-queue__title">Earlier today</p><ol class="ps-queue__list">${done.slice(0, 5).map(item).join('')}</ol>` : '');
+    box.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', () => cancelFn(b.getAttribute('data-cancel'))));
+  }
+  // The queues on screen: the Tag panel, the bill/receipt window, Settings
+  async function refreshPrintQueues(now) {
+    const jobs = [];
+    const tagPanel = document.getElementById('tag-ps-panel');
+    const tagSel = document.getElementById('tag-ps-select');
+    if (tagPanel && !tagPanel.classList.contains('hidden') && tagSel && tagSel.value) jobs.push(['TAGS', tagSel.value, 'tag-ps-queue']);
+    const modal = document.getElementById('psSendModal');
+    const pickSel = document.getElementById('ps-send-select');
+    if (modal && !modal.classList.contains('hidden') && pickSel && pickSel.value && stationPicker) jobs.push([stationPicker.kind, pickSel.value, 'ps-send-queue']);
+    const api = labApi('printQueue');
+    if (api) {
+      await Promise.all(jobs.map(async ([kind, stationId, boxId]) => {
+        const res = await api(stationId, kind);
+        if (res && res.success !== false) renderPrintQueue(document.getElementById(boxId), res, false, async (jobId) => {
+          const r = await labApi('cancelPrintJob')(jobId, kind);
+          showToast(r && r.success !== false ? 'PRINT JOB CANCELLED.' : `NOT CANCELLED: ${(r && r.error) || 'no answer'}.`, r && r.success !== false ? 'success' : 'warning');
+          refreshPrintQueues(true);
+        });
+      }));
+    }
+    if (openAdminQueue) await refreshAdminQueue();
+    if (queueTimer) { clearTimeout(queueTimer); queueTimer = null; }
+    if (jobs.length || openAdminQueue) queueTimer = setTimeout(() => refreshPrintQueues(), 3000);
+  }
+
+  // Settings: one station's whole queue (all printers); the super admin can cancel any
+  let openAdminQueue = null;
+  async function refreshAdminQueue() {
+    const box = document.getElementById('ps-admin-queue-' + openAdminQueue);
+    if (!box || box.offsetParent === null) { openAdminQueue = null; return; }
+    const res = await labApi('printStationAdmin')({ action: 'QUEUE', id: openAdminQueue });
+    if (res && res.success !== false) renderPrintQueue(box, res, true, async (jobId) => {
+      const r = await labApi('printStationAdmin')({ action: 'CANCEL', id: openAdminQueue, jobId });
+      showToast(r && r.success !== false ? 'PRINT JOB CANCELLED.' : `NOT CANCELLED: ${(r && r.error) || 'no answer'}.`, r && r.success !== false ? 'success' : 'warning');
+      refreshPrintQueues(true);
+    });
+  }
+  function togglePrintStationQueue(id) {
+    document.querySelectorAll('.ps-queue-row').forEach(r => { if (r.dataset.station !== id) r.hidden = true; });
+    const row = document.getElementById('ps-admin-queue-row-' + id);
+    if (!row) return;
+    row.hidden = !row.hidden;
+    openAdminQueue = row.hidden ? null : id;
+    if (openAdminQueue) refreshPrintQueues(true);
   }
 
   // ---- Bills and receipts: send the page to a print station ----
@@ -4097,6 +4183,7 @@
     sel.innerHTML = pickerStations.map(st => `<option value="${escapeHtmlStr(st.id)}">${escapeHtmlStr(st.name)} · ${st.online ? 'Online' : 'Offline'}${st.printerName ? ' · ' + escapeHtmlStr(st.printerName) : ''}</option>`).join('');
     sel.value = (pickerStations.find(st => st.id === remembered) || pickerStations.find(st => st.online) || pickerStations[0]).id;
     if (btn) { btn.disabled = false; btn.focus(); }
+    refreshPrintQueues(true);
   }
   function closePrintStationPicker() {
     const modal = document.getElementById('psSendModal');
@@ -4117,8 +4204,9 @@
       pickerSay('Sending…');
       const res = await labApi('sendToPrintStation')({ stationId: st.id, document: doc, copies: 1, label: picker.label, workflowId: picker.workflowId }, picker.kind);
       if (!res || res.success === false) { pickerSay(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) pickerSay(`${st.name} is offline. It prints when its PC is back on (within 10 minutes).`, 'bad');
+      if (res.station && !res.station.online) pickerSay(`${st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
       watchPrintJob(res.job && res.job.id, picker.label || (picker.kind === 'BILL' ? 'Bill' : 'Receipt'), picker.kind, pickerSay);
+      refreshPrintQueues(true);
     } catch (e) {
       console.error('print station send', e);
       pickerSay('Could not prepare the page.', 'bad');
@@ -18903,6 +18991,8 @@
   window.sendTagsToPrintStation = sendTagsToPrintStation;
   window.openBillStationPicker = openBillStationPicker;
   window.closePrintStationPicker = closePrintStationPicker;
+  window.refreshPrintQueues = refreshPrintQueues;
+  window.togglePrintStationQueue = togglePrintStationQueue;
   window.sendFromPrintStationPicker = sendFromPrintStationPicker;
   window.printTagsViaQzTray = printTagsViaQzTray;
   window.downloadTsplPrintFile = downloadTsplPrintFile;

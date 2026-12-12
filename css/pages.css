@@ -359,3 +359,22 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .ps-pair__code b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1rem; letter-spacing: .08em; color: rgb(var(--ink)); }
 .ps-row-select { height: 2rem; max-width: 12rem; padding: 0 .5rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .8125rem; }
 .ps-sub { display: block; font-size: .75rem; color: rgb(var(--ink-2)); font-weight: 450; }
+
+/* Print queue (Tag, Bill, Receive batch, Settings) */
+.ps-queue:empty { display: none; }
+.ps-queue { display: flex; flex-direction: column; gap: .375rem; }
+.ps-queue__title { margin: .25rem 0 0; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #475569; }
+.ps-queue__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
+.ps-qitem { display: grid; grid-template-columns: 2rem 1fr auto; gap: .5rem; align-items: center; padding: .4375rem .5rem; border-radius: .5rem; background: #fff; border: 1px solid #e2e8f0; font-size: .75rem; color: #0f172a; }
+.ps-qitem__pos { font-weight: 700; font-variant-numeric: tabular-nums; color: #64748b; text-align: center; }
+.ps-qitem__what { min-width: 0; }
+.ps-qitem__what b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.ps-qitem__what span { display: block; color: #64748b; font-size: .6875rem; }
+.ps-qitem--printing { border-color: #10b981; background: #ecfdf5; }
+.ps-qitem--mine { box-shadow: inset 3px 0 0 #b45309; }
+.ps-qitem--done { opacity: .75; }
+.ps-qitem__state { font-weight: 650; white-space: nowrap; }
+.ps-qitem__state.is-ok { color: #047857; } .ps-qitem__state.is-bad { color: #be123c; } .ps-qitem__state.is-run { color: #047857; }
+.ps-qcancel { height: 1.625rem; padding: 0 .625rem; border-radius: 999px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; font-size: .6875rem; font-weight: 650; cursor: pointer; }
+.ps-qcancel:hover { background: #ffe4e6; }
+.ps-queue-row td { background: rgb(var(--card-2)); }

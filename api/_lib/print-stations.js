@@ -72,6 +72,54 @@ function cleanDocument(doc) {
   return JSON.stringify({ html: doc.html, pageWmm, pageHmm, heightMm });
 }
 
+// Who sent a job (staff share one login per role, so the employee ID decides)
+function senderKey(auth) {
+  if (auth && auth.employee && auth.employee.id) return 'emp:' + auth.employee.id;
+  return 'user:' + ((auth && auth.user && auth.user.id) || '');
+}
+const JOB_FIELDS = 'id, kind, label, status, error, copies, sent_by, sent_by_key, created_at, claimed_at, done_at';
+
+// A station's print queue: waiting and printing jobs (oldest first, numbered per printer),
+// then the last finished ones. kinds: which printers; me: sender key; admin: may cancel all.
+async function readQueue(db, stationId, kinds, me, admin) {
+  const active = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('station_id', stationId).in('status', ['QUEUED', 'PRINTING']).order('created_at', { ascending: true }).limit(500);
+  if (active.error) return { error: active.error };
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const recent = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('station_id', stationId).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+  if (recent.error) return { error: recent.error };
+  const wanted = (j) => kinds.includes(j.kind || 'TAGS');
+  const byTime = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
+  const place = {};
+  const shape = (j) => {
+    const kind = j.kind || 'TAGS';
+    let position = null;
+    if (j.status === 'QUEUED') { place[kind] = (place[kind] || 0) + 1; position = place[kind]; }
+    const mine = Boolean(me) && j.sent_by_key === me;
+    return { id: j.id, kind, label: j.label, status: j.status, error: j.error || null, copies: j.copies, sentBy: j.sent_by || '',
+      sentAt: j.created_at, startedAt: j.claimed_at || null, doneAt: j.done_at || null, position, mine,
+      canCancel: j.status === 'QUEUED' && (admin || mine) };
+  };
+  const waiting = (active.data || []).filter(wanted).sort(byTime);
+  // PRINTING first in each line, then waiting in time order
+  const live = waiting.filter((j) => j.status === 'PRINTING').concat(waiting.filter((j) => j.status === 'QUEUED')).map(shape);
+  const done = (recent.data || []).filter((j) => wanted(j) && !['QUEUED', 'PRINTING'].includes(j.status)).slice(0, 15).map(shape);
+  return { live, done };
+}
+
+// Cancel a waiting job: whoever sent it, or the super admin. kinds limits which printers.
+async function cancelJob(db, jobId, kinds, me, admin) {
+  const { data: job, error } = await db.from('ssr_print_jobs').select(JOB_FIELDS + ', station_id').eq('id', jobId).maybeSingle();
+  if (error) return { status: 502, body: { error: error.message || 'Could not read the print job.' } };
+  if (!job || !kinds.includes(job.kind || 'TAGS')) return { status: 404, body: { error: 'This print job is no longer there.' } };
+  if (!admin && job.sent_by_key !== me) return { status: 403, body: { error: 'Only the person who sent it, or the super admin, can cancel this.', code: 'NOT_YOURS' } };
+  if (job.status !== 'QUEUED') return { status: 409, body: { error: job.status === 'PRINTING' ? 'It is already printing.' : 'It is not waiting any more.', code: 'NOT_WAITING' } };
+  const { data: done, error: upErr } = await db.from('ssr_print_jobs').update({ status: 'CANCELLED', error: 'Cancelled', done_at: new Date().toISOString() })
+    .eq('id', jobId).eq('status', 'QUEUED').select('id, status').maybeSingle();
+  if (upErr) return { status: 502, body: { error: upErr.message || 'Could not cancel.' } };
+  if (!done) return { status: 409, body: { error: 'It started printing just now.', code: 'NOT_WAITING' } };
+  return { status: 200, body: { ok: true, job: done } };
+}
+
 // The print-station actions a stage page may use: list, send, follow a job.
 // kind: TAGS (Tag generation), BILL (Bill generation), RECEIPT (Receive batch)
 async function handleStageAction(req, res, auth, kind) {
@@ -109,6 +157,7 @@ async function handleStageAction(req, res, auth, kind) {
       label: sanitizeString(body.label, 120) || (kind === 'BILL' ? 'Bill' : kind === 'RECEIPT' ? 'Receipt' : 'Tags'),
       commands,
       copies,
+      sent_by_key: senderKey(auth),
       sent_by: (auth.employee && auth.employee.name) || (auth.profile && (auth.profile.full_name || auth.profile.email)) || auth.user.id
     }).select('id, status, created_at').single();
     if (error) return res.status(502).json({ error: error.message || 'Could not send to the print station.' });
@@ -122,10 +171,23 @@ async function handleStageAction(req, res, auth, kind) {
     if (!job) return res.status(404).json({ error: 'This print job is no longer there.' });
     return res.status(200).json({ ok: true, job });
   }
+  if (action === 'PRINT_QUEUE') {
+    const stationId = String(body.stationId || '').trim();
+    if (!isValidUuid(stationId)) return res.status(400).json({ error: 'Choose a print station.' });
+    const q = await readQueue(db, stationId, [kind], senderKey(auth), auth.role === 'SUPER ADMIN');
+    if (q.error) return res.status(502).json({ error: q.error.message || 'Could not read the print queue.' });
+    return res.status(200).json(Object.assign({ ok: true, kind }, q));
+  }
+  if (action === 'CANCEL_PRINT_JOB') {
+    const jobId = String(body.jobId || '').trim();
+    if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
+    const r = await cancelJob(db, jobId, [kind], senderKey(auth), auth.role === 'SUPER ADMIN');
+    return res.status(r.status).json(r.body);
+  }
   return res.status(400).json({ error: 'Unknown action.' });
 }
 function isStationAction(body) {
-  return Boolean(body) && /^(LIST_PRINT_STATIONS|SEND_TO_PRINT_STATION|PRINT_JOB_STATUS)$/.test(String(body.action || '').toUpperCase());
+  return Boolean(body) && /^(LIST_PRINT_STATIONS|SEND_TO_PRINT_STATION|PRINT_JOB_STATUS|PRINT_QUEUE|CANCEL_PRINT_JOB)$/.test(String(body.action || '').toUpperCase());
 }
 
 // Test pages for the bill and receipt printers
@@ -156,5 +218,6 @@ function testLabelCommands(stationName) {
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
   isOnline, publicStation, testLabelCommands, tablesMissing,
-  KINDS, hasPrinterFor, cleanDocument, handleStageAction, isStationAction, testDocument
+  KINDS, hasPrinterFor, cleanDocument, handleStageAction, isStationAction, testDocument,
+  senderKey, readQueue, cancelJob
 };
