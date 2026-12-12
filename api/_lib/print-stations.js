@@ -116,6 +116,16 @@ function cleanDocument(doc) {
   return JSON.stringify({ html: doc.html, pageWmm, pageHmm, heightMm });
 }
 
+// Tags: one picture (PNG, base64) per tag. The printer PC prints each one on a label with
+// its own Windows printer settings (label size, darkness, speed).
+const PNG_B64 = /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/;
+function cleanTagImages(doc) {
+  const list = doc && Array.isArray(doc.images) ? doc.images : null;
+  if (!list || !list.length || list.length > 2000) return null;
+  if (!list.every((b) => typeof b === 'string' && b.length < 400000 && PNG_B64.test(b))) return null;
+  return JSON.stringify({ images: list });
+}
+
 // Who sent a job (staff share one login per role, so the employee ID decides)
 function senderKey(auth) {
   if (auth && auth.employee && auth.employee.id) return 'emp:' + auth.employee.id;
@@ -211,7 +221,7 @@ async function handleStageAction(req, res, auth, kind) {
     return res.status(200).json({ ok: true, kind, stations: out });
   }
   if (action === 'SEND_TO_PRINT_STATION') {
-    const commands = kind === 'TAGS' ? (typeof body.commands === 'string' ? body.commands : '') : (cleanDocument(body.document) || '');
+    const commands = (kind === 'TAGS' ? cleanTagImages(body.document) : cleanDocument(body.document)) || '';
     if (!commands.trim()) return res.status(400).json({ error: 'Nothing to print.' });
     if (commands.length > MAX_JOB_CHARS) return res.status(413).json({ error: 'This is too large to send to a print station.' });
     const found = await findPrinter();
@@ -277,23 +287,20 @@ function testDocument(kind, stationName) {
   return JSON.stringify({ html, pageWmm: w, pageHmm: bill ? 297 : 60, heightMm: bill ? 297 : 60 });
 }
 
-// A small TSPL test label (50 x 15 mm)
-function testLabelCommands(stationName) {
-  const when = new Date().toISOString().replace('T', ' ').slice(0, 16);
-  const safe = (s) => String(s || '').replace(/["\r\n]+/g, ' ').slice(0, 30);
-  return [
-    'SIZE 50 mm,15 mm', 'GAP 2 mm,0 mm', 'DIRECTION 1', 'CLS',
-    'TEXT 16,16,"2",0,1,1,"SSR TEST PRINT"',
-    `TEXT 16,56,"1",0,1,1,"${safe(stationName)}"`,
-    `TEXT 16,82,"1",0,1,1,"${when} UTC"`,
-    'PRINT 1,1', ''
-  ].join('\r\n');
+// A test tag (50 x 15 mm), drawn by the printer PC and printed with its Windows settings
+function testTagDocument(stationName) {
+  const when = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const safe = String(stationName || '').replace(/[<>&"]/g, '').slice(0, 40);
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff;color:#000;font-family:Arial,sans-serif}'
+    + '.t{width:50mm;height:15mm;padding:1mm 1.5mm;box-sizing:border-box;overflow:hidden}b{display:block;font-size:9pt}span{display:block;font-size:6.5pt;white-space:nowrap;overflow:hidden}</style></head>'
+    + `<body><div class="t"><b>SSR TEST TAG</b><span>${safe}</span><span>${when}</span></div></body></html>`;
+  return JSON.stringify({ html, pageWmm: 50, pageHmm: 15, heightMm: 15 });
 }
 
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
-  isOnline, publicStation, publicPrinter, testLabelCommands, tablesMissing,
+  isOnline, publicStation, publicPrinter, testTagDocument, tablesMissing,
   KIND_LIST, hasPrinterFor, readPrinters, cleanPrinterChoices, syncStationPrinters,
-  cleanDocument, handleStageAction, isStationAction, testDocument,
+  cleanDocument, cleanTagImages, handleStageAction, isStationAction, testDocument,
   senderKey, readQueue, cancelJob
 };

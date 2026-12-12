@@ -673,36 +673,6 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     }
     console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
 
-    // ---- Tag printer profiles: super admin only, settings kept inside their ranges ----
-    {
-      const db = authMockClient._db;
-      db.ssr_printer_profiles = [];
-      delete require.cache[require.resolve('./api/_handlers/admin/printer-profiles')];
-      const profAdmin = require('./api/_handlers/admin/printer-profiles');
-      const call = async (role, method, body) => {
-        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
-        await profAdmin(req, res);
-        return res;
-      };
-      assert.strictEqual((await call('TAG GENERATION', 'POST', { name: 'X' })).statusCode, 403, 'Only the super admin edits printer profiles');
-      assert.strictEqual((await call('SUPER ADMIN', 'POST', { name: '' })).statusCode, 400, 'A profile needs a name');
-      const made = await call('SUPER ADMIN', 'POST', { name: 'Zebra ZD230 counter 2', brand: 'Zebra', printerName: 'ZDesigner ZD230', printMethod: 'driver',
-        settings: { dpi: '300', density: 99, shiftX: '-5', fontScale: 40, hack: 'x' } });
-      assert.strictEqual(made.statusCode, 200, JSON.stringify(made.body));
-      const row = db.ssr_printer_profiles.find(r => r.name === 'Zebra ZD230 counter 2');
-      assert.deepStrictEqual(row.settings, { dpi: '300', density: '15', shiftX: '-5', fontScale: '70' }, 'Unknown settings dropped, numbers kept in range');
-      assert.strictEqual(row.print_method, 'driver');
-      const cs = profAdmin.cleanSettings({ dpi: '150', direction: '1', calTop: '1.2' });
-      assert.deepStrictEqual(cs, { direction: '1', calTop: '1.2' }, 'Only known DPI values');
-      row.id = crypto.randomUUID();
-      const upd = await call('SUPER ADMIN', 'POST', { id: row.id, name: 'Zebra ZD230 counter 2', settings: { dpi: '203' } });
-      assert.strictEqual(upd.statusCode, 200, JSON.stringify(upd.body));
-      assert.strictEqual(db.ssr_printer_profiles.find(r => r.id === row.id).settings.dpi, '203');
-      assert.strictEqual((await call('SUPER ADMIN', 'DELETE', { id: row.id })).statusCode, 200);
-      assert.ok(!db.ssr_printer_profiles.some(r => r.id === row.id));
-    }
-    console.log('  ✓ Printer profiles: only the super admin saves them; settings stay inside their ranges.');
-
     // ---- Print stations: add + one-time pairing code, printer key, send tags, job status ----
     {
       const db = authMockClient._db;
@@ -755,10 +725,13 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const stationId = list[0].stationId;
       assert.strictEqual(list[0].online, true);
       assert.ok(!('key' in list[0]) && !JSON.stringify(list).includes('hash'), 'No key or hash goes to the staff');
-      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: '' })).statusCode, 400, 'Nothing to print is refused');
-      const sent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-07 (2 tags)', copies: 99 });
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, document: { images: [] } })).statusCode, 400, 'Nothing to print is refused');
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, document: { images: ['<script>'] } })).statusCode, 400, 'Only tag pictures (PNG) are accepted');
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'SIZE 50 mm,15 mm' })).statusCode, 400, 'Printer commands are no longer sent');
+      const sent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, document: { images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='] }, label: 'ASSAY-07 (2 tags)', copies: 99 });
       assert.strictEqual(sent.statusCode, 200, JSON.stringify(sent.body));
       assert.strictEqual(db.ssr_print_jobs[0].copies, 10, 'At most 10 copies');
+      assert.strictEqual(JSON.parse(db.ssr_print_jobs[0].commands).images.length, 2, 'One picture per tag');
       assert.strictEqual(db.ssr_print_jobs[0].station_id, stationId);
       assert.strictEqual(db.ssr_print_jobs[0].printer_id, list[0].id, 'The job goes to the chosen printer');
       const status = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: db.ssr_print_jobs[0].id });
@@ -782,8 +755,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       // Print queue: each printer its own line by time; cancel own waiting job (or super admin)
       const tagJob = db.ssr_print_jobs.find(j => j.kind === 'TAGS');
       assert.ok(tagJob.sent_by_key, 'Who sent it is kept');
-      const more = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-08 (1 tag)' });
-      const other = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[1].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-09 (on TSC 2)' });
+      const more = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, document: { images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='] }, label: 'ASSAY-08 (1 tag)' });
+      const other = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[1].id, document: { images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='] }, label: 'ASSAY-09 (on TSC 2)' });
       assert.strictEqual(other.statusCode, 200);
       // The database's defaults (the test database has none): waiting, with the time sent
       db.ssr_print_jobs.forEach((j, i) => { j.status = j.status || 'QUEUED'; j.kind = j.kind || 'TAGS'; j.created_at = j.created_at || new Date(Date.now() + i * 1000).toISOString(); });
@@ -806,7 +779,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(mineNow.statusCode, 200, 'Staff cancel their own: ' + JSON.stringify(mineNow.body));
       const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: stationId })).body;
       assert.deepStrictEqual(aq.live.map(j => [j.kind, j.printer]), [['BILL', 'EPSON L3210'], ['TAGS', 'TSC TE244 (2)']], 'Settings sees all printers, named; cancelled ones leave the line');
-      // Rename a printer, give it a profile
+      // Rename a printer
       const ren = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'UPDATE_PRINTER', id: stationId, printerId: list[1].id, label: 'TSC right' });
       assert.strictEqual(ren.statusCode, 200, JSON.stringify(ren.body));
       assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations[1].name, 'PC 1 – TSC counter · TSC right');
@@ -819,7 +792,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const tested = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: stationId });
       assert.strictEqual(tested.statusCode, 200, JSON.stringify(tested.body));
       assert.deepStrictEqual(tested.body.jobs.map(j => j.kind).sort(), ['BILL', 'TAGS']);
-      assert.ok(db.ssr_print_jobs.some(j => j.kind === 'TAGS' && /SSR TEST PRINT/.test(j.commands)));
+      const testTag = db.ssr_print_jobs.find(j => j.kind === 'TAGS' && /SSR TEST TAG/.test(j.commands));
+      assert.ok(testTag && JSON.parse(testTag.commands).pageWmm === 50, 'The test tag is a 50 x 15 mm page the PC draws');
       const adminList = (await as(stAdmin, 'SUPER ADMIN', 'GET', {})).body.stations;
       assert.strictEqual(adminList[0].paired, true);
       assert.deepStrictEqual(adminList[0].printers.map(p => p.label), ['TSC right', 'EPSON L3210']);

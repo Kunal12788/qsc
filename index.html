@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.1"/>
+  <link rel="stylesheet" href="css/app.css?v=5.2"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.2"/>
@@ -2688,8 +2688,8 @@
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-amber-500 text-[22px]">format_size</span>
                 <div>
-                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Direct printing & custom tag sizing</h3>
-                  <span class="text-xs text-slate-500 font-medium">Configure exact tag width & height in mm or inches • scale preview before thermal roll output</span>
+                  <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Tag printing</h3>
+                  <span class="text-xs text-slate-500 font-medium">50 × 15 mm jewellery tags • printed with the printer's own settings</span>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -2700,256 +2700,43 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <!-- Sizing Dimension Controls & Presets (Left) -->
               <div class="lg:col-span-8 space-y-4">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-2 uppercase">Select jewellery tag preset or custom sizing</label>
-                  <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
-                    <button type="button" onclick="onTagPresetChanged('50-15')" id="tag-preset-50-15" class="tag-preset-btn p-2.5 rounded-xl border-2 border-primary-container bg-primary-container/10 text-left font-bold text-slate-800 transition-all cursor-pointer shadow-xs">
-                      <div class="text-[11px] font-extrabold uppercase text-amber-900">Jewellery tag (50×15) ⭐</div>
-                      <div class="text-[10px] text-slate-600 font-mono mt-0.5 font-bold">50 × 15 mm (5×1.5 cm)</div>
-                      <div class="text-[9px] text-amber-700 font-medium mt-0.5">Default • 50/50 Equal Half</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('50-10')" id="tag-preset-50-10" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Compact (50×10)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">50 × 10 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">50/50 Equal Half</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('butterfly-84')" id="tag-preset-butterfly-84" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Butterfly (84×12)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">84 × 12 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail + Gap</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('rattail-84')" id="tag-preset-rattail-84" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Rat-tail (84×12)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">84 × 12 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail Split</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('rattail-75')" id="tag-preset-rattail-75" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Rat-tail (75×12)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">75 × 12 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Head + Tail Split</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('butterfly')" id="tag-preset-butterfly" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Compact (50×12)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">50 × 12 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Compact Side-by-Side</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('dumbbell')" id="tag-preset-dumbbell" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Dumbbell (48×26)</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">48 × 26 mm</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Bangle & Fold-Over</div>
-                    </button>
-                    <button type="button" onclick="onTagPresetChanged('custom')" id="tag-preset-custom" class="tag-preset-btn p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 text-left font-bold text-slate-700 transition-all cursor-pointer">
-                      <div class="text-[11px] font-extrabold uppercase">Custom size</div>
-                      <div class="text-[10px] text-slate-500 font-mono mt-0.5">Calibrated</div>
-                      <div class="text-[9px] text-slate-500 font-normal mt-0.5">Custom mm & Offsets</div>
-                    </button>
-                  </div>
+                <!-- Tag size and layout are fixed (50 x 15 mm jewellery tag); darkness, speed and
+                     label size come from the printer's own Windows settings on the PC that prints -->
+                <div hidden>
+                  <input type="hidden" id="tag-custom-width" value="50"/>
+                  <input type="hidden" id="tag-print-width" value="50"/>
+                  <input type="hidden" id="tag-custom-height" value="15"/>
+                  <input type="hidden" id="tag-print-height" value="15"/>
+                  <input type="hidden" id="tag-print-unit" value="mm"/>
+                  <input type="hidden" id="tag-print-layout" value="split"/>
+                  <input type="hidden" id="tag-cal-top" value="0.5"/>
+                  <input type="hidden" id="tag-cal-left" value="0.5"/>
+                  <input type="hidden" id="tag-cal-bottom" value="0.5"/>
+                  <input type="hidden" id="tag-cal-gap" value="0"/>
+                  <input type="hidden" id="tag-cal-font-scale" value="100"/>
                 </div>
 
-                <!-- Custom Dimension & Layout Zone Inputs -->
-                <div class="p-3.5 rounded-xl bg-surface-container-low/80 border border-surface-container grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-custom-width">WIDTH</label>
-                    <div class="relative flex items-center">
-                      <input type="number" id="tag-custom-width" value="50" step="any" min="10" max="250" oninput="onTagDimensionInput(event)" class="w-full h-9 px-3 pr-10 bg-white rounded-lg text-xs font-mono font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <input type="hidden" id="tag-print-width" value="50"/>
-                      <span class="absolute right-3 text-xs text-slate-400 font-bold tag-unit-label">mm</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-custom-height">HEIGHT</label>
-                    <div class="relative flex items-center">
-                      <input type="number" id="tag-custom-height" value="15" step="any" min="5" max="250" oninput="onTagDimensionInput(event)" class="w-full h-9 px-3 pr-10 bg-white rounded-lg text-xs font-mono font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <input type="hidden" id="tag-print-height" value="15"/>
-                      <span class="absolute right-3 text-xs text-slate-400 font-bold tag-unit-label">mm</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-unit">Measurement unit</label>
-                    <select id="tag-print-unit" onchange="onTagUnitChanged()" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container uppercase cursor-pointer">
-                      <option value="mm" selected>Millimeters (mm)</option>
-                      <option value="in">Inches (in)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-700 mb-1 uppercase" for="tag-print-layout">Tag layout zone</label>
-                    <select id="tag-print-layout" onchange="updateTagMiniPreview()" class="w-full h-9 px-3 bg-white rounded-lg text-xs font-bold text-slate-900 border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container uppercase cursor-pointer">
-                      <option value="split" selected>50/50 equal half (details | QR)</option>
-                      <option value="compact">Compact (side-by-side)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <!-- Printer profile: one printer's settings, kept in the cloud by the super admin -->
-                <section id="tag-printer-profile-panel" aria-labelledby="tag-printer-profile-title" class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col gap-2.5">
-                  <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <h4 id="tag-printer-profile-title" class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                        <span class="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">print</span>
-                        <span>Printer profile</span>
-                      </h4>
-                      <p class="text-[11px] text-slate-500 mt-0.5">Choose the printer you are printing on. Its settings below load by themselves.</p>
-                    </div>
-                    <select id="tag-printer-profile-select" aria-label="Printer profile" onchange="choosePrinterProfile(this.value)"
-                      class="h-9 min-w-[220px] max-w-full px-2.5 bg-white rounded-lg text-xs font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-                      <option value="">This computer's own settings</option>
-                    </select>
-                  </div>
-                  <p id="tag-printer-profile-info" class="text-[11px] text-slate-600" aria-live="polite"></p>
-
-                  <!-- Super admin only: save the settings below into a profile -->
-                  <div data-printer-admin class="hidden flex flex-col gap-2 pt-2.5 border-t border-slate-200">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <button type="button" id="btn-printer-profile-update" onclick="updatePrinterProfileFromPage()" class="h-8 px-3 rounded-lg bg-primary-container text-secondary-fixed text-[11px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Save settings to this profile</button>
-                      <button type="button" onclick="openPrinterProfileForm()" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-800 text-[11px] font-bold cursor-pointer hover:bg-slate-50">New profile…</button>
-                      <button type="button" id="btn-printer-profile-edit" onclick="openPrinterProfileForm(true)" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-800 text-[11px] font-bold cursor-pointer hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed">Edit details…</button>
-                      <button type="button" id="btn-printer-profile-remove" onclick="removePrinterProfileFromPage()" class="h-8 px-3 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-bold cursor-pointer hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed">Remove profile</button>
-                    </div>
-                    <form id="tag-printer-profile-form" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200" onsubmit="event.preventDefault(); submitPrinterProfileForm();">
-                      <p id="tag-printer-profile-form-title" class="sm:col-span-2 text-[11px] font-bold text-slate-800">New printer profile — saves the settings shown below</p>
-                      <label class="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">Profile name *
-                        <input id="pp-name" type="text" maxlength="60" required placeholder="e.g. TSC TE244 counter 1" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900"/>
-                      </label>
-                      <label class="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">Printer name in Windows
-                        <input id="pp-printer-name" type="text" maxlength="120" placeholder="e.g. TSC TE244" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900"/>
-                      </label>
-                      <label class="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">Brand
-                        <input id="pp-brand" type="text" maxlength="40" list="pp-brand-list" placeholder="e.g. TSC" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900"/>
-                      </label>
-                      <datalist id="pp-brand-list"><option value="TSC"></option><option value="Zebra"></option><option value="Godex"></option><option value="Argox"></option><option value="Honeywell"></option><option value="Citizen"></option><option value="SATO"></option><option value="TVS"></option></datalist>
-                      <label class="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">Model
-                        <input id="pp-model" type="text" maxlength="60" placeholder="e.g. TE244" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900"/>
-                      </label>
-                      <label class="sm:col-span-2 flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">How it prints
-                        <select id="pp-method" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900">
-                          <option value="direct">Direct (TSC language, through QZ Tray)</option>
-                          <option value="driver">Through the Windows driver (any brand)</option>
-                        </select>
-                      </label>
-                      <label class="sm:col-span-2 flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">Notes
-                        <input id="pp-notes" type="text" maxlength="300" placeholder="e.g. Use 50 × 15 mm rolls, darkness 10 for silver tags" class="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-semibold normal-case tracking-normal text-slate-900"/>
-                      </label>
-                      <div class="sm:col-span-2 flex justify-end gap-2">
-                        <button type="button" onclick="closePrinterProfileForm()" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-bold cursor-pointer">Cancel</button>
-                        <button type="submit" id="btn-pp-save" class="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer">Save profile</button>
-                      </div>
-                    </form>
-                  </div>
-                </section>
-
-                <!-- Thermal Printer Hardware Calibration & Margin Offsets -->
-                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
-                  <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-amber-200/70">
-                    <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase">
-                      <span class="material-symbols-outlined text-[17px] text-amber-600">tune</span>
-                      <span>Thermal printer hardware calibration & margin offsets</span>
-                    </div>
-                    <span class="text-[10px] text-amber-800 font-semibold">Very little margin (0.5 mm) by default</span>
-                  </div>
-                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-                    <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-top">Top offset (mm)</label>
-                      <input type="number" id="tag-cal-top" value="0.5" step="0.1" min="0" max="6" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <span class="text-[9px] text-slate-400">0.5mm = Little top margin</span>
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-left">Left offset (mm)</label>
-                      <input type="number" id="tag-cal-left" value="0.5" step="0.1" min="0" max="8" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <span class="text-[9px] text-slate-400">0.5mm = Little left margin</span>
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-bottom">Bottom margin (mm)</label>
-                      <input type="number" id="tag-cal-bottom" value="0.5" step="0.1" min="0" max="6" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <span class="text-[9px] text-slate-400">0.5mm = Little bottom margin</span>
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-gap">Bridge gap (mm)</label>
-                      <input type="number" id="tag-cal-gap" value="0" step="0.5" min="0" max="30" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <span class="text-[9px] text-slate-400">0mm = Equal 50/50 split</span>
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-cal-font-scale">Font zoom (%)</label>
-                      <input type="number" id="tag-cal-font-scale" value="100" step="5" min="70" max="130" oninput="updateTagMiniPreview()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      <span class="text-[9px] text-slate-400">Text density scale</span>
-                    </div>
-                  </div>
-
-                  <!-- TSC Brand Native TSPL2 Thermal Settings -->
-                  <div id="tag-tspl-settings-bar" class="mt-3 pt-2.5 border-t border-amber-200/80">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <span class="text-[10.5px] font-extrabold text-amber-950 uppercase flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[15px] text-amber-700">memory</span>
-                        <span>TSC TSPL2 Native Thermal Settings (Zero Grain / Crisp Monochrome)</span>
+                <!-- QZ Tray: which printer on this PC prints the tags -->
+                <div id="tag-qz-tray-bar" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[11px] font-bold text-slate-800 uppercase flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[16px] text-emerald-700" aria-hidden="true">print_connect</span>
+                        <span>Tag printer on this PC</span>
                       </span>
-                      <span class="text-[9.5px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">TSPL2 ready</span>
+                      <span id="tag-qz-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-700">Not connected</span>
                     </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-dpi">TSC printer DPI</label>
-                        <select id="tag-tspl-dpi" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
-                          <option value="203" selected>203 DPI (8 dots/mm)</option>
-                          <option value="300">300 DPI (12 dots/mm)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-density">Darkness (density 1-15)</label>
-                        <input type="number" id="tag-tspl-density" value="8" min="1" max="15" step="1" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-speed">Print speed (1-6)</label>
-                        <input type="number" id="tag-tspl-speed" value="2" min="1" max="6" step="1" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-gap">Label gap (mm)</label>
-                        <input type="number" id="tag-tspl-gap" value="2" min="0" max="10" step="0.5" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-direction">Print direction</label>
-                        <select id="tag-tspl-direction" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
-                          <option value="1" selected>1 - Standard Roll Feed</option>
-                          <option value="0">0 - Flipped 180°</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-x" title="Negative (-) pulls tag Left; Positive (+) pushes Right">TSPL X shift (mm) <span class="text-amber-700 font-normal">(- Left / + Right)</span></label>
-                        <input type="number" id="tag-tspl-shift-x" value="-19" min="-40" max="40" step="0.5" oninput="saveTsplSettings(); syncTsplModalControls();" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-shift-y" title="Negative (-) moves Up; Positive (+) moves Down">TSPL Y shift (mm) <span class="text-amber-700 font-normal">(- Up / + Down)</span></label>
-                        <input type="number" id="tag-tspl-shift-y" value="3.5" min="-25" max="25" step="0.5" oninput="saveTsplSettings(); syncTsplModalControls();" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container"/>
-                      </div>
-                      <div>
-                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1" for="tag-tspl-baud">Serial baud rate</label>
-                        <select id="tag-tspl-baud" onchange="saveTsplSettings()" class="w-full h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
-                          <option value="9600" selected>9600 (TSC Default)</option>
-                          <option value="19200">19200</option>
-                          <option value="38400">38400</option>
-                          <option value="115200">115200</option>
-                        </select>
-                      </div>
-                    </div>
-                    <p class="text-[10px] text-amber-900/90 mt-1.5 font-medium">Tip: If printed text shifts right on QZ Tray, use negative <strong>TSPL X shift</strong> (e.g. <code>-20</code> mm pulls 20mm left) and adjust <strong>TSPL Y shift</strong> (e.g. <code>+3</code> mm pulls down).</p>
-
-                    <!-- QZ Tray Printer Selector & Status Bar -->
-                    <div id="tag-qz-tray-bar" class="mt-2.5 pt-2.5 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-2">
-                      <div class="flex items-center gap-2">
-                        <span class="text-[10.5px] font-extrabold text-slate-800 uppercase flex items-center gap-1">
-                          <span class="material-symbols-outlined text-[15px] text-emerald-700">print_connect</span>
-                          <span>QZ Tray Printer:</span>
-                        </span>
-                        <span id="tag-qz-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200 text-slate-700">Not connected</span>
-                      </div>
-                      <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
-                        <select id="tag-qz-printer-select" aria-label="Printer" onchange="selectQzPrinter(this.value)" class="h-8 px-2.5 bg-white rounded-md text-xs font-semibold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container flex-1 min-w-[160px]">
-                          <option value="">-- Click Connect QZ Tray --</option>
-                        </select>
-                        <button type="button" id="btn-tag-qz-connect" onclick="connectQzTray(false)" class="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10.5px] uppercase tracking-wider cursor-pointer transition-all shrink-0 flex items-center gap-1">
-                          <span class="material-symbols-outlined text-[14px]">refresh</span>
-                          <span>Connect QZ</span>
-                        </button>
-                      </div>
+                    <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
+                      <select id="tag-qz-printer-select" aria-label="Tag printer" onchange="selectQzPrinter(this.value)" class="h-8 px-2.5 bg-white rounded-md text-xs font-semibold text-slate-900 border border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-container flex-1 min-w-[160px]">
+                        <option value="">-- Click Connect QZ Tray --</option>
+                      </select>
+                      <button type="button" id="btn-tag-qz-connect" onclick="connectQzTray(false)" class="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10.5px] uppercase tracking-wider cursor-pointer transition-all shrink-0 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+                        <span>Connect QZ</span>
+                      </button>
                     </div>
                   </div>
+                  <p class="text-[11px] text-slate-600">Tags print with the printer's own settings on this PC. To change label size, darkness or speed: Windows Settings → Printers → this printer → Printing preferences.</p>
                 </div>
 
                 <!-- Weight Display Mode & Tag No Display Mode Options -->
@@ -3011,7 +2798,7 @@
                 <div>
                   <div class="flex items-center justify-between text-xs font-bold text-slate-700 pb-2 mb-2 border-b border-slate-200">
                     <span class="uppercase">Live dimension preview</span>
-                    <span id="tag-preview-dims-label" class="text-primary-container font-mono text-[11px]">50 × 10 mm</span>
+                    <span id="tag-preview-dims-label" class="text-primary-container font-mono text-[11px]">50 × 15 mm</span>
                   </div>
 
                   <!-- Scaled Tag Sample -->
@@ -5332,19 +5119,15 @@
                   <div class="emp-admin__head">
                     <div>
                       <h2 id="ps-admin-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Print stations</h2>
-                      <p class="font-body-sm text-on-surface-variant">A PC with a tag printer that prints tags sent from any other computer. It runs a small program in the background; nobody signs in on it.</p>
+                      <p class="font-body-sm text-on-surface-variant">A PC with printers (tag, bill A4 and/or receipt) that prints what any other computer sends to it. It runs a small program in the background; nobody signs in on it. Each printer prints with its own Windows settings on that PC.</p>
                     </div>
                     <span class="emp-admin__count" id="ps-count" aria-live="polite"></span>
                   </div>
 
                   <form class="emp-form" id="ps-form" novalidate onsubmit="event.preventDefault(); addPrintStation();">
                     <div class="emp-field">
-                      <label for="ps-new-name">Name <span>Which PC and printer</span></label>
-                      <input id="ps-new-name" type="text" maxlength="60" autocomplete="off" placeholder="PC 1 – TSC counter" required>
-                    </div>
-                    <div class="emp-field">
-                      <label for="ps-new-profile">Default printer profile <span>For its tag printers</span></label>
-                      <select id="ps-new-profile" class="ps-select"></select>
+                      <label for="ps-new-name">Name <span>Which PC</span></label>
+                      <input id="ps-new-name" type="text" maxlength="60" autocomplete="off" placeholder="PC 1 – Counter" required>
                     </div>
                     <button type="submit" class="dash-btn dash-btn--primary emp-form__add" id="ps-add">Add print station</button>
                     <p class="emp-msg" id="ps-msg" role="status" aria-live="polite"></p>
@@ -5353,11 +5136,11 @@
                   <div class="ps-pair" id="ps-pair" hidden>
                     <h3 class="ps-pair__title" id="ps-pair-title">Set up the print station on its PC</h3>
                     <ol class="ps-pair__steps">
-                      <li>On the PC with the tag printer, open this link in any browser (no sign-in needed):
+                      <li>On the PC with the printers, open this link in any browser (no sign-in needed):
                         <span class="ps-pair__link"><a id="ps-pair-link" href="#" rel="noopener"></a><button type="button" class="ps-copy" onclick="copyPrintStationLink()">Copy link</button></span>
                       </li>
                       <li>Run the downloaded file <b>SSR-Print-Station-Setup.cmd</b>. If Windows says “Windows protected your PC”, click <b>More info</b> → <b>Run anyway</b>.</li>
-                      <li>Choose the tag printer when it asks. That's all: it starts by itself with Windows from now on.</li>
+                      <li>Choose its tag, bill and receipt printers when it asks (0 = none). That's all: it starts by itself with Windows from now on.</li>
                     </ol>
                     <p class="ps-pair__code">Pairing code <b id="ps-pair-code"></b> <span id="ps-pair-expiry"></span></p>
                   </div>
@@ -5365,7 +5148,7 @@
                   <div class="emp-table-wrap" id="ps-table-wrap" hidden>
                     <table class="emp-table">
                       <caption class="sr-only">Print stations</caption>
-                      <thead><tr><th scope="col">Name</th><th scope="col">Printers</th><th scope="col">Default profile</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <thead><tr><th scope="col">Name</th><th scope="col">Printers</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                       <tbody id="ps-rows"></tbody>
                     </table>
                   </div>
@@ -6514,47 +6297,27 @@
         </div>
 
         <div class="grid grid-cols-1 gap-3">
-          <!-- QZ Tray Direct Raw TSPL2 Printing (Works with Windows TSC Driver!) -->
+          <!-- QZ Tray: prints each tag as a picture with the printer's own Windows settings -->
           <div id="modal-qz-tray-panel" class="p-3.5 rounded-xl border-2 border-primary-container bg-slate-900 text-white space-y-2.5 shadow-sm">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-amber-400 text-[18px]">print_connect</span>
                 <div>
-                  <div class="font-extrabold text-xs uppercase tracking-wider text-amber-300">QZ tray • crisp TSPL2 printing</div>
-                  <div class="text-[10px] text-slate-300">Direct 1-click raw TSPL2 to Windows TSC printer (zero grains/haze)</div>
+                  <div class="font-extrabold text-xs uppercase tracking-wider text-amber-300">QZ tray • 1-click printing</div>
+                  <div class="text-[10px] text-slate-300">Prints with the printer's own Windows settings (label size, darkness, speed)</div>
                 </div>
               </div>
               <span id="modal-qz-status-badge" class="px-2 py-0.5 rounded text-[9.5px] font-mono font-bold bg-slate-700 text-slate-200 shrink-0">Checking QZ...</span>
             </div>
 
             <div class="flex items-center gap-2">
-              <select id="modal-qz-printer-select" onchange="selectQzPrinter(this.value)" class="flex-1 h-8 px-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-xs font-semibold focus:outline-none">
+              <select id="modal-qz-printer-select" aria-label="Tag printer" onchange="selectQzPrinter(this.value)" class="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-xs font-semibold focus:outline-none">
                 <option value="">-- Click Connect to list printers --</option>
               </select>
               <button type="button" id="btn-modal-qz-refresh" onclick="connectQzTray(false)" class="h-8 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold text-[10.5px] uppercase tracking-wider cursor-pointer transition-all flex items-center gap-1 shrink-0">
                 <span class="material-symbols-outlined text-[14px]">refresh</span>
                 <span>Connect / Refresh</span>
               </button>
-            </div>
-
-            <!-- Live X/Y Shift Quick Calibration inside QZ Modal -->
-            <div class="grid grid-cols-3 gap-2 pt-1 text-[10px]">
-              <label class="flex flex-col gap-0.5 text-slate-300">
-                <span>X Shift (mm)</span>
-                <input type="number" id="modal-tspl-shift-x" value="-19" step="0.5" min="-40" max="40" oninput="onModalTsplShiftInput()" class="h-7 px-2 rounded bg-slate-800 border border-slate-600 text-white font-mono text-xs font-bold focus:outline-none"/>
-              </label>
-              <label class="flex flex-col gap-0.5 text-slate-300">
-                <span>Y Shift (mm)</span>
-                <input type="number" id="modal-tspl-shift-y" value="3.5" step="0.5" min="-25" max="25" oninput="onModalTsplShiftInput()" class="h-7 px-2 rounded bg-slate-800 border border-slate-600 text-white font-mono text-xs font-bold focus:outline-none"/>
-              </label>
-              <div class="flex flex-col gap-0.5 text-slate-300">
-                <span>Quick Presets</span>
-                <div class="flex gap-1 h-7">
-                  <button type="button" onclick="applyTsplShiftPreset(-19, 3.5)" class="flex-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300 font-mono text-[9.5px] font-bold cursor-pointer" title="Calibrated (-19mm Left, +3.5mm Down)">-19/3.5</button>
-                  <button type="button" onclick="applyTsplShiftPreset(0, 0)" class="flex-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-mono text-[9.5px] font-bold cursor-pointer" title="Origin (0, 0)">0/0</button>
-                  <button type="button" onclick="applyTsplShiftPreset(19, -3.5)" class="flex-1 rounded bg-slate-700 hover:bg-slate-600 text-sky-300 font-mono text-[9.5px] font-bold cursor-pointer" title="Reverse (+19mm, -3.5mm)">+19/-3.5</button>
-                </div>
-              </div>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -6569,55 +6332,20 @@
             </div>
           </div>
 
-          <!-- TSC Native TSPL2 Direct Print Section (Solves Grainy / Hazy Thermal Output) -->
-          <div class="p-3.5 rounded-xl border-2 border-emerald-500/70 bg-emerald-50/70 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <div class="font-extrabold text-xs text-emerald-950 uppercase flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-[17px] text-emerald-700">precision_manufacturing</span>
-                  <span>TSC Printer Native TSPL2 (Crisp, Zero Grain)</span>
-                </div>
-                <p class="text-[10.5px] text-emerald-900 mt-0.5">Sends vector TSPL2 commands directly to your TSC printer instead of blurry browser rasterization.</p>
-              </div>
-              <select id="modal-tspl-tag-no-mode" class="px-2 py-1 rounded-lg border border-emerald-400 bg-white text-[11px] font-bold text-slate-800 cursor-pointer">
-                <option value="with">WITH Tag No</option>
-                <option value="without">WITHOUT Tag No</option>
-              </select>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" id="btn-tspl-print-usb" onclick="printTagsTsplDirect('usb')" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs">
-                <span class="material-symbols-outlined text-[15px]">usb</span>
-                <span>TSC USB Direct</span>
-              </button>
-              <button type="button" id="btn-tspl-print-serial" onclick="printTagsTsplDirect('serial')" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs">
-                <span class="material-symbols-outlined text-[15px]">cable</span>
-                <span>TSC Serial / COM</span>
-              </button>
-              <button type="button" id="btn-tspl-download-prn" onclick="downloadTsplPrintFile()" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                <span class="material-symbols-outlined text-[15px] text-emerald-700">download</span>
-                <span>Download .PRN / TSPL</span>
-              </button>
-              <button type="button" id="btn-tspl-copy-code" onclick="copyTsplToClipboard()" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                <span class="material-symbols-outlined text-[15px] text-primary">content_copy</span>
-                <span>Copy TSPL Code</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center">— Windows TSC driver 1-click (pure 1-bit monochrome, zero grain) —</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center">— Or print through the browser print window —</div>
 
           <button type="button" id="btn-confirm-print-with-tag" onclick="confirmTagPrintWithMode('with')" class="w-full p-3.5 rounded-xl border-2 border-amber-500/60 bg-amber-50/70 hover:bg-amber-100/80 text-left transition-all cursor-pointer flex items-center justify-between group">
             <div>
-              <div class="font-extrabold text-sm text-slate-900 uppercase">Print WITH Tag No (1-Bit Crisp Bitmap)</div>
-              <div class="text-[11px] text-slate-600 font-mono mt-0.5">Shows: ARTICLE: Gold &nbsp; TAG NO : Q1 • Native 203/300 DPI Black/White</div>
+              <div class="font-extrabold text-sm text-slate-900 uppercase">Print WITH Tag No</div>
+              <div class="text-[11px] text-slate-600 font-mono mt-0.5">Shows the tag number (e.g. Q1)</div>
             </div>
             <span class="material-symbols-outlined text-amber-700 group-hover:translate-x-1 transition-transform">arrow_forward</span>
           </button>
 
           <button type="button" id="btn-confirm-print-without-tag" onclick="confirmTagPrintWithMode('without')" class="w-full p-3.5 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-left transition-all cursor-pointer flex items-center justify-between group">
             <div>
-              <div class="font-extrabold text-sm text-slate-900 uppercase">Print WITHOUT Tag No (1-Bit Crisp Bitmap)</div>
-              <div class="text-[11px] text-slate-600 font-mono mt-0.5">Shows: ARTICLE: Gold (No Tag No) • Native 203/300 DPI Black/White</div>
+              <div class="font-extrabold text-sm text-slate-900 uppercase">Print WITHOUT Tag No</div>
+              <div class="text-[11px] text-slate-600 font-mono mt-0.5">No tag number on the tags</div>
             </div>
             <span class="material-symbols-outlined text-slate-600 group-hover:translate-x-1 transition-transform">arrow_forward</span>
           </button>
@@ -6631,7 +6359,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=5.6"></script>
+  <script src="js/supabase-client.js?v=5.7"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6644,7 +6372,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=8.1"></script>
+  <script src="js/app.js?v=8.2"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

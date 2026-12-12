@@ -13,16 +13,11 @@ const jsContent = fs.readFileSync(path.join(__dirname, 'js', 'app.js'), 'utf8');
 // Test Suite 1: index.html Structure & UI Controls
 console.log('[Suite 1] UI Controls & Preset Structure Verification:');
 
-// Presets
-assert(htmlContent.includes('id="tag-preset-50-15"'), 'Missing tag-preset-50-15 (Default 50x15mm preset)');
-assert(htmlContent.includes('id="tag-preset-50-10"'), 'Missing tag-preset-50-10');
-assert(htmlContent.includes('id="tag-preset-butterfly-84"'), 'Missing tag-preset-butterfly-84');
-assert(htmlContent.includes('id="tag-preset-rattail-84"'), 'Missing tag-preset-rattail-84');
-assert(htmlContent.includes('id="tag-preset-rattail-75"'), 'Missing tag-preset-rattail-75');
-assert(htmlContent.includes('id="tag-preset-butterfly"'), 'Missing tag-preset-butterfly');
-assert(htmlContent.includes('id="tag-preset-dumbbell"'), 'Missing tag-preset-dumbbell');
-assert(htmlContent.includes('id="tag-preset-custom"'), 'Missing tag-preset-custom');
-console.log('  ✓ All Jewellery Tag presets (Default 50x15, 50x10, Butterfly 84x12, Rat-Tail 84x12, 75x12, 50x12, 48x26, Custom) verified.');
+// The size choice, margins, TSC settings box and printer profiles are gone: tags are 50 x 15 mm
+// and print with the printer's own Windows settings
+assert(!/id="tag-preset-|id="tag-tspl-|tag-printer-profile|id="ps-new-profile"|btn-tspl-|modal-tspl-|id="pp-name"/.test(htmlContent), 'Size presets, TSC settings, profiles and TSPL buttons are removed');
+assert(/Printing preferences/.test(htmlContent), 'The page says where the printer settings are changed');
+console.log('  ✓ Size choice, margins, TSC settings box and printer profiles removed from the page.');
 
 // Inputs
 assert(htmlContent.includes('id="tag-custom-width" value="50"'), 'Width custom input default not 50mm');
@@ -31,7 +26,7 @@ assert(htmlContent.includes('id="tag-print-width" value="50"'), 'Width default n
 assert(htmlContent.includes('id="tag-print-height" value="15"'), 'Height default not 15mm');
 assert(htmlContent.includes('id="tag-print-unit"'), 'Missing tag-print-unit select');
 assert(htmlContent.includes('id="tag-print-layout"'), 'Missing tag-print-layout select');
-console.log('  ✓ Dimension inputs (50mm width x 15mm height default) and Layout Zone selector verified.');
+console.log('  ✓ Fixed tag size (50mm width x 15mm height) and layout kept for printing.');
 
 // Hardware Calibration
 assert(htmlContent.includes('id="tag-cal-top" value="0.5"'), 'Top margin default not 0.5mm');
@@ -39,7 +34,7 @@ assert(htmlContent.includes('id="tag-cal-left" value="0.5"'), 'Left margin defau
 assert(htmlContent.includes('id="tag-cal-bottom" value="0.5"'), 'Bottom margin default not 0.5mm');
 assert(htmlContent.includes('id="tag-cal-gap" value="0"'), 'Bridge gap default not 0mm');
 assert(htmlContent.includes('id="tag-cal-font-scale"'), 'Missing tag-cal-font-scale input');
-console.log('  ✓ Thermal printer hardware margin calibration controls (Little Margins 0.5mm, Bridge Gap 0mm, Font Zoom) verified.');
+console.log('  ✓ Fixed little margins (0.5mm), no bridge gap, normal font size kept for printing.');
 
 // Action Buttons (no image/PDF/preview/print buttons at the top; no 1200 DPI exports)
 assert(!/id="btn-print-tags"|id="btn-open-tag-tab"|btn-export-tag-|1200dpi|1200 DPI/i.test(htmlContent), 'The top buttons and 1200 DPI exports are removed');
@@ -52,17 +47,13 @@ assert(htmlContent.includes('id="tag-no-without"'), 'Missing tag-no-without radi
 assert(htmlContent.includes('id="modal-tag-print-options"'), 'Missing modal-tag-print-options modal');
 assert(htmlContent.includes('id="btn-confirm-print-with-tag"'), 'Missing btn-confirm-print-with-tag');
 assert(htmlContent.includes('id="btn-confirm-print-without-tag"'), 'Missing btn-confirm-print-without-tag');
-assert(htmlContent.includes('id="tag-tspl-dpi"'), 'Missing tag-tspl-dpi');
-assert(htmlContent.includes('id="tag-tspl-density"'), 'Missing tag-tspl-density');
-assert(htmlContent.includes('id="btn-tspl-print-usb"'), 'Missing btn-tspl-print-usb');
-assert(htmlContent.includes('id="btn-tspl-download-prn"'), 'Missing btn-tspl-download-prn');
 assert(htmlContent.includes('src="js/qz-tray.js"'), 'Missing js/qz-tray.js script tag');
 assert(htmlContent.includes('src="js/jspdf.umd.min.js"'), 'Missing js/jspdf.umd.min.js script tag');
 assert(htmlContent.includes('id="tag-qz-printer-select"'), 'Missing tag-qz-printer-select');
 assert(htmlContent.includes('id="modal-qz-printer-select"'), 'Missing modal-qz-printer-select');
 assert(htmlContent.includes('id="btn-qz-print-with-tag"'), 'Missing btn-qz-print-with-tag');
 assert(htmlContent.includes('id="btn-qz-print-without-tag"'), 'Missing btn-qz-print-without-tag');
-console.log('  ✓ Print Tags, Weight Display Mode, Tag No Display Mode, TSC TSPL2 & QZ Tray controls verified.');
+console.log('  ✓ Print Tags, Weight Display Mode, Tag No Display Mode & QZ Tray controls verified.');
 
 // Test Suite 2: Mock DOM Execution of Tag Engine & Real app.js Loading
 console.log('\n[Suite 2] JS Tag Engine Execution & Calibration Logic:');
@@ -452,69 +443,27 @@ assert.strictEqual(window.tagConfig.hMm, 15);
 assert.strictEqual(window.tagConfig.preset, '50-15');
 console.log('  ✓ Bidirectional dimension synchronization and auto-preset toggling verified.');
 
-// Case 6: TSC Brand Native TSPL2 Command Generation
-assert(typeof window.buildTsplTagCommands === 'function', 'Missing window.buildTsplTagCommands');
-mockElements['tag-cal-gap'].value = '0';
-mockElements['tag-tspl-dpi'].value = '203';
-mockElements['tag-tspl-density'].value = '8';
-mockElements['tag-tspl-speed'].value = '2';
-mockElements['tag-tspl-shift-x'].value = '-19';
-mockElements['tag-tspl-shift-y'].value = '3.5';
-const tsplWithTag = window.buildTsplTagCommands('with');
-assert(tsplWithTag.includes('SIZE 50.0 mm, 15.0 mm\r\n'), 'TSPL missing SIZE command with CRLF');
-assert(tsplWithTag.includes('GAP 2.0 mm, 0 mm\r\n'), 'TSPL missing GAP command');
-assert(tsplWithTag.includes('DIRECTION 1,0\r\n'), 'TSPL default must restore DIRECTION 1,0');
-assert(tsplWithTag.includes('OFFSET 0 mm\r\n'), 'TSPL must reset OFFSET 0 mm');
-assert(tsplWithTag.includes('SHIFT -152,28\r\n'), 'TSPL default calibrated shift (-19mm, +3.5mm) must emit SHIFT -152,28');
-assert(tsplWithTag.includes('DENSITY 8\r\n'), 'TSPL must use crisp balanced DENSITY 8 for solid zero-grain QR & non-blobbed text');
-assert(tsplWithTag.includes('SPEED 2\r\n'), 'TSPL must use SPEED 2');
-assert(tsplWithTag.includes('CLS\r\n'), 'TSPL missing CLS command');
-assert(tsplWithTag.includes('TEXT '), 'TSPL missing TEXT command');
-// Paint the BAR commands like the printer does, then read the code back
-function readPrintedQr(tspl, dpm) {
-  const bars = [...tspl.split('PRINT 1,1')[0].matchAll(/BAR (\d+),(\d+),(\d+),(\d+)/g)].map(m => m.slice(1).map(Number));
-  assert(bars.length > 50, 'TSPL must draw the QR dot by dot with BAR commands');
-  const W = 50 * dpm, H = 15 * dpm, k = 3;
-  const px = new Uint8ClampedArray(W * k * H * k * 4).fill(255);
-  bars.forEach(([x, y, w, h]) => {
-    assert(x >= 0 && y >= 0 && x + w <= W && y + h <= H, 'QR must stay inside the tag');
-    for (let j = y * k; j < (y + h) * k; j++) for (let i = x * k; i < (x + w) * k; i++) { const o = (j * W * k + i) * 4; px[o] = px[o + 1] = px[o + 2] = 0; }
-  });
-  const out = readQr(px, W * k, H * k, { inversionAttempts: 'dontInvert' });
-  return { text: out && out.data, x: Math.min(...bars.map(b => b[0])), cell: bars[0][3] };
+// Case 6: the QR drawn on the tag scans back (read from the tag page that is printed)
+function readPrintedQr(html) {
+  const m = String(html).match(/<svg version="1\.1"[^>]*viewBox="0 0 (\d+) \1"[^>]*>([\s\S]*?)<\/svg>/);
+  assert(m, 'The tag must carry its QR picture');
+  const n = Number(m[1]), q = 4, k = 6, W = (n + 2 * q) * k;
+  const px = new Uint8ClampedArray(W * W * 4).fill(255);
+  for (const r of m[2].matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="#000000"\/>/g)) {
+    const [x, y, w, h] = r.slice(1).map(Number);
+    for (let j = (y + q) * k; j < (y + h + q) * k; j++) for (let i = (x + q) * k; i < (x + w + q) * k; i++) { const o = (j * W + i) * 4; px[o] = px[o + 1] = px[o + 2] = 0; }
+  }
+  const out = readQr(px, W, W, { inversionAttempts: 'dontInvert' });
+  return out && out.data;
 }
-assert(!tsplWithTag.includes('QRCODE'), 'Printer QRCODE command must not be used (defaults to Model 1, unreadable by phones)');
-const printedQr = readPrintedQr(tsplWithTag, 8);
-assert.strictEqual(printedQr.text, '45GNA3 / ROYCO JEWELLERS / GOLD 22K 916 / MIX ORNAMENTS / GW 11.990 NW 11.990', 'Printed QR must scan back to the full details');
-assert(printedQr.cell >= 3, 'QR squares must be at least 3 printer dots (0.375 mm) @ 203 DPI');
-const tsplQrX = printedQr.x;
-const tsplHuidMatch = tsplWithTag.match(/TEXT (\d+),(\d+),"0",270,(\d+),(\d+),/);
-assert(tsplHuidMatch, 'TSPL HUID must be rotated 270 deg vertically before QR code');
-assert(parseInt(tsplHuidMatch[3], 10) >= 10, 'TSPL vertical HUID size ONLY must increase (>=10pt vs 8pt left details)');
-assert(tsplQrX - parseInt(tsplHuidMatch[1], 10) >= 16, 'TSPL vertical HUID must keep increased spacing (>=2.0mm) before QR code');
-assert(tsplWithTag.includes('Gold  Q'), 'TSPL WITH tag mode must include Date  Metal  Q... on same line');
-assert(tsplWithTag.includes('PRINT 1,1\r\n'), 'TSPL missing PRINT 1,1 command');
-
-// Negative X shift & positive Y shift calibration check
-mockElements['tag-tspl-shift-x'].value = '-20';
-mockElements['tag-tspl-shift-y'].value = '3';
-const shiftedTspl = window.buildTsplTagCommands('with');
-assert(shiftedTspl.includes('SHIFT -160,24\r\n'), 'TSPL shift -20mm/+3mm at 203 DPI must emit SHIFT -160,24');
-mockElements['tag-tspl-shift-x'].value = '-19';
-mockElements['tag-tspl-shift-y'].value = '3.5';
-
-const tsplWithoutTag = window.buildTsplTagCommands('without');
-assert(!tsplWithoutTag.includes('Q1') && !tsplWithoutTag.includes('/Q1/'), 'TSPL WITHOUT tag mode must omit Tag No');
-assert.strictEqual(readPrintedQr(tsplWithoutTag, 8).text, printedQr.text, 'WITHOUT tag mode must print the same scannable QR');
-
-mockElements['tag-tspl-dpi'].value = '300';
-const cfg300 = window.getTsplPrinterConfig();
-assert.strictEqual(cfg300.dpm, 12, '300 DPI must map to 12 dots/mm');
-const tspl300 = window.buildTsplTagCommands('with');
-const printed300 = readPrintedQr(tspl300, 12);
-assert(printed300.text && printed300.text.includes('45GNA3') && printed300.cell >= 4, '300 DPI QR must scan back with squares of at least 4 dots');
-mockElements['tag-tspl-dpi'].value = '203';
-console.log('  ✓ TSC Brand TSPL2 generation (203/300 DPI, QR read back, enlarged 10pt HUID + spacing) verified.');
+const docWithTag = window.buildTagPrintDocument(false);
+assert.strictEqual(readPrintedQr(docWithTag), '45GNA3 / ROYCO JEWELLERS CHINSURAH / GOLD 22K 916 / MIX ORNAMENTS / GW 11.990 NW 11.990', 'Printed QR must scan back to the full details');
+assert(/size:\s*50mm 15mm/.test(docWithTag), 'Tags are 50 x 15 mm');
+assert(typeof window.buildTsplTagCommands === 'undefined' && typeof window.getTsplPrinterConfig === 'undefined', 'TSC printer commands are no longer made');
+// Large batches are split so each print-station job stays small enough
+assert.deepStrictEqual(window.splitTagImages(['aaaa', 'bbbb', 'cccc'], 9).map(p => p.length), [1, 1, 1]);
+assert.deepStrictEqual(window.splitTagImages(['aa', 'bb', 'cc'], 9).map(p => p.length), [2, 1]);
+console.log('  ✓ Tag QR scans back; tags are 50 x 15 mm; big batches split for print stations.');
 
 // Case 7: QZ Tray Integration (Auto-discover TSC Printer & Print TSPL2 Raw Commands)
 window.initTagGenerationView();
@@ -529,8 +478,7 @@ window.handleExcelGridPaste({
 });
 window.saveTagData();
 
-const tsplEccL = window.buildTsplTagCommands('with');
-assert(/RING/.test(readPrintedQr(tsplEccL, 8).text), 'Printed QR must hold the details');
+assert(/RING/.test(readPrintedQr(window.buildTagPrintDocument(false)) || ''), 'Printed QR must hold the details');
 
 // Saving arranges the rows by Tag ID, smallest first (Q2 before Q10; no Tag ID last)
 window.handleExcelGridPaste({
@@ -565,22 +513,35 @@ global.qz = {
   configs: { create: (p) => ({ printer: p }) },
   print: async (cfg, data) => { lastQzPrintCfg = cfg; lastQzPrintData = data; }
 };
+// The picture maker needs a real browser; here it hands back the tag page it would draw
+const realRenderer = window.renderTagLabelImages;
+const renderedModes = [];
+window.renderTagLabelImages = async (mode) => {
+  renderedModes.push(mode);
+  const w = mockElements['tag-no-with'], wo = mockElements['tag-no-without'];
+  const before = [w.checked, wo.checked];
+  w.checked = mode !== 'without'; wo.checked = mode === 'without';
+  try { return [window.buildTagPrintDocument(false)]; } finally { w.checked = before[0]; wo.checked = before[1]; }
+};
 (async () => {
+  assert.strictEqual(typeof realRenderer, 'function', 'The tag picture maker is there');
   await window.printTagsViaQzTray('with');
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'QZ Tray must auto-select TSC printer');
-  assert.strictEqual(lastQzPrintData[0].type, 'raw', 'QZ Tray must send raw TSPL commands');
-  assert(lastQzPrintData[0].data.includes('Gold  Q1  22K 916'), 'QZ Print WITH Tag No must include Date  Gold  Q1  22K 916');
-  assert((readPrintedQr(lastQzPrintData[0].data, 8).text || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
+  assert.deepStrictEqual([lastQzPrintData[0].type, lastQzPrintData[0].format, lastQzPrintData[0].flavor], ['pixel', 'image', 'base64'], 'QZ Tray prints each tag as a picture');
+  assert(!('size' in lastQzPrintCfg) && !('density' in lastQzPrintCfg), 'No paper size or darkness is sent: the printer uses its own Windows settings');
+  assert.strictEqual(renderedModes.pop(), 'with');
+  assert(lastQzPrintData[0].data.includes('Q1'), 'QZ Print WITH Tag No shows Q1');
+  assert((readPrintedQr(lastQzPrintData[0].data) || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
   await window.printTagsViaQzTray('without');
-  assert(!lastQzPrintData[0].data.includes('Q1  22K 916'), 'QZ Print WITHOUT Tag No must omit Q1');
-  assert(lastQzPrintData[0].data.includes('Gold  22K 916'), 'QZ Print WITHOUT Tag No must show Date  Gold  22K 916');
+  assert.strictEqual(renderedModes.pop(), 'without');
+  assert(!lastQzPrintData[0].data.includes('Q1'), 'QZ Print WITHOUT Tag No must omit Q1');
   mockElements['tag-weight-both'].checked = false;
   mockElements['tag-weight-gross-only'].checked = true;
   await window.printTagsViaQzTray('without');
-  assert(lastQzPrintData[0].data.includes(',8,"ORN:RING"') && !lastQzPrintData[0].data.includes('NET WEIGHT :'), 'QZ Print WITHOUT Net Weight must keep 8pt Font 0 and omit NET WEIGHT from QR');
+  assert(!lastQzPrintData[0].data.includes('NET WEIGHT'), 'Gross weight only: no net weight on the tag');
   mockElements['tag-weight-both'].checked = true;
   mockElements['tag-weight-gross-only'].checked = false;
-  console.log('  ✓ QZ Tray integration (TSC printer discovery & TSPL2 raw printing WITH/WITHOUT Tag No) verified.');
+  console.log('  ✓ QZ Tray integration (printer discovery, tags as pictures with the printer\'s own settings, WITH/WITHOUT Tag No) verified.');
 
   // Case 8: the 1200 DPI image and PDF exports are gone
   assert(typeof window.exportTagImages1200Dpi === 'undefined' && typeof window.exportTagPdf1200Dpi === 'undefined', '1200 DPI exports are removed');
@@ -638,12 +599,12 @@ global.qz = {
   assert.strictEqual(iframePrintLogs.length, logsBefore, 'Direct QZ Tray handoff must NOT create/open iframe browser print');
   assert.strictEqual(qzFindCalls, qzFindBefore, 'Already-active QZ with selected printer must not re-query qz.printers.find()');
   assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'printCustomTags must print to selected QZ printer');
-  assert((readPrintedQr(lastQzPrintData[0].data, 8).text || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
+  assert((readPrintedQr(lastQzPrintData[0].data) || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
 
   // Also test confirmTagPrintWithMode('without') with active QZ
   await window.confirmTagPrintWithMode('without');
   assert.strictEqual(qzRouteCalls, 2, 'confirmTagPrintWithMode("without") must route to printTagsViaQzTray("without") when QZ is active');
-  assert(!lastQzPrintData[0].data.includes('Q1  22K 916'), 'Active QZ confirmTagPrintWithMode("without") must omit Q1 in TSPL2 output');
+  assert(!lastQzPrintData[0].data.includes('Q1'), 'Active QZ confirmTagPrintWithMode("without") must omit Q1');
   window.printTagsViaQzTray = origPrintTagsViaQzTray;
 
   // Let scheduled iframe triggerPrint timers complete cleanly and assert iframe print() ran

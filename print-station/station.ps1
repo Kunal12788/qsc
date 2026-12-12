@@ -1,7 +1,8 @@
 # SSR Print Station - the background print program (hidden, starts with Windows)
 # Every 2 seconds it asks the cloud for what was sent to this station and prints it with
-# no print window: tags as raw commands on the tag printer; bills and receipts are drawn
-# as a sharp picture by Microsoft Edge (hidden) and printed on the bill / receipt printer.
+# no print window. Tags come as one picture per tag and print with the tag printer's own
+# Windows settings (label size, darkness, speed: Printers -> Printing preferences).
+# Bills and receipts are drawn as a sharp picture by Microsoft Edge (hidden) and printed.
 # Then it says "printed" or "failed". It uses a printer key that can do nothing else.
 # If the super admin removes this station, the program stops and removes itself from Startup.
 
@@ -26,44 +27,6 @@ if (-not $cfg.key -or -not $cfg.supabaseUrl) { Log 'Settings missing. Run the se
 $work = Join-Path $dir 'work'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 Add-Type -AssemblyName System.Drawing
-
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class SsrRawPrinter {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public class DOCINFO {
-    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
-  }
-  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool OpenPrinter(string name, out IntPtr h, IntPtr d);
-  [DllImport("winspool.drv", SetLastError = true)] static extern bool ClosePrinter(IntPtr h);
-  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern int StartDocPrinter(IntPtr h, int level, [In] DOCINFO di);
-  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndDocPrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError = true)] static extern bool StartPagePrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError = true)] static extern bool EndPagePrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError = true)] static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int written);
-  // Sends the bytes to the printer as they are. Returns null when sent, else the problem.
-  public static string Send(string printer, string docName, byte[] data) {
-    IntPtr h;
-    if (!OpenPrinter(printer, out h, IntPtr.Zero)) return "Cannot open the printer '" + printer + "' (Windows error " + Marshal.GetLastWin32Error() + "). Is it connected and switched on?";
-    try {
-      DOCINFO di = new DOCINFO();
-      di.pDocName = docName; di.pDataType = "RAW";
-      if (StartDocPrinter(h, 1, di) == 0) return "The printer refused the job (Windows error " + Marshal.GetLastWin32Error() + ").";
-      try {
-        StartPagePrinter(h);
-        int written;
-        bool ok = WritePrinter(h, data, data.Length, out written);
-        EndPagePrinter(h);
-        if (!ok || written != data.Length) return "Could not send everything to the printer (Windows error " + Marshal.GetLastWin32Error() + ").";
-      } finally { EndDocPrinter(h); }
-    } finally { ClosePrinter(h); }
-    return null;
-  }
-}
-'@
 
 # ---- Bills and receipts: the page is drawn by Microsoft Edge (hidden), then printed ----
 function Find-Edge {
@@ -132,6 +95,37 @@ function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [doub
   } catch { return ('Printing failed: ' + $_.Exception.Message) } finally { $script:img.Dispose() }
 }
 
+# Tags: each picture on its own label, with the printer's own Windows settings (its label
+# size from Printing preferences). The picture is fitted onto the label. Returns null or the problem.
+function Send-Labels([string]$Printer, $Files, [string]$DocName) {
+  $script:labels = @($Files)
+  $script:labelNo = 0
+  try {
+    $pd = New-Object System.Drawing.Printing.PrintDocument
+    $pd.PrinterSettings.PrinterName = $Printer
+    if (-not $pd.PrinterSettings.IsValid) { return "The printer '$Printer' is not installed on this PC." }
+    $pd.DocumentName = $DocName
+    if ($env:SSR_TEST_PRINT_DIR) { $pd.PrinterSettings.PrintToFile = $true; $pd.PrinterSettings.PrintFileName = (Join-Path $env:SSR_TEST_PRINT_DIR (($DocName -replace '[^A-Za-z0-9-]', '_') + '.pdf')) }
+    $pd.add_PrintPage({
+      param($sender, $e)
+      $img = [System.Drawing.Image]::FromFile($script:labels[$script:labelNo])
+      try {
+        $g = $e.Graphics
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+        $g.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
+        $pw = [double]$e.PageBounds.Width; $ph = [double]$e.PageBounds.Height
+        $k = [Math]::Min($pw / $img.Width, $ph / $img.Height)
+        $g.DrawImage($img, (New-Object System.Drawing.RectangleF(0, 0, ($img.Width * $k), ($img.Height * $k))))
+      } finally { $img.Dispose() }
+      $script:labelNo++
+      $e.HasMorePages = ($script:labelNo -lt $script:labels.Count)
+    })
+    $pd.Print()
+    return $null
+  } catch { return ('Printing failed: ' + $_.Exception.Message) }
+}
+
 # The Windows printer a job goes to: the one it was sent to (older setups: by kind)
 function Printer-For($job, [string]$kind) {
   if ($job.printerName) { return [string]$job.printerName }
@@ -149,12 +143,33 @@ function Print-Job($job) {
   $printer = Printer-For $job $kind
   if (-not $printer) { return ('This PC has no ' + $(if ($kind -eq 'BILL') { 'bill' } elseif ($kind -eq 'RECEIPT') { 'receipt' } else { 'tag' }) + ' printer. Set it up again to choose one.') }
   if ($kind -eq 'TAGS') {
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$job.commands)
-    for ($c = 0; $c -lt $copies; $c++) {
-      $problem = [SsrRawPrinter]::Send($printer, ('SSR tags: ' + [string]$job.label), $bytes)
-      if ($problem) { return $problem }
+    $files = @()
+    try {
+      $doc = $null
+      try { $doc = [string]$job.commands | ConvertFrom-Json } catch {}
+      if ($doc -and $doc.images) {
+        $i = 0
+        foreach ($b64 in @($doc.images)) {
+          $f = Join-Path $work ('job-' + $job.id + '-' + $i + '.png'); $i++
+          [System.IO.File]::WriteAllBytes($f, [Convert]::FromBase64String([string]$b64))
+          $files += $f
+        }
+      } elseif ($doc -and $doc.html) {
+        $files += (Render-Page $doc ('job-' + $job.id))
+      } else {
+        return 'This tag job is from an older version of the website. Send the tags again.'
+      }
+      for ($c = 0; $c -lt $copies; $c++) {
+        $problem = Send-Labels $printer $files ('SSR tags: ' + [string]$job.label)
+        if ($problem) { return $problem }
+      }
+      return $null
+    } catch {
+      return $_.Exception.Message
+    } finally {
+      foreach ($f in $files) { Remove-Item -Force -ErrorAction SilentlyContinue $f }
+      Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work ('job-' + $job.id + '.html'))
     }
-    return $null
   }
   $png = $null
   try {

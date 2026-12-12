@@ -1436,18 +1436,8 @@
     if (activeTagBatch) selectTagBatch(activeTagBatch.jobDocket);
     else showBatchWork('tag', false);
 
-    // Ensure 50x15mm default preset is active on tag view load if not already customized
-    if (typeof onTagPresetChanged === 'function') {
-      if (!tagConfig || !tagConfig.preset || tagConfig.preset === '50-15') {
-        onTagPresetChanged('50-15');
-      }
-    }
-    if (typeof loadTsplSettings === 'function') {
-      loadTsplSettings();
-    }
-    // The printer profile this computer uses goes on top of its own saved settings
-    printerProfileApplied = { id: '', stamp: '' };
-    try { renderPrinterProfiles(); } catch (e) {}
+    // Tags are always 50 x 15 mm now (the size choice was removed)
+    try { onTagPresetChanged('50-15'); } catch (e) {}
     if (typeof connectQzTray === 'function') {
       connectQzTray(true);
     }
@@ -3213,10 +3203,6 @@
     const modal = document.getElementById('modal-tag-print-options');
     if (modal) {
       updateTagPrintModalWeightBadges();
-      const modalTsplSelect = document.getElementById('modal-tspl-tag-no-mode');
-      const isWithout = Boolean(document.getElementById('tag-no-without')?.checked);
-      if (modalTsplSelect) modalTsplSelect.value = isWithout ? 'without' : 'with';
-      if (typeof syncTsplModalControls === 'function') syncTsplModalControls();
       modal.classList.remove('hidden');
       if (typeof connectQzTray === 'function') {
         connectQzTray(true);
@@ -3246,118 +3232,103 @@
   }
 
   // ========================================================
-  // TSC BRAND NATIVE TSPL / TSPL2 THERMAL PRINTING ENGINE
+  // TAG PICTURES: each tag is drawn as a sharp black-and-white picture (16 dots per mm) and
+  // printed with the printer's own Windows settings (label size, darkness, speed). Used by
+  // QZ Tray on this PC and by the print stations.
   // ========================================================
-  function escapeTsplString(str) {
-    return String(str || '')
-      .replace(/[\r\n\t]+/g, ' ')
-      .replace(/\\/g, '')
-      .replace(/"/g, '\\["]')
-      .trim();
-  }
-
-  function saveTsplSettings() {
-    try {
-      if (typeof localStorage === 'undefined') return;
-      const cfg = {
-        dpi: document.getElementById('tag-tspl-dpi')?.value || '203',
-        density: document.getElementById('tag-tspl-density')?.value || '8',
-        speed: document.getElementById('tag-tspl-speed')?.value || '2',
-        gap: document.getElementById('tag-tspl-gap')?.value ?? '2',
-        direction: document.getElementById('tag-tspl-direction')?.value ?? '1',
-        shiftX: document.getElementById('tag-tspl-shift-x')?.value ?? '-19',
-        shiftY: document.getElementById('tag-tspl-shift-y')?.value ?? '3.5',
-        baud: document.getElementById('tag-tspl-baud')?.value || '9600'
-      };
-      localStorage.setItem('tsc_tspl_settings_v5', JSON.stringify(cfg));
-    } catch (e) {}
-  }
-
-  function loadTsplSettings() {
-    try {
-      if (typeof localStorage === 'undefined') return;
-      let raw = localStorage.getItem('tsc_tspl_settings_v5');
-      let migrated = false;
-      if (!raw) {
-        raw = localStorage.getItem('tsc_tspl_settings_v4') || localStorage.getItem('tsc_tspl_settings_v3');
-        migrated = Boolean(raw);
+  const TAG_PX_PER_MM = 16;
+  // A line too long for the tag (long customer names, ornament names) is made smaller until
+  // it fits, down to 4.5 pt, instead of being cut off at the edge
+  function fitTagTextLines(doc) {
+    if (!doc) return;
+    doc.querySelectorAll('.print-tag div').forEach((el) => {
+      if (el.children.length || !/nowrap/.test(el.getAttribute('style') || '')) return;
+      let pt = parseFloat(el.style.fontSize) || parseFloat((doc.defaultView.getComputedStyle(el).fontSize)) * 0.75 || 8;
+      let guard = 0;
+      while (el.scrollWidth > el.clientWidth + 0.5 && pt > 4.5 && guard++ < 40) {
+        pt = Math.max(4.5, pt - 0.25);
+        el.style.fontSize = pt + 'pt';
       }
-      if (!raw) return;
-      const cfg = JSON.parse(raw);
-      if (!cfg) return;
-      // Tune density from overly cold 5 (grainy pinholes) or overly dark 12 (blobbed QR) to crisp balanced DENSITY 8 & SPEED 2
-      if (migrated) {
-        cfg.density = '8';
-        cfg.speed = '2';
-        localStorage.setItem('tsc_tspl_settings_v5', JSON.stringify(cfg));
+    });
+  }
+  async function renderTagLabelImages(tagNoMode) {
+    const withRadio = document.getElementById('tag-no-with');
+    const withoutRadio = document.getElementById('tag-no-without');
+    const before = withRadio && withoutRadio ? [withRadio.checked, withoutRadio.checked] : null;
+    let docHtml = '';
+    try {
+      if (before && tagNoMode) { withRadio.checked = tagNoMode !== 'without'; withoutRadio.checked = tagNoMode === 'without'; }
+      docHtml = buildTagPrintDocument(false);
+    } finally {
+      if (before) { withRadio.checked = before[0]; withoutRadio.checked = before[1]; }
+    }
+    // Lay the tags out (hidden) so long lines can be made smaller until they fit
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:400px;border:0;visibility:hidden;';
+    document.body.appendChild(frame);
+    let tags = [];
+    try {
+      const fdoc = frame.contentDocument;
+      fdoc.open(); fdoc.write(docHtml); fdoc.close();
+      fitTagTextLines(fdoc);
+      tags = Array.from(fdoc.querySelectorAll('.print-tag')).map(t => t.cloneNode(true));
+    } finally { frame.remove(); }
+    if (!tags.length) throw new Error('No tags to print.');
+    const serializer = new XMLSerializer();
+    const out = [];
+    for (const tag of tags) {
+      tag.style.setProperty('page-break-after', 'auto');
+      tag.style.setProperty('break-after', 'auto');
+      const wMm = parseFloat(tag.style.width) || 50;
+      const hMm = parseFloat(tag.style.height) || 15;
+      const cssW = wMm * 96 / 25.4;
+      const cssH = hMm * 96 / 25.4;
+      const pxW = Math.round(wMm * TAG_PX_PER_MM);
+      const pxH = Math.round(hMm * TAG_PX_PER_MM);
+      const inner = serializer.serializeToString(tag);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${cssW} ${cssH}">`
+        + `<foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;">${inner}</div></foreignObject></svg>`;
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await (img.decode ? img.decode() : new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; }));
+      const canvas = document.createElement('canvas');
+      canvas.width = pxW;
+      canvas.height = pxH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pxW, pxH);
+      ctx.drawImage(img, 0, 0, pxW, pxH);
+      // Pure black or white: the printer driver then has nothing to blur or dot
+      const data = ctx.getImageData(0, 0, pxW, pxH);
+      const px = data.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 < 150 ? 0 : 255;
+        px[i] = px[i + 1] = px[i + 2] = v;
+        px[i + 3] = 255;
       }
-      const map = {
-        'tag-tspl-dpi': cfg.dpi,
-        'tag-tspl-density': cfg.density,
-        'tag-tspl-speed': cfg.speed,
-        'tag-tspl-gap': cfg.gap,
-        'tag-tspl-direction': cfg.direction,
-        'tag-tspl-shift-x': cfg.shiftX,
-        'tag-tspl-shift-y': cfg.shiftY,
-        'tag-tspl-baud': cfg.baud
-      };
-      Object.keys(map).forEach(id => {
-        const el = document.getElementById(id);
-        if (el && map[id] !== undefined && map[id] !== null && map[id] !== '') {
-          el.value = String(map[id]);
-        }
-      });
-      syncTsplModalControls();
-    } catch (e) {}
+      ctx.putImageData(data, 0, 0);
+      out.push(canvas.toDataURL('image/png').split(',')[1]);
+    }
+    return out;
   }
-
-  function syncTsplModalControls() {
-    const xMain = document.getElementById('tag-tspl-shift-x');
-    const yMain = document.getElementById('tag-tspl-shift-y');
-    const xMod = document.getElementById('modal-tspl-shift-x');
-    const yMod = document.getElementById('modal-tspl-shift-y');
-    if (xMain && xMod) xMod.value = xMain.value;
-    if (yMain && yMod) yMod.value = yMain.value;
+  // Uses window.renderTagLabelImages when replaced (tests), else the one above
+  function callTagImageRenderer(tagNoMode) {
+    const fn = (typeof window !== 'undefined' && typeof window.renderTagLabelImages === 'function') ? window.renderTagLabelImages : renderTagLabelImages;
+    return fn(tagNoMode);
   }
-
-  function onModalTsplShiftInput() {
-    const xMain = document.getElementById('tag-tspl-shift-x');
-    const yMain = document.getElementById('tag-tspl-shift-y');
-    const xMod = document.getElementById('modal-tspl-shift-x');
-    const yMod = document.getElementById('modal-tspl-shift-y');
-    if (xMain && xMod) xMain.value = xMod.value;
-    if (yMain && yMod) yMain.value = yMod.value;
-    saveTsplSettings();
-  }
-
-  function applyTsplShiftPreset(xMm, yMm) {
-    const xMain = document.getElementById('tag-tspl-shift-x');
-    const yMain = document.getElementById('tag-tspl-shift-y');
-    const xMod = document.getElementById('modal-tspl-shift-x');
-    const yMod = document.getElementById('modal-tspl-shift-y');
-    if (xMain) xMain.value = String(xMm);
-    if (yMain) yMain.value = String(yMm);
-    if (xMod) xMod.value = String(xMm);
-    if (yMod) yMod.value = String(yMm);
-    saveTsplSettings();
-    showToast(`TSPL SHIFT SET TO X=${xMm} MM, Y=${yMm} MM`, 'info');
-  }
-
-  function getTsplPrinterConfig() {
-    const dpiVal = parseInt(document.getElementById('tag-tspl-dpi')?.value || '203', 10);
-    const dpi = dpiVal === 300 ? 300 : 203;
-    const dpm = dpi === 300 ? 12 : 8; // TSC firmware standard: 8 dots/mm (203 DPI), 12 dots/mm (300 DPI)
-    const density = Math.min(15, Math.max(1, parseInt(document.getElementById('tag-tspl-density')?.value || '8', 10) || 8));
-    const speed = Math.min(6, Math.max(1, parseInt(document.getElementById('tag-tspl-speed')?.value || '2', 10) || 2));
-    const gapSensorMm = Math.max(0, parseFloat(document.getElementById('tag-tspl-gap')?.value ?? '2') || 0);
-    const direction = document.getElementById('tag-tspl-direction')?.value === '0' ? 0 : 1;
-    const shiftXRaw = document.getElementById('tag-tspl-shift-x')?.value;
-    const shiftYRaw = document.getElementById('tag-tspl-shift-y')?.value;
-    const shiftXMm = (shiftXRaw !== undefined && shiftXRaw !== '') ? (parseFloat(shiftXRaw) || 0) : -19;
-    const shiftYMm = (shiftYRaw !== undefined && shiftYRaw !== '') ? (parseFloat(shiftYRaw) || 0) : 3.5;
-    const shiftXDots = Math.round(shiftXMm * dpm);
-    const shiftYDots = Math.round(shiftYMm * dpm);
-    return { dpi, dpm, density, speed, gapSensorMm, direction, shiftXMm, shiftYMm, shiftXDots, shiftYDots };
+  // Keeps each print-station job under the size the server accepts
+  function splitTagImages(images, maxChars = 3500000) {
+    const parts = [];
+    let part = [];
+    let size = 0;
+    images.forEach((b64) => {
+      if (part.length && size + b64.length > maxChars) { parts.push(part); part = []; size = 0; }
+      part.push(b64);
+      size += b64.length + 3;
+    });
+    if (part.length) parts.push(part);
+    return parts;
   }
 
   function getActiveRowsForTagOutput() {
@@ -3374,183 +3345,6 @@
     return [];
   }
 
-  function buildTsplTagCommands(tagNoModeOverride = null) {
-    const widthInput = document.getElementById('tag-custom-width') || document.getElementById('tag-print-width');
-    const heightInput = document.getElementById('tag-custom-height') || document.getElementById('tag-print-height');
-    const rawW = parseFloat(widthInput?.value || tagConfig.wMm || 50);
-    const rawH = parseFloat(heightInput?.value || tagConfig.hMm || 15);
-    const unit = (document.getElementById('tag-print-unit') || document.getElementById('tag-cfg-unit'))?.value || 'mm';
-    const layout = document.getElementById('tag-print-layout')?.value || (rawW >= 45 ? 'split' : 'compact');
-
-    const wMm = unit === 'in' ? rawW * 25.4 : rawW;
-    const hMm = unit === 'in' ? rawH * 25.4 : rawH;
-
-    const topOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-top')?.value ?? tagConfig.topCal ?? 0.5) || 0);
-    const leftOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-left')?.value ?? tagConfig.leftCal ?? 0.5) || 0);
-    const botOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-bottom')?.value ?? tagConfig.bottomCal ?? 0.5) || 0);
-    const bridgeGapMm = Math.max(0, parseFloat(document.getElementById('tag-cal-gap')?.value ?? tagConfig.bridgeGap ?? 0) || 0);
-
-    const incCust = document.getElementById('tag-opt-cust')?.checked !== false;
-    const incOrnament = document.getElementById('tag-opt-ornament')?.checked !== false;
-    const incHuid = document.getElementById('tag-opt-huid')?.checked !== false;
-    const incQr = document.getElementById('tag-opt-qr')?.checked !== false;
-    const showNetWt = !(document.getElementById('tag-weight-gross-only')?.checked);
-    const showTagNo = tagNoModeOverride
-      ? (tagNoModeOverride !== 'without')
-      : !(document.getElementById('tag-no-without')?.checked);
-
-    const { dpm, density, speed, gapSensorMm, direction, shiftXDots, shiftYDots } = getTsplPrinterConfig();
-    const x0 = Math.max(0, Math.round(leftOffsetMm * dpm));
-    const y0 = Math.max(0, Math.round(topOffsetMm * dpm));
-    const usableW = Math.max(12, wMm - (leftOffsetMm * 2));
-    const usableH = Math.max(5, hMm - (topOffsetMm + botOffsetMm));
-    const usableWDots = Math.round(usableW * dpm);
-    const usableHDots = Math.round(usableH * dpm);
-
-    const defaultCustomer = (activeTagBatch ? activeTagBatch.customer : '') || 'ROYCO JEWELLERS';
-    const defaultMetal = (activeTagBatch ? activeTagBatch.metal : '') || 'Gold';
-    const defaultPurity = (activeTagBatch ? activeTagBatch.purity : '') || '22K 916';
-    const defaultBox = (activeTagBatch ? (activeTagBatch.tray || activeTagBatch.boxNo) : '') || 'BOX-TR-05';
-    const batchDateStr = formatTagDateStr(activeTagBatch ? (activeTagBatch.receivedDate || activeTagBatch.date) : null);
-
-    const rowsToPrint = getActiveRowsForTagOutput();
-    const effectiveRows = rowsToPrint.length > 0
-      ? rowsToPrint
-      : [{
-          customer: defaultCustomer,
-          date: batchDateStr,
-          purity: defaultPurity,
-          articleType: defaultMetal,
-          ornamentsType: 'MIX ORNAMENTS',
-          grossWt: '11.990g',
-          netWt: '11.990g',
-          huid: '45GNA3',
-          boxNo: defaultBox
-        }];
-
-    const lines = [
-      `SIZE ${wMm.toFixed(1)} mm, ${hMm.toFixed(1)} mm`,
-      `GAP ${gapSensorMm.toFixed(1)} mm, 0 mm`,
-      `DIRECTION ${direction},0`,
-      'REFERENCE 0,0',
-      'OFFSET 0 mm',
-      `SHIFT ${shiftXDots},${shiftYDots}`,
-      `SPEED ${speed}`,
-      `DENSITY ${density}`,
-      'SET TEAR ON'
-    ];
-
-    effectiveRows.forEach((row, idx) => {
-      const customerName = String(row.customer || defaultCustomer).toUpperCase();
-      const dateStr = String(row.date || batchDateStr);
-      const purityVal = String(row.purity || defaultPurity);
-      const articleVal = String((row.articleType || defaultMetal).replace(purityVal, '').trim() || defaultMetal);
-      const ornamentsType = String(row.ornamentsType || row.itemDesc || 'MIX ORNAMENTS').toUpperCase();
-      const grossVal = String(row.grossWt || row.weight || '11.990') + (String(row.grossWt || '').includes('g') ? '' : 'g');
-      const netVal = String(row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
-      const huidStr = String(row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'))).toUpperCase();
-      const tagNoStr = String(row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)))).toUpperCase();
-
-      const hasBridge = bridgeGapMm > 0 && usableW > bridgeGapMm + 15;
-      const bridgeDots = hasBridge ? Math.round(bridgeGapMm * dpm) : 0;
-      // Keep exact 50% / 50% split at the 25mm center fold line on 50x15mm tags
-      const headDots = Math.round((usableWDots - bridgeDots) * 0.5);
-      const tailX = x0 + headDots + bridgeDots + Math.round(0.5 * dpm);
-      const tailDots = Math.max(32, usableWDots - headDots - bridgeDots - Math.round(0.5 * dpm));
-
-      lines.push('CLS');
-
-      // Use TSC built-in bold condensed scalable vector Font "0" so text prints visibly larger
-      const dataFont = '0';
-
-      // Customer Name; Date + Metal + TagNo + Purity (same line with clear space); GW; NW; Ornament
-      const detailLines = [];
-      if (incCust) {
-        detailLines.push(customerName);
-      }
-      if (incCust || incOrnament) {
-        const metaTsplLine = [
-          dateStr,
-          articleVal,
-          ...(showTagNo ? [tagNoStr] : []),
-          purityVal
-        ].filter(Boolean).join('  ');
-        detailLines.push(metaTsplLine);
-      }
-      if (incOrnament) {
-        detailLines.push(showNetWt ? `GW:${grossVal}` : `WEIGHT:${grossVal}`);
-        if (showNetWt) detailLines.push(`NW:${netVal}`);
-        detailLines.push(`ORN:${ornamentsType}`);
-      }
-
-      const bottomYLimit = y0 + usableHDots;
-      const availDetailDots = Math.max(14, bottomYLimit - y0);
-      const stepY = Math.max(dpm === 12 ? 20 : 14, Math.floor(availDetailDots / Math.max(1, detailLines.length)));
-      // TSPL2 Font "0" uses points: 1pt ≈ dpm * 25.4 / 72 dots (~2.82 dots @ 203 DPI, ~4.23 dots @ 300 DPI)
-      // Lock cleanly to 8 pt for BOTH With & Without Net Weight (non-bold thermal darkness = DENSITY 5)
-      const dotsPerPt = (dpm * 25.4) / 72;
-      const maxFitVertPt = Math.min(8, Math.max(5, Math.round((stepY / dotsPerPt) * 1.02)));
-      const tsplFontPt = maxFitVertPt;
-      // TSPL Font "0" is condensed (~0.42 * pt height per char advance): condense X-pt slightly if a line is long rather than cutting off purity/HUID
-      const charDotsPerPt = dpm === 12 ? 1.75 : 1.15;
-      const maxFitAtFullPt = Math.max(12, Math.floor(headDots / (tsplFontPt * charDotsPerPt)));
-
-      let dy = y0;
-      detailLines.forEach((lineText) => {
-        if (dy + Math.round(tsplFontPt * dotsPerPt * 0.65) <= bottomYLimit) {
-          const lineFontX = lineText.length > maxFitAtFullPt
-            ? Math.max(4, Math.min(tsplFontPt, Math.floor(headDots / (Math.max(1, lineText.length) * charDotsPerPt))))
-            : tsplFontPt;
-          const maxLineChars = Math.max(maxFitAtFullPt, Math.floor(headDots / (lineFontX * charDotsPerPt)));
-          lines.push(`TEXT ${x0},${dy},"${dataFont}",0,${lineFontX},${tsplFontPt},"${escapeTsplString(lineText.slice(0, maxLineChars))}"`);
-          dy += stepY;
-        }
-      });
-
-      // QR on Right Half with enlarged vertical HUID (Font 10-11pt) and wider 2.2mm clear space before QR
-      if (incQr) {
-        const totalTagHDots = Math.round(hMm * dpm);
-        const qrRightQuietDots = Math.max(6, Math.round(0.75 * dpm));
-        const capFontPt = Math.min(11, Math.max(tsplFontPt + 2, 10));
-        const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
-        const huidGapDots = Math.max(16, Math.round(2.2 * dpm));
-        const huidReserveDots = huidGlyphThick + huidGapDots;
-        const qrBoxDots = Math.max(40, tailDots - huidReserveDots - qrRightQuietDots); // room across
-
-        // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
-        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm, dpm);
-        const qr = createTagQrMatrix(qrStr, hMm, dpm);
-        const modCount = qr.getModuleCount();
-        const cellSize = Math.max(2, Math.min(qr._cellDots, Math.floor(qrBoxDots / modCount)));
-        const approxQrSize = cellSize * modCount;
-        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - Math.max(qrRightQuietDots, cellSize * TAG_QR_QUIET_MODULES));
-        const qrY = Math.max(0, Math.floor((totalTagHDots - approxQrSize) / 2));
-
-        // Draw the code dot by dot. The printer's own QRCODE command is not used: without a model
-        // setting TSC printers make the old "Model 1" QR, which phone scanners cannot read.
-        for (let r = 0; r < modCount; r++) {
-          for (let c = 0; c < modCount; c++) {
-            if (!qr.isDark(r, c)) continue;
-            const start = c;
-            while (c < modCount && qr.isDark(r, c)) c++;
-            lines.push(`BAR ${qrX + start * cellSize},${qrY + r * cellSize},${(c - start) * cellSize},${cellSize}`);
-          }
-        }
-
-        // Larger vertical HUID (only HUID size increased) with extra 2.2mm clear spacing before QR code (270 deg = bottom-to-top)
-        const estHuidLen = Math.round(huidStr.length * capFontPt * charDotsPerPt);
-        const capX = Math.max(tailX, qrX - huidGlyphThick - huidGapDots);
-        const capY = Math.min(totalTagHDots - 1, Math.max(estHuidLen + 2, Math.round(qrY + (approxQrSize + estHuidLen) / 2)));
-        lines.push(`TEXT ${capX},${capY},"0",270,${capFontPt},${capFontPt},"${escapeTsplString(huidStr)}"`);
-      }
-
-      lines.push('PRINT 1,1');
-    });
-
-    return lines.join('\r\n') + '\r\n';
-  }
-
-  let rememberedTscUsbDevice = null;
   let qzSecurityConfigured = false;
   let selectedQzPrinter = '';
 
@@ -3596,7 +3390,6 @@
       }
     }
     selectedQzPrinter = chosen;
-    pickPrinterProfileForPrinter(chosen);
 
     ['tag-qz-printer-select', 'modal-qz-printer-select'].forEach(id => {
       const sel = document.getElementById(id);
@@ -3608,187 +3401,6 @@
         sel.value = chosen;
       }
     });
-  }
-
-  // ========================================================
-  // PRINTER PROFILES: one printer's settings, kept in the cloud by the super admin.
-  // Each computer remembers which profile it uses; choosing a printer in QZ Tray picks the
-  // profile whose "printer name in Windows" matches it.
-  // ========================================================
-  const PRINTER_PROFILE_FIELDS = {
-    dpi: 'tag-tspl-dpi', density: 'tag-tspl-density', speed: 'tag-tspl-speed', gap: 'tag-tspl-gap',
-    direction: 'tag-tspl-direction', shiftX: 'tag-tspl-shift-x', shiftY: 'tag-tspl-shift-y', baud: 'tag-tspl-baud',
-    calTop: 'tag-cal-top', calLeft: 'tag-cal-left', calBottom: 'tag-cal-bottom', calGap: 'tag-cal-gap', fontScale: 'tag-cal-font-scale'
-  };
-  const PRINTER_PROFILE_KEY = 'ssr_printer_profile_id';
-  let printerProfileApplied = { id: '', stamp: '' };
-  let printerProfileFormEditing = false;
-
-  function printerProfiles() { return Array.isArray(state.printerProfiles) ? state.printerProfiles : []; }
-  function chosenPrinterProfileId() {
-    try { return (typeof localStorage !== 'undefined' && localStorage.getItem(PRINTER_PROFILE_KEY)) || ''; } catch (e) { return ''; }
-  }
-  function rememberPrinterProfileId(id) {
-    try { if (typeof localStorage !== 'undefined') { if (id) localStorage.setItem(PRINTER_PROFILE_KEY, id); else localStorage.removeItem(PRINTER_PROFILE_KEY); } } catch (e) {}
-  }
-  function findPrinterProfile(id) { return printerProfiles().find(p => p.id === id) || null; }
-  function readPrinterSettingsFromPage() {
-    const out = {};
-    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
-      const el = document.getElementById(id);
-      if (el && String(el.value).trim() !== '') out[key] = String(el.value).trim();
-    });
-    return out;
-  }
-  function applyPrinterSettingsToPage(settings) {
-    const src = settings || {};
-    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
-      const el = document.getElementById(id);
-      if (el && src[key] !== undefined && src[key] !== null && String(src[key]) !== '') el.value = String(src[key]);
-    });
-    try { saveTsplSettings(); } catch (e) {}
-    try { syncTsplModalControls(); } catch (e) {}
-    try { updateTagMiniPreview(); } catch (e) {}
-  }
-  function describePrinterProfile(p) {
-    if (!p) return '';
-    const st = p.settings || {};
-    const bits = [[p.brand, p.model].filter(Boolean).join(' '), st.dpi ? `${st.dpi} DPI` : '', p.print_method === 'driver' ? 'prints through the Windows driver' : 'prints direct (TSC language)'];
-    if (p.printer_name) bits.push(`picked by itself for printer "${p.printer_name}"`);
-    return bits.filter(Boolean).join(' · ') + (p.notes ? ` — ${p.notes}` : '');
-  }
-  function renderPrinterProfiles() {
-    const sel = document.getElementById('tag-printer-profile-select');
-    const info = document.getElementById('tag-printer-profile-info');
-    const list = printerProfiles();
-    const cloudReady = Array.isArray(state.printerProfiles);
-    let chosen = chosenPrinterProfileId();
-    if (chosen && cloudReady && !findPrinterProfile(chosen)) { chosen = ''; rememberPrinterProfileId(''); }
-    if (sel) {
-      sel.innerHTML = '<option value="">This computer\'s own settings</option>'
-        + list.map(p => `<option value="${escapeHtmlStr(p.id)}">${escapeHtmlStr(p.name)}</option>`).join('');
-      sel.value = findPrinterProfile(chosen) ? chosen : '';
-    }
-    const p = findPrinterProfile(chosen);
-    // A profile changed by the super admin reaches this computer on its next sync
-    const stamp = p ? String(p.updated_at || '') + JSON.stringify(p.settings || {}) : '';
-    if (p && (printerProfileApplied.id !== p.id || printerProfileApplied.stamp !== stamp)) {
-      applyPrinterSettingsToPage(p.settings);
-      printerProfileApplied = { id: p.id, stamp };
-    }
-    if (info) {
-      info.textContent = p
-        ? `${describePrinterProfile(p)}. Changes made below last until the page is reloaded.`
-        : (cloudReady
-          ? (list.length ? 'Using the settings saved on this computer. Choose a profile to load a printer\'s settings.' : 'No printer profiles yet. The super admin can save the settings below as a profile.')
-          : 'Printer profiles load from the cloud (not available here). Using the settings saved on this computer.');
-    }
-    const admin = isSuperAdmin() && cloudReady;
-    document.querySelectorAll('[data-printer-admin]').forEach(el => el.classList.toggle('hidden', !admin));
-    ['btn-printer-profile-update', 'btn-printer-profile-edit', 'btn-printer-profile-remove'].forEach(id => {
-      const b = document.getElementById(id);
-      if (b) b.disabled = !p;
-    });
-  }
-  function choosePrinterProfile(id, opts = {}) {
-    const p = findPrinterProfile(id);
-    rememberPrinterProfileId(p ? p.id : '');
-    printerProfileApplied = { id: '', stamp: '' };
-    if (!p) { try { loadTsplSettings(); } catch (e) {} }
-    renderPrinterProfiles();
-    if (!opts.silent) showToast(p ? `PRINTER PROFILE "${p.name}" LOADED.` : 'USING THIS COMPUTER\'S OWN PRINTER SETTINGS.', 'info');
-  }
-  // Choosing a printer picks the profile made for it (the longest matching printer name wins)
-  function pickPrinterProfileForPrinter(printerName) {
-    const name = String(printerName || '').toLowerCase();
-    if (!name) return;
-    const match = printerProfiles()
-      .filter(p => p.printer_name && name.includes(String(p.printer_name).toLowerCase()))
-      .sort((a, b) => String(b.printer_name).length - String(a.printer_name).length)[0];
-    if (match && match.id !== chosenPrinterProfileId()) choosePrinterProfile(match.id);
-  }
-
-  async function sendPrinterProfile(body, doneText) {
-    const lab = window.LabSupabase;
-    if (!lab || typeof lab.savePrinterProfile !== 'function') { showToast('PRINTER PROFILES NEED THE CLOUD.', 'warning'); return null; }
-    const res = await lab.savePrinterProfile(body);
-    if (!res || res.success === false) {
-      showToast(`PROFILE NOT SAVED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error');
-      return null;
-    }
-    const saved = res.profile;
-    if (saved) {
-      const list = printerProfiles().filter(p => p.id !== saved.id);
-      list.push(saved);
-      list.sort((a, b) => (a.sort_order || 1000) - (b.sort_order || 1000) || String(a.name).localeCompare(String(b.name)));
-      state.printerProfiles = list;
-      rememberPrinterProfileId(saved.id);
-      printerProfileApplied = { id: saved.id, stamp: String(saved.updated_at || '') + JSON.stringify(saved.settings || {}) };
-      renderPrinterProfiles();
-    }
-    showToast(doneText, 'success');
-    if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(true);
-    return saved;
-  }
-  async function updatePrinterProfileFromPage() {
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE PRINTER PROFILES.', 'warning'); return; }
-    const p = findPrinterProfile(chosenPrinterProfileId());
-    if (!p) { showToast('CHOOSE A PROFILE FIRST, OR MAKE A NEW ONE.', 'warning'); return; }
-    await sendPrinterProfile({ id: p.id, name: p.name, brand: p.brand, model: p.model, printerName: p.printer_name, printMethod: p.print_method, notes: p.notes, settings: readPrinterSettingsFromPage() },
-      `PROFILE "${p.name}" SAVED. EVERY COMPUTER USING IT GETS THESE SETTINGS.`);
-  }
-  function openPrinterProfileForm(editing) {
-    if (!isSuperAdmin()) return;
-    const p = editing ? findPrinterProfile(chosenPrinterProfileId()) : null;
-    if (editing && !p) return;
-    printerProfileFormEditing = Boolean(p);
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
-    set('pp-name', p ? p.name : '');
-    set('pp-printer-name', p ? p.printer_name : (selectedQzPrinter || ''));
-    set('pp-brand', p ? p.brand : '');
-    set('pp-model', p ? p.model : '');
-    set('pp-method', p ? p.print_method : 'direct');
-    set('pp-notes', p ? p.notes : '');
-    const title = document.getElementById('tag-printer-profile-form-title');
-    if (title) title.textContent = p ? `Edit "${p.name}" — name and details (settings are saved with "Save settings to this profile")` : 'New printer profile — saves the settings shown below';
-    const form = document.getElementById('tag-printer-profile-form');
-    if (form) form.classList.remove('hidden');
-    const first = document.getElementById('pp-name');
-    if (first && typeof first.focus === 'function') first.focus();
-  }
-  function closePrinterProfileForm() {
-    const form = document.getElementById('tag-printer-profile-form');
-    if (form) form.classList.add('hidden');
-  }
-  async function submitPrinterProfileForm() {
-    if (!isSuperAdmin()) return;
-    const val = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
-    const name = val('pp-name');
-    if (!name) { showToast('GIVE THE PROFILE A NAME.', 'warning'); return; }
-    const p = printerProfileFormEditing ? findPrinterProfile(chosenPrinterProfileId()) : null;
-    const body = { name, brand: val('pp-brand'), model: val('pp-model'), printerName: val('pp-printer-name'), printMethod: val('pp-method'), notes: val('pp-notes'),
-      settings: p ? (p.settings || {}) : readPrinterSettingsFromPage() };
-    if (p) body.id = p.id;
-    const btn = document.getElementById('btn-pp-save');
-    if (btn) btn.disabled = true;
-    try {
-      const saved = await sendPrinterProfile(body, p ? `PROFILE "${name}" UPDATED.` : `PROFILE "${name}" SAVED WITH THE SETTINGS BELOW.`);
-      if (saved) closePrinterProfileForm();
-    } finally { if (btn) btn.disabled = false; }
-  }
-  async function removePrinterProfileFromPage() {
-    if (!isSuperAdmin()) return;
-    const p = findPrinterProfile(chosenPrinterProfileId());
-    if (!p) return;
-    if (typeof window.confirm === 'function' && !window.confirm(`Remove the printer profile "${p.name}"? Computers using it go back to their own settings.`)) return;
-    const res = await window.LabSupabase.removePrinterProfile(p.id);
-    if (!res || res.success === false) { showToast(`PROFILE NOT REMOVED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error'); return; }
-    state.printerProfiles = printerProfiles().filter(x => x.id !== p.id);
-    rememberPrinterProfileId('');
-    printerProfileApplied = { id: '', stamp: '' };
-    renderPrinterProfiles();
-    showToast(`PROFILE "${p.name}" REMOVED.`, 'success');
-    if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(true);
   }
 
   // ========================================================
@@ -3812,26 +3424,6 @@
     if (s < 86400) return `${Math.round(s / 3600)} h ago`;
     return new Date(t).toLocaleDateString();
   }
-  function profileOptionsHtml(selectedId, emptyLabel) {
-    return `<option value="">${escapeHtmlStr(emptyLabel || 'No profile (TSC 203 DPI defaults)')}</option>`
-      + printerProfiles().map(p => `<option value="${escapeHtmlStr(p.id)}"${p.id === selectedId ? ' selected' : ''}>${escapeHtmlStr(p.name)}</option>`).join('');
-  }
-
-  // Apply a profile's settings to the boxes just while fn runs, then put them back
-  function withPrinterSettings(settings, fn) {
-    if (!settings) return fn();
-    const before = {};
-    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      before[id] = el.value;
-      if (settings[key] !== undefined && settings[key] !== null && String(settings[key]) !== '') el.value = String(settings[key]);
-    });
-    try { return fn(); } finally {
-      Object.entries(before).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
-    }
-  }
-
   // ---- Settings (super admin) ----
   let psAdminTimer = null;
   function psMsg(text, kind) {
@@ -3858,7 +3450,7 @@
     const a = document.getElementById('ps-pair-link');
     const text = a ? a.textContent : '';
     if (!text) return;
-    const done = () => showToast('LINK COPIED. OPEN IT ON THE PC WITH THE TAG PRINTER.', 'success');
+    const done = () => showToast('LINK COPIED. OPEN IT ON THE PC WITH THE PRINTERS.', 'success');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => window.prompt('Copy this link:', text));
     else window.prompt('Copy this link:', text);
   }
@@ -3874,19 +3466,17 @@
       const status = !st.paired
         ? `<span class="emp-status emp-status--off">${st.pairingOpen ? 'Waiting for setup' : 'Not set up'}</span>`
         : (st.online ? '<span class="emp-status emp-status--on">Online</span>' : `<span class="emp-status emp-status--off">Offline</span><span class="ps-sub">seen ${escapeHtmlStr(timeAgo(st.lastSeenAt))}</span>`);
-      // Every printer of this PC: its name (can be changed), Windows printer, and for tag printers its profile
+      // Every printer of this PC: its name (can be changed) and its Windows printer
       const printer = st.paired
         ? `<ul class="ps-printers">${(st.printers || []).map(p => `<li>
             <span class="ps-kind ps-kind--${p.kind.toLowerCase()}">${escapeHtmlStr(KIND_NAMES[p.kind] || p.kind)}</span>
             <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}</span>
-            ${p.kind === 'TAGS' ? `<select class="ps-row-select" aria-label="Printer profile for ${escapeHtmlStr(p.label)}" onchange="changeStationPrinter('${st.id}', '${p.id}', { profileId: this.value || null })">${profileOptionsHtml(p.profileId, 'Station default profile')}</select>` : ''}
             <span class="ps-pbtns"><button type="button" onclick="renameStationPrinter('${st.id}', '${p.id}')">Rename</button><button type="button" onclick="testPrintStation('${st.id}', '${p.id}')">Test</button></span>
           </li>`).join('') || '<li class="ps-sub">No printer chosen. Click “Set up again”.</li>'}</ul><span class="ps-sub">PC: ${escapeHtmlStr(st.computerName || '—')}</span>`
         : '—';
       return `<tr>
         <td>${escapeHtmlStr(st.name)}</td>
         <td>${printer}</td>
-        <td><select class="ps-row-select" aria-label="Default printer profile for ${escapeHtmlStr(st.name)}" onchange="changePrintStationProfile('${st.id}', this.value)">${profileOptionsHtml(st.profileId)}</select></td>
         <td>${status}</td>
         <td><div class="emp-actions">
           <button type="button" onclick="togglePrintStationQueue('${st.id}')"${st.paired ? '' : ' disabled'}>Queue</button>
@@ -3895,7 +3485,7 @@
           <button type="button" data-act="remove" onclick="removePrintStationFromSettings('${st.id}')">Remove</button>
         </div></td>
       </tr>
-      <tr class="ps-queue-row" id="ps-admin-queue-row-${st.id}" data-station="${st.id}"${openAdminQueue === st.id ? '' : ' hidden'}><td colspan="5"><div class="ps-queue" id="ps-admin-queue-${st.id}"></div></td></tr>`;
+      <tr class="ps-queue-row" id="ps-admin-queue-row-${st.id}" data-station="${st.id}"${openAdminQueue === st.id ? '' : ' hidden'}><td colspan="4"><div class="ps-queue" id="ps-admin-queue-${st.id}"></div></td></tr>`;
     }).join('');
     if (openAdminQueue) refreshAdminQueue();
   }
@@ -3906,8 +3496,6 @@
     const show = isSuperAdmin() && Boolean(api);
     section.hidden = !show;
     if (!show) return;
-    const sel = document.getElementById('ps-new-profile');
-    if (sel) sel.innerHTML = profileOptionsHtml(sel.value || (printerProfiles()[0] || {}).id);
     const res = await api();
     if (!res || res.success === false) {
       psMsg((res && res.error) || 'Could not load the print stations.', 'error');
@@ -3928,12 +3516,12 @@
     const api = labApi('printStationAdmin');
     const nameEl = document.getElementById('ps-new-name');
     const name = nameEl ? nameEl.value.trim() : '';
-    if (!name) { psMsg('Give the print station a name, for example "PC 1 – TSC counter".', 'error'); return; }
+    if (!name) { psMsg('Type a name for this PC first, for example "PC 1 – Counter".', 'error'); return; }
     const btn = document.getElementById('ps-add');
     if (btn) btn.disabled = true;
     psMsg('Adding…');
     try {
-      const res = await api({ action: 'CREATE', name, profileId: (document.getElementById('ps-new-profile') || {}).value || null });
+      const res = await api({ action: 'CREATE', name });
       if (!res || res.success === false) { psMsg((res && res.error) || 'Could not add the print station.', 'error'); return; }
       psMsg(`Added. Now set it up on its PC (steps below).`, 'ok');
       if (nameEl) nameEl.value = '';
@@ -3949,12 +3537,7 @@
     if (box && typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     loadPrintStationsAdmin();
   }
-  async function changePrintStationProfile(id, profileId) {
-    const res = await labApi('printStationAdmin')({ action: 'UPDATE', id, profileId: profileId || null });
-    if (!res || res.success === false) { showToast(`NOT SAVED: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
-    showToast('PRINTER PROFILE OF THE PRINT STATION SAVED.', 'success');
-  }
-  // One printer of a PC: rename it, or give a tag printer its own profile
+  // One printer of a PC: rename it
   async function changeStationPrinter(id, printerId, changes) {
     const res = await labApi('printStationAdmin')(Object.assign({ action: 'UPDATE_PRINTER', id, printerId }, changes));
     if (!res || res.success === false) { showToast(`NOT SAVED: ${(res && res.error) || 'no answer'}.`, 'error'); return false; }
@@ -4060,23 +3643,37 @@
     if (!st) { showToast('CHOOSE A PRINT STATION.', 'warning'); return; }
     try { localStorage.setItem(PRINT_STATION_KEY, st.id); } catch (e) {}
     const mode = document.getElementById('tag-ps-mode-without')?.checked ? 'without' : 'with';
-    const profile = st.profileId ? findPrinterProfile(st.profileId) : null;
-    let commands = '';
-    try {
-      commands = withPrinterSettings(profile && profile.settings, () => buildTsplTagCommands(mode));
-    } catch (e) {
-      showToast('COULD NOT MAKE THE PRINTER COMMANDS FOR THESE TAGS.', 'error');
-      return;
-    }
     const btn = document.getElementById('btn-tag-ps-send');
     if (btn) btn.disabled = true;
-    const label = `${activeTagBatch ? batchLabel(activeTagBatch) : 'Tags'} (${rows.length} tag${rows.length === 1 ? '' : 's'})`;
-    psStatus('Sending…');
+    psStatus('Preparing the tags…');
     try {
-      const res = await labApi('sendToPrintStation')({ printerId: st.id, commands, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
-      if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) psStatus(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
-      watchPrintJob(res.job && res.job.id, label);
+      let images = [];
+      try {
+        images = await callTagImageRenderer(mode);
+      } catch (e) {
+        psStatus('Could not prepare the tags for printing.', 'bad');
+        return;
+      }
+      // Large batches go as several jobs, one after the other in the same queue
+      const parts = splitTagImages(images);
+      const base = activeTagBatch ? batchLabel(activeTagBatch) : 'Tags';
+      let first = 0;
+      let lastJob = null;
+      let lastLabel = '';
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        const label = parts.length === 1
+          ? `${base} (${images.length} tag${images.length === 1 ? '' : 's'})`
+          : `${base} (tags ${first + 1}–${first + part.length} of ${images.length})`;
+        psStatus(parts.length === 1 ? 'Sending…' : `Sending part ${i + 1} of ${parts.length}…`);
+        const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images: part }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
+        if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+        if (res.station && !res.station.online) psStatus(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+        first += part.length;
+        lastJob = res.job;
+        lastLabel = label;
+      }
+      watchPrintJob(lastJob && lastJob.id, lastLabel);
       refreshPrintQueues(true);
     } finally { if (btn) btn.disabled = false; }
   }
@@ -4300,7 +3897,6 @@
       const sel = document.getElementById(id);
       if (sel && sel.value !== selectedQzPrinter) sel.value = selectedQzPrinter;
     });
-    pickPrinterProfileForPrinter(selectedQzPrinter);
   }
 
   async function connectQzTray(silent = false) {
@@ -4344,8 +3940,6 @@
         withRadio.checked = (tagNoMode !== 'without');
         withoutRadio.checked = (tagNoMode === 'without');
       }
-      const modalTsplSelect = document.getElementById('modal-tspl-tag-no-mode');
-      if (modalTsplSelect) modalTsplSelect.value = tagNoMode;
       updateTagMiniPreview();
     }
 
@@ -4370,139 +3964,16 @@
 
     try {
       const resolvedMode = tagNoMode || (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-      const tsplScript = buildTsplTagCommands(resolvedMode);
-      const config = qz.configs.create(printerName);
-      const printData = [{
-        type: 'raw',
-        format: 'command',
-        flavor: 'plain',
-        data: tsplScript
-      }];
+      const images = await callTagImageRenderer(resolvedMode);
+      // No paper size, darkness or speed is sent: the printer uses its own Windows settings
+      const config = qz.configs.create(printerName, { colorType: 'blackwhite', scaleContent: true, interpolation: 'nearest-neighbor', margins: 0 });
+      const printData = images.map(data => ({ type: 'pixel', format: 'image', flavor: 'base64', data }));
       await qz.print(config, printData);
       closeTagPrintOptionsModal();
-      showToast(`PRINTED ${rows.length} CRISP TSPL2 TAG(S) TO "${printerName}" VIA QZ TRAY!`, 'success');
+      showToast(`PRINTED ${images.length} TAG(S) ON "${printerName}".`, 'success');
     } catch (err) {
       console.error('QZ Tray print error:', err);
       showToast(`QZ TRAY PRINT FAILED: ${(err && err.message) ? err.message : 'Check QZ Tray & printer connection'}`, 'error');
-    }
-  }
-
-  async function printTagsTsplDirect(transport = 'usb') {
-    const rows = getActiveRowsForTagOutput();
-    if (!rows.length) {
-      showToast('NO TAG DATA AVAILABLE TO PRINT. PLEASE PASTE OR SUBMIT DATA FIRST.', 'warning');
-      return;
-    }
-
-    const modalMode = document.getElementById('modal-tspl-tag-no-mode')?.value || (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-    const tsplScript = buildTsplTagCommands(modalMode);
-    const encoder = new TextEncoder();
-    const bytes = encoder.encode(tsplScript);
-
-    if (transport === 'serial') {
-      if (typeof navigator === 'undefined' || !navigator.serial || typeof navigator.serial.requestPort !== 'function') {
-        showToast('WEB SERIAL NOT SUPPORTED IN THIS BROWSER. USE CHROME/EDGE OR DOWNLOAD .PRN.', 'warning');
-        return;
-      }
-      try {
-        const baudRate = parseInt(document.getElementById('tag-tspl-baud')?.value || '9600', 10) || 9600;
-        const port = await navigator.serial.requestPort();
-        await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
-        if (typeof port.setSignals === 'function') {
-          try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (sigErr) {}
-        }
-        const writer = port.writable.getWriter();
-        const chunkSize = 512;
-        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-          await writer.write(bytes.slice(offset, offset + chunkSize));
-        }
-        writer.releaseLock();
-        await new Promise(r => setTimeout(r, 350));
-        await port.close();
-        closeTagPrintOptionsModal();
-        showToast(`SENT ${rows.length} TAGS VIA TSPL2 SERIAL (${baudRate} BAUD) TO TSC PRINTER!`, 'success');
-      } catch (err) {
-        if (err && err.name === 'NotFoundError') return;
-        console.error('TSC Serial print error:', err);
-        showToast('SERIAL PORT DID NOT ACCEPT DATA. TRY "Print WITH/WITHOUT Tag No (1-Bit Crisp)" BELOW OR "DOWNLOAD .PRN"!', 'warning');
-      }
-      return;
-    }
-
-    // WebUSB direct transfer to TSC printer (Vendor ID 0x1203 = TSC Auto ID Technology)
-    if (typeof navigator === 'undefined' || !navigator.usb || typeof navigator.usb.requestDevice !== 'function') {
-      showToast('WEBUSB NOT AVAILABLE HERE. DOWNLOAD .PRN OR USE CHROME/EDGE OVER HTTPS.', 'warning');
-      return;
-    }
-    try {
-      let device = rememberedTscUsbDevice;
-      if (!device || !device.opened) {
-        device = await navigator.usb.requestDevice({
-          filters: [{ vendorId: 0x1203 }, { classCode: 7 }]
-        });
-      }
-      await device.open();
-      if (!device.configuration) {
-        await device.selectConfiguration(1);
-      }
-      const cfg = device.configuration;
-      let ifaceNum = 0;
-      let epOut = null;
-      for (const iface of cfg.interfaces) {
-        const alt = iface.alternate || (iface.alternates && iface.alternates[0]);
-        if (!alt) continue;
-        const outEp = (alt.endpoints || []).find(ep => ep.direction === 'out');
-        if (outEp) {
-          ifaceNum = iface.interfaceNumber;
-          epOut = outEp.endpointNumber;
-          break;
-        }
-      }
-      await device.claimInterface(ifaceNum);
-      if (!epOut) epOut = 1;
-      await device.transferOut(epOut, bytes);
-      rememberedTscUsbDevice = device;
-      closeTagPrintOptionsModal();
-      showToast(`PRINTED ${rows.length} CRISP TSPL2 TAGS DIRECTLY TO TSC USB PRINTER!`, 'success');
-    } catch (err) {
-      if (err && err.name === 'NotFoundError') return;
-      console.error('TSC WebUSB error:', err);
-      showToast('WINDOWS PRINTER DRIVER BLOCKS WEBUSB. USE "Print WITH/WITHOUT Tag No (1-Bit Crisp)" BELOW OR "DOWNLOAD .PRN" -> TSC DIAGTOOL!', 'warning');
-    }
-  }
-
-  function downloadTsplPrintFile() {
-    const rows = getActiveRowsForTagOutput();
-    if (!rows.length) {
-      showToast('NO TAG DATA AVAILABLE TO EXPORT TSPL.', 'warning');
-      return;
-    }
-    const modalMode = document.getElementById('modal-tspl-tag-no-mode')?.value || (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-    const tsplScript = buildTsplTagCommands(modalMode);
-    const blob = new Blob([tsplScript], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const docketClean = (activeTagBatch ? activeTagBatch.jobDocket : 'TAGS').replace(/[^a-zA-Z0-9_-]/g, '_');
-    link.href = url;
-    link.download = `TSC_${docketClean}_TSPL.prn`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`DOWNLOADED TSC_${docketClean}_TSPL.prn (${rows.length} TAGS). SEND DIRECTLY VIA TSC DIAGTOOL OR COPY /B!`, 'success');
-  }
-
-  function copyTsplToClipboard() {
-    const modalMode = document.getElementById('modal-tspl-tag-no-mode')?.value || (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-    const tsplScript = buildTsplTagCommands(modalMode);
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      navigator.clipboard.writeText(tsplScript).then(() => {
-        showToast('TSPL2 COMMANDS COPIED TO CLIPBOARD!', 'success');
-      }).catch(() => {
-        showToast('TSPL2 GENERATED. USE DOWNLOAD .PRN TO SAVE FILE.', 'info');
-      });
-    } else {
-      showToast('CLIPBOARD UNAVAILABLE. USE DOWNLOAD .PRN FILE INSTEAD.', 'info');
     }
   }
 
@@ -4584,6 +4055,7 @@
     frameDoc.open();
     frameDoc.write(docHtml);
     frameDoc.close();
+    try { fitTagTextLines(frameDoc); } catch (e) {}
 
     const triggerPrint = () => {
       try {
@@ -14164,11 +13636,6 @@
     // Shared vault trays (null when the cloud has not set them up yet)
     if (Array.isArray(boot.trays)) state.cloudTrays = boot.trays;
     if (Array.isArray(boot.traySpaces)) state.cloudTraySpaces = boot.traySpaces;
-    // Tag printer profiles (null when the cloud has not set them up yet)
-    if (Array.isArray(boot.printerProfiles)) {
-      state.printerProfiles = boot.printerProfiles;
-      try { renderPrinterProfiles(); } catch (e) { console.warn('printer profiles', e); }
-    }
     try { recomputeTrays(); } catch (e) { console.warn('trays', e); }
 
     // Who is working on which batch
@@ -18980,27 +18447,11 @@
   window.closeTagPrintOptionsModal = closeTagPrintOptionsModal;
   window.setTagWeightModeFromModal = setTagWeightModeFromModal;
   window.confirmTagPrintWithMode = confirmTagPrintWithMode;
-  window.buildTsplTagCommands = buildTsplTagCommands;
-  window.getTsplPrinterConfig = getTsplPrinterConfig;
-  window.saveTsplSettings = saveTsplSettings;
-  window.loadTsplSettings = loadTsplSettings;
-  window.syncTsplModalControls = syncTsplModalControls;
-  window.onModalTsplShiftInput = onModalTsplShiftInput;
-  window.applyTsplShiftPreset = applyTsplShiftPreset;
-  window.printTagsTsplDirect = printTagsTsplDirect;
   window.connectQzTray = connectQzTray;
   window.selectQzPrinter = selectQzPrinter;
-  window.choosePrinterProfile = choosePrinterProfile;
-  window.updatePrinterProfileFromPage = updatePrinterProfileFromPage;
-  window.openPrinterProfileForm = openPrinterProfileForm;
-  window.closePrinterProfileForm = closePrinterProfileForm;
-  window.submitPrinterProfileForm = submitPrinterProfileForm;
-  window.removePrinterProfileFromPage = removePrinterProfileFromPage;
-  window.renderPrinterProfiles = renderPrinterProfiles;
   window.addPrintStation = addPrintStation;
   window.copyPrintStationLink = copyPrintStationLink;
   window.newPrintStationCode = newPrintStationCode;
-  window.changePrintStationProfile = changePrintStationProfile;
   window.testPrintStation = testPrintStation;
   window.removePrintStationFromSettings = removePrintStationFromSettings;
   window.loadPrintStationsAdmin = loadPrintStationsAdmin;
@@ -19014,8 +18465,8 @@
   window.renameStationPrinter = renameStationPrinter;
   window.sendFromPrintStationPicker = sendFromPrintStationPicker;
   window.printTagsViaQzTray = printTagsViaQzTray;
-  window.downloadTsplPrintFile = downloadTsplPrintFile;
-  window.copyTsplToClipboard = copyTsplToClipboard;
+  window.renderTagLabelImages = renderTagLabelImages;
+  window.splitTagImages = splitTagImages;
   window.convertExcelSheetToRows = convertExcelSheetToRows;
   window.openTagPrintTab = openTagPrintTab;
   window.syncTagPrintButtonState = syncTagPrintButtonState;

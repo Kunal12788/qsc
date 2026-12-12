@@ -750,8 +750,6 @@
   function saveVaultTray(tray) { return apiRequest('POST', '/api/admin/vault-trays', tray || {}); }
   function removeVaultTray(id) { return apiRequest('DELETE', '/api/admin/vault-trays', { id }); }
   // Tag printer profiles (super admin): add or change one, or remove one.
-  function savePrinterProfile(profile) { return apiRequest('POST', '/api/admin/printer-profiles', profile || {}); }
-  function removePrinterProfile(id) { return apiRequest('DELETE', '/api/admin/printer-profiles', { id }); }
   // Print stations. Super admin: list, add (gives a pairing code), new code, test, remove.
   function listPrintStationsAdmin() { return apiRequest('GET', '/api/admin/print-stations'); }
   function printStationAdmin(body) { return apiRequest('POST', '/api/admin/print-stations', body || {}); }
@@ -2303,8 +2301,6 @@
     postStage,
     saveVaultTray,
     removeVaultTray,
-    savePrinterProfile,
-    removePrinterProfile,
     listPrintStationsAdmin,
     printStationAdmin,
     removePrintStation,

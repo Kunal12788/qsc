@@ -136,7 +136,7 @@ module.exports = async (req, res) => {
     const only = body.printerId ? String(body.printerId) : '';
     const tests = (pr.rows || []).filter((p) => !only || p.id === only).map((p) => {
       const name = p.label || p.printer_name;
-      if (p.kind === 'TAGS') return { printer: p, label: `Test print (${name})`, commands: ps.testLabelCommands(`${st.name} · ${name}`) };
+      if (p.kind === 'TAGS') return { printer: p, label: `Test print (${name})`, commands: ps.testTagDocument(`${st.name} · ${name}`) };
       return { printer: p, label: `Test print (${name})`, commands: ps.testDocument(p.kind, `${st.name} · ${name}`) };
     });
     if (!tests.length) return res.status(409).json({ error: 'This print station has no printer chosen. Set it up again.', code: 'NO_PRINTER' });
