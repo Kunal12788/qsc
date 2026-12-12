@@ -3874,18 +3874,23 @@
       const status = !st.paired
         ? `<span class="emp-status emp-status--off">${st.pairingOpen ? 'Waiting for setup' : 'Not set up'}</span>`
         : (st.online ? '<span class="emp-status emp-status--on">Online</span>' : `<span class="emp-status emp-status--off">Offline</span><span class="ps-sub">seen ${escapeHtmlStr(timeAgo(st.lastSeenAt))}</span>`);
-      const lines = [['Tags', st.printerName], ['Bills', st.billPrinter], ['Receipts', st.receiptPrinter]].filter(x => x[1]);
+      // Every printer of this PC: its name (can be changed), Windows printer, and for tag printers its profile
       const printer = st.paired
-        ? lines.map(([k, v]) => `<span class="ps-sub"><b>${k}:</b> ${escapeHtmlStr(v)}</span>`).join('') + `<span class="ps-sub">PC: ${escapeHtmlStr(st.computerName || '—')}</span>`
+        ? `<ul class="ps-printers">${(st.printers || []).map(p => `<li>
+            <span class="ps-kind ps-kind--${p.kind.toLowerCase()}">${escapeHtmlStr(KIND_NAMES[p.kind] || p.kind)}</span>
+            <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}</span>
+            ${p.kind === 'TAGS' ? `<select class="ps-row-select" aria-label="Printer profile for ${escapeHtmlStr(p.label)}" onchange="changeStationPrinter('${st.id}', '${p.id}', { profileId: this.value || null })">${profileOptionsHtml(p.profileId, 'Station default profile')}</select>` : ''}
+            <span class="ps-pbtns"><button type="button" onclick="renameStationPrinter('${st.id}', '${p.id}')">Rename</button><button type="button" onclick="testPrintStation('${st.id}', '${p.id}')">Test</button></span>
+          </li>`).join('') || '<li class="ps-sub">No printer chosen. Click “Set up again”.</li>'}</ul><span class="ps-sub">PC: ${escapeHtmlStr(st.computerName || '—')}</span>`
         : '—';
       return `<tr>
         <td>${escapeHtmlStr(st.name)}</td>
         <td>${printer}</td>
-        <td><select class="ps-row-select" aria-label="Printer profile for ${escapeHtmlStr(st.name)}" onchange="changePrintStationProfile('${st.id}', this.value)">${profileOptionsHtml(st.profileId)}</select></td>
+        <td><select class="ps-row-select" aria-label="Default printer profile for ${escapeHtmlStr(st.name)}" onchange="changePrintStationProfile('${st.id}', this.value)">${profileOptionsHtml(st.profileId)}</select></td>
         <td>${status}</td>
         <td><div class="emp-actions">
           <button type="button" onclick="togglePrintStationQueue('${st.id}')"${st.paired ? '' : ' disabled'}>Queue</button>
-          <button type="button" onclick="testPrintStation('${st.id}')"${st.paired ? '' : ' disabled'}>Test print</button>
+          <button type="button" onclick="testPrintStation('${st.id}')"${st.paired ? '' : ' disabled'}>Test all</button>
           <button type="button" onclick="newPrintStationCode('${st.id}')">${st.paired ? 'Set up again' : 'New code'}</button>
           <button type="button" data-act="remove" onclick="removePrintStationFromSettings('${st.id}')">Remove</button>
         </div></td>
@@ -3949,8 +3954,20 @@
     if (!res || res.success === false) { showToast(`NOT SAVED: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
     showToast('PRINTER PROFILE OF THE PRINT STATION SAVED.', 'success');
   }
-  async function testPrintStation(id) {
-    const res = await labApi('printStationAdmin')({ action: 'TEST', id });
+  // One printer of a PC: rename it, or give a tag printer its own profile
+  async function changeStationPrinter(id, printerId, changes) {
+    const res = await labApi('printStationAdmin')(Object.assign({ action: 'UPDATE_PRINTER', id, printerId }, changes));
+    if (!res || res.success === false) { showToast(`NOT SAVED: ${(res && res.error) || 'no answer'}.`, 'error'); return false; }
+    showToast('PRINTER SAVED.', 'success');
+    loadPrintStationsAdmin();
+    return true;
+  }
+  function renameStationPrinter(id, printerId) {
+    const name = typeof window.prompt === 'function' ? window.prompt('Name for this printer (staff see it when they print), for example "TSC left":') : '';
+    if (name && name.trim()) changeStationPrinter(id, printerId, { label: name.trim() });
+  }
+  async function testPrintStation(id, printerId) {
+    const res = await labApi('printStationAdmin')(printerId ? { action: 'TEST', id, printerId } : { action: 'TEST', id });
     if (!res || res.success === false) { showToast(`TEST NOT SENT: ${(res && res.error) || 'no answer'}.`, 'error'); return; }
     showToast(res.online ? 'TEST PRINT SENT. IT SHOULD COME OUT IN A FEW SECONDS.' : 'TEST PRINT SENT, BUT THE STATION IS OFFLINE: IT WAITS IN THE QUEUE UNTIL ITS PC IS BACK ON.', res.online ? 'success' : 'warning');
     if (openAdminQueue === id) refreshPrintQueues(true);
@@ -4056,9 +4073,9 @@
     const label = `${activeTagBatch ? batchLabel(activeTagBatch) : 'Tags'} (${rows.length} tag${rows.length === 1 ? '' : 's'})`;
     psStatus('Sending…');
     try {
-      const res = await labApi('sendToPrintStation')({ stationId: st.id, commands, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
+      const res = await labApi('sendToPrintStation')({ printerId: st.id, commands, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
       if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) psStatus(`${st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+      if (res.station && !res.station.online) psStatus(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
       watchPrintJob(res.job && res.job.id, label);
       refreshPrintQueues(true);
     } finally { if (btn) btn.disabled = false; }
@@ -4077,7 +4094,7 @@
     const live = (data && data.live) || [];
     const done = (data && data.done) || [];
     const item = (j) => {
-      const kind = showKind ? `${KIND_NAMES[j.kind] || j.kind} · ` : '';
+      const kind = showKind ? `${j.printer ? escapeHtmlStr(j.printer) : (KIND_NAMES[j.kind] || j.kind)} · ` : '';
       const who = `${escapeHtmlStr(j.sentBy || '—')} · ${clockTime(j.sentAt)}`;
       let state = '';
       if (j.status === 'QUEUED') state = `<span class="ps-qitem__state">Waiting</span>`;
@@ -4202,9 +4219,9 @@
       const doc = await picker.build({ withLetterhead: !document.getElementById('ps-send-lh-without')?.checked });
       if (!doc || !doc.html) { pickerSay('Could not prepare the page.', 'bad'); return; }
       pickerSay('Sending…');
-      const res = await labApi('sendToPrintStation')({ stationId: st.id, document: doc, copies: 1, label: picker.label, workflowId: picker.workflowId }, picker.kind);
+      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: doc, copies: 1, label: picker.label, workflowId: picker.workflowId }, picker.kind);
       if (!res || res.success === false) { pickerSay(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) pickerSay(`${st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+      if (res.station && !res.station.online) pickerSay(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
       watchPrintJob(res.job && res.job.id, picker.label || (picker.kind === 'BILL' ? 'Bill' : 'Receipt'), picker.kind, pickerSay);
       refreshPrintQueues(true);
     } catch (e) {
@@ -18993,6 +19010,8 @@
   window.closePrintStationPicker = closePrintStationPicker;
   window.refreshPrintQueues = refreshPrintQueues;
   window.togglePrintStationQueue = togglePrintStationQueue;
+  window.changeStationPrinter = changeStationPrinter;
+  window.renameStationPrinter = renameStationPrinter;
   window.sendFromPrintStationPicker = sendFromPrintStationPicker;
   window.printTagsViaQzTray = printTagsViaQzTray;
   window.downloadTsplPrintFile = downloadTsplPrintFile;

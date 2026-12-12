@@ -1,5 +1,5 @@
 // api/_lib/print-stations.js
-// Print stations (migration 10): a PC with a tag printer runs the small SSR print program.
+// Print stations (migration 10): a PC with printers runs the small SSR print program.
 // The program never signs in; it holds a printer key (only its hash is stored) that can
 // collect its own jobs and report them, through two database functions.
 
@@ -35,15 +35,13 @@ function isOnline(row, now = Date.now()) {
 }
 
 // What staff and the super admin may see about a station (never the key or code)
-function publicStation(row, now = Date.now()) {
+function publicStation(row, now = Date.now(), printers = []) {
   return {
     id: row.id,
     name: row.name,
     profileId: row.profile_id || null,
-    printerName: row.printer_name || '',
-    billPrinter: row.bill_printer || '',
-    receiptPrinter: row.receipt_printer || '',
     computerName: row.computer_name || '',
+    printers: printers.filter((p) => p.station_id === row.id).map(publicPrinter),
     paired: Boolean(row.key_hash),
     pairingOpen: Boolean(row.pair_code_hash && row.pair_expires_at && Date.parse(row.pair_expires_at) > now),
     pairExpiresAt: row.pair_expires_at || null,
@@ -52,13 +50,59 @@ function publicStation(row, now = Date.now()) {
     online: isOnline(row, now)
   };
 }
+function publicPrinter(p) {
+  return { id: p.id, kind: p.kind, printerName: p.printer_name, label: p.label || p.printer_name, profileId: p.profile_id || null };
+}
 
-// What each page may print, and which printer of the station does it
-const KINDS = { TAGS: 'printer_name', BILL: 'bill_printer', RECEIPT: 'receipt_printer' };
+// What each page prints
+const KIND_LIST = ['TAGS', 'BILL', 'RECEIPT'];
+const KIND_WORD = { TAGS: 'tag', BILL: 'bill', RECEIPT: 'receipt' };
 const MAX_JOB_CHARS = 3900000;
+const byOrder = (a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
 
-function hasPrinterFor(row, kind) {
-  return Boolean(row && row.key_hash && String(row[KINDS[kind]] || '').trim());
+// The printers of some stations (all when stationIds is empty). null when not set up.
+async function readPrinters(db, stationIds) {
+  let q = db.from('ssr_station_printers').select('*');
+  if (stationIds && stationIds.length) q = q.in('station_id', stationIds);
+  const { data, error } = await q;
+  if (error) return { error };
+  return { rows: (data || []).slice().sort(byOrder) };
+}
+function hasPrinterFor(printers, stationId, kind) {
+  return (printers || []).some((p) => p.station_id === stationId && p.kind === kind);
+}
+
+// The printers a PC chose at setup: [{ kind, name }] (older setups sent three names)
+function cleanPrinterChoices(body, sanitizeString) {
+  const out = [];
+  const add = (kind, name) => {
+    const n = sanitizeString(name, 200);
+    if (!KIND_LIST.includes(kind) || !n) return;
+    if (!out.some((p) => p.kind === kind && p.name === n)) out.push({ kind, name: n });
+  };
+  if (Array.isArray(body.printers)) body.printers.slice(0, 30).forEach((p) => p && add(String(p.kind || '').toUpperCase(), p.name));
+  add('TAGS', body.printerName); add('BILL', body.billPrinterName); add('RECEIPT', body.receiptPrinterName);
+  return out;
+}
+// Make the station's printers match the setup: same printers keep their name, profile and queue
+async function syncStationPrinters(db, stationId, choices) {
+  const have = await readPrinters(db, [stationId]);
+  if (have.error) return { error: have.error };
+  const keep = new Set();
+  for (let i = 0; i < choices.length; i++) {
+    const ch = choices[i];
+    const old = have.rows.find((p) => p.kind === ch.kind && p.printer_name === ch.name && !keep.has(p.id));
+    if (old) {
+      keep.add(old.id);
+      await db.from('ssr_station_printers').update({ sort_order: i + 1 }).eq('id', old.id);
+    } else {
+      const { data, error } = await db.from('ssr_station_printers').insert({ station_id: stationId, kind: ch.kind, printer_name: ch.name, label: ch.name, sort_order: i + 1 }).select().single();
+      if (error) return { error };
+      keep.add(data.id);
+    }
+  }
+  for (const p of have.rows) if (!keep.has(p.id)) await db.from('ssr_station_printers').delete().eq('id', p.id);
+  return { ok: true };
 }
 
 // A bill or receipt page: the page (HTML) and its paper, checked and kept as one text
@@ -77,30 +121,33 @@ function senderKey(auth) {
   if (auth && auth.employee && auth.employee.id) return 'emp:' + auth.employee.id;
   return 'user:' + ((auth && auth.user && auth.user.id) || '');
 }
-const JOB_FIELDS = 'id, kind, label, status, error, copies, sent_by, sent_by_key, created_at, claimed_at, done_at';
+const JOB_FIELDS = 'id, kind, label, status, error, copies, sent_by, sent_by_key, created_at, claimed_at, done_at, printer_id, station_id';
 
-// A station's print queue: waiting and printing jobs (oldest first, numbered per printer),
-// then the last finished ones. kinds: which printers; me: sender key; admin: may cancel all.
-async function readQueue(db, stationId, kinds, me, admin) {
-  const active = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('station_id', stationId).in('status', ['QUEUED', 'PRINTING']).order('created_at', { ascending: true }).limit(500);
+// A print queue: waiting and printing jobs (oldest first, numbered per printer), then the
+// last finished ones. where: { stationId } or { printerId }; kinds: which kinds;
+// me: sender key; admin: may cancel all; names: printer id -> label (shown on each job)
+async function readQueue(db, where, kinds, me, admin, names) {
+  const col = where.printerId ? 'printer_id' : 'station_id';
+  const val = where.printerId || where.stationId;
+  const active = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq(col, val).in('status', ['QUEUED', 'PRINTING']).order('created_at', { ascending: true }).limit(500);
   if (active.error) return { error: active.error };
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const recent = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('station_id', stationId).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+  const recent = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq(col, val).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
   if (recent.error) return { error: recent.error };
   const wanted = (j) => kinds.includes(j.kind || 'TAGS');
   const byTime = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
   const place = {};
   const shape = (j) => {
     const kind = j.kind || 'TAGS';
+    const line = j.printer_id || kind;
     let position = null;
-    if (j.status === 'QUEUED') { place[kind] = (place[kind] || 0) + 1; position = place[kind]; }
+    if (j.status === 'QUEUED') { place[line] = (place[line] || 0) + 1; position = place[line]; }
     const mine = Boolean(me) && j.sent_by_key === me;
-    return { id: j.id, kind, label: j.label, status: j.status, error: j.error || null, copies: j.copies, sentBy: j.sent_by || '',
-      sentAt: j.created_at, startedAt: j.claimed_at || null, doneAt: j.done_at || null, position, mine,
+    return { id: j.id, kind, printerId: j.printer_id || null, printer: (names && names[j.printer_id]) || '', label: j.label, status: j.status, error: j.error || null,
+      copies: j.copies, sentBy: j.sent_by || '', sentAt: j.created_at, startedAt: j.claimed_at || null, doneAt: j.done_at || null, position, mine,
       canCancel: j.status === 'QUEUED' && (admin || mine) };
   };
   const waiting = (active.data || []).filter(wanted).sort(byTime);
-  // PRINTING first in each line, then waiting in time order
   const live = waiting.filter((j) => j.status === 'PRINTING').concat(waiting.filter((j) => j.status === 'QUEUED')).map(shape);
   const done = (recent.data || []).filter((j) => wanted(j) && !['QUEUED', 'PRINTING'].includes(j.status)).slice(0, 15).map(shape);
   return { live, done };
@@ -108,7 +155,7 @@ async function readQueue(db, stationId, kinds, me, admin) {
 
 // Cancel a waiting job: whoever sent it, or the super admin. kinds limits which printers.
 async function cancelJob(db, jobId, kinds, me, admin) {
-  const { data: job, error } = await db.from('ssr_print_jobs').select(JOB_FIELDS + ', station_id').eq('id', jobId).maybeSingle();
+  const { data: job, error } = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('id', jobId).maybeSingle();
   if (error) return { status: 502, body: { error: error.message || 'Could not read the print job.' } };
   if (!job || !kinds.includes(job.kind || 'TAGS')) return { status: 404, body: { error: 'This print job is no longer there.' } };
   if (!admin && job.sent_by_key !== me) return { status: 403, body: { error: 'Only the person who sent it, or the super admin, can cancel this.', code: 'NOT_YOURS' } };
@@ -120,68 +167,96 @@ async function cancelJob(db, jobId, kinds, me, admin) {
   return { status: 200, body: { ok: true, job: done } };
 }
 
-// The print-station actions a stage page may use: list, send, follow a job.
-// kind: TAGS (Tag generation), BILL (Bill generation), RECEIPT (Receive batch)
+// The print-station actions a stage page may use. kind: TAGS (Tag generation),
+// BILL (Bill generation), RECEIPT (Receive batch). Staff choose a printer (not just a PC).
 async function handleStageAction(req, res, auth, kind) {
   const { sanitizeString, isValidUuid } = require('./auth');
   const db = auth.mainClient;
   const body = req.body || {};
   const action = String(body.action || '').toUpperCase();
+  const me = senderKey(auth);
+  const admin = auth.role === 'SUPER ADMIN';
+
+  // The chosen printer (or, from an older page, the first printer of this kind on a PC)
+  const findPrinter = async () => {
+    const printerId = String(body.printerId || '').trim();
+    const stationId = String(body.stationId || '').trim();
+    if (printerId && isValidUuid(printerId)) {
+      const { data, error } = await db.from('ssr_station_printers').select('*').eq('id', printerId).maybeSingle();
+      if (error) return { error };
+      return { printer: data && data.kind === kind ? data : null };
+    }
+    if (stationId && isValidUuid(stationId)) {
+      const all = await readPrinters(db, [stationId]);
+      if (all.error) return { error: all.error };
+      return { printer: all.rows.find((p) => p.kind === kind) || null };
+    }
+    return { printer: null };
+  };
+
   if (action === 'LIST_PRINT_STATIONS') {
     const { data, error } = await db.from('ssr_print_stations').select('*').not('key_hash', 'is', null).order('name', { ascending: true });
     if (tablesMissing(error)) return res.status(200).json({ ok: true, stations: [], notSetUp: true });
     if (error) return res.status(502).json({ error: error.message || 'Could not read the print stations.' });
+    const printers = await readPrinters(db, (data || []).map((r) => r.id));
+    if (printers.error && !tablesMissing(printers.error)) return res.status(502).json({ error: printers.error.message || 'Could not read the printers.' });
     const now = Date.now();
-    return res.status(200).json({ ok: true, kind, stations: (data || []).filter((r) => hasPrinterFor(r, kind)).map((r) => {
-      const p = publicStation(r, now);
-      return { id: p.id, name: p.name, profileId: p.profileId, printerName: r[KINDS[kind]] || '', online: p.online, lastSeenAt: p.lastSeenAt };
-    }) });
+    const out = [];
+    (data || []).forEach((st) => {
+      (printers.rows || []).filter((p) => p.station_id === st.id && p.kind === kind).forEach((p) => {
+        out.push({ id: p.id, stationId: st.id, stationName: st.name, name: `${st.name} · ${p.label || p.printer_name}`, printerName: p.printer_name,
+          label: p.label || p.printer_name, profileId: p.profile_id || st.profile_id || null, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null });
+      });
+    });
+    return res.status(200).json({ ok: true, kind, stations: out });
   }
   if (action === 'SEND_TO_PRINT_STATION') {
-    const stationId = String(body.stationId || '').trim();
-    if (!isValidUuid(stationId)) return res.status(400).json({ error: 'Choose a print station.' });
     const commands = kind === 'TAGS' ? (typeof body.commands === 'string' ? body.commands : '') : (cleanDocument(body.document) || '');
     if (!commands.trim()) return res.status(400).json({ error: 'Nothing to print.' });
     if (commands.length > MAX_JOB_CHARS) return res.status(413).json({ error: 'This is too large to send to a print station.' });
-    const copies = Math.min(10, Math.max(1, Math.floor(Number(body.copies) || 1)));
-    const { data: st, error: stErr } = await db.from('ssr_print_stations').select('*').eq('id', stationId).maybeSingle();
-    if (tablesMissing(stErr)) return res.status(503).json({ error: NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
+    const found = await findPrinter();
+    if (found.error) return res.status(tablesMissing(found.error) ? 503 : 502).json({ error: tablesMissing(found.error) ? NOT_SET_UP : (found.error.message || 'Could not read the printer.') });
+    const printer = found.printer;
+    if (!printer) return res.status(409).json({ error: `Choose a ${KIND_WORD[kind]} printer of a print station.`, code: 'NO_PRINTER' });
+    const { data: st, error: stErr } = await db.from('ssr_print_stations').select('*').eq('id', printer.station_id).maybeSingle();
     if (stErr) return res.status(502).json({ error: stErr.message || 'Could not read the print station.' });
     if (!st || !st.key_hash) return res.status(404).json({ error: 'This print station is not set up. Ask the super admin.' });
-    if (!hasPrinterFor(st, kind)) return res.status(409).json({ error: `This print station has no ${kind === 'BILL' ? 'bill' : kind === 'RECEIPT' ? 'receipt' : 'tag'} printer. Set it up again to choose one.`, code: 'NO_PRINTER' });
+    const copies = Math.min(10, Math.max(1, Math.floor(Number(body.copies) || 1)));
     const workflowId = isValidUuid(String(body.workflowId || '')) ? String(body.workflowId) : null;
     const { data: job, error } = await db.from('ssr_print_jobs').insert({
-      station_id: stationId,
+      station_id: st.id,
+      printer_id: printer.id,
       workflow_id: workflowId,
       kind,
       label: sanitizeString(body.label, 120) || (kind === 'BILL' ? 'Bill' : kind === 'RECEIPT' ? 'Receipt' : 'Tags'),
       commands,
       copies,
-      sent_by_key: senderKey(auth),
+      sent_by_key: me,
       sent_by: (auth.employee && auth.employee.name) || (auth.profile && (auth.profile.full_name || auth.profile.email)) || auth.user.id
     }).select('id, status, created_at').single();
     if (error) return res.status(502).json({ error: error.message || 'Could not send to the print station.' });
-    return res.status(200).json({ ok: true, job, station: { id: st.id, name: st.name, online: isOnline(st) } });
+    return res.status(200).json({ ok: true, job, station: { id: st.id, name: st.name, online: isOnline(st) }, printer: publicPrinter(printer) });
   }
   if (action === 'PRINT_JOB_STATUS') {
     const jobId = String(body.jobId || '').trim();
     if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
-    const { data: job, error } = await db.from('ssr_print_jobs').select('id, kind, status, error, created_at, claimed_at, done_at, station_id').eq('id', jobId).maybeSingle();
+    const { data: job, error } = await db.from('ssr_print_jobs').select('id, kind, status, error, created_at, claimed_at, done_at, station_id, printer_id').eq('id', jobId).maybeSingle();
     if (error) return res.status(502).json({ error: error.message || 'Could not read the print job.' });
     if (!job) return res.status(404).json({ error: 'This print job is no longer there.' });
     return res.status(200).json({ ok: true, job });
   }
   if (action === 'PRINT_QUEUE') {
-    const stationId = String(body.stationId || '').trim();
-    if (!isValidUuid(stationId)) return res.status(400).json({ error: 'Choose a print station.' });
-    const q = await readQueue(db, stationId, [kind], senderKey(auth), auth.role === 'SUPER ADMIN');
+    const found = await findPrinter();
+    if (found.error) return res.status(502).json({ error: found.error.message || 'Could not read the printer.' });
+    if (!found.printer) return res.status(404).json({ error: 'Choose a printer.' });
+    const q = await readQueue(db, { printerId: found.printer.id }, [kind], me, admin);
     if (q.error) return res.status(502).json({ error: q.error.message || 'Could not read the print queue.' });
     return res.status(200).json(Object.assign({ ok: true, kind }, q));
   }
   if (action === 'CANCEL_PRINT_JOB') {
     const jobId = String(body.jobId || '').trim();
     if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
-    const r = await cancelJob(db, jobId, [kind], senderKey(auth), auth.role === 'SUPER ADMIN');
+    const r = await cancelJob(db, jobId, [kind], me, admin);
     return res.status(r.status).json(r.body);
   }
   return res.status(400).json({ error: 'Unknown action.' });
@@ -217,7 +292,8 @@ function testLabelCommands(stationName) {
 
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
-  isOnline, publicStation, testLabelCommands, tablesMissing,
-  KINDS, hasPrinterFor, cleanDocument, handleStageAction, isStationAction, testDocument,
+  isOnline, publicStation, publicPrinter, testLabelCommands, tablesMissing,
+  KIND_LIST, hasPrinterFor, readPrinters, cleanPrinterChoices, syncStationPrinters,
+  cleanDocument, handleStageAction, isStationAction, testDocument,
   senderKey, readQueue, cancelJob
 };

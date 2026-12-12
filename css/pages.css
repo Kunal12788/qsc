@@ -378,3 +378,12 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .ps-qcancel { height: 1.625rem; padding: 0 .625rem; border-radius: 999px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; font-size: .6875rem; font-weight: 650; cursor: pointer; }
 .ps-qcancel:hover { background: #ffe4e6; }
 .ps-queue-row td { background: rgb(var(--card-2)); }
+
+/* Settings: the printers of a print station */
+.ps-printers { list-style: none; margin: 0 0 .25rem; padding: 0; display: flex; flex-direction: column; gap: .375rem; }
+.ps-printers li { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
+.ps-kind { flex: none; padding: .0625rem .5rem; border-radius: 999px; font-size: .6875rem; font-weight: 650; background: rgb(var(--card-2)); color: rgb(var(--ink-2)); }
+.ps-kind--tags { background: #fef3c7; color: #92400e; } .ps-kind--bill { background: #e0e7ff; color: #3730a3; } .ps-kind--receipt { background: #dcfce7; color: #166534; }
+.ps-pname { display: flex; flex-direction: column; min-width: 7rem; }
+.ps-pbtns { display: inline-flex; gap: .25rem; }
+.ps-pbtns button { height: 1.75rem; padding: 0 .625rem; border-radius: 999px; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .75rem; cursor: pointer; }

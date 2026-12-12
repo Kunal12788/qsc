@@ -6,6 +6,7 @@
 // POST { action: 'UPDATE', id, name?, profileId? }
 // POST { action: 'TEST', id }              -> a test on each of its printers
 // POST { action: 'QUEUE', id }             -> its print queue (all printers)
+// POST { action: 'UPDATE_PRINTER', id, printerId, label?, profileId? } -> name / profile of one printer
 // POST { action: 'CANCEL', id, jobId }     -> cancel a waiting job
 // DELETE { id }                            -> remove it (its program stops at once)
 
@@ -28,8 +29,10 @@ module.exports = async (req, res) => {
     const { data, error } = await db.from('ssr_print_stations').select('*').order('name', { ascending: true });
     if (missing(error)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
     if (error) return res.status(502).json({ error: error.message || 'Could not read the print stations.' });
+    const printers = await ps.readPrinters(db, []);
+    if (printers.error && !missing(printers.error)) return res.status(502).json({ error: printers.error.message || 'Could not read the printers.' });
     const now = Date.now();
-    return res.status(200).json({ ok: true, stations: (data || []).map((r) => ps.publicStation(r, now)) });
+    return res.status(200).json({ ok: true, stations: (data || []).map((r) => ps.publicStation(r, now, printers.rows || [])) });
   }
 
   const id = body.id ? String(body.id).trim() : '';
@@ -70,9 +73,30 @@ module.exports = async (req, res) => {
 
   if (action === 'NEW_CODE') return withCode(id);
 
+  // One printer: its own name (label) and, for tag printers, its printer profile
+  if (action === 'UPDATE_PRINTER') {
+    const printerId = String(body.printerId || '').trim();
+    if (!isValidUuid(printerId)) return res.status(400).json({ error: 'Unknown printer.' });
+    const changes = {};
+    if (body.label !== undefined) {
+      const label = sanitizeString(body.label, 60);
+      if (!label) return res.status(400).json({ error: 'Give the printer a name, for example "TSC left".' });
+      changes.label = label;
+    }
+    if (body.profileId !== undefined) changes.profile_id = profileId;
+    const { data, error } = await db.from('ssr_station_printers').update(changes).eq('id', printerId).eq('station_id', id).select().maybeSingle();
+    if (missing(error)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
+    if (error) return res.status(502).json({ error: error.message || 'Could not save the printer.' });
+    if (!data) return res.status(404).json({ error: 'This printer was removed meanwhile.' });
+    return res.status(200).json({ ok: true, printer: ps.publicPrinter(data) });
+  }
+
   // The whole queue of a station (all its printers), and cancelling any waiting job
   if (action === 'QUEUE') {
-    const q = await ps.readQueue(db, id, ['TAGS', 'BILL', 'RECEIPT'], ps.senderKey(auth), true);
+    const pr = await ps.readPrinters(db, [id]);
+    const names = {};
+    (pr.rows || []).forEach((p) => { names[p.id] = p.label || p.printer_name; });
+    const q = await ps.readQueue(db, { stationId: id }, ps.KIND_LIST, ps.senderKey(auth), true, names);
     if (missing(q.error)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
     if (q.error) return res.status(502).json({ error: q.error.message || 'Could not read the print queue.' });
     return res.status(200).json(Object.assign({ ok: true }, q));
@@ -106,16 +130,20 @@ module.exports = async (req, res) => {
     if (stErr) return res.status(502).json({ error: stErr.message || 'Could not read the print station.' });
     if (!st) return res.status(404).json({ error: 'This print station was removed meanwhile.' });
     if (!st.key_hash) return res.status(409).json({ error: 'This print station is not set up yet. Run the program on its PC with the pairing code first.', code: 'NOT_PAIRED' });
-    // One test on each printer the station has
-    const tests = [];
-    if (ps.hasPrinterFor(st, 'TAGS')) tests.push({ kind: 'TAGS', label: 'Test print (tags)', commands: ps.testLabelCommands(st.name) });
-    if (ps.hasPrinterFor(st, 'BILL')) tests.push({ kind: 'BILL', label: 'Test print (bill)', commands: ps.testDocument('BILL', st.name) });
-    if (ps.hasPrinterFor(st, 'RECEIPT')) tests.push({ kind: 'RECEIPT', label: 'Test print (receipt)', commands: ps.testDocument('RECEIPT', st.name) });
+    // One test on each printer the station has (or just the one asked for)
+    const pr = await ps.readPrinters(db, [id]);
+    if (pr.error) return res.status(missing(pr.error) ? 503 : 502).json({ error: missing(pr.error) ? ps.NOT_SET_UP : (pr.error.message || 'Could not read the printers.') });
+    const only = body.printerId ? String(body.printerId) : '';
+    const tests = (pr.rows || []).filter((p) => !only || p.id === only).map((p) => {
+      const name = p.label || p.printer_name;
+      if (p.kind === 'TAGS') return { printer: p, label: `Test print (${name})`, commands: ps.testLabelCommands(`${st.name} · ${name}`) };
+      return { printer: p, label: `Test print (${name})`, commands: ps.testDocument(p.kind, `${st.name} · ${name}`) };
+    });
     if (!tests.length) return res.status(409).json({ error: 'This print station has no printer chosen. Set it up again.', code: 'NO_PRINTER' });
     const jobs = [];
     for (const t of tests) {
       const { data: job, error } = await db.from('ssr_print_jobs')
-        .insert({ station_id: id, kind: t.kind, label: t.label, commands: t.commands, copies: 1, sent_by: by, sent_by_key: ps.senderKey(auth) }).select('id, kind, status, created_at').single();
+        .insert({ station_id: id, printer_id: t.printer.id, kind: t.printer.kind, label: t.label, commands: t.commands, copies: 1, sent_by: by, sent_by_key: ps.senderKey(auth) }).select('id, kind, status, created_at').single();
       if (error) return res.status(502).json({ error: error.message || 'Could not send the test print.' });
       jobs.push(job);
     }

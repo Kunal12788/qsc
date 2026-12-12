@@ -132,21 +132,30 @@ function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [doub
   } catch { return ('Printing failed: ' + $_.Exception.Message) } finally { $script:img.Dispose() }
 }
 
+# The Windows printer a job goes to: the one it was sent to (older setups: by kind)
+function Printer-For($job, [string]$kind) {
+  if ($job.printerName) { return [string]$job.printerName }
+  $list = @($cfg.printers | Where-Object { $_ -and $_.kind -eq $kind })
+  if ($list.Count) { return [string]$list[0].name }
+  if ($kind -eq 'TAGS') { return [string]$cfg.printer }
+  if ($kind -eq 'BILL') { return [string]$cfg.billPrinter }
+  return [string]$cfg.receiptPrinter
+}
+
 # One job: returns null when printed, else the problem
 function Print-Job($job) {
   $kind = if ($job.kind) { [string]$job.kind } else { 'TAGS' }
   $copies = [Math]::Max(1, [int]$job.copies)
+  $printer = Printer-For $job $kind
+  if (-not $printer) { return ('This PC has no ' + $(if ($kind -eq 'BILL') { 'bill' } elseif ($kind -eq 'RECEIPT') { 'receipt' } else { 'tag' }) + ' printer. Set it up again to choose one.') }
   if ($kind -eq 'TAGS') {
-    if (-not $cfg.printer) { return 'This print station has no tag printer. Set it up again to choose one.' }
     $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$job.commands)
     for ($c = 0; $c -lt $copies; $c++) {
-      $problem = [SsrRawPrinter]::Send([string]$cfg.printer, ('SSR tags: ' + [string]$job.label), $bytes)
+      $problem = [SsrRawPrinter]::Send($printer, ('SSR tags: ' + [string]$job.label), $bytes)
       if ($problem) { return $problem }
     }
     return $null
   }
-  $printer = if ($kind -eq 'BILL') { [string]$cfg.billPrinter } else { [string]$cfg.receiptPrinter }
-  if (-not $printer) { return ('This print station has no ' + $(if ($kind -eq 'BILL') { 'bill' } else { 'receipt' }) + ' printer. Set it up again to choose one.') }
   $png = $null
   try {
     $doc = [string]$job.commands | ConvertFrom-Json
@@ -166,7 +175,7 @@ function Print-Job($job) {
 
 $headers = @{ apikey = $cfg.anonKey; Authorization = ('Bearer ' + $cfg.anonKey) }
 $base = $cfg.supabaseUrl.TrimEnd('/') + '/rest/v1/rpc/'
-Log ("Started. Station: " + $cfg.stationName + " / tags: " + $cfg.printer + " / bills: " + $cfg.billPrinter + " / receipts: " + $cfg.receiptPrinter)
+Log ("Started. Station: " + $cfg.stationName + " / printers: " + (@($cfg.printers | ForEach-Object { $_.kind + '=' + $_.name }) -join ', '))
 
 function Report($jobId, [bool]$ok, $problem) {
   $body = @{ p_key = $cfg.key; p_job = $jobId; p_ok = $ok; p_error = $problem } | ConvertTo-Json

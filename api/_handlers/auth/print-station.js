@@ -1,7 +1,7 @@
 // api/auth/print-station (handler)
 // Public, for the SSR print program on a print-station PC (nobody signs in there).
 // GET  ?code=XXX-XXX-XXX          -> the setup file for that PC (the code is put inside it)
-// POST { action: 'PAIR', code, printerName, billPrinterName, receiptPrinterName, computerName }
+// POST { action: 'PAIR', code, printers: [{ kind: TAGS|BILL|RECEIPT, name }], computerName }
 //                                  -> the station's printer key + where to collect jobs.
 // The pairing code is one-time and expires after 15 minutes. The key it gives can only
 // collect this station's print jobs and report them (database functions, migration 10).
@@ -66,9 +66,9 @@ module.exports = async (req, res) => {
     return res.status(404).json({ error: 'This pairing code is wrong, used or expired. Make a new one in Settings → Print stations.', code: 'BAD_CODE' });
   }
 
-  if (!['printerName', 'billPrinterName', 'receiptPrinterName'].some((k) => sanitizeString(body[k], 120))) {
-    return res.status(400).json({ error: 'Choose at least one printer (tags, bills or receipts).', code: 'NO_PRINTER' });
-  }
+  const choices = ps.cleanPrinterChoices(body, sanitizeString);
+  if (!choices.length) return res.status(400).json({ error: 'Choose at least one printer (tags, bills or receipts).', code: 'NO_PRINTER' });
+  const first = (kind) => (choices.find((p) => p.kind === kind) || {}).name || '';
   const key = ps.newStationKey();
   const { data: done, error: upErr } = await db.from('ssr_print_stations')
     .update({
@@ -77,14 +77,17 @@ module.exports = async (req, res) => {
       pair_expires_at: null,
       paired_at: new Date().toISOString(),
       last_seen_at: new Date().toISOString(),
-      printer_name: sanitizeString(body.printerName, 120) || '',
-      bill_printer: sanitizeString(body.billPrinterName, 120) || '',
-      receipt_printer: sanitizeString(body.receiptPrinterName, 120) || '',
+      printer_name: first('TAGS'),
+      bill_printer: first('BILL'),
+      receipt_printer: first('RECEIPT'),
       computer_name: sanitizeString(body.computerName, 80) || ''
     })
     .eq('id', st.id).eq('pair_code_hash', ps.sha256(code)).select('id, name').maybeSingle();
   if (upErr) return res.status(502).json({ error: 'Could not finish the setup. Try again.' });
   if (!done) return res.status(409).json({ error: 'This code was just used. Make a new one in Settings → Print stations.', code: 'BAD_CODE' });
+  // The PC's printers (same ones keep their name, profile and queue)
+  const synced = await ps.syncStationPrinters(db, done.id, choices);
+  if (synced.error) return res.status(502).json({ error: 'Could not save the printers. Run the setup again.' });
 
   const cfg = getProjectConfig('main');
   return res.status(200).json({

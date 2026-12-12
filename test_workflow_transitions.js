@@ -708,6 +708,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const db = authMockClient._db;
       db.ssr_print_stations = [];
       db.ssr_print_jobs = [];
+      db.ssr_station_printers = [];
       ['admin/print-stations', 'auth/print-station', 'stages/tag-generation', 'stages/bill-generation', 'stages/receive-batch'].forEach(h => delete require.cache[require.resolve('./api/_handlers/' + h)]);
       delete require.cache[require.resolve('./api/_lib/print-stations')];
       const psLib = require('./api/_lib/print-stations');
@@ -739,32 +740,36 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       // Pairing: wrong code refused, right code gives a key once
       assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code: 'AAA-BBB-CCC', printerName: 'X' })).statusCode, 404);
       assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code })).statusCode, 400, 'At least one printer must be chosen');
-      const paired = await as(pairApi, null, 'POST', { action: 'PAIR', code: code.replace(/-/g, ' '), printerName: 'TSC TE244', billPrinterName: 'EPSON L3210', computerName: 'COUNTER-PC1' });
+      const paired = await as(pairApi, null, 'POST', { action: 'PAIR', code: code.replace(/-/g, ' '), computerName: 'COUNTER-PC1',
+        printers: [{ kind: 'TAGS', name: 'TSC TE244' }, { kind: 'TAGS', name: 'TSC TE244 (2)' }, { kind: 'BILL', name: 'EPSON L3210' }, { kind: 'BOGUS', name: 'x' }] });
       assert.strictEqual(paired.statusCode, 200, JSON.stringify(paired.body));
       assert.ok(paired.body.key && paired.body.key.length >= 40, 'A long printer key');
       assert.strictEqual(db.ssr_print_stations[0].key_hash, psLib.sha256(paired.body.key), 'Only the hash of the key is kept');
       assert.strictEqual(db.ssr_print_stations[0].printer_name, 'TSC TE244');
       assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code, printerName: 'X' })).statusCode, 404, 'A code works once');
-      assert.strictEqual(db.ssr_print_stations[0].bill_printer, 'EPSON L3210');
-      assert.strictEqual(db.ssr_print_stations[0].receipt_printer, '');
+      assert.deepStrictEqual(db.ssr_station_printers.map(p => [p.kind, p.printer_name]), [['TAGS', 'TSC TE244'], ['TAGS', 'TSC TE244 (2)'], ['BILL', 'EPSON L3210']], 'Several printers of a kind; unknown kinds dropped');
       // Staff now see it, online, and can send tags; the job can be followed
       const list = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
-      assert.strictEqual(list.length, 1);
+      assert.strictEqual(list.length, 2, 'Each tag printer is its own choice');
+      assert.deepStrictEqual(list.map(x => x.name), ['PC 1 – TSC counter · TSC TE244', 'PC 1 – TSC counter · TSC TE244 (2)']);
+      const stationId = list[0].stationId;
       assert.strictEqual(list[0].online, true);
       assert.ok(!('key' in list[0]) && !JSON.stringify(list).includes('hash'), 'No key or hash goes to the staff');
-      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: '' })).statusCode, 400, 'Nothing to print is refused');
-      const sent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-07 (2 tags)', copies: 99 });
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: '' })).statusCode, 400, 'Nothing to print is refused');
+      const sent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-07 (2 tags)', copies: 99 });
       assert.strictEqual(sent.statusCode, 200, JSON.stringify(sent.body));
       assert.strictEqual(db.ssr_print_jobs[0].copies, 10, 'At most 10 copies');
-      assert.strictEqual(db.ssr_print_jobs[0].station_id, list[0].id);
+      assert.strictEqual(db.ssr_print_jobs[0].station_id, stationId);
+      assert.strictEqual(db.ssr_print_jobs[0].printer_id, list[0].id, 'The job goes to the chosen printer');
       const status = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: db.ssr_print_jobs[0].id });
       assert.strictEqual(status.statusCode, 200);
-      assert.strictEqual((await as(tagApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
+      assert.strictEqual((await as(tagApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
       // Bills: only stations with a bill printer; the page is checked and kept with its paper
       const billList = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
       assert.deepStrictEqual(billList.map(x => x.printerName), ['EPSON L3210']);
-      assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, document: { html: '' } })).statusCode, 400);
-      const billSent = await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, label: 'Bill BILL-0009',
+      assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: billList[0].id, document: { html: '' } })).statusCode, 400);
+      assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, document: { html: '<p>x</p>', pageWmm: 210, pageHmm: 297, heightMm: 297 } })).body.code, 'NO_PRINTER', 'A bill cannot go to a tag printer');
+      const billSent = await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: billList[0].id, label: 'Bill BILL-0009',
         document: { html: '<html><body>BILL ₹</body></html>', pageWmm: 210, pageHmm: 297, heightMm: 594 } });
       assert.strictEqual(billSent.statusCode, 200, JSON.stringify(billSent.body));
       const billJob = db.ssr_print_jobs.find(j => j.kind === 'BILL');
@@ -772,41 +777,53 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(db.ssr_print_jobs[0].kind, 'TAGS');
       // Receipts: this station has no receipt printer
       assert.deepStrictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
-      assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');
+      assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');
       assert.strictEqual((await as(recvApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).statusCode, 403, 'Each page only for its own role');
       // Print queue: each printer its own line by time; cancel own waiting job (or super admin)
       const tagJob = db.ssr_print_jobs.find(j => j.kind === 'TAGS');
       assert.ok(tagJob.sent_by_key, 'Who sent it is kept');
-      const more = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-08 (1 tag)' });
+      const more = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-08 (1 tag)' });
+      const other = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[1].id, commands: 'SIZE 50 mm,15 mm\r\nPRINT 1,1\r\n', label: 'ASSAY-09 (on TSC 2)' });
+      assert.strictEqual(other.statusCode, 200);
       // The database's defaults (the test database has none): waiting, with the time sent
       db.ssr_print_jobs.forEach((j, i) => { j.status = j.status || 'QUEUED'; j.kind = j.kind || 'TAGS'; j.created_at = j.created_at || new Date(Date.now() + i * 1000).toISOString(); });
-      const tq = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', stationId: list[0].id })).body;
-      assert.deepStrictEqual(tq.live.map(j => [j.label, j.position]), [['ASSAY-07 (2 tags)', 1], ['ASSAY-08 (1 tag)', 2]], 'Tags in the order they were sent');
+      const tq = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[0].id })).body;
+      assert.deepStrictEqual(tq.live.map(j => [j.label, j.position]), [['ASSAY-07 (2 tags)', 1], ['ASSAY-08 (1 tag)', 2]], 'Tags in the order they were sent, per printer');
+      const tq2 = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[1].id })).body;
+      assert.deepStrictEqual(tq2.live.map(j => [j.label, j.position]), [['ASSAY-09 (on TSC 2)', 1]], 'The second TSC has its own line');
       assert.ok(tq.live.every(j => j.kind === 'TAGS'), 'The Tag page sees only the tag line');
-      const bq = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'PRINT_QUEUE', stationId: list[0].id })).body;
+      const bq = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: billList[0].id })).body;
       assert.deepStrictEqual(bq.live.map(j => [j.kind, j.position]), [['BILL', 1]], 'The bill line is separate: its first job is #1');
       assert.strictEqual(tq.live[0].canCancel, true, 'Own waiting job can be cancelled');
       // Someone else (another employee) cannot cancel it; the super admin can
       db.ssr_print_jobs.find(j => j.id === tagJob.id).sent_by_key = 'emp:SOMEONE-ELSE';
       assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: tagJob.id })).body.code, 'NOT_YOURS');
       assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: tagJob.id })).statusCode, 404, 'A page cancels only its own printer\'s jobs');
-      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: list[0].id, jobId: tagJob.id })).statusCode, 200, 'The super admin cancels any waiting job');
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: stationId, jobId: tagJob.id })).statusCode, 200, 'The super admin cancels any waiting job');
       assert.strictEqual(db.ssr_print_jobs.find(j => j.id === tagJob.id).status, 'CANCELLED');
-      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: list[0].id, jobId: tagJob.id })).body.code, 'NOT_WAITING', 'Only waiting jobs can be cancelled');
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: stationId, jobId: tagJob.id })).body.code, 'NOT_WAITING', 'Only waiting jobs can be cancelled');
       const mineNow = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: more.body.job.id }));
       assert.strictEqual(mineNow.statusCode, 200, 'Staff cancel their own: ' + JSON.stringify(mineNow.body));
-      const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: list[0].id })).body;
-      assert.deepStrictEqual(aq.live.map(j => j.kind), ['BILL'], 'Settings sees all printers; cancelled ones leave the line');
+      const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: stationId })).body;
+      assert.deepStrictEqual(aq.live.map(j => [j.kind, j.printer]), [['BILL', 'EPSON L3210'], ['TAGS', 'TSC TE244 (2)']], 'Settings sees all printers, named; cancelled ones leave the line');
+      // Rename a printer, give it a profile
+      const ren = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'UPDATE_PRINTER', id: stationId, printerId: list[1].id, label: 'TSC right' });
+      assert.strictEqual(ren.statusCode, 200, JSON.stringify(ren.body));
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations[1].name, 'PC 1 – TSC counter · TSC right');
+      // Setting up again with the same printers keeps them (name, queue)
+      const again = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'NEW_CODE', id: stationId });
+      await as(pairApi, null, 'POST', { action: 'PAIR', code: again.body.pairCode, printers: [{ kind: 'TAGS', name: 'TSC TE244 (2)' }, { kind: 'BILL', name: 'EPSON L3210' }] });
+      assert.deepStrictEqual(db.ssr_station_printers.map(p => p.label), ['TSC right', 'EPSON L3210'], 'Same printers keep their names; a removed one goes');
       assert.ok(aq.done.some(j => j.status === 'CANCELLED'));
       // Test print: one on each printer it has (tags + bill)
-      const tested = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: list[0].id });
-      assert.strictEqual(tested.statusCode, 200);
-      assert.deepStrictEqual(tested.body.jobs.map(j => j.kind), ['TAGS', 'BILL']);
+      const tested = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: stationId });
+      assert.strictEqual(tested.statusCode, 200, JSON.stringify(tested.body));
+      assert.deepStrictEqual(tested.body.jobs.map(j => j.kind).sort(), ['BILL', 'TAGS']);
       assert.ok(db.ssr_print_jobs.some(j => j.kind === 'TAGS' && /SSR TEST PRINT/.test(j.commands)));
       const adminList = (await as(stAdmin, 'SUPER ADMIN', 'GET', {})).body.stations;
       assert.strictEqual(adminList[0].paired, true);
-      assert.strictEqual(adminList[0].billPrinter, 'EPSON L3210');
-      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'DELETE', { id: list[0].id })).statusCode, 200);
+      assert.deepStrictEqual(adminList[0].printers.map(p => p.label), ['TSC right', 'EPSON L3210']);
+      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'DELETE', { id: stationId })).statusCode, 200);
       assert.strictEqual(db.ssr_print_stations.length, 0);
     }
     console.log('  ✓ Print stations: one-time pairing code, hashed printer key, tags / bills / receipts each to their printer, super admin manages.');

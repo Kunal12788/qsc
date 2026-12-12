@@ -3,13 +3,14 @@
 -- Run this in the MAIN project, after 09. Safe to run more than once (also if you ran an
 -- earlier copy of this file: it adds what is new).
 --
---   * A print station is a PC with printers and the small SSR print program: a tag
---     printer, a bill printer (A4) and a receipt printer (thermal roll), any of them.
+--   * A print station is a PC with printers and the small SSR print program: tag
+--     printers, bill printers (A4) and receipt printers (thermal roll) - any number of
+--     each. Every printer has its own name, its own queue and (tags) its own profile.
 --     The super admin adds it in Settings and pairs it with a one-time code.
 --   * Any PC sends tags to it; the program prints them within a second or two.
 --   * The program never signs in. It holds a printer key that can only collect its
 --     own print jobs and say "printed" or "failed" (the two functions below).
---   * Print queue: each printer (tags, bills, receipts) has its own line, oldest first.
+--   * Print queue: each printer has its own line, oldest first.
 --     Jobs wait as long as needed (a PC that was off prints them when it is back).
 --     A waiting job can be cancelled by whoever sent it, or by the super admin.
 --     Finished jobs are cleared after 7 days.
@@ -67,6 +68,35 @@ create index if not exists idx_ssr_print_jobs_queue on public.ssr_print_jobs (st
 alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_commands_check;
 alter table public.ssr_print_jobs add constraint ssr_print_jobs_commands_check check (char_length(commands) between 1 and 4000000);
 
+-- The printers of each PC (several of the same kind are fine)
+create table if not exists public.ssr_station_printers (
+    id uuid primary key default gen_random_uuid(),
+    station_id uuid not null references public.ssr_print_stations(id) on delete cascade,
+    kind text not null check (kind in ('TAGS', 'BILL', 'RECEIPT')),
+    printer_name text not null check (char_length(printer_name) between 1 and 200),
+    label text not null default '',
+    profile_id uuid references public.ssr_printer_profiles(id) on delete set null,
+    sort_order integer not null default 1,
+    created_at timestamp with time zone not null default timezone('utc'::text, now()),
+    updated_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+create index if not exists idx_ssr_station_printers_station on public.ssr_station_printers (station_id, kind, sort_order);
+drop trigger if exists update_ssr_station_printers_modtime on public.ssr_station_printers;
+create trigger update_ssr_station_printers_modtime
+    before update on public.ssr_station_printers
+    for each row execute function public.update_modified_column();
+-- PCs set up with an earlier copy: their printers become entries of the list
+insert into public.ssr_station_printers (station_id, kind, printer_name, label, profile_id, sort_order)
+select s.id, k.kind, k.pname, k.pname, case when k.kind = 'TAGS' then s.profile_id end, 1
+  from public.ssr_print_stations s
+  cross join lateral (values ('TAGS', s.printer_name), ('BILL', s.bill_printer), ('RECEIPT', s.receipt_printer)) as k(kind, pname)
+ where coalesce(k.pname, '') <> ''
+   and not exists (select 1 from public.ssr_station_printers p where p.station_id = s.id and p.kind = k.kind);
+
+-- Each job goes to one printer
+alter table public.ssr_print_jobs add column if not exists printer_id uuid references public.ssr_station_printers(id) on delete cascade;
+create index if not exists idx_ssr_print_jobs_printer on public.ssr_print_jobs (printer_id, status, created_at);
+
 drop trigger if exists update_ssr_print_stations_modtime on public.ssr_print_stations;
 create trigger update_ssr_print_stations_modtime
     before update on public.ssr_print_stations
@@ -75,13 +105,17 @@ create trigger update_ssr_print_stations_modtime
 -- Nobody reads these tables directly: the app's server and the two functions below do.
 alter table public.ssr_print_stations enable row level security;
 alter table public.ssr_print_jobs enable row level security;
+alter table public.ssr_station_printers enable row level security;
 revoke all on public.ssr_print_stations from anon, authenticated;
 revoke all on public.ssr_print_jobs from anon, authenticated;
+revoke all on public.ssr_station_printers from anon, authenticated;
 grant all on public.ssr_print_stations to service_role;
 grant all on public.ssr_print_jobs to service_role;
+grant all on public.ssr_station_printers to service_role;
 
 -- The print program asks for its jobs (every 2 seconds). Returns the oldest waiting job of
--- each printer (tags, bills, receipts: each its own line) and marks them PRINTING.
+-- each printer (each printer is its own line), with the printer's Windows name, and marks
+-- them PRINTING.
 -- A removed or re-paired station gets code REVOKED and stops.
 create or replace function public.ssr_print_station_poll(p_key text)
 returns jsonb
@@ -107,6 +141,13 @@ begin
     update public.ssr_print_jobs
        set status = 'FAILED', error = 'The print station stopped while printing this. Send it again if it did not come out.', done_at = now()
      where station_id = st.id and status = 'PRINTING' and claimed_at < now() - interval '15 minutes';
+    -- Jobs sent before printers were listed: to the first printer of their kind
+    update public.ssr_print_jobs j
+       set printer_id = (select p.id from public.ssr_station_printers p where p.station_id = st.id and p.kind = j.kind order by p.sort_order, p.created_at limit 1)
+     where j.station_id = st.id and j.status = 'QUEUED' and j.printer_id is null;
+    update public.ssr_print_jobs
+       set status = 'FAILED', error = 'This PC has no printer for this any more.', done_at = now()
+     where station_id = st.id and status = 'QUEUED' and printer_id is null;
     with claimed as (
         update public.ssr_print_jobs j
            set status = 'PRINTING', claimed_at = now()
@@ -115,14 +156,15 @@ begin
               where q.station_id = st.id and q.status = 'QUEUED'
                 -- the oldest waiting job of its printer (each printer is its own line)
                 and q.created_at = (select min(o.created_at) from public.ssr_print_jobs o
-                                     where o.station_id = st.id and o.kind = q.kind and o.status = 'QUEUED')
+                                     where o.printer_id = q.printer_id and o.status = 'QUEUED')
                 -- a printer still busy with its previous job takes no new one
-                and not exists (select 1 from public.ssr_print_jobs b where b.station_id = st.id and b.kind = q.kind and b.status = 'PRINTING')
+                and not exists (select 1 from public.ssr_print_jobs b where b.printer_id = q.printer_id and b.status = 'PRINTING')
               for update skip locked)
-        returning j.id, j.kind, j.label, j.commands, j.copies, j.created_at
+        returning j.id, j.kind, j.label, j.commands, j.copies, j.created_at, j.printer_id
     )
-    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'label', label, 'commands', commands, 'copies', copies) order by created_at), '[]'::jsonb)
-      into picked from claimed;
+    select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'label', c.label, 'commands', c.commands, 'copies', c.copies,
+                                                 'printerName', p.printer_name) order by c.created_at), '[]'::jsonb)
+      into picked from claimed c left join public.ssr_station_printers p on p.id = c.printer_id;
     return jsonb_build_object('ok', true, 'station', st.name, 'printer', st.printer_name,
                               'billPrinter', st.bill_printer, 'receiptPrinter', st.receipt_printer, 'jobs', picked);
 end;
@@ -163,9 +205,9 @@ grant execute on function public.ssr_print_station_report(text, uuid, boolean, t
 
 commit;
 
--- Check: should say 2 tables, 2 functions and 3 new columns
+-- Check: should say 3 tables, 2 functions and 3 new columns
 select
-  (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('ssr_print_stations', 'ssr_print_jobs')) as tables_ready,
+  (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('ssr_print_stations', 'ssr_print_jobs', 'ssr_station_printers')) as tables_ready,
   (select count(*) from pg_proc where proname in ('ssr_print_station_poll', 'ssr_print_station_report')) as functions_ready,
   (select count(*) from information_schema.columns where table_schema = 'public'
      and ((table_name = 'ssr_print_stations' and column_name in ('bill_printer', 'receipt_printer'))
