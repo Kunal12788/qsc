@@ -1982,19 +1982,30 @@
     }
   }
 
-  // Live updates: the cloud tells this device when a batch or a lock changes.
-  // handlers: { onBatchChange(row), onLockChange({ workflowId, stage, employeeName, expiresAt, removed }), onStatus(connected) }
+  // Live updates: the cloud tells this device the moment a batch, a tray or a lock changes.
+  // Two ways, so one always gets through:
+  //  - "ssr-live": a message the app's server (and every device) sends after each save
+  //  - database changes, for the batch rows, trays and locks
+  // handlers: { onBatchChange(info), onLockChange({ workflowId, stage, employeeName, expiresAt, removed }), onStatus(connected) }
+  // Returns false while the cloud connection is not ready yet (call again later).
+  const LIVE_TOPIC = 'ssr-live';
   let liveChannel = null;
+  let liveBroadcast = null;
   function subscribeLiveChanges(handlers) {
     const h = handlers || {};
-    if (!state.client || typeof state.client.channel !== 'function') {
-      if (h.onStatus) h.onStatus(false);
-      return () => {};
-    }
+    if (!state.client || typeof state.client.channel !== 'function') return false;
     try {
       if (liveChannel) state.client.removeChannel(liveChannel);
+      if (liveBroadcast) state.client.removeChannel(liveBroadcast);
+      let up = { broadcast: false, changes: false };
+      const report = () => { if (h.onStatus) h.onStatus(up.broadcast || up.changes, up); };
+      liveBroadcast = state.client
+        .channel(LIVE_TOPIC, { config: { broadcast: { self: false } } })
+        .on('broadcast', { event: 'changed' }, (msg) => { if (h.onBatchChange) h.onBatchChange((msg && msg.payload) || {}); })
+        .on('broadcast', { event: 'lock' }, (msg) => { if (h.onLockChange && msg && msg.payload) h.onLockChange(msg.payload); })
+        .subscribe((status) => { up.broadcast = status === 'SUBSCRIBED'; report(); });
       liveChannel = state.client
-        .channel('ssr-live-' + deviceKey().slice(-8))
+        .channel('ssr-db-' + deviceKey().slice(-8))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ssr_workflows' }, (msg) => {
           if (h.onBatchChange) h.onBatchChange((msg && (msg.new || msg.old)) || {});
         })
@@ -2011,14 +2022,22 @@
             removed: msg.eventType === 'DELETE'
           });
         })
-        .subscribe((status) => { if (h.onStatus) h.onStatus(status === 'SUBSCRIBED'); });
+        .subscribe((status) => { up.changes = status === 'SUBSCRIBED'; report(); });
+      return true;
     } catch (e) {
-      if (h.onStatus) h.onStatus(false);
+      if (h.onStatus) h.onStatus(false, {});
+      return false;
     }
-    return () => {
-      try { if (liveChannel) state.client.removeChannel(liveChannel); } catch (e) {}
-      liveChannel = null;
-    };
+  }
+
+  // Tells every other open device that something changed (they then fetch it).
+  // Only ids go out, never customer details.
+  function announceChange(event, payload) {
+    try {
+      if (liveBroadcast && typeof liveBroadcast.send === 'function') {
+        liveBroadcast.send({ type: 'broadcast', event: event || 'changed', payload: payload || {} });
+      }
+    } catch (e) {}
   }
 
   // Saves that could not reach the cloud yet wait here (in this browser), so nothing is lost
@@ -2256,6 +2275,7 @@
     removeVaultTray,
     claimBatch,
     subscribeLiveChanges,
+    announceChange,
     outbox,
     generateIdempotencyKey,
     fetchAssayReceiveRecords,

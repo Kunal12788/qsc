@@ -13924,23 +13924,36 @@
     let soon = null;
     const syncSoon = () => {
       if (soon) return;
-      soon = setTimeout(() => { soon = null; syncNow(); }, 700 + Math.floor(Math.random() * 900)); // not all devices at once
+      soon = setTimeout(() => { soon = null; syncNow(); }, 150 + Math.floor(Math.random() * 350)); // not all devices at the same millisecond
     };
-    if (typeof window.LabSupabase.subscribeLiveChanges === 'function') {
-      window.LabSupabase.subscribeLiveChanges({
+    // The live line needs the cloud connection, which is made a moment after the page opens
+    // (and again after signing in): keep trying until it is up, and again if it drops.
+    let subscribedTo = null;
+    let lastAttempt = 0;
+    const connectLive = () => {
+      const lab = window.LabSupabase;
+      if (!lab || typeof lab.subscribeLiveChanges !== 'function' || typeof lab.getClient !== 'function') return;
+      const client = lab.getClient();
+      if (!client || (client === subscribedTo && liveConnected) || Date.now() - lastAttempt < 8000) return;
+      lastAttempt = Date.now();
+      const ok = lab.subscribeLiveChanges({
         onBatchChange: () => syncSoon(),
         onLockChange: (l) => { setBatchLock(l); refreshLockBadges(); },
         onStatus: (connected) => { liveConnected = connected; }
       });
-    }
+      if (ok) subscribedTo = client;
+    };
+    connectLive();
     const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
     liveTimer = setInterval(() => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      connectLive();
       processOutboxSoon(); // saves waiting on this device go out even while the tab is in the background
       if (!visible()) return;
-      const every = liveConnected ? 60000 : 15000;
+      // Backup check in case a live message is missed
+      const every = liveConnected ? 45000 : 12000;
       if (Date.now() - (lastCloudReport ? lastCloudReport.at : 0) >= every) syncNow();
-    }, 5000);
+    }, 3000);
     const wake = () => { if (visible()) { syncNow(); processOutboxSoon(); } };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -14016,6 +14029,15 @@
     const l = heldLock;
     heldLock = null;
     try { window.LabSupabase.claimBatch(l.workflowId, l.stage, true); } catch (e) {}
+    announceLock(l.workflowId, l.stage, true);
+  }
+
+  // Other devices show (or stop showing) who is working on a batch straight away
+  function announceLock(workflowId, stage, removed) {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (!lab || typeof lab.announceChange !== 'function') return;
+    const me = (typeof lab.getEmployeeName === 'function' && lab.getEmployeeName()) || 'Another employee';
+    lab.announceChange('lock', { workflowId, stage, employeeName: me, expiresAt: new Date(Date.now() + 180000).toISOString(), removed: Boolean(removed) });
   }
 
   // Take the lock before working on a batch. -> true when this device may work on it.
@@ -14026,6 +14048,7 @@
     const res = await window.LabSupabase.claimBatch(batch.workflowId, stage);
     if (res && res.ok) {
       heldLock = { workflowId: batch.workflowId, stage };
+      announceLock(batch.workflowId, stage, false);
       if (state.batchLocks instanceof Map) state.batchLocks.delete(lockKey(batch.workflowId, stage));
       lastUserActivity = Date.now();
       lockHeartbeat = setInterval(async () => {
@@ -14176,6 +14199,9 @@
         } catch (e) { console.warn('outbox handler', e); }
         const wait = outboxResolvers.get(job.id);
         if (wait) { outboxResolvers.delete(job.id); wait(sent.outcome === 'sent' ? { sent: true, res: sent.res } : { rejected: true, res: sent.res }); }
+        if (sent.outcome === 'sent' && typeof window.LabSupabase.announceChange === 'function') {
+          window.LabSupabase.announceChange('changed', { workflowId: job.workflowId || null, kind: job.kind });
+        }
         if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(sent.outcome !== 'sent');
       }
     } finally {
@@ -14491,6 +14517,13 @@
     if (typeof window.ssrCloudSyncNow === 'function') await window.ssrCloudSyncNow(true);
     return true;
   }
+
+  outboxHandlers['centre-photos'] = {
+    done() {},
+    rejected(job, res) {
+      showToast(`SOME CENTRE PHOTOS FOR ${job.label} COULD NOT BE ADDED: ${(res && res.error) || 'refused'}.`, 'error');
+    }
+  };
 
   // After a refresh: saves still waiting on this device come back on screen and are sent.
   async function restoreOutbox() {
@@ -17202,7 +17235,9 @@
   function syncCenterImageQueueFromBackend(force = false) {
     if (!window.LabSupabase || typeof window.LabSupabase.fetchCenterImageQueue !== 'function') return;
     if (centerImageSyncInFlight) return;
-    if (!force && Date.now() - lastCenterImageSyncAt < 4000) return;
+    // The regular cloud updates carry this too; this extra fetch (photo links of every waiting
+    // batch) runs at most once a minute so many devices don't load the cloud for nothing.
+    if (!force && Date.now() - lastCenterImageSyncAt < 60000) return;
     const isBackend = Boolean(window.LabSupabase.isConfigured && window.LabSupabase.isConfigured());
     if (!isBackend) return;
     centerImageSyncInFlight = true;
@@ -17764,18 +17799,20 @@
     return batch;
   }
 
-  // Photos already uploaded while they were taken are not sent again; any that did not go up
-  // are sent by the save queue, which keeps trying until the cloud has everything.
+  // Submit tells the cloud at once (every device sees the batch as submitted within a second)
+  // with the photos already uploaded while they were taken. Photos still on their way are
+  // added to the same batch a moment later by a second save, so nobody waits for them.
   async function syncCenterImageSubmission(batch, draft, emp) {
-    try { await Promise.all(draft.map(p => p.promise).filter(Boolean)); } catch (e) {}
     const intakeRefs = (batch.visualCustody || []).filter(p => p.stageA && p.stageA.captured).map(p => p.stageA.storagePath || p.tagCode);
-    const out = await queueCloudSave({
+    const ready = draft.filter(p => p.storagePath);
+    const later = draft.filter(p => !p.storagePath);
+    const first = queueCloudSave({
       kind: 'centre',
       endpoint: 'center-image',
       workflowId: batch.workflowId,
       customerId: batch.customerId || '',
       label: batchLabel(batch),
-      uploads: draft.map((p, i) => ({ action: 'UPLOAD_CAPTURE', dataUrl: p.storagePath ? null : p.photoUrl, path: p.storagePath || null, fileName: `centre_${i + 1}.jpg` })),
+      uploads: ready.map(p => ({ path: p.storagePath })),
       pathsField: 'capturedImagePaths',
       localPatch: { centerImageReceiveStatus: 'COMPLETED', workflowStatus: 'IMAGE_VERIFIED', status: 'Verified' },
       payload: {
@@ -17786,9 +17823,24 @@
         originalImageRefs: intakeRefs,
         selectedImageRef: intakeRefs[0] || `${batch.jobDocket || 'BATCH'}-P01`,
         employeeId: emp.id,
+        photosToFollow: later.length,
         verificationNotes: `${draft.length} centre photo${draft.length === 1 ? '' : 's'} submitted`
       }
     });
+    if (later.length) {
+      // Wait for the uploads already running, then add every remaining photo to the batch
+      Promise.all(later.map(p => p.promise).filter(Boolean)).catch(() => {}).then(() => queueCloudSave({
+        kind: 'centre-photos',
+        endpoint: 'center-image',
+        workflowId: batch.workflowId,
+        customerId: batch.customerId || '',
+        label: batchLabel(batch),
+        uploads: later.map((p, i) => (p.storagePath ? { path: p.storagePath } : { action: 'UPLOAD_CAPTURE', dataUrl: p.photoUrl, fileName: `centre_extra_${i + 1}.jpg` })),
+        pathsField: 'capturedImagePaths',
+        payload: { action: 'ADD_CAPTURES', workflowId: batch.workflowId }
+      }));
+    }
+    const out = await first;
     if (out && out.queued) showToast(`CENTRE IMAGES FOR ${batchLabel(batch)} ARE SAVED ON THIS DEVICE AND WILL BE SENT BY THEMSELVES WHEN THE INTERNET IS BACK.`, 'warning');
     if (typeof renderAdminWorkflowMonitor === 'function') renderAdminWorkflowMonitor();
   }

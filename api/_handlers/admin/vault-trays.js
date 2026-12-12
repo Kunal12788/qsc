@@ -6,6 +6,7 @@
 
 const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
 const { tablesMissing } = require('../../_lib/trays');
+const { announceChange } = require('../../_lib/live');
 
 const NOT_SET_UP = 'Shared trays are not set up in the database yet. Ask the administrator to run migration 08.';
 
@@ -40,6 +41,7 @@ module.exports = async (req, res) => {
     }
     const { error } = await db.from('ssr_vault_trays').delete().eq('id', id);
     if (error) return res.status(502).json({ error: error.message || 'Could not remove the tray.' });
+    announceChange(null, 'TRAYS');
     return res.status(200).json({ ok: true, removed: id });
   }
 
@@ -65,5 +67,6 @@ module.exports = async (req, res) => {
   const { data, error } = await db.from('ssr_vault_trays').upsert(row, { onConflict: 'id' }).select().single();
   if (tablesMissing(error)) return res.status(503).json({ error: NOT_SET_UP, code: 'TRAYS_NOT_SET_UP' });
   if (error) return res.status(502).json({ error: error.message || 'Could not save the tray.' });
+  announceChange(null, 'TRAYS');
   return res.status(200).json({ ok: true, tray: data });
 };

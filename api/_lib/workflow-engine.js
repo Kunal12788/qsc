@@ -404,6 +404,7 @@ async function createWorkflowInMain(mainClient, {
     status: 'SYNCED'
   });
 
+  require('./live').announceChange(workflowId, 'PENDING_CENTER_IMAGE'); // every open device fetches it now
   return { ok: true, workflow: created, syncStatus: 'synced' };
 }
 
@@ -539,6 +540,7 @@ async function transitionWorkflow(mainClient, {
     status: 'SYNCED'
   });
 
+  require('./live').announceChange(workflowId, targetStatus); // every open device fetches it now
   return {
     ok: true,
     workflow: updated,

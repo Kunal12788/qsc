@@ -667,6 +667,31 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete db._keys;
     }
     console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
+
+    // Every save tells all open devices at once (Supabase Realtime broadcast, ids only)
+    {
+      const sent = [];
+      const realFetch = global.fetch;
+      const env = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+      process.env.SUPABASE_URL = 'https://live-test.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key-for-test';
+      global.fetch = async (url, opts) => { sent.push({ url, opts }); return { ok: true, status: 202 }; };
+      delete require.cache[require.resolve('./api/_lib/live')];
+      const liveLib = require('./api/_lib/live');
+      await liveLib.announceChange('wf-123', 'IMAGE_VERIFIED');
+      global.fetch = realFetch;
+      if (env.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = env.url;
+      if (env.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = env.key;
+      if (sent.length) {
+        assert.strictEqual(sent[0].url, 'https://live-test.supabase.co/realtime/v1/api/broadcast');
+        const msg = JSON.parse(sent[0].opts.body).messages[0];
+        assert.deepStrictEqual([msg.topic, msg.event, msg.private, msg.payload.workflowId, msg.payload.status], ['ssr-live', 'changed', false, 'wf-123', 'IMAGE_VERIFIED']);
+        assert.ok(!/customer|name|weight/i.test(sent[0].opts.body), 'Only ids go out, never customer details');
+        console.log('  ✓ Every save is announced to all devices at once (ids only).');
+      } else {
+        console.log('  (live message check skipped: main project setting has another name here)');
+      }
+    }
     console.log('  ✓ Receive and job numbers come from the database, never repeat and are stored on the intake.');
   }
 

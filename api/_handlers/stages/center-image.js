@@ -146,6 +146,25 @@ module.exports = async (req, res) => {
     });
   }
 
+  // Photos that were still uploading when the batch was submitted join it afterwards
+  if (sanitizeString(body.action, 30).toUpperCase() === 'ADD_CAPTURES') {
+    if (!body.workflowId || !isValidUuid(body.workflowId)) return res.status(400).json({ error: 'Valid workflowId UUID is required.' });
+    const extra = (Array.isArray(body.capturedImagePaths) ? body.capturedImagePaths : []).map((p) => sanitizeString(p, 500)).filter(Boolean);
+    const { data: verif, error: readErr } = await op02.client.from('center_image_verifications').select('id, captured_image_paths').eq('workflow_id', body.workflowId).maybeSingle();
+    if (readErr) return res.status(502).json({ error: readErr.message || 'Could not read the centre images.' });
+    if (!verif) return res.status(409).json({ error: 'The centre images of this batch are not submitted yet.' });
+    const paths = [...new Set([...(Array.isArray(verif.captured_image_paths) ? verif.captured_image_paths : []), ...extra])];
+    const { error: updErr } = await op02.client.from('center_image_verifications').update({ captured_image_paths: paths }).eq('workflow_id', body.workflowId);
+    if (updErr) return res.status(502).json({ error: updErr.message || 'Could not add the photos.' });
+    // The batch row changes too, so every device fetches the new photos
+    const { data: wfNow } = await auth.mainClient.from('ssr_workflows').select('metadata').eq('id', body.workflowId).maybeSingle();
+    const meta = Object.assign({}, (wfNow && wfNow.metadata) || {});
+    meta.centre = Object.assign({}, meta.centre || {}, { photoCount: paths.length });
+    await auth.mainClient.from('ssr_workflows').update({ metadata: meta, updated_at: new Date().toISOString() }).eq('id', body.workflowId);
+    require('../../_lib/live').announceChange(body.workflowId, 'IMAGE_VERIFIED');
+    return res.status(200).json({ ok: true, photoCount: paths.length });
+  }
+
   const missing = requireFields(body, ['workflowId', 'selectedImageRef']);
   if (missing.length > 0) {
     return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
