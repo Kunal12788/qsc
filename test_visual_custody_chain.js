@@ -983,6 +983,7 @@ console.log('\n[Suite 12] Job number only where it belongs:');
 
     // Loading an intake into Receive batch leaves both numbers for staff to type
     els['req-number'] = el('req-number'); els['req-number'].value = 'old'; el('job-number').value = 'old';
+    ['net-weight', 'scrapping-weight', 'gross-weight', 'recv-dep-employee-id', 'recv-rcv-employee-id', 'depositor-name', 'receiver-select'].forEach(id => { el(id).value = 'LEFT OVER'; });
     w.loadCenterImageBatchIntoReceiveForm('JOB-2026-2377');
     assert.strictEqual(els['job-number'].value, '', 'FAIL: The job number box must be empty');
     assert.strictEqual(els['req-number'].value, '', 'FAIL: The request number box must be empty');
@@ -993,6 +994,10 @@ console.log('\n[Suite 12] Job number only where it belongs:');
     assert.strictEqual(els['receive-date'].value, '2026-12-11');
     assert.strictEqual(els['btn-metal-gold'].disabled && els['purity-dropdown-btn'].disabled, true, 'FAIL: Metal and purity come from the picked batch');
     assert.strictEqual(els['req-number'].readOnly || false, false, 'FAIL: The request number is typed by staff');
+    // Section C starts empty: weights blank, no depositor or receiver
+    ['net-weight', 'scrapping-weight', 'gross-weight', 'recv-dep-employee-id', 'recv-rcv-employee-id', 'depositor-name', 'receiver-select'].forEach(id => {
+      assert.strictEqual(els[id].value, '', `FAIL: ${id} must be empty when a batch is picked`);
+    });
     // A changed box does not change what is saved: the batch's own values win
     els['customer-name-input'].value = 'SOMEONE ELSE';
     els['pieces-count'].value = '99';

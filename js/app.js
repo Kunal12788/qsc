@@ -600,7 +600,7 @@
       input.addEventListener('blur', () => {
         const val = input.value.trim();
         if (!val || isNaN(parseFloat(val))) {
-          input.value = '0.000';
+          input.value = ''; // left empty: stays blank
         } else {
           input.value = parseFloat(val).toFixed(3);
         }
@@ -8336,17 +8336,16 @@
     }
 
     // LINE 2: Name of Depositor, Received By (Assay Master / Custodian)
-    const depositorInput = document.getElementById('depositor-name');
-    const depositorBtn = document.getElementById('depositor-dropdown-btn');
-    if (!depositorInput || !depositorInput.value.trim()) {
-      addError(depositorBtn || depositorInput, 'NAME OF DEPOSITOR', 'SECTION C');
-    }
-
-    const receiverSelect = document.getElementById('receiver-select');
-    const receiverBtn = document.getElementById('receiver-dropdown-btn');
-    if (!receiverSelect || !receiverSelect.value.trim()) {
-      addError(receiverBtn || receiverSelect, 'RECEIVED BY (ASSAY MASTER / CUSTODIAN)', 'SECTION C');
-    }
+    // Each is an employee ID that must be on the employee list
+    [[recvDepositorEmployee, 'recv-dep-employee-id', 'NAME OF DEPOSITOR'], [recvReceiverEmployee, 'recv-rcv-employee-id', 'RECEIVED BY (ASSAY MASTER / CUSTODIAN)']].forEach(([field, inputId, title]) => {
+      const st = field.get();
+      if (field.confirmed()) return;
+      const why = !field.typedId() ? 'TYPE THE EMPLOYEE ID'
+        : st.status === 'not_found' ? 'NO ACTIVE EMPLOYEE HAS THIS EMPLOYEE ID'
+        : st.status === 'error' ? 'COULD NOT CHECK THE EMPLOYEE ID (PRESS ENTER IN IT TO TRY AGAIN)'
+        : 'CHECKING THE EMPLOYEE ID… (PRESS ENTER IN IT)';
+      addError(document.getElementById(inputId), `${title}: ${why}`, 'SECTION C');
+    });
 
     return { errors, invalidElements };
   }
@@ -8471,12 +8470,10 @@
       : (allocatedBoxes.length > 0 ? `${allocatedBoxes.length} BOXES (${totalAllocated} SP): ${allocatedBoxes.join(', ')}` : '-');
     const net = parseFloat(netInput.value);
     const gross = parseFloat(grossInput.value);
-    const depositor = depositorInput ? depositorInput.value.trim() : 'RAJESH M. VARMA';
-    let receiver = 'SARAH JENKINS';
-    if (receiverSelect) {
-      const found = RECEIVER_OPTIONS.find(o => o.value === receiverSelect.value);
-      receiver = found ? found.value : (receiverSelect.value || 'SARAH JENKINS');
-    }
+    const depositor = receiveEmployeeName(recvDepositorEmployee);
+    const receiver = receiveEmployeeName(recvReceiverEmployee);
+    const depositorEmployeeId = recvDepositorEmployee.typedId();
+    const receiverEmployeeId = recvReceiverEmployee.typedId();
 
     // Stream
     const streamRadio = document.querySelector('input[name="job_stream"]:checked');
@@ -8513,6 +8510,8 @@
       grossWt: gross,
       depositor: depositor,
       receiver: receiver,
+      depositorEmployeeId: depositorEmployeeId,
+      receiverEmployeeId: receiverEmployeeId,
       date: receiveDate,
       time: intakeTime,
       status: 'XRF VERIFIED'
@@ -8860,6 +8859,9 @@
           traySpaces: targetBatch.traySpaces || [],
           stream: targetBatch.stream,
           depositor: targetBatch.depositor,
+          receiver: targetBatch.receiver,
+          depositorEmployeeId: targetBatch.depositorEmployeeId || '',
+          receiverEmployeeId: targetBatch.receiverEmployeeId || '',
           rate: targetBatch.rate,
           date: targetBatch.date,
           time: targetBatch.time
@@ -9256,17 +9258,12 @@
     togglePurityMenu(false);
 
     // Reset Depositor & Receiver dropdowns
-    const depositorInput = document.getElementById('depositor-name');
-    const depositorDisplay = document.getElementById('depositor-display-text');
-    if (depositorInput) depositorInput.value = DEPOSITOR_OPTIONS[0].value;
-    if (depositorDisplay) depositorDisplay.textContent = DEPOSITOR_OPTIONS[0].label;
+    resetWeightInputs();
+    resetReceiveEmployees();
     activeDepositorIndex = 0;
     toggleDepositorMenu(false);
 
-    const receiverInput = document.getElementById('receiver-select');
-    const receiverDisplay = document.getElementById('receiver-display-text');
-    if (receiverInput) receiverInput.value = RECEIVER_OPTIONS[0].value;
-    if (receiverDisplay) receiverDisplay.textContent = RECEIVER_OPTIONS[0].label;
+
     activeReceiverIndex = 0;
     toggleReceiverMenu(false);
 
@@ -12617,8 +12614,8 @@
     pushIfVisible('gross-weight');
 
     // LINE 2: Handover & Authorization (Interactive Dropdowns with ↑↓ & Enter)
-    pushIfVisible('depositor-dropdown-btn');
-    pushIfVisible('receiver-dropdown-btn');
+    pushIfVisible('recv-dep-employee-id');
+    pushIfVisible('recv-rcv-employee-id');
 
     // FINAL STEP: Save Receive Entry Button
     pushIfVisible('btn-save-receive-entry');
@@ -12647,7 +12644,9 @@
           target.id === 'metal-button-group' || 
           target.id === 'ampm-button-group' ||
           target.id === 'depositor-dropdown-btn' ||
-          target.id === 'receiver-dropdown-btn') {
+          target.id === 'receiver-dropdown-btn' ||
+          target.id === 'recv-dep-employee-id' ||
+          target.id === 'recv-rcv-employee-id') {
         return;
       }
 
@@ -13030,6 +13029,7 @@
     state.allocatedMap = {};
     updateCustodyTracker();
     setupWeightInputs();
+    try { recvDepositorEmployee.bind(); recvReceiverEmployee.bind(); } catch (e) {}
   });
 
 
@@ -17587,6 +17587,36 @@
   const centerImageUploadQueue = [];
   let centerImageUploadsRunning = 0;
 
+  // Receive batch, Section C: Name of depositor and Received by are employees. Staff type the
+  // employee ID (hidden); the name comes from the employee list and can't be typed.
+  function syncReceiveEmployeeNames() {
+    const dep = document.getElementById('depositor-name');
+    const rcv = document.getElementById('receiver-select');
+    if (dep) dep.value = recvDepositorEmployee.confirmed() ? receiveEmployeeName(recvDepositorEmployee) : '';
+    if (rcv) rcv.value = recvReceiverEmployee.confirmed() ? receiveEmployeeName(recvReceiverEmployee) : '';
+  }
+  function receiveEmployeeName(field) {
+    const st = field.get();
+    return String(st.name || '').trim().toUpperCase() || (st.status === 'local' ? 'NOT CHECKED (OFFLINE COPY)' : '');
+  }
+  const recvDepositorEmployee = createEmployeeField({
+    prefix: 'recv-dep-',
+    stage: 'receive-batch',
+    onChange: () => syncReceiveEmployeeNames(),
+    onFound: () => focusAndHighlightField(document.getElementById('recv-rcv-employee-id'))
+  });
+  const recvReceiverEmployee = createEmployeeField({
+    prefix: 'recv-rcv-',
+    stage: 'receive-batch',
+    onChange: () => syncReceiveEmployeeNames(),
+    onFound: () => { const btn = document.getElementById('btn-save-receive-entry'); if (btn && typeof btn.focus === 'function') btn.focus(); }
+  });
+  function resetReceiveEmployees() {
+    recvDepositorEmployee.bind(); recvReceiverEmployee.bind();
+    recvDepositorEmployee.reset(); recvReceiverEmployee.reset();
+    syncReceiveEmployeeNames();
+  }
+
   const centerImageEmployee = createEmployeeField({
     prefix: 'center-img-',
     stage: 'center-image',
@@ -18110,8 +18140,9 @@
     if (reqEl) reqEl.value = '';
     if (jobEl) jobEl.value = '';
     clearAllAdditionalJobs(true);
-    if (netEl) netEl.value = Number(batch.netWt || batch.grossWt || 0).toFixed(3);
-    if (grossEl) grossEl.value = Number(batch.grossWt || 0).toFixed(3);
+    // Section C starts empty: staff weigh and type the weights, and type both employee IDs
+    resetWeightInputs();
+    resetReceiveEmployees();
 
     // Parse time (e.g. "2026-11-25 / 06:30 PM" or "06:30 PM")
     const timeMatch = String(batch.time || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);

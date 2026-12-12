@@ -1441,7 +1441,7 @@
                     <div class="flex flex-col gap-1.5">
                       <label class="text-label-md font-label-md font-semibold text-on-surface" for="net-weight">Net fine weight <span class="text-error">*</span></label>
                       <div class="relative flex items-center">
-                        <input id="net-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateTareWeight()" step="0.001" type="number" placeholder="0.000" value="" required/>
+                        <input id="net-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateTareWeight()" step="0.001" type="number" placeholder="Type here" value="" required/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline font-semibold">GRAMS</span>
                       </div>
                     </div>
@@ -1450,7 +1450,7 @@
                     <div class="flex flex-col gap-1.5">
                       <label class="text-label-md font-label-md font-semibold text-on-surface" for="scrapping-weight">Scrapping weight</label>
                       <div class="relative flex items-center">
-                        <input id="scrapping-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateNetFromScrapping()" step="0.001" type="number" placeholder="0.000" value=""/>
+                        <input id="scrapping-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateNetFromScrapping()" step="0.001" type="number" placeholder="Type here" value=""/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline font-semibold">GRAMS</span>
                       </div>
                     </div>
@@ -1459,73 +1459,61 @@
                     <div class="flex flex-col gap-1.5">
                       <label class="text-label-md font-label-md font-semibold text-on-surface" for="gross-weight">GROSS WEIGHT <span class="text-error">*</span></label>
                       <div class="relative flex items-center">
-                        <input id="gross-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateTareWeight()" step="0.001" type="number" placeholder="0.000" value="" required/>
+                        <input id="gross-weight" class="w-full h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-body-lg font-bold rounded-lg focus:outline-none pr-16" oninput="calculateTareWeight()" step="0.001" type="number" placeholder="Type here" value="" required/>
                         <span class="absolute right-3 text-body-sm font-body-sm text-outline font-semibold">GRAMS</span>
                       </div>
                     </div>
 
-                    <!-- Name of Depositor (Interactive Dropdown with Arrows & Enter) -->
-                    <div class="flex flex-col gap-1.5 relative" id="depositor-wrapper">
-                      <div class="flex items-center justify-between">
-                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="depositor-dropdown-btn">
-                          Name of depositor <span class="text-error">*</span>
-                        </label>
-                        <span class="text-[10px] text-outline font-medium">Enter to open • ↑↓ select</span>
-                      </div>
-                      <div class="relative">
-                        <button
-                          type="button"
-                          id="depositor-dropdown-btn"
-                          onclick="toggleDepositorMenu()"
-                          class="w-full h-10 pl-9 pr-8 bg-surface-container-low text-on-surface text-body-md font-body-md rounded-lg focus:outline-none flex items-center justify-between font-semibold border border-outline-variant/30 text-left transition-all"
-                          tabindex="0"
-                        >
-                          <span class="material-symbols-outlined absolute left-2.5 top-2.5 text-outline text-[18px]">person</span>
-                          <span id="depositor-display-text" class="truncate uppercase text-slate-800">Rajesh M. Varma (authorized agent)</span>
-                          <span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200" id="depositor-chevron">expand_more</span>
-                        </button>
-                        <input type="hidden" id="depositor-name" value="RAJESH M. VARMA"/>
-                        <!-- Floating Depositor Options Menu (Opens upward so it is never cut off) -->
-                        <div
-                          id="depositor-options-menu"
-                          class="hidden absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-surface-container-lowest rounded-xl shadow-2xl border border-surface-container overflow-hidden max-h-56 overflow-y-auto"
-                          style="box-shadow: 0 -16px 36px -8px rgba(14, 28, 47, 0.25);"
-                        >
-                          <!-- Dynamic items populated via JS -->
+                    <!-- Name of depositor and Received by: Employee ID -> name from the employee list -->
+                    <div class="md:col-span-2 lg:col-span-3 grid grid-cols-1 lg:grid-cols-2 gap-space-md">
+                      <fieldset class="flex flex-col gap-1.5 min-w-0">
+                        <legend class="text-label-md font-label-md font-semibold text-on-surface mb-1.5">Name of depositor <span class="text-error">*</span></legend>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div class="flex flex-col gap-1">
+                            <label for="recv-dep-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID</label>
+                            <div class="relative">
+                              <input type="password" id="recv-dep-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type ID" aria-describedby="recv-dep-employee-name-hint"
+                                class="w-full h-10 pl-3 pr-16 font-data-mono text-sm font-bold rounded-lg bg-surface-container-low border border-outline-variant/30 text-on-surface focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                              <button type="button" id="btn-recv-dep-employee-show" aria-pressed="false" aria-label="Show employee ID"
+                                class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                            </div>
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            <label for="recv-dep-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Depositor name</label>
+                            <div class="relative">
+                              <span id="recv-dep-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">person</span>
+                              <input type="text" id="recv-dep-employee-name" readonly tabindex="-1" placeholder="From the ID"
+                                class="w-full h-10 pl-8 pr-3 text-sm font-bold uppercase rounded-lg bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal placeholder:normal-case"/>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-
-                    <!-- Received By (Interactive Dropdown with Arrows & Enter) -->
-                    <div class="flex flex-col gap-1.5 md:col-span-2 lg:col-span-2 relative" id="receiver-wrapper">
-                      <div class="flex items-center justify-between">
-                        <label class="text-label-md font-label-md font-semibold text-on-surface" for="receiver-dropdown-btn">
-                          Received by (assay master / custodian) <span class="text-error">*</span>
-                        </label>
-                        <span class="text-[10px] text-outline font-medium">Enter to open • ↑↓ select</span>
-                      </div>
-                      <div class="relative">
-                        <button
-                          type="button"
-                          id="receiver-dropdown-btn"
-                          onclick="toggleReceiverMenu()"
-                          class="w-full h-10 pl-9 pr-8 bg-surface-container-low text-on-surface text-body-md font-body-md rounded-lg focus:outline-none flex items-center justify-between font-semibold border border-outline-variant/30 text-left transition-all"
-                          tabindex="0"
-                        >
-                          <span class="material-symbols-outlined absolute left-2.5 top-2.5 text-primary-container text-[18px]">verified_user</span>
-                          <span id="receiver-display-text" class="truncate uppercase text-slate-800">SARAH JENKINS (ASSAY MASTER #04 - LAB SUPERINTENDENT)</span>
-                          <span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200" id="receiver-chevron">expand_more</span>
-                        </button>
-                        <input type="hidden" id="receiver-select" value="SARAH JENKINS"/>
-                        <!-- Floating Receiver Options Menu (Opens upward so it is never cut off) -->
-                        <div
-                          id="receiver-options-menu"
-                          class="hidden absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-surface-container-lowest rounded-xl shadow-2xl border border-surface-container overflow-hidden max-h-56 overflow-y-auto"
-                          style="box-shadow: 0 -16px 36px -8px rgba(14, 28, 47, 0.25);"
-                        >
-                          <!-- Dynamic items populated via JS -->
+                        <span id="recv-dep-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+                      </fieldset>
+                      <fieldset class="flex flex-col gap-1.5 min-w-0">
+                        <legend class="text-label-md font-label-md font-semibold text-on-surface mb-1.5">Received by (assay master / custodian) <span class="text-error">*</span></legend>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div class="flex flex-col gap-1">
+                            <label for="recv-rcv-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID</label>
+                            <div class="relative">
+                              <input type="password" id="recv-rcv-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type ID" aria-describedby="recv-rcv-employee-name-hint"
+                                class="w-full h-10 pl-3 pr-16 font-data-mono text-sm font-bold rounded-lg bg-surface-container-low border border-outline-variant/30 text-on-surface focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                              <button type="button" id="btn-recv-rcv-employee-show" aria-pressed="false" aria-label="Show employee ID"
+                                class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                            </div>
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            <label for="recv-rcv-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Received by name</label>
+                            <div class="relative">
+                              <span id="recv-rcv-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">verified_user</span>
+                              <input type="text" id="recv-rcv-employee-name" readonly tabindex="-1" placeholder="From the ID"
+                                class="w-full h-10 pl-8 pr-3 text-sm font-bold uppercase rounded-lg bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal placeholder:normal-case"/>
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                        <span id="recv-rcv-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+                      </fieldset>
+                      <input type="hidden" id="depositor-name" value=""/>
+                      <input type="hidden" id="receiver-select" value=""/>
                     </div>
                   </div>
 
@@ -6538,7 +6526,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=4.9"></script>
+  <script src="js/supabase-client.js?v=5.0"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6551,7 +6539,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=7.1"></script>
+  <script src="js/app.js?v=7.2"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

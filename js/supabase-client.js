@@ -720,12 +720,14 @@
 
   // Intake form: the name that belongs to an employee ID (only active employees).
   // -> { found: true, employee: { id, name } } | { found: false, reason: 'not_found' | 'error' | 'local', error }
-  // stage: 'assay-receive' (default) or 'center-image' (each role may only call its own screen's endpoint).
+  // stage: 'assay-receive' (default), 'center-image' or 'receive-batch' (each role may only call its own screen's endpoint).
   async function lookupEmployee(employeeId, stage) {
     const id = normalizeEmployeeId(employeeId);
     if (!isValidEmployeeId(id)) return { found: false, reason: 'not_found' };
     if (!hasCloudAuth() || !state.accessToken) return { found: false, reason: 'local' };
-    const endpoint = stage === 'center-image' ? '/api/stages/center-image' : '/api/stages/assay-receive';
+    const endpoint = stage === 'center-image' ? '/api/stages/center-image'
+      : stage === 'receive-batch' ? '/api/stages/receive-batch'
+        : '/api/stages/assay-receive';
     const res = await apiRequest('POST', endpoint, { action: 'LOOKUP_EMPLOYEE', employeeId: id });
     if (res && res.success && res.employee) return { found: true, employee: res.employee };
     if (res && res.status === 404) return { found: false, reason: 'not_found' };

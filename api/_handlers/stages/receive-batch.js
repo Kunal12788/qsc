@@ -21,6 +21,7 @@ const {
   assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 const { checkTraySpaces, reserveTraySpaces, releaseTraySpaces, describeSpaces } = require('../../_lib/trays');
+const { findActiveEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 // Job numbers typed by staff: one, or several separated by commas ("123, 124").
 function splitJobNumbers(text) {
@@ -49,6 +50,11 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'receive-batch');
   if (!auth.ok) return;
+
+  // Section C: typing an employee ID shows that employee's name (ID sent in the body only).
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient
@@ -143,6 +149,17 @@ module.exports = async (req, res) => {
     });
   }
 
+  // Name of depositor and Received by: employees from the employee list, by employee ID
+  const people = {};
+  for (const [key, label] of [['depositor', 'Name of depositor'], ['receiver', 'Received by']]) {
+    const typed = body[`${key}EmployeeId`];
+    if (!typed) continue; // saved before employee IDs were asked for
+    const found = await findActiveEmployee(auth.mainClient, typed);
+    if (found.notFound) return res.status(400).json({ error: `${label}: no active employee has this employee ID.`, code: 'EMPLOYEE_NOT_FOUND' });
+    if (!found.ok) return res.status(502).json({ error: `${label}: could not check the employee ID. Try again.` });
+    people[key] = found.employee;
+  }
+
   // The tray spaces: one batch per space, checked and taken in the cloud
   const trays = await reserveTraySpaces(auth.mainClient, wf.id, body.traySpaces);
   if (!trays.ok) {
@@ -169,8 +186,8 @@ module.exports = async (req, res) => {
     tray: sanitizeString(body.tray, 50) || null,
     net_wt: parseNonNegativeNumber(body.netWt, 0),
     gross_wt: parseNonNegativeNumber(body.grossWt, 0),
-    depositor: sanitizeString(body.depositor, 150) || null,
-    receiver: auth.profile.full_name || auth.profile.email || auth.user.id,
+    depositor: (people.depositor && people.depositor.name) || sanitizeString(body.depositor, 150) || null,
+    receiver: (people.receiver && people.receiver.name) || auth.profile.full_name || auth.profile.email || auth.user.id,
     date: sanitizeString(body.date, 30) || now.slice(0, 10),
     time: sanitizeString(body.time, 30) || now.slice(11, 19),
     status: 'RECEIVED',
