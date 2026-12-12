@@ -2508,12 +2508,6 @@
               <h1 class="stage-head-title">Tag generation</h1>
               <p class="stage-head-desc">Create HUID tags and pouch labels for a received batch, then print them.</p>
             </div>
-            <div class="stage-head-actions">
-              <button class="ui-btn" id="btn-export-tag-img-top" onclick="exportTagImages1200Dpi()" disabled="true" type="button" title="Export 1200 DPI Ultra-HD lossless PNG tag image"><span class="material-symbols-outlined" aria-hidden="true">image</span><span>Image (1200 dpi)</span></button>
-              <button class="ui-btn" id="btn-export-tag-pdf-top" onclick="exportTagPdf1200Dpi()" disabled="true" type="button" title="Export 1200 DPI directly-printable exact-size PDF"><span class="material-symbols-outlined" aria-hidden="true">download</span><span>PDF (1200 dpi)</span></button>
-              <button class="ui-btn" id="btn-open-tag-tab" onclick="openTagPrintTab()" disabled="true" type="button" title="Open full print sheet in a new tab for preview & PDF download"><span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span><span>Preview</span></button>
-              <button class="ui-btn ui-btn--primary" id="btn-print-tags" onclick="openTagPrintOptionsModal()" disabled="true" type="button"><span class="material-symbols-outlined" aria-hidden="true">print</span><span>Print tags</span></button>
-            </div>
           </header>
 
           <!-- Section 1: Tag Processing Queue & Status Tracker (Above Option 1) -->
@@ -2985,16 +2979,6 @@
                     <button type="button" id="btn-print-tags-bottom" onclick="openTagPrintOptionsModal()" disabled="true" class="btn-print-disabled flex-1 py-2.5 px-3 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs uppercase tracking-wider shadow-sm border border-gold/40 transition-all flex items-center justify-center gap-1.5">
                       <span class="material-symbols-outlined text-[17px] text-amber-400">print</span>
                       <span>Print tags</span>
-                    </button>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <button type="button" id="btn-export-tag-img-bottom" onclick="exportTagImages1200Dpi()" disabled="true" class="btn-print-disabled py-2 px-3 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5" title="Export 1200 DPI lossless PNG tag image">
-                      <span class="material-symbols-outlined text-[15px] text-sky-700">image</span>
-                      <span>Export 1200 DPI PNG</span>
-                    </button>
-                    <button type="button" id="btn-export-tag-pdf-bottom" onclick="exportTagPdf1200Dpi()" disabled="true" class="btn-print-disabled py-2 px-3 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-1.5" title="Export 1200 DPI direct-printable PDF">
-                      <span class="material-symbols-outlined text-[15px] text-indigo-700">download</span>
-                      <span>Export 1200 DPI PDF</span>
                     </button>
                   </div>
                 </div>
@@ -6483,32 +6467,6 @@
             <span class="material-symbols-outlined text-slate-600 group-hover:translate-x-1 transition-transform">arrow_forward</span>
           </button>
 
-          <!-- 1200 DPI Ultra-HD Image & Direct-Printable PDF Export -->
-          <div id="modal-export-1200dpi-panel" class="p-3.5 rounded-xl border-2 border-indigo-400/70 bg-indigo-50/70 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <div class="font-extrabold text-xs text-indigo-950 uppercase flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-[17px] text-indigo-700">hd</span>
-                  <span>1200 DPI MAX QUALITY EXPORT (IMAGE &amp; PDF)</span>
-                </div>
-                <p class="text-[10.5px] text-indigo-900 mt-0.5">Lossless 1200 DPI PNG tag image &amp; exact-size printable PDF (1 tag per page).</p>
-              </div>
-              <select id="modal-export-1200-tag-no-mode" class="px-2 py-1 rounded-lg border border-indigo-400 bg-white text-[11px] font-bold text-slate-800 cursor-pointer">
-                <option value="with">WITH Tag No</option>
-                <option value="without">WITHOUT Tag No</option>
-              </select>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" id="btn-export-1200dpi-img" onclick="exportTagImages1200Dpi(document.getElementById('modal-export-1200-tag-no-mode')?.value)" class="px-3 py-2.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs">
-                <span class="material-symbols-outlined text-[15px]">image</span>
-                <span>Export 1200 DPI PNG</span>
-              </button>
-              <button type="button" id="btn-export-1200dpi-pdf" onclick="exportTagPdf1200Dpi(document.getElementById('modal-export-1200-tag-no-mode')?.value)" class="px-3 py-2.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs">
-                <span class="material-symbols-outlined text-[15px]">picture_as_pdf</span>
-                <span>Export 1200 DPI PDF</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -6531,7 +6489,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=7.3"></script>
+  <script src="js/app.js?v=7.4"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

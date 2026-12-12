@@ -41,10 +41,9 @@ assert(htmlContent.includes('id="tag-cal-gap" value="0"'), 'Bridge gap default n
 assert(htmlContent.includes('id="tag-cal-font-scale"'), 'Missing tag-cal-font-scale input');
 console.log('  ✓ Thermal printer hardware margin calibration controls (Little Margins 0.5mm, Bridge Gap 0mm, Font Zoom) verified.');
 
-// Action Buttons
-assert(htmlContent.includes('id="btn-print-tags"'), 'Missing btn-print-tags');
+// Action Buttons (no image/PDF/preview/print buttons at the top; no 1200 DPI exports)
+assert(!/id="btn-print-tags"|id="btn-open-tag-tab"|btn-export-tag-|1200dpi|1200 DPI/i.test(htmlContent), 'The top buttons and 1200 DPI exports are removed');
 assert(htmlContent.includes('id="btn-print-tags-bottom"'), 'Missing btn-print-tags-bottom');
-assert(htmlContent.includes('id="btn-open-tag-tab"'), 'Missing btn-open-tag-tab');
 assert(htmlContent.includes('id="btn-open-tag-tab-bottom"'), 'Missing btn-open-tag-tab-bottom');
 assert(htmlContent.includes('id="tag-weight-both"'), 'Missing tag-weight-both radio');
 assert(htmlContent.includes('id="tag-weight-gross-only"'), 'Missing tag-weight-gross-only radio');
@@ -59,10 +58,6 @@ assert(htmlContent.includes('id="btn-tspl-print-usb"'), 'Missing btn-tspl-print-
 assert(htmlContent.includes('id="btn-tspl-download-prn"'), 'Missing btn-tspl-download-prn');
 assert(htmlContent.includes('src="js/qz-tray.js"'), 'Missing js/qz-tray.js script tag');
 assert(htmlContent.includes('src="js/jspdf.umd.min.js"'), 'Missing js/jspdf.umd.min.js script tag');
-assert(htmlContent.includes('id="btn-export-tag-img-top"'), 'Missing btn-export-tag-img-top');
-assert(htmlContent.includes('id="btn-export-tag-pdf-top"'), 'Missing btn-export-tag-pdf-top');
-assert(htmlContent.includes('id="btn-export-1200dpi-img"'), 'Missing btn-export-1200dpi-img');
-assert(htmlContent.includes('id="btn-export-1200dpi-pdf"'), 'Missing btn-export-1200dpi-pdf');
 assert(htmlContent.includes('id="tag-qz-printer-select"'), 'Missing tag-qz-printer-select');
 assert(htmlContent.includes('id="modal-qz-printer-select"'), 'Missing modal-qz-printer-select');
 assert(htmlContent.includes('id="btn-qz-print-with-tag"'), 'Missing btn-qz-print-with-tag');
@@ -537,6 +532,19 @@ window.saveTagData();
 const tsplEccL = window.buildTsplTagCommands('with');
 assert(/RING/.test(readPrintedQr(tsplEccL, 8).text), 'Printed QR must hold the details');
 
+// Saving arranges the rows by Tag ID, smallest first (Q2 before Q10; no Tag ID last)
+window.handleExcelGridPaste({
+  clipboardData: {
+    getData: () => 'S No.\tItem Category\tNo Of Unit\tHUID\tTag Id\tWeight of Article(Gms)\n1\tRING\t1\tAAA001\tQ10\t1.000\n2\tCHAIN\t1\tAAA002\t\t2.000\n3\tBANGLE\t1\tAAA003\tQ2\t3.000\n4\tEARRING\t1\tAAA004\tQ1\t4.000'
+  },
+  preventDefault() {}
+});
+window.saveTagData();
+const sortedBatch = window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369');
+assert.deepStrictEqual(sortedBatch.tagData.map(r => r.tagNo), ['Q1', 'Q2', 'Q10', ''], 'Saved tags must be in Tag ID order');
+assert.deepStrictEqual(sortedBatch.tagData.map(r => r.huid), ['AAA004', 'AAA003', 'AAA001', 'AAA002'], 'Each row keeps its own details');
+console.log('  ✓ Saving arranges the tags by Tag ID, smallest first.');
+
 // Restore standard Q1 / 11.990 batch row
 window.handleExcelGridPaste({
   clipboardData: {
@@ -573,77 +581,8 @@ global.qz = {
   mockElements['tag-weight-gross-only'].checked = false;
   console.log('  ✓ QZ Tray integration (TSC printer discovery & TSPL2 raw printing WITH/WITHOUT Tag No) verified.');
 
-  // Case 8: 1200 DPI Ultra-HD Image, Monochrome 1-Bit Canvas & Direct-Printable Exact-mm Vector PDF Export
-  assert(typeof window.exportTagImages1200Dpi === 'function', 'Missing window.exportTagImages1200Dpi');
-  assert(typeof window.exportTagPdf1200Dpi === 'function', 'Missing window.exportTagPdf1200Dpi');
-  assert(typeof window.renderMonochromeThermalTagDataUrl === 'function', 'Missing window.renderMonochromeThermalTagDataUrl');
-
-  // Verify renderMonochromeThermalTagDataUrl integer cellPx & >=2 module white quiet zone & 400 font weight
-  const monoSampleQr = window.buildCompactTagQrData('45GNA3', 'Q1', true, '14-11-2026', 'Gold', '22K 916', '11.990g', 'ROYCO JEWELLERS', 'RING', '11.990g', true);
-  const monoMods = window.createTagQrMatrix(monoSampleQr).getModuleCount();
-  const mono203Url = window.renderMonochromeThermalTagDataUrl({
-    wMm: 50, hMm: 15, dpi: 203, padTopMm: 0.5, padLeftMm: 0.5, padBotMm: 0.5, gapMm: 0,
-    incCust: true, incOrnament: true, incQr: true, showNetWt: true, showTagNo: true,
-    customerName: 'ROYCO JEWELLERS', dateStr: '14-11-2026', articleVal: 'Gold',
-    purityVal: '22K 916', ornamentsType: 'RING', grossVal: '11.990g', netVal: '11.990g',
-    huidStr: '45GNA3', tagNoStr: 'Q1', qrPayload: monoSampleQr
-  });
-  assert.strictEqual(mono203Url, 'data:image/png;base64,MOCK1BIT', 'Monochrome 203 DPI canvas render must succeed');
-  const monoOps = createdCanvasCalls[createdCanvasCalls.length - 1]._ops;
-  assert(monoOps.fillTexts.length >= 5 && monoOps.fillTexts.every(t => t.font.startsWith('400 ')), 'Monochrome tag canvas must use font-weight 400');
-  const quietRect203 = monoOps.fillRects.find(r => r.fillStyle === '#ffffff' && r.w > 0 && r.w === r.h && r.w < monoOps.width);
-  assert(quietRect203 && quietRect203.w % (monoMods + 4) === 0, 'Monochrome QR must draw square white quiet-zone box of exact (mods + 2*2) * integer cellPx');
-  const expectedCellPx = quietRect203.w / (monoMods + 4);
-  assert(expectedCellPx >= 2 && Number.isInteger(expectedCellPx), 'Monochrome 203 DPI QR cellPx must be integer >= 2');
-
-  let pdfSavedName = '';
-  let pdfAddedPages = 0;
-  let pdfFormat = null;
-  global.window.jspdf = {
-    jsPDF: function(opts) {
-      pdfFormat = opts.format;
-      return {
-        addPage() { pdfAddedPages++; },
-        addImage() {},
-        save(name) { pdfSavedName = name; },
-        setFont() {},
-        setFontSize() {},
-        text() {}
-      };
-    }
-  };
-  window.exportTagPdf1200Dpi('with');
-  assert.deepStrictEqual(pdfFormat, [50, 15], '1200 DPI PDF page size must match exact 50x15 mm tag dimensions');
-  assert(pdfSavedName.endsWith('_TAGS_1200DPI.pdf'), '1200 DPI PDF must download with _1200DPI.pdf filename');
-
-  // Verify pure vector PDF path (when jsPDF vector rect/setFillColor/setTextColor primitives are available)
-  const pdfRects = [];
-  const pdfFonts = [];
-  const pdfFontSizes = [];
-  global.window.jspdf = {
-    jsPDF: function(opts) {
-      pdfFormat = opts.format;
-      return {
-        addPage() { pdfAddedPages++; },
-        addImage() {},
-        save(name) { pdfSavedName = name; },
-        setFillColor(r, g, b) { pdfRects.push({ color: [r, g, b] }); },
-        setTextColor() {},
-        rect(x, y, w, h, style) { pdfRects.push({ x, y, w, h, style }); },
-        setFont(name, weight) { pdfFonts.push([name, weight]); },
-        setFontSize(pt) { pdfFontSizes.push(pt); },
-        text() {}
-      };
-    }
-  };
-  window.exportTagPdf1200Dpi('with');
-  assert(pdfFonts.some(([n, w]) => n === 'helvetica' && w === 'normal'), 'Vector PDF must use non-bold helvetica normal font');
-  assert(pdfFontSizes.includes(8) && pdfFontSizes.includes(10.56), 'Vector PDF must use 8pt left details and enlarged 10.56pt HUID');
-  const qrModuleRects = pdfRects.filter(r => typeof r.h === 'number' && r.h >= 0.24 && r.h <= 0.7 && r.h !== 15);
-  assert(qrModuleRects.length > 0, 'Vector PDF QR must snap modules to integer 203 DPI dots (>=0.25mm)');
-  const whiteQuietBox = pdfRects.find(r => typeof r.w === 'number' && r.w > 11 && r.w < 16 && r.h === 15);
-  assert(whiteQuietBox, 'Vector PDF must render explicit white quiet-zone box around QR');
-  console.log('  ✓ 1200 DPI Tag Image, Monochrome 1-bit Canvas & Exact-mm Vector PDF export verified.');
+  // Case 8: the 1200 DPI image and PDF exports are gone
+  assert(typeof window.exportTagImages1200Dpi === 'undefined' && typeof window.exportTagPdf1200Dpi === 'undefined', '1200 DPI exports are removed');
 
   // Case 9: printCustomTags() Direct QZ Tray vs Iframe Print Routing
   let qzRouteCalls = 0;

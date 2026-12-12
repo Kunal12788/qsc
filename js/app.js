@@ -2765,6 +2765,35 @@
   }
 
   // --- GATED SAVE & PRINT ACTIONS ---
+  // The sheet with its tag rows in ascending Tag ID order (TAG-2 before TAG-10). The header
+  // row stays on top; rows without a Tag ID go last in their own order; the rows keep their
+  // places in the grid. Same row rules as convertExcelSheetToRows.
+  function sortTagSheetByTagId(sheet) {
+    if (!Array.isArray(sheet) || !sheet.length) return { sheet, changed: false };
+    const rows = convertExcelSheetToRows(sheet);
+    const dataIdx = [];
+    let seen = 0;
+    for (let i = 0; i < sheet.length; i++) {
+      const r = sheet[i];
+      if (!r || !r.length) continue;
+      if (!r.some(cell => cell !== undefined && cell !== null && String(cell).trim() !== '')) continue;
+      const isHeader = r.some(cc => /^(sl\.?\s*no|s\.?\s*no\.?|huid|item|desc|category|pieces?|pcs|no\.?\s*of\s*unit|tag\s*id|tag\s*no|gross|net|purity|karat|barcode|box|weight)/i.test(String(cc).trim()));
+      if (seen === 0 && isHeader && !r.some(cc => /^HUID-|^JOB-|^GP-|^REQ-/i.test(String(cc).trim()))) continue;
+      dataIdx.push(i);
+      seen++;
+    }
+    if (dataIdx.length !== rows.length || rows.length < 2) return { sheet, changed: false };
+    const order = rows.map((row, k) => ({ k, tag: String(row.tagNo || '').trim() }));
+    order.sort((x, y) => {
+      if (!x.tag || !y.tag) return (x.tag ? 0 : 1) - (y.tag ? 0 : 1);
+      return x.tag.localeCompare(y.tag, undefined, { numeric: true, sensitivity: 'base' });
+    });
+    if (order.every((o, k) => o.k === k)) return { sheet, changed: false };
+    const out = sheet.slice();
+    order.forEach((o, k) => { out[dataIdx[k]] = sheet[dataIdx[o.k]]; });
+    return { sheet: out, changed: true };
+  }
+
   function saveTagData() {
     if (!activeTagBatch) {
       showToast('NO ACTIVE BATCH SELECTED TO SAVE.', 'warning');
@@ -2773,6 +2802,12 @@
     const waitForLock = lockBeforeSave('tag', activeTagBatch, saveTagData);
     if (waitForLock) return waitForLock;
 
+    // Arrange the rows by Tag ID, smallest first, before saving
+    const sortedSheet = sortTagSheetByTagId(excelSheetData);
+    if (sortedSheet.changed) {
+      excelSheetData = sortedSheet.sheet;
+      if (typeof renderExcelGrid === 'function') { try { renderExcelGrid(); } catch (e) {} }
+    }
     const rows = convertExcelSheetToRows(excelSheetData);
 
     if (!rows || rows.length === 0) {
@@ -3170,8 +3205,6 @@
       const modalTsplSelect = document.getElementById('modal-tspl-tag-no-mode');
       const isWithout = Boolean(document.getElementById('tag-no-without')?.checked);
       if (modalTsplSelect) modalTsplSelect.value = isWithout ? 'without' : 'with';
-      const modalExpSelect = document.getElementById('modal-export-1200-tag-no-mode');
-      if (modalExpSelect) modalExpSelect.value = isWithout ? 'without' : 'with';
       if (typeof syncTsplModalControls === 'function') syncTsplModalControls();
       modal.classList.remove('hidden');
       if (typeof connectQzTray === 'function') {
@@ -3199,407 +3232,6 @@
         ? 'px-2.5 py-1 rounded-lg font-bold border border-amber-500 bg-amber-100 text-amber-900 text-[11px] transition-all cursor-pointer'
         : 'px-2.5 py-1 rounded-lg font-bold border border-slate-300 bg-white text-slate-600 text-[11px] transition-all cursor-pointer';
     }
-  }
-
-  // Render pure 1-bit (#000000 / #FFFFFF) bitmap at native printer DPI (or 1200 DPI ultra-HD) so thermal drivers never halftone/grain text or QR codes
-  function renderMonochromeThermalTagDataUrl(opts) {
-    try {
-      if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
-      const canvas = document.createElement('canvas');
-      if (!canvas || typeof canvas.getContext !== 'function') return null;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-
-      const customDpi = Number(opts.dpi);
-      const dpm = customDpi > 0 ? (customDpi / 25.4) : getTsplPrinterConfig().dpm;
-      const dpiScale = dpm / 8;
-      const wDots = Math.max(80, Math.round(opts.wMm * dpm));
-      const hDots = Math.max(40, Math.round(opts.hMm * dpm));
-      canvas.width = wDots;
-      canvas.height = hDots;
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, wDots, hDots);
-      ctx.fillStyle = '#000000';
-      ctx.textBaseline = 'top';
-
-      const x0 = Math.round((opts.padLeftMm || 0) * dpm);
-      const y0 = Math.round((opts.padTopMm || 0) * dpm);
-      const usableW = Math.max(12, opts.wMm - ((opts.padLeftMm || 0) * 2));
-      const usableH = Math.max(5, opts.hMm - ((opts.padTopMm || 0) + (opts.padBotMm || 0)));
-      const usableWDots = Math.round(usableW * dpm);
-      const usableHDots = Math.round(usableH * dpm);
-      const hasBridge = opts.gapMm > 0 && usableW > opts.gapMm + 15;
-      const bridgeDots = hasBridge ? Math.round(opts.gapMm * dpm) : 0;
-      const headDots = Math.round((usableWDots - bridgeDots) * 0.5);
-      const tailX = x0 + headDots + bridgeDots + Math.max(2, Math.round(0.4 * dpm));
-      const tailDots = Math.max(24, usableWDots - headDots - bridgeDots - Math.max(2, Math.round(0.4 * dpm)));
-
-      let yCur = y0;
-      const bottomY = y0 + usableHDots;
-      const dataLines = [];
-      if (opts.incCust) {
-        dataLines.push(String(opts.customerName || '').toUpperCase());
-      }
-      if (opts.incCust || opts.incOrnament) {
-        const metaRow = [
-          opts.dateStr,
-          opts.articleVal || 'Gold',
-          ...(opts.showTagNo ? [opts.tagNoStr] : []),
-          opts.purityVal || ''
-        ].filter(Boolean).join('  ');
-        dataLines.push(metaRow);
-      }
-      if (opts.incOrnament) {
-        dataLines.push(`GROSS WEIGHT: ${opts.grossVal}`);
-        if (opts.showNetWt) dataLines.push(`NET WEIGHT: ${opts.netVal}`);
-        dataLines.push(`ORNAMENT: ${opts.ornamentsType}`);
-      }
-
-      const availH = Math.max(10, bottomY - yCur);
-      const lineStep = Math.floor(availH / Math.max(1, dataLines.length));
-      const ptInDots = (dpm * 25.4) / 72;
-      // Uniform non-bold 8 pt crisp sans-serif text for BOTH With & Without Net Weight
-      const dataPx = Math.max(Math.round(10 * dpiScale), Math.min(Math.round(lineStep * 0.94), Math.round(8 * ptInDots * (opts.fontScaleFactor || 1))));
-      ctx.font = `400 ${dataPx}px Arial, Helvetica, sans-serif`;
-      ctx.textAlign = 'left';
-
-      let dy = yCur;
-      dataLines.forEach((txt) => {
-        ctx.font = `400 ${dataPx}px Arial, Helvetica, sans-serif`;
-        ctx.fillText(txt, x0, dy, headDots - Math.max(2, Math.round(0.25 * dpm)));
-        dy += lineStep;
-      });
-
-      // Exact ISO-proportion QR modules (1:1:3:1:1 undamaged finder ratio) + >= 2-module white quiet zone + ECC M Alphanumeric
-      if (opts.incQr && typeof qrcode === 'function') {
-        try {
-          const qr = createTagQrMatrix(String(opts.qrPayload || opts.huidStr || 'TAG'), opts.hMm);
-          const modCount = qr.getModuleCount();
-          const huidVertPx = Math.round(dataPx * 1.32);
-          const huidGapPx = Math.max(12, Math.round(2.2 * dpm));
-          const huidReserveW = huidVertPx + huidGapPx;
-          const quietModules = 2; // ISO quiet zone = 2 full modules on each side
-          const totalGridMods = modCount + (quietModules * 2);
-          const availHForTotal = Math.max(24, hDots - Math.max(2, Math.round(0.3 * dpm)));
-          const availWForTotal = Math.max(28, tailDots - huidReserveW);
-          const cellPx = Math.max(1, Math.floor(Math.min(availWForTotal, availHForTotal) / totalGridMods));
-          const qrMatrixPx = cellPx * modCount;
-          const quietPx = cellPx * quietModules;
-          const qrX = Math.max(tailX + huidReserveW + quietPx, (x0 + usableWDots) - qrMatrixPx - quietPx);
-          const qrY = Math.max(quietPx, Math.floor((hDots - qrMatrixPx) / 2));
-
-          // Draw explicit pure white quiet-zone box behind QR matrix so dark text/borders never touch finder corners
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(qrX - quietPx, qrY - quietPx, qrMatrixPx + (quietPx * 2), qrMatrixPx + (quietPx * 2));
-          ctx.fillStyle = '#000000';
-
-          for (let r = 0; r < modCount; r++) {
-            for (let c = 0; c < modCount; c++) {
-              if (qr.isDark(r, c)) {
-                ctx.fillRect(qrX + c * cellPx, qrY + r * cellPx, cellPx, cellPx);
-              }
-            }
-          }
-
-          // Vertical enlarged regular (non-bold) HUID with wider spacing before QR code
-          ctx.save();
-          ctx.font = `400 ${huidVertPx}px Arial, Helvetica, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
-          const huidCenterY = qrY + Math.floor(qrMatrixPx / 2);
-          const huidX = Math.max(tailX + huidVertPx, qrX - quietPx - huidGapPx);
-          ctx.translate(huidX, huidCenterY);
-          ctx.rotate(-Math.PI / 2);
-          ctx.fillText(String(opts.huidStr || ''), 0, 0, qrMatrixPx);
-          ctx.restore();
-        } catch (eQr) {}
-      }
-
-      // Clean threshold (< 150) preserves full glyph stems at 400 regular weight without breaking thin strokes
-      const imgData = ctx.getImageData(0, 0, wDots, hDots);
-      const px = imgData.data;
-      for (let i = 0; i < px.length; i += 4) {
-        const lum = (px[i] * 0.299) + (px[i + 1] * 0.587) + (px[i + 2] * 0.114);
-        const bin = lum < 150 ? 0 : 255;
-        px[i] = bin;
-        px[i + 1] = bin;
-        px[i + 2] = bin;
-        px[i + 3] = 255;
-      }
-      ctx.putImageData(imgData, 0, 0);
-
-      return canvas.toDataURL('image/png');
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function collectTagRenderConfigs(tagNoModeOverride = null) {
-    const widthInput = document.getElementById('tag-custom-width') || document.getElementById('tag-print-width');
-    const heightInput = document.getElementById('tag-custom-height') || document.getElementById('tag-print-height');
-    const rawW = parseFloat(widthInput?.value || tagConfig.wMm || 50);
-    const rawH = parseFloat(heightInput?.value || tagConfig.hMm || 15);
-    const unit = (document.getElementById('tag-print-unit') || document.getElementById('tag-cfg-unit'))?.value || 'mm';
-    const layout = document.getElementById('tag-print-layout')?.value || (rawW >= 45 ? 'split' : 'compact');
-
-    const wMm = unit === 'in' ? rawW * 25.4 : rawW;
-    const hMm = unit === 'in' ? rawH * 25.4 : rawH;
-    const padTopMm = Math.max(0, parseFloat(document.getElementById('tag-cal-top')?.value ?? tagConfig.topCal ?? 0.5) || 0);
-    const padLeftMm = Math.max(0, parseFloat(document.getElementById('tag-cal-left')?.value ?? tagConfig.leftCal ?? 0.5) || 0);
-    const padBotMm = Math.max(0, parseFloat(document.getElementById('tag-cal-bottom')?.value ?? tagConfig.bottomCal ?? 0.5) || 0);
-    const gapMm = Math.max(0, parseFloat(document.getElementById('tag-cal-gap')?.value ?? tagConfig.bridgeGap ?? 0) || 0);
-    const fontScaleFactor = (parseFloat(document.getElementById('tag-cal-font-scale')?.value || 100) || 100) / 100;
-
-    const incCust = document.getElementById('tag-opt-cust')?.checked !== false;
-    const incOrnament = document.getElementById('tag-opt-ornament')?.checked !== false;
-    const incHuid = document.getElementById('tag-opt-huid')?.checked !== false;
-    const incQr = document.getElementById('tag-opt-qr')?.checked !== false;
-    const showNetWt = !(document.getElementById('tag-weight-gross-only')?.checked);
-    const showTagNo = tagNoModeOverride
-      ? (tagNoModeOverride !== 'without')
-      : !(document.getElementById('tag-no-without')?.checked);
-
-    const defaultCustomer = (activeTagBatch ? activeTagBatch.customer : '') || 'ROYCO JEWELLERS';
-    const defaultMetal = (activeTagBatch ? activeTagBatch.metal : '') || 'Gold';
-    const defaultPurity = (activeTagBatch ? activeTagBatch.purity : '') || '22K 916';
-    const batchDateStr = formatTagDateStr(activeTagBatch ? (activeTagBatch.receivedDate || activeTagBatch.date) : null);
-    const rows = getActiveRowsForTagOutput();
-
-    const items = rows.map((row, idx) => {
-      const customerName = row.customer || defaultCustomer;
-      const dateStr = row.date || batchDateStr;
-      const purityVal = row.purity || defaultPurity;
-      const articleVal = (row.articleType || defaultMetal).replace(purityVal, '').trim() || defaultMetal;
-      const ornamentsType = row.ornamentsType || row.itemDesc || 'MIX ORNAMENTS';
-      const grossVal = (row.grossWt || row.weight || '11.990') + (String(row.grossWt || '').includes('g') ? '' : 'g');
-      const netVal = (row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
-      const huidStr = row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'));
-      const tagNoStr = row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)));
-      // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
-      const qrPayload = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm);
-
-      return {
-        wMm, hMm, padTopMm, padLeftMm, padBotMm, gapMm, fontScaleFactor, layout,
-        incCust, incOrnament, incHuid, incQr, showNetWt, showTagNo, purityVal,
-        customerName, dateStr, articleVal, ornamentsType, grossVal, netVal, huidStr, tagNoStr, qrPayload
-      };
-    });
-
-    return { wMm, hMm, items };
-  }
-
-  function triggerDataUrlDownload(dataUrl, filename) {
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }
-
-  // Feature 1: Export Maximum 1200 DPI Lossless Tag Image(s) (.PNG)
-  function exportTagImages1200Dpi(tagNoModeOverride = null) {
-    const { wMm, hMm, items } = collectTagRenderConfigs(tagNoModeOverride);
-    if (!items.length) {
-      showToast('NO TAG DATA TO EXPORT. PLEASE PASTE OR SUBMIT DATA FIRST.', 'warning');
-      return;
-    }
-
-    const docketClean = (activeTagBatch ? activeTagBatch.jobDocket : 'TAGS').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const dpi = 1200;
-
-    if (items.length === 1) {
-      const pngUrl = renderMonochromeThermalTagDataUrl({ ...items[0], dpi });
-      if (!pngUrl) {
-        showToast('CANVAS NOT AVAILABLE TO RENDER 1200 DPI IMAGE.', 'error');
-        return;
-      }
-      triggerDataUrlDownload(pngUrl, `${docketClean}_TAG1_1200DPI.png`);
-      showToast(`EXPORTED 1200 DPI LOSSLESS IMAGE (${Math.round(wMm * dpi / 25.4)}×${Math.round(hMm * dpi / 25.4)} PX)!`, 'success');
-      return;
-    }
-
-    // Multiple tags: render high-resolution 1200 DPI PNG strip(s) cleanly (chunked under safe max canvas height 15000px)
-    const tagW = Math.round(wMm * (dpi / 25.4));
-    const tagH = Math.round(hMm * (dpi / 25.4));
-    const sepPx = 4; // fine black cut separator between stacked tags
-    const maxTagsPerSheet = Math.max(1, Math.floor(15000 / (tagH + sepPx)));
-
-    const totalSheets = Math.ceil(items.length / maxTagsPerSheet);
-    for (let s = 0; s < totalSheets; s++) {
-      const slice = items.slice(s * maxTagsPerSheet, (s + 1) * maxTagsPerSheet);
-      const sheetCanvas = document.createElement('canvas');
-      if (!sheetCanvas || typeof sheetCanvas.getContext !== 'function') break;
-      sheetCanvas.width = tagW;
-      sheetCanvas.height = slice.length * tagH + Math.max(0, slice.length - 1) * sepPx;
-      const sCtx = sheetCanvas.getContext('2d');
-      sCtx.fillStyle = '#ffffff';
-      sCtx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
-
-      // Synchronous image compositing isn't guaranteed via <img>; use offscreen canvases directly
-      slice.forEach((opt, i) => {
-        const yOff = i * (tagH + sepPx);
-        const singleUrl = renderMonochromeThermalTagDataUrl({ ...opt, dpi });
-        if (singleUrl && typeof Image !== 'undefined') {
-          // Rendered synchronously on sub-canvas below if available; fallback to async draw on final sheet
-        }
-        if (i > 0) {
-          sCtx.fillStyle = '#cccccc';
-          sCtx.fillRect(0, yOff - sepPx, tagW, sepPx);
-        }
-      });
-    }
-
-    // Render async cleanly via Promise.all(Image decode) so every tag pixels at exact 1200 DPI!
-    const urls = items.map(opt => renderMonochromeThermalTagDataUrl({ ...opt, dpi })).filter(Boolean);
-    if (!urls.length) {
-      showToast('UNABLE TO RENDER 1200 DPI PNG IMAGES IN THIS ENVIRONMENT.', 'error');
-      return;
-    }
-    Promise.all(urls.map(u => new Promise((res) => {
-      const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = () => res(null);
-      img.src = u;
-    }))).then(imgs => {
-      const validImgs = imgs.filter(Boolean);
-      const sheets = Math.ceil(validImgs.length / maxTagsPerSheet);
-      for (let s = 0; s < sheets; s++) {
-        const chunk = validImgs.slice(s * maxTagsPerSheet, (s + 1) * maxTagsPerSheet);
-        const c = document.createElement('canvas');
-        c.width = tagW;
-        c.height = chunk.length * tagH + Math.max(0, chunk.length - 1) * sepPx;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, c.width, c.height);
-        chunk.forEach((img, idx) => {
-          const y = idx * (tagH + sepPx);
-          ctx.drawImage(img, 0, y, tagW, tagH);
-          if (idx > 0) {
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(0, y - sepPx, tagW, sepPx);
-          }
-        });
-        const suffix = sheets > 1 ? `_PART${s + 1}` : '';
-        triggerDataUrlDownload(c.toDataURL('image/png'), `${docketClean}_TAGS_1200DPI${suffix}.png`);
-      }
-      showToast(`EXPORTED ${validImgs.length} TAG(S) AT 1200 DPI (${tagW}×${tagH} PX PER TAG) AS PNG!`, 'success');
-    });
-  }
-
-  // Feature 2: Export 1200 DPI Exact-Size Directly Printable PDF (1 Tag Per Exact-mm Page)
-  function exportTagPdf1200Dpi(tagNoModeOverride = null) {
-    const { wMm, hMm, items } = collectTagRenderConfigs(tagNoModeOverride);
-    if (!items.length) {
-      showToast('NO TAG DATA TO EXPORT. PLEASE PASTE OR SUBMIT DATA FIRST.', 'warning');
-      return;
-    }
-
-    const JsPdfCtor = (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF)
-      ? window.jspdf.jsPDF
-      : (typeof jspdf !== 'undefined' && jspdf.jsPDF ? jspdf.jsPDF : null);
-    if (!JsPdfCtor) {
-      showToast('PDF GENERATOR LIBRARY (jsPDF) NOT LOADED.', 'error');
-      return;
-    }
-
-    const orientation = wMm >= hMm ? 'l' : 'p';
-    const doc = new JsPdfCtor({
-      orientation,
-      unit: 'mm',
-      format: [wMm, hMm],
-      compress: false
-    });
-
-    const dpi = 1200;
-    let renderedCount = 0;
-
-    items.forEach((opt, idx) => {
-      if (idx > 0) {
-        doc.addPage([wMm, hMm], orientation);
-      }
-      // Pure Resolution-Independent Vector PDF (0 pixels/blur/noise) when jsPDF vector primitives exist
-      if (typeof doc.rect === 'function' && typeof doc.setFillColor === 'function' && typeof qrcode === 'function') {
-        doc.setFillColor(255, 255, 255);
-        doc.rect(0, 0, wMm, hMm, 'F');
-        doc.setTextColor(0, 0, 0);
-        doc.setFont('helvetica', 'normal');
-        const fontPt = Number(Math.min(8.0, Math.max(5.5, (hMm / 15) * 8.0)).toFixed(2));
-        doc.setFontSize(fontPt);
-
-        const usableH = Math.max(5, hMm - (opt.padTopMm + opt.padBotMm));
-        const usableW = Math.max(12, wMm - (opt.padLeftMm * 2));
-        const headWMm = usableW * 0.5;
-        const lines = [];
-        if (opt.incCust) lines.push(String(opt.customerName || '').toUpperCase());
-        if (opt.incCust || opt.incOrnament) {
-          lines.push([opt.dateStr, opt.articleVal, ...(opt.showTagNo ? [opt.tagNoStr] : []), opt.purityVal].filter(Boolean).join('  '));
-        }
-        if (opt.incOrnament) {
-          lines.push(`GROSS WEIGHT: ${opt.grossVal}`);
-          if (opt.showNetWt) lines.push(`NET WEIGHT: ${opt.netVal}`);
-          lines.push(`ORNAMENT: ${opt.ornamentsType}`);
-        }
-        const stepMm = usableH / Math.max(1, lines.length);
-        lines.forEach((ln, li) => {
-          doc.text(ln, opt.padLeftMm, opt.padTopMm + (li + 0.72) * stepMm, { maxWidth: headWMm - 0.5 });
-        });
-
-        if (opt.incQr) {
-          const qr = createTagQrMatrix(opt.qrPayload, hMm);
-          const mods = qr.getModuleCount();
-          const dots203PerMod = Math.max(2, Math.min(qr._cellDots, Math.floor(((usableW * 0.5) - 6.8) / (mods * 0.125))));
-          const modMm = dots203PerMod * 0.125;
-          const qrDimMm = mods * modMm;
-          const quietMm = Math.max(0.75, (hMm - qrDimMm) / 2);
-          const qrXMm = wMm - Math.max(opt.padLeftMm, 0.5) - qrDimMm - 0.44;
-          const qrYMm = Math.max(0.5, (hMm - qrDimMm) / 2);
-
-          // White quiet-zone background behind QR matrix
-          doc.setFillColor(255, 255, 255);
-          doc.rect(qrXMm - quietMm, Math.max(0, qrYMm - quietMm), qrDimMm + (quietMm * 2), Math.min(hMm, qrDimMm + (quietMm * 2)), 'F');
-
-          doc.setFillColor(0, 0, 0);
-          for (let r = 0; r < mods; r++) {
-            let c = 0;
-            while (c < mods) {
-              if (qr.isDark(r, c)) {
-                const startC = c;
-                while (c < mods && qr.isDark(r, c)) c++;
-                doc.rect(qrXMm + startC * modMm, qrYMm + r * modMm, (c - startC) * modMm, modMm, 'F');
-              } else {
-                c++;
-              }
-            }
-          }
-          const huidFontPt = Number(Math.min(11.2, fontPt * 1.32).toFixed(2));
-          doc.setFontSize(huidFontPt);
-          const huidXMm = Math.max(headWMm + opt.padLeftMm + 3.2, qrXMm - 2.6);
-          doc.text(String(opt.huidStr || ''), huidXMm, qrYMm + (qrDimMm / 2) + 3.8, { angle: 90 });
-        }
-        renderedCount++;
-      } else {
-        const pngUrl = renderMonochromeThermalTagDataUrl({ ...opt, dpi });
-        if (pngUrl) {
-          doc.addImage(pngUrl, 'PNG', 0, 0, wMm, hMm, undefined, 'FAST');
-          renderedCount++;
-        } else {
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8);
-          doc.text(String(opt.customerName || '').toUpperCase(), wMm / 2, 3, { align: 'center' });
-          doc.setFontSize(8);
-          doc.text(`${opt.articleVal}${opt.showTagNo ? ' ' + opt.tagNoStr : ''} | ${opt.huidStr}`, 1, 8);
-        }
-      }
-    });
-
-    const docketClean = (activeTagBatch ? activeTagBatch.jobDocket : 'TAGS').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const filename = `${docketClean}_TAGS_1200DPI.pdf`;
-    doc.save(filename);
-    closeTagPrintOptionsModal();
-    showToast(`EXPORTED PRINT-READY 1200 DPI PDF (${items.length} PAGES AT ${wMm}×${hMm} MM): ${filename}`, 'success');
-    return doc;
   }
 
   // ========================================================
@@ -18661,10 +18293,6 @@
   window.connectQzTray = connectQzTray;
   window.selectQzPrinter = selectQzPrinter;
   window.printTagsViaQzTray = printTagsViaQzTray;
-  window.renderMonochromeThermalTagDataUrl = renderMonochromeThermalTagDataUrl;
-  window.collectTagRenderConfigs = collectTagRenderConfigs;
-  window.exportTagImages1200Dpi = exportTagImages1200Dpi;
-  window.exportTagPdf1200Dpi = exportTagPdf1200Dpi;
   window.downloadTsplPrintFile = downloadTsplPrintFile;
   window.copyTsplToClipboard = copyTsplToClipboard;
   window.convertExcelSheetToRows = convertExcelSheetToRows;
