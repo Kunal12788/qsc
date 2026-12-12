@@ -1,8 +1,10 @@
 -- ============================================================================
--- MIGRATION 10: MAIN SUPABASE — PRINT STATIONS (PRINT TAGS ON ANOTHER PC)
--- Run this in the MAIN project, after 09. Safe to run more than once.
+-- MIGRATION 10: MAIN SUPABASE — PRINT STATIONS (PRINT ON ANOTHER PC)
+-- Run this in the MAIN project, after 09. Safe to run more than once (also if you ran an
+-- earlier copy of this file: it adds what is new).
 --
---   * A print station is a PC with a tag printer and the small SSR print program.
+--   * A print station is a PC with printers and the small SSR print program: a tag
+--     printer, a bill printer (A4) and a receipt printer (thermal roll), any of them.
 --     The super admin adds it in Settings and pairs it with a one-time code.
 --   * Any PC sends tags to it; the program prints them within a second or two.
 --   * The program never signs in. It holds a printer key that can only collect its
@@ -37,7 +39,7 @@ create table if not exists public.ssr_print_jobs (
     station_id uuid not null references public.ssr_print_stations(id) on delete cascade,
     workflow_id uuid,
     label text not null default '',
-    commands text not null check (char_length(commands) between 1 and 2000000),
+    commands text not null,
     copies integer not null default 1 check (copies between 1 and 10),
     status text not null default 'QUEUED' check (status in ('QUEUED', 'PRINTING', 'PRINTED', 'FAILED')),
     error text,
@@ -47,6 +49,16 @@ create table if not exists public.ssr_print_jobs (
     done_at timestamp with time zone
 );
 create index if not exists idx_ssr_print_jobs_station on public.ssr_print_jobs (station_id, status, created_at);
+
+-- Bills and receipts too (added later; safe if they are already there)
+alter table public.ssr_print_stations add column if not exists bill_printer text not null default '';
+alter table public.ssr_print_stations add column if not exists receipt_printer text not null default '';
+alter table public.ssr_print_jobs add column if not exists kind text not null default 'TAGS';
+alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_kind_check;
+alter table public.ssr_print_jobs add constraint ssr_print_jobs_kind_check check (kind in ('TAGS', 'BILL', 'RECEIPT'));
+-- A bill page with its logo can be large: allow up to 4 million characters
+alter table public.ssr_print_jobs drop constraint if exists ssr_print_jobs_commands_check;
+alter table public.ssr_print_jobs add constraint ssr_print_jobs_commands_check check (char_length(commands) between 1 and 4000000);
 
 drop trigger if exists update_ssr_print_stations_modtime on public.ssr_print_stations;
 create trigger update_ssr_print_stations_modtime
@@ -96,11 +108,12 @@ begin
               order by created_at
               limit 5
               for update skip locked)
-        returning j.id, j.label, j.commands, j.copies, j.created_at
+        returning j.id, j.kind, j.label, j.commands, j.copies, j.created_at
     )
-    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label, 'commands', commands, 'copies', copies) order by created_at), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'label', label, 'commands', commands, 'copies', copies) order by created_at), '[]'::jsonb)
       into picked from claimed;
-    return jsonb_build_object('ok', true, 'station', st.name, 'printer', st.printer_name, 'jobs', picked);
+    return jsonb_build_object('ok', true, 'station', st.name, 'printer', st.printer_name,
+                              'billPrinter', st.bill_printer, 'receiptPrinter', st.receipt_printer, 'jobs', picked);
 end;
 $$;
 
@@ -139,7 +152,10 @@ grant execute on function public.ssr_print_station_report(text, uuid, boolean, t
 
 commit;
 
--- Check: should say 2 tables and 2 functions
+-- Check: should say 2 tables, 2 functions and 3 new columns
 select
   (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('ssr_print_stations', 'ssr_print_jobs')) as tables_ready,
-  (select count(*) from pg_proc where proname in ('ssr_print_station_poll', 'ssr_print_station_report')) as functions_ready;
+  (select count(*) from pg_proc where proname in ('ssr_print_station_poll', 'ssr_print_station_report')) as functions_ready,
+  (select count(*) from information_schema.columns where table_schema = 'public'
+     and ((table_name = 'ssr_print_stations' and column_name in ('bill_printer', 'receipt_printer'))
+       or (table_name = 'ssr_print_jobs' and column_name = 'kind'))) as new_columns_ready;

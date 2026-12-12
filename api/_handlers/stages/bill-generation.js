@@ -4,6 +4,7 @@
 // Preserves exact SSR billing math: gross = passed * rate; cgst = Math.round(gross * 9) / 100; sgst = Math.round(gross * 9) / 100.
 
 const crypto = require('crypto');
+const ps = require('../../_lib/print-stations');
 const {
   setCorsHeaders,
   authenticateAndAuthorize,
@@ -28,6 +29,9 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'bill-generation');
   if (!auth.ok) return;
+
+  // Print stations: list, send the bill, follow the job
+  if (req.method === 'POST' && ps.isStationAction(req.body)) return ps.handleStageAction(req, res, auth, 'BILL');
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient

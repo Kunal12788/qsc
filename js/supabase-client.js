@@ -756,10 +756,13 @@
   function listPrintStationsAdmin() { return apiRequest('GET', '/api/admin/print-stations'); }
   function printStationAdmin(body) { return apiRequest('POST', '/api/admin/print-stations', body || {}); }
   function removePrintStation(id) { return apiRequest('DELETE', '/api/admin/print-stations', { id }); }
-  // Tag staff: the stations, send tags to one, and how a sent job is doing.
-  function listPrintStations() { return apiRequest('POST', '/api/stages/tag-generation', { action: 'LIST_PRINT_STATIONS' }); }
-  function sendToPrintStation(job) { return apiRequest('POST', '/api/stages/tag-generation', Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {})); }
-  function printJobStatus(jobId) { return apiRequest('POST', '/api/stages/tag-generation', { action: 'PRINT_JOB_STATUS', jobId }); }
+  // Staff: the stations, send to one, and how a sent job is doing. kind: TAGS (Tag generation),
+  // BILL (Bill generation) or RECEIPT (Receive batch); each page's own endpoint checks the role.
+  const STATION_ENDPOINT = { TAGS: '/api/stages/tag-generation', BILL: '/api/stages/bill-generation', RECEIPT: '/api/stages/receive-batch' };
+  function stationEndpoint(kind) { return STATION_ENDPOINT[kind] || STATION_ENDPOINT.TAGS; }
+  function listPrintStations(kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'LIST_PRINT_STATIONS' }); }
+  function sendToPrintStation(job, kind) { return apiRequest('POST', stationEndpoint(kind), Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {})); }
+  function printJobStatus(jobId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'PRINT_JOB_STATUS', jobId }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }

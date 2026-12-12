@@ -22,6 +22,7 @@ const {
 } = require('../../_lib/workflow-engine');
 const { checkTraySpaces, reserveTraySpaces, releaseTraySpaces, describeSpaces } = require('../../_lib/trays');
 const { findActiveEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
+const ps = require('../../_lib/print-stations');
 
 // Job numbers typed by staff: one, or several separated by commas ("123, 124").
 function splitJobNumbers(text) {
@@ -61,6 +62,9 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'receive-batch');
   if (!auth.ok) return;
+
+  // Print stations: list, send the receipt, follow the job
+  if (req.method === 'POST' && ps.isStationAction(req.body)) return ps.handleStageAction(req, res, auth, 'RECEIPT');
 
   // Section C: typing an employee ID shows that employee's name (ID sent in the body only).
   if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {

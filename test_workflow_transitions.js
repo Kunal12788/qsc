@@ -708,11 +708,14 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const db = authMockClient._db;
       db.ssr_print_stations = [];
       db.ssr_print_jobs = [];
-      ['admin/print-stations', 'auth/print-station', 'stages/tag-generation'].forEach(h => delete require.cache[require.resolve('./api/_handlers/' + h)]);
+      ['admin/print-stations', 'auth/print-station', 'stages/tag-generation', 'stages/bill-generation', 'stages/receive-batch'].forEach(h => delete require.cache[require.resolve('./api/_handlers/' + h)]);
+      delete require.cache[require.resolve('./api/_lib/print-stations')];
       const psLib = require('./api/_lib/print-stations');
       const stAdmin = require('./api/_handlers/admin/print-stations');
       const pairApi = require('./api/_handlers/auth/print-station');
       const tagApi = require('./api/_handlers/stages/tag-generation');
+      const billApi = require('./api/_handlers/stages/bill-generation');
+      const recvApi = require('./api/_handlers/stages/receive-batch');
       const as = async (handler, role, method, body, query) => {
         const headers = role ? authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`) : {};
         const { req, res } = createMockReqRes({ method, headers: Object.assign({ host: 'qsc147.vercel.app' }, headers), body, query });
@@ -734,13 +737,16 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const file = pairApi.setupFile('https://qsc147.vercel.app', code);
       assert.ok(file.includes('set "SSR_CODE=' + code + '"') && file.includes('/print-station/install.ps1'), 'Setup file has the code and gets the installer from the website');
       // Pairing: wrong code refused, right code gives a key once
-      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code: 'AAA-BBB-CCC' })).statusCode, 404);
-      const paired = await as(pairApi, null, 'POST', { action: 'PAIR', code: code.replace(/-/g, ' '), printerName: 'TSC TE244', computerName: 'COUNTER-PC1' });
+      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code: 'AAA-BBB-CCC', printerName: 'X' })).statusCode, 404);
+      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code })).statusCode, 400, 'At least one printer must be chosen');
+      const paired = await as(pairApi, null, 'POST', { action: 'PAIR', code: code.replace(/-/g, ' '), printerName: 'TSC TE244', billPrinterName: 'EPSON L3210', computerName: 'COUNTER-PC1' });
       assert.strictEqual(paired.statusCode, 200, JSON.stringify(paired.body));
       assert.ok(paired.body.key && paired.body.key.length >= 40, 'A long printer key');
       assert.strictEqual(db.ssr_print_stations[0].key_hash, psLib.sha256(paired.body.key), 'Only the hash of the key is kept');
       assert.strictEqual(db.ssr_print_stations[0].printer_name, 'TSC TE244');
-      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code })).statusCode, 404, 'A code works once');
+      assert.strictEqual((await as(pairApi, null, 'POST', { action: 'PAIR', code, printerName: 'X' })).statusCode, 404, 'A code works once');
+      assert.strictEqual(db.ssr_print_stations[0].bill_printer, 'EPSON L3210');
+      assert.strictEqual(db.ssr_print_stations[0].receipt_printer, '');
       // Staff now see it, online, and can send tags; the job can be followed
       const list = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
       assert.strictEqual(list.length, 1);
@@ -754,15 +760,32 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const status = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: db.ssr_print_jobs[0].id });
       assert.strictEqual(status.statusCode, 200);
       assert.strictEqual((await as(tagApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
-      // Test print, then removal
-      assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: list[0].id })).statusCode, 200);
-      assert.ok(/SSR TEST PRINT/.test(db.ssr_print_jobs[1].commands));
+      // Bills: only stations with a bill printer; the page is checked and kept with its paper
+      const billList = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
+      assert.deepStrictEqual(billList.map(x => x.printerName), ['EPSON L3210']);
+      assert.strictEqual((await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, document: { html: '' } })).statusCode, 400);
+      const billSent = await as(billApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, label: 'Bill BILL-0009',
+        document: { html: '<html><body>BILL ₹</body></html>', pageWmm: 210, pageHmm: 297, heightMm: 594 } });
+      assert.strictEqual(billSent.statusCode, 200, JSON.stringify(billSent.body));
+      const billJob = db.ssr_print_jobs.find(j => j.kind === 'BILL');
+      assert.deepStrictEqual(JSON.parse(billJob.commands), { html: '<html><body>BILL ₹</body></html>', pageWmm: 210, pageHmm: 297, heightMm: 594 });
+      assert.strictEqual(db.ssr_print_jobs[0].kind, 'TAGS');
+      // Receipts: this station has no receipt printer
+      assert.deepStrictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
+      assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId: list[0].id, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');
+      assert.strictEqual((await as(recvApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).statusCode, 403, 'Each page only for its own role');
+      // Test print: one on each printer it has (tags + bill)
+      const tested = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'TEST', id: list[0].id });
+      assert.strictEqual(tested.statusCode, 200);
+      assert.deepStrictEqual(tested.body.jobs.map(j => j.kind), ['TAGS', 'BILL']);
+      assert.ok(db.ssr_print_jobs.some(j => j.kind === 'TAGS' && /SSR TEST PRINT/.test(j.commands)));
       const adminList = (await as(stAdmin, 'SUPER ADMIN', 'GET', {})).body.stations;
       assert.strictEqual(adminList[0].paired, true);
+      assert.strictEqual(adminList[0].billPrinter, 'EPSON L3210');
       assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'DELETE', { id: list[0].id })).statusCode, 200);
       assert.strictEqual(db.ssr_print_stations.length, 0);
     }
-    console.log('  ✓ Print stations: one-time pairing code, hashed printer key, tag staff send tags, super admin manages.');
+    console.log('  ✓ Print stations: one-time pairing code, hashed printer key, tags / bills / receipts each to their printer, super admin manages.');
 
     // Every save tells all open devices at once (Supabase Realtime broadcast, ids only)
     {

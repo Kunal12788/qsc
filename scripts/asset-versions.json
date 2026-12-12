@@ -1,7 +1,7 @@
 {
   "css/app.css": {
     "v": "5.1",
-    "hash": "8781961df89c9e98"
+    "hash": "fdbf7ce77e5e9014"
   },
   "css/fonts.css": {
     "v": "3.4",
@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "7.7",
-    "hash": "c43ec15c315a3b3a"
+    "v": "7.9",
+    "hash": "dba380b95969d49c"
   },
   "js/dashboard.js": {
     "v": "4.1",
@@ -64,8 +64,8 @@
     "hash": "891d24903e813f2e"
   },
   "js/supabase-client.js": {
-    "v": "5.3",
-    "hash": "55b36faa3171a0f9"
+    "v": "5.4",
+    "hash": "5e23cf1f7cad54ef"
   },
   "js/workflow.js": {
     "v": "3.2",

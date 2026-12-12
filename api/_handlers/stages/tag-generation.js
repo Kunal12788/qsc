@@ -22,52 +22,6 @@ const {
 } = require('../../_lib/workflow-engine');
 const ps = require('../../_lib/print-stations');
 
-// Print stations: the list, sending tags to one, and how a sent job is doing.
-async function handlePrintStationAction(req, res, auth, action) {
-  const db = auth.mainClient;
-  const body = req.body || {};
-  if (action === 'LIST_PRINT_STATIONS') {
-    const { data, error } = await db.from('ssr_print_stations').select('*').not('key_hash', 'is', null).order('name', { ascending: true });
-    if (ps.tablesMissing(error)) return res.status(200).json({ ok: true, stations: [], notSetUp: true });
-    if (error) return res.status(502).json({ error: error.message || 'Could not read the print stations.' });
-    const now = Date.now();
-    return res.status(200).json({ ok: true, stations: (data || []).map((r) => {
-      const p = ps.publicStation(r, now);
-      return { id: p.id, name: p.name, profileId: p.profileId, printerName: p.printerName, online: p.online, lastSeenAt: p.lastSeenAt };
-    }) });
-  }
-  if (action === 'SEND_TO_PRINT_STATION') {
-    const stationId = String(body.stationId || '').trim();
-    if (!isValidUuid(stationId)) return res.status(400).json({ error: 'Choose a print station.' });
-    const commands = typeof body.commands === 'string' ? body.commands : '';
-    if (!commands.trim() || commands.length > 2000000) return res.status(400).json({ error: 'Nothing to print.' });
-    const copies = Math.min(10, Math.max(1, Math.floor(Number(body.copies) || 1)));
-    const { data: st, error: stErr } = await db.from('ssr_print_stations').select('id, name, key_hash, last_seen_at').eq('id', stationId).maybeSingle();
-    if (ps.tablesMissing(stErr)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
-    if (stErr) return res.status(502).json({ error: stErr.message || 'Could not read the print station.' });
-    if (!st || !st.key_hash) return res.status(404).json({ error: 'This print station is not set up. Ask the super admin.' });
-    const workflowId = isValidUuid(String(body.workflowId || '')) ? String(body.workflowId) : null;
-    const { data: job, error } = await db.from('ssr_print_jobs').insert({
-      station_id: stationId,
-      workflow_id: workflowId,
-      label: sanitizeString(body.label, 120) || 'Tags',
-      commands,
-      copies,
-      sent_by: (auth.employee && auth.employee.name) || auth.profile.full_name || auth.profile.email || auth.user.id
-    }).select('id, status, created_at').single();
-    if (error) return res.status(502).json({ error: error.message || 'Could not send to the print station.' });
-    return res.status(200).json({ ok: true, job, station: { id: st.id, name: st.name, online: ps.isOnline(st) } });
-  }
-  if (action === 'PRINT_JOB_STATUS') {
-    const jobId = String(body.jobId || '').trim();
-    if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
-    const { data: job, error } = await db.from('ssr_print_jobs').select('id, status, error, created_at, claimed_at, done_at, station_id').eq('id', jobId).maybeSingle();
-    if (error) return res.status(502).json({ error: error.message || 'Could not read the print job.' });
-    if (!job) return res.status(404).json({ error: 'This print job is no longer there.' });
-    return res.status(200).json({ ok: true, job });
-  }
-  return null;
-}
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
@@ -76,9 +30,8 @@ module.exports = async (req, res) => {
   const auth = await authenticateAndAuthorize(req, res, 'tag-generation');
   if (!auth.ok) return;
 
-  if (req.method === 'POST' && req.body && /^(LIST_PRINT_STATIONS|SEND_TO_PRINT_STATION|PRINT_JOB_STATUS)$/.test(String(req.body.action || '').toUpperCase())) {
-    return handlePrintStationAction(req, res, auth, String(req.body.action).toUpperCase());
-  }
+  // Print stations: list, send the tags, follow the job
+  if (req.method === 'POST' && ps.isStationAction(req.body)) return ps.handleStageAction(req, res, auth, 'TAGS');
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient

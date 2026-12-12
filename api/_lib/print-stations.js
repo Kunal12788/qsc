@@ -41,6 +41,8 @@ function publicStation(row, now = Date.now()) {
     name: row.name,
     profileId: row.profile_id || null,
     printerName: row.printer_name || '',
+    billPrinter: row.bill_printer || '',
+    receiptPrinter: row.receipt_printer || '',
     computerName: row.computer_name || '',
     paired: Boolean(row.key_hash),
     pairingOpen: Boolean(row.pair_code_hash && row.pair_expires_at && Date.parse(row.pair_expires_at) > now),
@@ -49,6 +51,93 @@ function publicStation(row, now = Date.now()) {
     lastSeenAt: row.last_seen_at || null,
     online: isOnline(row, now)
   };
+}
+
+// What each page may print, and which printer of the station does it
+const KINDS = { TAGS: 'printer_name', BILL: 'bill_printer', RECEIPT: 'receipt_printer' };
+const MAX_JOB_CHARS = 3900000;
+
+function hasPrinterFor(row, kind) {
+  return Boolean(row && row.key_hash && String(row[KINDS[kind]] || '').trim());
+}
+
+// A bill or receipt page: the page (HTML) and its paper, checked and kept as one text
+function cleanDocument(doc) {
+  if (!doc || typeof doc !== 'object' || typeof doc.html !== 'string' || !doc.html.trim()) return null;
+  const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+  const pageWmm = num(doc.pageWmm, 40, 420);
+  const pageHmm = num(doc.pageHmm, 20, 600);
+  const heightMm = num(doc.heightMm, 10, 6000);
+  if (!pageWmm || !pageHmm || !heightMm) return null;
+  return JSON.stringify({ html: doc.html, pageWmm, pageHmm, heightMm });
+}
+
+// The print-station actions a stage page may use: list, send, follow a job.
+// kind: TAGS (Tag generation), BILL (Bill generation), RECEIPT (Receive batch)
+async function handleStageAction(req, res, auth, kind) {
+  const { sanitizeString, isValidUuid } = require('./auth');
+  const db = auth.mainClient;
+  const body = req.body || {};
+  const action = String(body.action || '').toUpperCase();
+  if (action === 'LIST_PRINT_STATIONS') {
+    const { data, error } = await db.from('ssr_print_stations').select('*').not('key_hash', 'is', null).order('name', { ascending: true });
+    if (tablesMissing(error)) return res.status(200).json({ ok: true, stations: [], notSetUp: true });
+    if (error) return res.status(502).json({ error: error.message || 'Could not read the print stations.' });
+    const now = Date.now();
+    return res.status(200).json({ ok: true, kind, stations: (data || []).filter((r) => hasPrinterFor(r, kind)).map((r) => {
+      const p = publicStation(r, now);
+      return { id: p.id, name: p.name, profileId: p.profileId, printerName: r[KINDS[kind]] || '', online: p.online, lastSeenAt: p.lastSeenAt };
+    }) });
+  }
+  if (action === 'SEND_TO_PRINT_STATION') {
+    const stationId = String(body.stationId || '').trim();
+    if (!isValidUuid(stationId)) return res.status(400).json({ error: 'Choose a print station.' });
+    const commands = kind === 'TAGS' ? (typeof body.commands === 'string' ? body.commands : '') : (cleanDocument(body.document) || '');
+    if (!commands.trim()) return res.status(400).json({ error: 'Nothing to print.' });
+    if (commands.length > MAX_JOB_CHARS) return res.status(413).json({ error: 'This is too large to send to a print station.' });
+    const copies = Math.min(10, Math.max(1, Math.floor(Number(body.copies) || 1)));
+    const { data: st, error: stErr } = await db.from('ssr_print_stations').select('*').eq('id', stationId).maybeSingle();
+    if (tablesMissing(stErr)) return res.status(503).json({ error: NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
+    if (stErr) return res.status(502).json({ error: stErr.message || 'Could not read the print station.' });
+    if (!st || !st.key_hash) return res.status(404).json({ error: 'This print station is not set up. Ask the super admin.' });
+    if (!hasPrinterFor(st, kind)) return res.status(409).json({ error: `This print station has no ${kind === 'BILL' ? 'bill' : kind === 'RECEIPT' ? 'receipt' : 'tag'} printer. Set it up again to choose one.`, code: 'NO_PRINTER' });
+    const workflowId = isValidUuid(String(body.workflowId || '')) ? String(body.workflowId) : null;
+    const { data: job, error } = await db.from('ssr_print_jobs').insert({
+      station_id: stationId,
+      workflow_id: workflowId,
+      kind,
+      label: sanitizeString(body.label, 120) || (kind === 'BILL' ? 'Bill' : kind === 'RECEIPT' ? 'Receipt' : 'Tags'),
+      commands,
+      copies,
+      sent_by: (auth.employee && auth.employee.name) || (auth.profile && (auth.profile.full_name || auth.profile.email)) || auth.user.id
+    }).select('id, status, created_at').single();
+    if (error) return res.status(502).json({ error: error.message || 'Could not send to the print station.' });
+    return res.status(200).json({ ok: true, job, station: { id: st.id, name: st.name, online: isOnline(st) } });
+  }
+  if (action === 'PRINT_JOB_STATUS') {
+    const jobId = String(body.jobId || '').trim();
+    if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
+    const { data: job, error } = await db.from('ssr_print_jobs').select('id, kind, status, error, created_at, claimed_at, done_at, station_id').eq('id', jobId).maybeSingle();
+    if (error) return res.status(502).json({ error: error.message || 'Could not read the print job.' });
+    if (!job) return res.status(404).json({ error: 'This print job is no longer there.' });
+    return res.status(200).json({ ok: true, job });
+  }
+  return res.status(400).json({ error: 'Unknown action.' });
+}
+function isStationAction(body) {
+  return Boolean(body) && /^(LIST_PRINT_STATIONS|SEND_TO_PRINT_STATION|PRINT_JOB_STATUS)$/.test(String(body.action || '').toUpperCase());
+}
+
+// Test pages for the bill and receipt printers
+function testDocument(kind, stationName) {
+  const when = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const safe = String(stationName || '').replace(/[<>&"]/g, '');
+  const bill = kind === 'BILL';
+  const w = bill ? 210 : 80;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:${w}mm auto;margin:0}html,body{margin:0;background:#fff;color:#000;font-family:Arial,sans-serif}`
+    + `.p{width:${w}mm;padding:${bill ? 15 : 4}mm;box-sizing:border-box}h1{font-size:${bill ? 28 : 16}px;margin:0 0 8px;border-bottom:2px solid #000;padding-bottom:6px}p{margin:4px 0;font-size:${bill ? 14 : 11}px}</style></head>`
+    + `<body><div class="p"><h1>SSR TEST PRINT</h1><p>${bill ? 'Bill printer (A4)' : 'Receipt printer'}</p><p>${safe}</p><p>${when}</p><p>If you can read this clearly, ${bill ? 'bills' : 'receipts'} will print correctly.</p></div></body></html>`;
+  return JSON.stringify({ html, pageWmm: w, pageHmm: bill ? 297 : 60, heightMm: bill ? 297 : 60 });
 }
 
 // A small TSPL test label (50 x 15 mm)
@@ -66,5 +155,6 @@ function testLabelCommands(stationName) {
 
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
-  isOnline, publicStation, testLabelCommands, tablesMissing
+  isOnline, publicStation, testLabelCommands, tablesMissing,
+  KINDS, hasPrinterFor, cleanDocument, handleStageAction, isStationAction, testDocument
 };

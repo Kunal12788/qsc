@@ -1,7 +1,8 @@
 # SSR Print Station - the background print program (hidden, starts with Windows)
-# Every 2 seconds it asks the cloud for tags sent to this station, prints them on the
-# tag printer chosen at setup (raw printer commands, no print window), and says
-# "printed" or "failed". It uses a printer key that can do nothing else.
+# Every 2 seconds it asks the cloud for what was sent to this station and prints it with
+# no print window: tags as raw commands on the tag printer; bills and receipts are drawn
+# as a sharp picture by Microsoft Edge (hidden) and printed on the bill / receipt printer.
+# Then it says "printed" or "failed". It uses a printer key that can do nothing else.
 # If the super admin removes this station, the program stops and removes itself from Startup.
 
 $ErrorActionPreference = 'Continue'
@@ -21,7 +22,10 @@ $mutex = New-Object System.Threading.Mutex($false, 'Local\SSRPrintStation')
 if (-not $mutex.WaitOne(0)) { exit }
 
 $cfg = Get-Content -Raw -Path (Join-Path $dir 'config.json') | ConvertFrom-Json
-if (-not $cfg.key -or -not $cfg.supabaseUrl -or -not $cfg.printer) { Log 'Settings missing. Run the setup again.'; exit 1 }
+if (-not $cfg.key -or -not $cfg.supabaseUrl) { Log 'Settings missing. Run the setup again.'; exit 1 }
+$work = Join-Path $dir 'work'
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+Add-Type -AssemblyName System.Drawing
 
 Add-Type -TypeDefinition @'
 using System;
@@ -61,9 +65,108 @@ public static class SsrRawPrinter {
 }
 '@
 
+# ---- Bills and receipts: the page is drawn by Microsoft Edge (hidden), then printed ----
+function Find-Edge {
+  foreach ($p in @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe")) {
+    if ($p -and (Test-Path $p)) { return $p }
+  }
+  try { $p = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' -ErrorAction Stop).'(default)'; if ($p -and (Test-Path $p)) { return $p } } catch {}
+  return $null
+}
+
+# Returns the picture's path, or throws with the problem
+function Render-Page($doc, [string]$name) {
+  $edge = Find-Edge
+  if (-not $edge) { throw 'Microsoft Edge is not installed on this PC (it draws the bill / receipt).' }
+  $html = Join-Path $work ($name + '.html')
+  $png = Join-Path $work ($name + '.png')
+  Remove-Item -Force -ErrorAction SilentlyContinue $png
+  [System.IO.File]::WriteAllText($html, [string]$doc.html, (New-Object System.Text.UTF8Encoding($false)))
+  $w = [int][Math]::Round([double]$doc.pageWmm / 25.4 * 96)
+  $h = [int][Math]::Ceiling([double]$doc.heightMm / 25.4 * 96)
+  $scale = 3
+  while ($scale -gt 1 -and ($h * $scale) -gt 16000) { $scale-- }
+  $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    ('--user-data-dir="' + (Join-Path $dir 'edge') + '"'), "--force-device-scale-factor=$scale", "--window-size=$w,$h", '--virtual-time-budget=5000',
+    ('--screenshot="' + $png + '"'), ('"file:///' + ($html -replace '\\', '/') + '"'))
+  $p = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru -WindowStyle Hidden
+  if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; throw 'Drawing the page took too long.' }
+  if (-not (Test-Path $png)) { throw 'Microsoft Edge could not draw the page.' }
+  return $png
+}
+
+# Prints the picture on the printer, cut into pages of the paper's size. Returns null or the problem.
+function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [double]$PageHmm, [string]$DocName) {
+  $script:img = [System.Drawing.Image]::FromFile($Png)
+  try {
+    $pd = New-Object System.Drawing.Printing.PrintDocument
+    $pd.PrinterSettings.PrinterName = $Printer
+    if (-not $pd.PrinterSettings.IsValid) { return "The printer '$Printer' is not installed on this PC." }
+    $pd.DocumentName = $DocName
+    # Only for testing the program: print into PDF files instead of paper
+    if ($env:SSR_TEST_PRINT_DIR) { $pd.PrinterSettings.PrintToFile = $true; $pd.PrinterSettings.PrintFileName = (Join-Path $env:SSR_TEST_PRINT_DIR (($DocName -replace '[^A-Za-z0-9-]', '_') + '.pdf')) }
+    $wH = [int][Math]::Round($PageWmm / 25.4 * 100); $hH = [int][Math]::Round($PageHmm / 25.4 * 100)
+    $paper = $pd.PrinterSettings.PaperSizes | Where-Object { [Math]::Abs($_.Width - $wH) -le 4 -and [Math]::Abs($_.Height - $hH) -le 4 } | Select-Object -First 1
+    if (-not $paper) { $paper = New-Object System.Drawing.Printing.PaperSize('SSR', $wH, $hH) }
+    $pd.DefaultPageSettings.PaperSize = $paper
+    $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
+    $script:sliceH = [int][Math]::Floor($script:img.Width * $PageHmm / $PageWmm)
+    # A sliver left over from rounding (under 3% of a page) is not a page of its own
+    $script:pages = [int][Math]::Max(1, [Math]::Ceiling(($script:img.Height - 0.03 * $script:sliceH) / $script:sliceH))
+    $script:pageNo = 0
+    $pd.add_PrintPage({
+      param($sender, $e)
+      $g = $e.Graphics
+      $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+      $g.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
+      $top = $script:pageNo * $script:sliceH
+      $h = [Math]::Min($script:sliceH, $script:img.Height - $top)
+      $dest = New-Object System.Drawing.RectangleF(0, 0, $e.PageBounds.Width, ($e.PageBounds.Width * $h / $script:img.Width))
+      $src = New-Object System.Drawing.RectangleF(0, $top, $script:img.Width, $h)
+      $g.DrawImage($script:img, $dest, $src, [System.Drawing.GraphicsUnit]::Pixel)
+      $script:pageNo++
+      $e.HasMorePages = ($script:pageNo -lt $script:pages)
+    })
+    $pd.Print()
+    return $null
+  } catch { return ('Printing failed: ' + $_.Exception.Message) } finally { $script:img.Dispose() }
+}
+
+# One job: returns null when printed, else the problem
+function Print-Job($job) {
+  $kind = if ($job.kind) { [string]$job.kind } else { 'TAGS' }
+  $copies = [Math]::Max(1, [int]$job.copies)
+  if ($kind -eq 'TAGS') {
+    if (-not $cfg.printer) { return 'This print station has no tag printer. Set it up again to choose one.' }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$job.commands)
+    for ($c = 0; $c -lt $copies; $c++) {
+      $problem = [SsrRawPrinter]::Send([string]$cfg.printer, ('SSR tags: ' + [string]$job.label), $bytes)
+      if ($problem) { return $problem }
+    }
+    return $null
+  }
+  $printer = if ($kind -eq 'BILL') { [string]$cfg.billPrinter } else { [string]$cfg.receiptPrinter }
+  if (-not $printer) { return ('This print station has no ' + $(if ($kind -eq 'BILL') { 'bill' } else { 'receipt' }) + ' printer. Set it up again to choose one.') }
+  $png = $null
+  try {
+    $doc = [string]$job.commands | ConvertFrom-Json
+    $png = Render-Page $doc ('job-' + $job.id)
+    for ($c = 0; $c -lt $copies; $c++) {
+      $problem = Send-ImagePages $printer $png ([double]$doc.pageWmm) ([double]$doc.pageHmm) ('SSR ' + $kind.ToLower() + ': ' + [string]$job.label)
+      if ($problem) { return $problem }
+    }
+    return $null
+  } catch {
+    return $_.Exception.Message
+  } finally {
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work ('job-' + $job.id + '.html'))
+    if ($png) { Remove-Item -Force -ErrorAction SilentlyContinue $png }
+  }
+}
+
 $headers = @{ apikey = $cfg.anonKey; Authorization = ('Bearer ' + $cfg.anonKey) }
 $base = $cfg.supabaseUrl.TrimEnd('/') + '/rest/v1/rpc/'
-Log ("Started. Station: " + $cfg.stationName + " / printer: " + $cfg.printer)
+Log ("Started. Station: " + $cfg.stationName + " / tags: " + $cfg.printer + " / bills: " + $cfg.billPrinter + " / receipts: " + $cfg.receiptPrinter)
 
 function Report($jobId, [bool]$ok, $problem) {
   $body = @{ p_key = $cfg.key; p_job = $jobId; p_ok = $ok; p_error = $problem } | ConvertTo-Json
@@ -78,7 +181,9 @@ $failures = 0
 while ($true) {
   $wait = 2
   try {
-    $r = Invoke-RestMethod -Method Post -Uri ($base + 'ssr_print_station_poll') -Headers $headers -ContentType 'application/json' -Body (@{ p_key = $cfg.key } | ConvertTo-Json) -TimeoutSec 20
+    # Read the answer as UTF-8 ourselves (₹, Hindi names...), whatever the server says
+    $resp = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($base + 'ssr_print_station_poll') -Headers $headers -ContentType 'application/json' -Body (@{ p_key = $cfg.key } | ConvertTo-Json) -TimeoutSec 60
+    $r = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json
     $failures = 0
     if (-not $r.ok) {
       if ($r.code -eq 'REVOKED') {
@@ -89,12 +194,7 @@ while ($true) {
     } else {
       foreach ($job in @($r.jobs)) {
         if (-not $job) { continue }
-        $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$job.commands)
-        $copies = [Math]::Max(1, [int]$job.copies)
-        $problem = $null
-        for ($c = 0; $c -lt $copies -and -not $problem; $c++) {
-          $problem = [SsrRawPrinter]::Send([string]$cfg.printer, ('SSR tags: ' + [string]$job.label), $bytes)
-        }
+        $problem = Print-Job $job
         if ($problem) { Log ("FAILED " + $job.label + ": " + $problem); Report $job.id $false $problem }
         else { Log ("Printed " + $job.label); Report $job.id $true $null }
       }

@@ -90,10 +90,20 @@ module.exports = async (req, res) => {
     if (stErr) return res.status(502).json({ error: stErr.message || 'Could not read the print station.' });
     if (!st) return res.status(404).json({ error: 'This print station was removed meanwhile.' });
     if (!st.key_hash) return res.status(409).json({ error: 'This print station is not set up yet. Run the program on its PC with the pairing code first.', code: 'NOT_PAIRED' });
-    const { data: job, error } = await db.from('ssr_print_jobs')
-      .insert({ station_id: id, label: 'Test print', commands: ps.testLabelCommands(st.name), copies: 1, sent_by: by }).select('id, status, created_at').single();
-    if (error) return res.status(502).json({ error: error.message || 'Could not send the test print.' });
-    return res.status(200).json({ ok: true, job, online: ps.isOnline(st) });
+    // One test on each printer the station has
+    const tests = [];
+    if (ps.hasPrinterFor(st, 'TAGS')) tests.push({ kind: 'TAGS', label: 'Test print (tags)', commands: ps.testLabelCommands(st.name) });
+    if (ps.hasPrinterFor(st, 'BILL')) tests.push({ kind: 'BILL', label: 'Test print (bill)', commands: ps.testDocument('BILL', st.name) });
+    if (ps.hasPrinterFor(st, 'RECEIPT')) tests.push({ kind: 'RECEIPT', label: 'Test print (receipt)', commands: ps.testDocument('RECEIPT', st.name) });
+    if (!tests.length) return res.status(409).json({ error: 'This print station has no printer chosen. Set it up again.', code: 'NO_PRINTER' });
+    const jobs = [];
+    for (const t of tests) {
+      const { data: job, error } = await db.from('ssr_print_jobs')
+        .insert({ station_id: id, kind: t.kind, label: t.label, commands: t.commands, copies: 1, sent_by: by }).select('id, kind, status, created_at').single();
+      if (error) return res.status(502).json({ error: error.message || 'Could not send the test print.' });
+      jobs.push(job);
+    }
+    return res.status(200).json({ ok: true, job: jobs[0], jobs, online: ps.isOnline(st) });
   }
 
   return res.status(400).json({ error: 'Unknown action.' });
