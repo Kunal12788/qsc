@@ -126,6 +126,17 @@ async function findActiveEmployee(mainClient, employeeId) {
 }
 
 // POST { action: 'LOOKUP_EMPLOYEE', employeeId } on a stage endpoint -> the employee's name only.
+// The employee who typed their Employee ID on a stage page before saving (Tag generation,
+// Bill generation, Delivery, Delivery at the assay centre). Older saves sent without an ID
+// keep the signed-in employee. -> { employee, typed } or { error, code, status }
+async function stageEmployee(mainClient, body, auth) {
+  const typed = String((body && (body.employeeId || body.employee_id)) || '').trim();
+  if (!typed) return { employee: auth && auth.employee ? { id: auth.employee.id, name: auth.employee.name || '' } : null, typed: false };
+  const found = await findActiveEmployee(mainClient, typed);
+  if (found.notFound) return { error: 'The employee ID on this save is not on the employee list.', code: 'EMPLOYEE_NOT_FOUND', status: 400 };
+  return { employee: found.ok ? found.employee : { id: normalizeEmployeeId(typed), name: '' }, typed: true };
+}
+
 async function respondEmployeeLookup(res, mainClient, employeeId) {
   const found = await findActiveEmployee(mainClient, employeeId);
   if (found.ok) return res.status(200).json({ ok: true, employee: found.employee });
@@ -136,6 +147,7 @@ async function respondEmployeeLookup(res, mainClient, employeeId) {
 module.exports = {
   findActiveEmployee,
   respondEmployeeLookup,
+  stageEmployee,
   CODE_TTL_MS,
   CODE_RESEND_MS,
   CODE_MAX_ATTEMPTS,

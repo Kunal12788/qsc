@@ -1425,6 +1425,7 @@
   }
 
   function initTagGenerationView() {
+    bindStageEmployees();
     if (!state.intakeBatches || state.intakeBatches.length === 0) {
       const queueEl = document.getElementById('tag-batch-queue-container');
       if (queueEl) queueEl.innerHTML = '<div class="py-8 text-center text-slate-400 font-bold uppercase text-xs w-full">No intake batches registered. Please receive a batch first.</div>';
@@ -2800,6 +2801,8 @@
       showToast('NO ACTIVE BATCH SELECTED TO SAVE.', 'warning');
       return;
     }
+    const tagEmp = requireStageEmployee(tagEmployee, 'tag-', saveTagData);
+    if (!tagEmp) return;
     const waitForLock = lockBeforeSave('tag', activeTagBatch, saveTagData);
     if (waitForLock) return waitForLock;
 
@@ -2843,13 +2846,16 @@
           jobDocket: tagBatch.jobDocket,
           tagCodes: rows,
           tagCount: rows.length,
-          printerConfig: tagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' }
+          printerConfig: tagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' },
+          employeeId: tagEmp.id,
+          employeeName: tagEmp.name
         }
       }).then(out => {
         if (out && out.queued) showToast(`TAGS FOR ${batchLabel(tagBatch)} ARE SAVED ON THIS DEVICE AND WILL BE SENT BY THEMSELVES WHEN THE INTERNET IS BACK.`, 'warning');
       });
     }
 
+    tagEmployee.reset();
     syncTagPrintButtonState();
     renderTagStatusQueue();
     updateTagMiniPreview();
@@ -4196,6 +4202,7 @@
   state.deliveryLedger = [...initialDeliveryRecords];
 
   function initDeliveryView() {
+    bindStageEmployees();
     updateDeliveryStats();
     renderDeliveryQueue();
     populateDeliverySelect();
@@ -5509,7 +5516,7 @@
 
     const collector = document.getElementById('deliv-collector') ? document.getElementById('deliv-collector').value.trim() : 'AMIT K. PATEL';
     const collectorId = document.getElementById('deliv-collector-id') ? document.getElementById('deliv-collector-id').value.trim() : 'BOM-104 (AUTHORIZED)';
-    const releasedBy = document.getElementById('deliv-released-by') ? document.getElementById('deliv-released-by').value : 'SARAH JENKINS';
+    const releasedBy = stageEmployeeName(deliveryEmployee) || '—';
     const sealNo = document.getElementById('deliv-seal-no') ? document.getElementById('deliv-seal-no').value.trim() : 'SEAL-SSR-9021';
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
     const gpNo = activeDeliveryBatch.gatePassNo || '—';
@@ -5529,13 +5536,15 @@
       showToast(`BATCH ${batchLabel(activeDeliveryBatch)} HAS ALREADY BEEN DELIVERED. CANNOT CREATE DUPLICATE HANDOVER.`, 'warning');
       return;
     }
+    const delivEmp = requireStageEmployee(deliveryEmployee, 'deliv-', () => handleDeliverySubmit());
+    if (!delivEmp) return;
     const waitForLock = lockBeforeSave('delivery', activeDeliveryBatch, () => handleDeliverySubmit());
     if (waitForLock) return waitForLock;
     const deliveryCloud = cloudLocksOn() && Boolean(activeDeliveryBatch.workflowId);
 
     const collector = document.getElementById('deliv-collector').value.trim();
     const collectorId = document.getElementById('deliv-collector-id').value.trim();
-    const releasedBy = document.getElementById('deliv-released-by').value;
+    const releasedBy = stageEmployeeName(deliveryEmployee);
     const sealNo = document.getElementById('deliv-seal-no').value.trim();
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
     // The gate pass number comes from the cloud (GP-00001 …). A copy without the cloud counts its own.
@@ -5599,7 +5608,9 @@
           collectorName: collector,
           collectorId: collectorId,
           releasedBy: releasedBy,
-          sealNo: sealNo
+          sealNo: sealNo,
+          employeeId: delivEmp.id,
+          employeeName: delivEmp.name
         }
       }).then(out => {
         if (out && out.queued) showToast('THE DELIVERY IS SAVED ON THIS DEVICE. THE GATE PASS NUMBER COMES WHEN THE INTERNET IS BACK; PRINT IT FROM THE LEDGER THEN.', 'warning');
@@ -5613,6 +5624,7 @@
     if (typeof renderDeliveryAssayQueue === 'function') renderDeliveryAssayQueue();
 
     if (deliveryCloud) {
+      deliveryEmployee.reset(); // the gate pass prints from the saved record
       showToast(`DELIVERY SAVED FOR ${activeDeliveryBatch.customer}. GETTING THE GATE PASS NUMBER…`, 'info');
       return;
     }
@@ -5621,12 +5633,14 @@
 
     setTimeout(() => {
       printCurrentDeliveryGatePass(newGp);
+      deliveryEmployee.reset();
     }, 300);
   }
 
   function resetDeliveryForm() {
     const form = document.getElementById('delivery-handover-form');
     if (form) form.reset();
+    deliveryEmployee.reset();
     if (activeDeliveryBatch) {
       activeDeliveryBatch.articlePhotos = [];
       activeDeliveryBatch.articlePhoto = null;
@@ -5645,7 +5659,7 @@
 
     const collector = document.getElementById('deliv-collector') ? document.getElementById('deliv-collector').value.trim() : 'AMIT K. PATEL';
     const collectorId = document.getElementById('deliv-collector-id') ? document.getElementById('deliv-collector-id').value.trim() : 'BOM-104';
-    const releasedBy = document.getElementById('deliv-released-by') ? document.getElementById('deliv-released-by').value : 'SARAH JENKINS';
+    const releasedBy = stageEmployeeName(deliveryEmployee) || '—';
     const sealNo = document.getElementById('deliv-seal-no') ? document.getElementById('deliv-seal-no').value.trim() : 'SEAL-SSR-9021';
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
     const gpNo = customGp || activeDeliveryBatch.gatePassNo || '—';
@@ -6186,6 +6200,7 @@
   }
 
   function initDeliveryAssayView() {
+    bindStageEmployees();
     if (!state.intakeBatches || !state.intakeBatches.length) {
       activeDeliveryAssayBatch = null;
       updateDeliveryAssayStats();
@@ -7545,6 +7560,8 @@
       return;
     }
 
+    const assayEmp = requireStageEmployee(deliveryAssayEmployee, 'deliv-assay-', completeDeliveryAssaySubmission);
+    if (!assayEmp) return;
     const waitForLock = lockBeforeSave('delivery_assay', batch, completeDeliveryAssaySubmission);
     if (waitForLock) return waitForLock;
 
@@ -7583,7 +7600,9 @@
           customerName: batch.customer || '',
           totalPieces: total,
           verifiedPieces: verified,
-          gatePassNo: batch.gatePassNo || ''
+          gatePassNo: batch.gatePassNo || '',
+          employeeId: assayEmp.id,
+          employeeName: assayEmp.name
         }
       }).then(out => {
         if (out && out.queued) showToast(`${batchLabel(batch)} IS SAVED ON THIS DEVICE AND WILL BE SENT BY ITSELF WHEN THE INTERNET IS BACK.`, 'warning');
@@ -7597,6 +7616,7 @@
       elStatus.textContent = 'DELIVERY COMPLETED';
     }
 
+    deliveryAssayEmployee.reset();
     updateDeliveryAssayStats();
     updateDeliveryAssayProgress(batch);
     renderDeliveryAssayQueue();
@@ -10650,6 +10670,7 @@
   let activeBillFilter = 'all';
 
   function initBillGenerationView() {
+    bindStageEmployees();
     if (state.intakeBatches && state.intakeBatches.length > 0) {
       state.intakeBatches.forEach((b, idx) => {
         if (!b.disposition) {
@@ -14156,6 +14177,8 @@
     if (!batch) { showToast('SELECT A BATCH FIRST.', 'warning'); return null; }
     if (batch.billConfirmed) { showToast(`BILL ${batch.billNo} IS ALREADY CONFIRMED. YOU CAN PRINT IT.`, 'info'); return null; }
     if (billConfirmInFlight) return billConfirmInFlight;
+    const billEmp = requireStageEmployee(billEmployee, 'bill-', confirmCurrentBill);
+    if (!billEmp) return null;
     const waitForLock = lockBeforeSave('bill', batch, confirmCurrentBill);
     if (waitForLock) return waitForLock;
 
@@ -14174,6 +14197,7 @@
       const used = (state.intakeBatches || []).filter(b => b.billConfirmed).length;
       batch.billNo = `BILL-${String(used + 1).padStart(4, '0')}`;
       markBillConfirmed(batch);
+      billEmployee.reset();
       showToast(`BILL ${batch.billNo} CONFIRMED. YOU CAN PRINT IT NOW.`, 'success');
       return batch;
     }
@@ -14200,6 +14224,8 @@
         status: 'PAID',
         date: batch.billDate || batch.date,
         time: batch.billTime || batch.time,
+        employeeId: billEmp.id,
+        employeeName: billEmp.name,
         details: {
           disposition: batch.disposition,
           billDateTime: batch.billDateTime || null,
@@ -14221,6 +14247,7 @@
       if (batch === activeBillingBatch) applyBillConfirmState(batch);
       return out;
     });
+    billEmployee.reset();
     applyBillConfirmState(batch);
     return billConfirmInFlight;
   }
@@ -17490,6 +17517,44 @@
     }
   });
 
+  // Tag generation, Bill generation, Delivery and Delivery (assay centre): the employee types
+  // their Employee ID (hidden) before saving; the name comes from the employee list. The box
+  // empties after each save so the next person types their own.
+  const tagEmployee = createEmployeeField({ prefix: 'tag-', stage: 'tag-generation',
+    onFound: () => { const b = document.getElementById('btn-submit-tag-data'); if (b && typeof b.focus === 'function') b.focus(); } });
+  const billEmployee = createEmployeeField({ prefix: 'bill-', stage: 'bill-generation',
+    onFound: () => { const b = document.getElementById('btnConfirmBill'); if (b && typeof b.focus === 'function') b.focus(); } });
+  const deliveryEmployee = createEmployeeField({ prefix: 'deliv-', stage: 'delivery',
+    onChange: () => { try { renderDeliveryGatePassPreview(); } catch (e) {} } });
+  const deliveryAssayEmployee = createEmployeeField({ prefix: 'deliv-assay-', stage: 'delivery-assay',
+    onFound: () => { const b = document.getElementById('deliv-assay-submit-btn'); if (b && !b.disabled && typeof b.focus === 'function') b.focus(); } });
+  function bindStageEmployees() {
+    [tagEmployee, billEmployee, deliveryEmployee, deliveryAssayEmployee].forEach(f => { try { f.bind(); } catch (e) {} });
+  }
+  // Returns { id, name } when the typed Employee ID is confirmed. Otherwise says what is
+  // missing, checks the ID, and runs retry() once it is found.
+  function requireStageEmployee(field, prefix, retry) {
+    field.bind();
+    if (field.confirmed()) return field.get();
+    const el = document.getElementById(prefix + 'employee-id');
+    const focus = () => { if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} } };
+    if (!field.typedId()) {
+      showToast('TYPE YOUR EMPLOYEE ID FIRST.', 'warning');
+      focus();
+      return null;
+    }
+    field.lookup().then(status => {
+      if (status === 'found' || status === 'local') { if (typeof retry === 'function') retry(); }
+      else if (status === 'not_found') { showToast('NO ACTIVE EMPLOYEE HAS THIS EMPLOYEE ID.', 'warning'); focus(); }
+      else if (status === 'error') { showToast('COULD NOT CHECK THE EMPLOYEE ID. CHECK THE CONNECTION AND TRY AGAIN.', 'warning'); focus(); }
+    });
+    return null;
+  }
+  function stageEmployeeName(field) {
+    const st = field.get();
+    return String(st.name || '').trim().toUpperCase() || (st.status === 'local' ? 'NOT CHECKED (OFFLINE COPY)' : '');
+  }
+
   function getCenterImageDraft(batch) {
     if (!batch || !batch.jobDocket) return [];
     if (!centerImageDrafts[batch.jobDocket]) centerImageDrafts[batch.jobDocket] = [];
@@ -18682,6 +18747,7 @@
   window.switchCenterImageCameraDevice = switchCenterImageCameraDevice;
   window.renderCenterImageHistory = renderCenterImageHistory;
   window.lookupCenterImageEmployee = () => centerImageEmployee.lookup();
+  window.lookupStageEmployee = (which) => ({ tag: tagEmployee, bill: billEmployee, delivery: deliveryEmployee, deliveryAssay: deliveryAssayEmployee }[which] || tagEmployee).lookup();
   window.openCenterImageHistoryDetail = openCenterImageHistoryDetail;
   window.openAssayRecvDetailCentrePhoto = (i) => openAssayRecvPhotoViewer(i, assayRecvDetailCentrePhotos);
   window.snapCenterImagePhoto = snapCenterImagePhoto;

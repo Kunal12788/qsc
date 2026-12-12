@@ -5,6 +5,7 @@
 
 const crypto = require('crypto');
 const ps = require('../../_lib/print-stations');
+const { stageEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 const {
   setCorsHeaders,
   authenticateAndAuthorize,
@@ -32,6 +33,10 @@ module.exports = async (req, res) => {
 
   // Print stations: list, send the bill, follow the job
   if (req.method === 'POST' && ps.isStationAction(req.body)) return ps.handleStageAction(req, res, auth, 'BILL');
+  // Typing an employee ID shows that employee's name (ID sent in the body only)
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient
@@ -116,6 +121,12 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: `Duplicate bill prevented: workflow already has bill "${wf.bill_id}".` });
   }
 
+  // The employee who typed their Employee ID before saving
+  const who = await stageEmployee(auth.mainClient, body, auth);
+  if (who.error) return res.status(who.status).json({ error: who.error, code: who.code });
+  const byName = (who.employee && who.employee.name) || null;
+  const byId = (who.employee && who.employee.id) || null;
+
   // Another employee has this batch open at this stage
   const lock = await checkBatchLock(auth.mainClient, wf.id, 'bill-generation', deviceKeyOf(req));
   if (!lock.ok) {
@@ -181,7 +192,7 @@ module.exports = async (req, res) => {
       .eq('job_docket', billRow.job_docket);
   }
 
-  const billSummary = { billNo: savedBill.bill_no, totalAmount, subtotal: gross, cgst, sgst, passed, rate, date: savedBill.date, time: savedBill.time, details: billRow.details, employeeName: (auth.employee && auth.employee.name) || null };
+  const billSummary = { billNo: savedBill.bill_no, totalAmount, subtotal: gross, cgst, sgst, passed, rate, date: savedBill.date, time: savedBill.time, details: billRow.details, employeeName: byName, employeeId: byId };
 
   // Step 5a: TAG_GENERATED -> BILL_GENERATED
   const step1 = resuming ? { ok: true } : await transitionWorkflow(auth.mainClient, {

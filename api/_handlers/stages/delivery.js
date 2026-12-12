@@ -23,6 +23,7 @@ const {
 } = require('../../_lib/workflow-engine');
 const { releaseTraySpaces } = require('../../_lib/trays');
 const { ensureOperationalClient, uploadStageImages } = require('../../_lib/stage-utils');
+const { stageEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 const BUCKET = 'delivery-images';
 
@@ -32,6 +33,11 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'delivery');
   if (!auth.ok) return;
+
+  // Typing an employee ID shows that employee's name (ID sent in the body only)
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient
@@ -125,6 +131,12 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Submitted bill is required before delivery verification.' });
   }
 
+  // The employee who typed their Employee ID before saving
+  const who = await stageEmployee(auth.mainClient, body, auth);
+  if (who.error) return res.status(who.status).json({ error: who.error, code: who.code });
+  const byName = (who.employee && who.employee.name) || null;
+  const byId = (who.employee && who.employee.id) || null;
+
   // Another employee has this batch open at this stage
   const lock = await checkBatchLock(auth.mainClient, wf.id, 'delivery', deviceKeyOf(req));
   if (!lock.ok) {
@@ -162,7 +174,7 @@ module.exports = async (req, res) => {
     article_references: Array.isArray(body.articleReferences) ? body.articleReferences : [],
     delivery_details: {
       collectorId: sanitizeString(body.collectorId, 100) || null,
-      releasedBy: sanitizeString(body.releasedBy, 150) || null,
+      releasedBy: (who.typed && byName) || sanitizeString(body.releasedBy, 150) || null,
       sealNo: sanitizeString(body.sealNo, 100) || null
     },
     recipient_name: sanitizeString(body.recipientName || body.collectorName, 150) || null,
@@ -206,7 +218,8 @@ module.exports = async (req, res) => {
         sealNo: verifRow.delivery_details.sealNo,
         photoCount: imagePaths.length,
         dispatchedAt: now,
-        employeeName: (auth.employee && auth.employee.name) || null
+        employeeName: byName,
+        employeeId: byId
       } })
     },
     metadata: {

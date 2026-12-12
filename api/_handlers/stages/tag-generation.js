@@ -21,6 +21,7 @@ const {
   assignDocumentNumber
 } = require('../../_lib/workflow-engine');
 const ps = require('../../_lib/print-stations');
+const { stageEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 
 module.exports = async (req, res) => {
@@ -32,6 +33,10 @@ module.exports = async (req, res) => {
 
   // Print stations: list, send the tags, follow the job
   if (req.method === 'POST' && ps.isStationAction(req.body)) return ps.handleStageAction(req, res, auth, 'TAGS');
+  // Typing an employee ID shows that employee's name (ID sent in the body only)
+  if (req.method === 'POST' && req.body && String(req.body.action || '').toUpperCase() === 'LOOKUP_EMPLOYEE') {
+    return respondEmployeeLookup(res, auth.mainClient, req.body.employeeId);
+  }
 
   if (req.method === 'GET') {
     const { data: workflows, error } = await auth.mainClient
@@ -117,7 +122,13 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: 'Duplicate tag record prevented: tags already generated for this workflow.' });
   }
 
-   // Another employee has this batch open at this stage
+  // The employee who typed their Employee ID before saving
+  const who = await stageEmployee(auth.mainClient, body, auth);
+  if (who.error) return res.status(who.status).json({ error: who.error, code: who.code });
+  const byName = (who.employee && who.employee.name) || null;
+  const byId = (who.employee && who.employee.id) || null;
+
+  // Another employee has this batch open at this stage
   const lock = await checkBatchLock(auth.mainClient, wf.id, 'tag-generation', deviceKeyOf(req));
   if (!lock.ok) {
     return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
@@ -155,7 +166,7 @@ module.exports = async (req, res) => {
     performedBy: auth.profile.email || auth.user.id,
     workflowUpdates: {
       tag_record_id: savedTags.id,
-      metadata: Object.assign({}, wf.metadata || {}, { tags: { count: savedTags.tag_count, savedAt: savedTags.generated_at, employeeName: (auth.employee && auth.employee.name) || null } })
+      metadata: Object.assign({}, wf.metadata || {}, { tags: { count: savedTags.tag_count, savedAt: savedTags.generated_at, employeeName: byName, employeeId: byId } })
     },
     metadata: {
       jobDocket: savedTags.job_docket,

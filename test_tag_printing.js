@@ -94,6 +94,10 @@ const mockElements = {
   'tag-weight-gross-only': { checked: false },
   'tag-no-with': { checked: true },
   'tag-no-without': { checked: false },
+  'tag-employee-id': { value: '', type: 'password' },
+  'tag-employee-name': { value: '' },
+  'tag-employee-name-hint': { textContent: '', className: '' },
+  'tag-employee-status-icon': { textContent: '', className: '' },
   'btn-print-tags': { disabled: true, classList: { remove() {}, add() {} }, setAttribute() {}, removeAttribute() {} },
   'btn-print-tags-bottom': { disabled: true, classList: { remove() {}, add() {} }, setAttribute() {}, removeAttribute() {} },
   'btn-open-tag-tab': { disabled: true, classList: { remove() {}, add() {} }, setAttribute() {}, removeAttribute() {} },
@@ -465,6 +469,12 @@ assert.deepStrictEqual(window.splitTagImages(['aaaa', 'bbbb', 'cccc'], 9).map(p 
 assert.deepStrictEqual(window.splitTagImages(['aa', 'bb', 'cc'], 9).map(p => p.length), [2, 1]);
 console.log('  ✓ Tag QR scans back; tags are 50 x 15 mm; big batches split for print stations.');
 
+// Saving tags needs the employee's ID (this test copy has no employee list: it checks at once)
+function saveTagsAs(employeeId) {
+  mockElements['tag-employee-id'].value = employeeId;
+  window.lookupStageEmployee('tag');
+  window.saveTagData();
+}
 // Case 7: QZ Tray Integration (Auto-discover TSC Printer & Print TSPL2 Raw Commands)
 window.initTagGenerationView();
 // Nothing opens by itself: pick the batch like an employee does
@@ -476,7 +486,7 @@ window.handleExcelGridPaste({
   },
   preventDefault() {}
 });
-window.saveTagData();
+saveTagsAs('EMP01');
 
 assert(/RING/.test(readPrintedQr(window.buildTagPrintDocument(false)) || ''), 'Printed QR must hold the details');
 
@@ -487,7 +497,13 @@ window.handleExcelGridPaste({
   },
   preventDefault() {}
 });
+saveTagsAs('EMP01');
+assert.strictEqual(mockElements['tag-employee-id'].value, '', 'The Employee ID box empties after saving');
+const beforeNoId = JSON.stringify(window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369').tagData);
+const toastsBefore = (global.__toasts || []).length;
 window.saveTagData();
+assert.strictEqual(JSON.stringify(window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369').tagData), beforeNoId, 'Tags are not saved without an Employee ID');
+console.log('  ✓ Saving tags needs the Employee ID; the box empties after each save.');
 const sortedBatch = window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369');
 assert.deepStrictEqual(sortedBatch.tagData.map(r => r.tagNo), ['Q1', 'Q2', 'Q10', ''], 'Saved tags must be in Tag ID order');
 assert.deepStrictEqual(sortedBatch.tagData.map(r => r.huid), ['AAA004', 'AAA003', 'AAA001', 'AAA002'], 'Each row keeps its own details');
@@ -501,7 +517,7 @@ window.handleExcelGridPaste({
   },
   preventDefault() {}
 });
-window.saveTagData();
+saveTagsAs('EMP01');
 
 let lastQzPrintCfg = null;
 let lastQzPrintData = null;

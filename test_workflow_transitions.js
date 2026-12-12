@@ -577,11 +577,20 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(res.body.code, 'BATCH_LOCKED');
       assert.ok(/Amit/.test(res.body.error));
       authMockClient._db.ssr_batch_locks = [];
-      const again = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-ok' } });
+      // The Employee ID typed on the page: looked up for its name, refused when not on the list
+      const look = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { action: 'LOOKUP_EMPLOYEE', employeeId: 'emp-user-3' } });
+      await tagHandler(look.req, look.res);
+      assert.strictEqual(look.res.statusCode, 200, JSON.stringify(look.res.body));
+      assert.strictEqual(look.res.body.employee.name, 'Test user-3');
+      const wrongEmp = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-bad-emp', employeeId: 'NOBODY-99' } });
+      await tagHandler(wrongEmp.req, wrongEmp.res);
+      assert.strictEqual(wrongEmp.res.body.code, 'EMPLOYEE_NOT_FOUND', 'An Employee ID not on the list is refused');
+      const again = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-ok', employeeId: 'EMP-USER-3' } });
       await tagHandler(again.req, again.res);
       assert.strictEqual(again.res.statusCode, 201, JSON.stringify(again.res.body));
       const wfRow = authMockClient._db.ssr_workflows.find(w => w.id === wfs[2]);
       assert.strictEqual(wfRow.metadata.tags.count, 1, 'The batch row itself says the tags are saved');
+      assert.deepStrictEqual([wfRow.metadata.tags.employeeId, wfRow.metadata.tags.employeeName], ['EMP-USER-3', 'Test user-3'], 'Who saved the tags is kept with them');
       assert.strictEqual(wfRow.metadata.batch.jobDocket, '111222399', 'Earlier stages stay on the batch row');
     }
     // The start-up data: never half an intake, only what changed when asked

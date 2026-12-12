@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.2"/>
+  <link rel="stylesheet" href="css/app.css?v=5.3"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.2"/>
@@ -2811,6 +2811,25 @@
 
                 <!-- Bottom Gated Action Buttons -->
                 <div class="mt-4 pt-3 border-t border-slate-200 flex flex-col gap-2">
+                  <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
+                  <div class="grid grid-cols-1 gap-3">
+                    <div class="flex flex-col gap-1">
+                      <label for="tag-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                      <div class="relative">
+                        <input type="password" id="tag-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type your employee ID" aria-describedby="tag-employee-hint" class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                        <button type="button" id="btn-tag-employee-show" aria-pressed="false" aria-label="Show employee ID" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                      </div>
+                      <span id="tag-employee-hint" class="text-[10px] text-slate-500">Needed to submit the tags. Press Enter to find your name</span>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                      <label for="tag-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                      <div class="relative">
+                        <span id="tag-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                        <input type="text" id="tag-employee-name" readonly tabindex="-1" placeholder="Filled in from the employee ID" aria-describedby="tag-employee-name-hint" class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"/>
+                      </div>
+                      <span id="tag-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+                    </div>
+                  </div>
                   <div class="flex items-center gap-2">
                     <button type="button" id="btn-submit-tag-data" onclick="saveTagData()" class="flex-1 py-2.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                       <span class="material-symbols-outlined text-[17px]">save</span>
@@ -3179,6 +3198,26 @@
                     <span class="material-symbols-outlined text-[16px] text-secondary">save</span>
                     <span>Save Changes</span>
                   </button>
+                </div>
+              </div>
+
+              <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-surface-container-low">
+                <div class="flex flex-col gap-1">
+                  <label for="bill-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                  <div class="relative">
+                    <input type="password" id="bill-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type your employee ID" aria-describedby="bill-employee-hint" class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                    <button type="button" id="btn-bill-employee-show" aria-pressed="false" aria-label="Show employee ID" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                  </div>
+                  <span id="bill-employee-hint" class="text-[10px] text-slate-500">Needed to confirm the bill. Press Enter to find your name</span>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="bill-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                  <div class="relative">
+                    <span id="bill-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                    <input type="text" id="bill-employee-name" readonly tabindex="-1" placeholder="Filled in from the employee ID" aria-describedby="bill-employee-name-hint" class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"/>
+                  </div>
+                  <span id="bill-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
                 </div>
               </div>
 
@@ -3654,15 +3693,27 @@
                     </div>
                   </div>
 
+                  <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Released by (custodian) <span class="text-error">*</span></label>
-                      <select aria-label="Released by (custodian)" id="deliv-released-by" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container">
-                        <option value="SARAH JENKINS">Sarah Jenkins (assay master #04)</option>
-                        <option value="ARUN D'SOUZA">Arun D'Souza (security & vault-keeper)</option>
-                        <option value="VIKRAM ANAND">Vikram Anand (Sr. metallurgical officer)</option>
-                      </select>
+                    <div class="flex flex-col gap-1">
+                      <label for="deliv-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Released by: Employee ID *</label>
+                      <div class="relative">
+                        <input type="password" id="deliv-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type your employee ID" aria-describedby="deliv-employee-hint" class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                        <button type="button" id="btn-deliv-employee-show" aria-pressed="false" aria-label="Show employee ID" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                      </div>
+                      <span id="deliv-employee-hint" class="text-[10px] text-slate-500">The employee handing over the batch. Press Enter to find your name</span>
                     </div>
+                    <div class="flex flex-col gap-1">
+                      <label for="deliv-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                      <div class="relative">
+                        <span id="deliv-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                        <input type="text" id="deliv-employee-name" readonly tabindex="-1" placeholder="Filled in from the employee ID" aria-describedby="deliv-employee-name-hint" class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"/>
+                      </div>
+                      <span id="deliv-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-bold text-slate-700 mb-1 uppercase">Security pouch seal #</label>
                       <input aria-label="Security pouch seal #" id="deliv-seal-no" type="text" value="" placeholder="Enter seal number" class="w-full h-9 px-3 bg-surface-container-low rounded-lg text-xs font-bold text-slate-900 uppercase border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary-container font-mono"/>
@@ -4630,6 +4681,26 @@
                 <p id="deliv-assay-gate-status-text" class="text-xs text-slate-500 mt-0.5">
                   Delivery submission is locked until all 94 pieces are verified via tag scan and photographed.
                 </p>
+              </div>
+            </div>
+
+            <!-- Employee ID (hidden while typing) -> Employee Name (from the employee list, read-only) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 md:w-[360px] shrink-0">
+              <div class="flex flex-col gap-1">
+                <label for="deliv-assay-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                <div class="relative">
+                  <input type="password" id="deliv-assay-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type your employee ID" aria-describedby="deliv-assay-employee-hint" class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                  <button type="button" id="btn-deliv-assay-employee-show" aria-pressed="false" aria-label="Show employee ID" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                </div>
+                <span id="deliv-assay-employee-hint" class="text-[10px] text-slate-500">Needed to complete the delivery</span>
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="deliv-assay-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee Name</label>
+                <div class="relative">
+                  <span id="deliv-assay-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                  <input type="text" id="deliv-assay-employee-name" readonly tabindex="-1" placeholder="Filled in from the employee ID" aria-describedby="deliv-assay-employee-name-hint" class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"/>
+                </div>
+                <span id="deliv-assay-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
               </div>
             </div>
 
@@ -6359,7 +6430,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=5.7"></script>
+  <script src="js/supabase-client.js?v=5.8"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qz-tray.js"></script>
@@ -6372,7 +6443,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=8.2"></script>
+  <script src="js/app.js?v=8.3"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>
