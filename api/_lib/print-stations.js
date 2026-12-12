@@ -215,9 +215,17 @@ async function handleStageAction(req, res, auth, kind) {
     (data || []).forEach((st) => {
       (printers.rows || []).filter((p) => p.station_id === st.id && p.kind === kind).forEach((p) => {
         out.push({ id: p.id, stationId: st.id, stationName: st.name, name: `${st.name} · ${p.label || p.printer_name}`, printerName: p.printer_name,
-          label: p.label || p.printer_name, profileId: p.profile_id || st.profile_id || null, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null });
+          label: p.label || p.printer_name, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null, waiting: 0, printing: 0 });
       });
     });
+    // How many jobs each printer has in its line right now
+    if (out.length) {
+      const live = await db.from('ssr_print_jobs').select('printer_id, status').in('printer_id', out.map((p) => p.id)).in('status', ['QUEUED', 'PRINTING']).limit(2000);
+      if (!live.error) (live.data || []).forEach((j) => {
+        const p = out.find((x) => x.id === j.printer_id);
+        if (p) { if (j.status === 'PRINTING') p.printing += 1; else p.waiting += 1; }
+      });
+    }
     return res.status(200).json({ ok: true, kind, stations: out });
   }
   if (action === 'SEND_TO_PRINT_STATION') {

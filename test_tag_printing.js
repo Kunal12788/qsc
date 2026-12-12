@@ -44,16 +44,12 @@ assert(htmlContent.includes('id="tag-weight-both"'), 'Missing tag-weight-both ra
 assert(htmlContent.includes('id="tag-weight-gross-only"'), 'Missing tag-weight-gross-only radio');
 assert(htmlContent.includes('id="tag-no-with"'), 'Missing tag-no-with radio');
 assert(htmlContent.includes('id="tag-no-without"'), 'Missing tag-no-without radio');
-assert(htmlContent.includes('id="modal-tag-print-options"'), 'Missing modal-tag-print-options modal');
-assert(htmlContent.includes('id="btn-confirm-print-with-tag"'), 'Missing btn-confirm-print-with-tag');
-assert(htmlContent.includes('id="btn-confirm-print-without-tag"'), 'Missing btn-confirm-print-without-tag');
-assert(htmlContent.includes('src="js/qz-tray.js"'), 'Missing js/qz-tray.js script tag');
+// One Print button: it opens the Print window (tag printers of the print stations + this computer)
+assert(htmlContent.includes('id="btn-print-tags-bottom" onclick="openTagPrint()"'), 'The Print button opens the Print window');
+assert(htmlContent.includes('id="psSendModal"') && htmlContent.includes('id="ps-send-tagno"'), 'The Print window asks with / without tag no.');
+assert(!/qz-tray|modal-qz-|btn-qz-print|modal-tag-print-options|btn-send-print-station|tag-ps-panel|billPrintOptionsModal|btn-station-intake-receipt/.test(htmlContent), 'QZ Tray and the separate print-station buttons are gone');
 assert(htmlContent.includes('src="js/jspdf.umd.min.js"'), 'Missing js/jspdf.umd.min.js script tag');
-assert(htmlContent.includes('id="tag-qz-printer-select"'), 'Missing tag-qz-printer-select');
-assert(htmlContent.includes('id="modal-qz-printer-select"'), 'Missing modal-qz-printer-select');
-assert(htmlContent.includes('id="btn-qz-print-with-tag"'), 'Missing btn-qz-print-with-tag');
-assert(htmlContent.includes('id="btn-qz-print-without-tag"'), 'Missing btn-qz-print-without-tag');
-console.log('  ✓ Print Tags, Weight Display Mode, Tag No Display Mode & QZ Tray controls verified.');
+console.log('  ✓ One Print button (Print window), Weight Display Mode and Tag No Display Mode verified.');
 
 // Test Suite 2: Mock DOM Execution of Tag Engine & Real app.js Loading
 console.log('\n[Suite 2] JS Tag Engine Execution & Calibration Logic:');
@@ -123,6 +119,9 @@ global.document = {
   },
   querySelectorAll() {
     return [];
+  },
+  querySelector() {
+    return null;
   },
   createElement(tag) {
     if (tag === 'iframe') {
@@ -519,16 +518,6 @@ window.handleExcelGridPaste({
 });
 saveTagsAs('EMP01');
 
-let lastQzPrintCfg = null;
-let lastQzPrintData = null;
-let qzFindCalls = 0;
-global.qz = {
-  security: { setCertificatePromise() {}, setSignaturePromise() {} },
-  websocket: { isActive: () => false, connect: async () => {} },
-  printers: { find: async () => { qzFindCalls++; return ['Microsoft Print to PDF', 'TSC TE244']; } },
-  configs: { create: (p) => ({ printer: p }) },
-  print: async (cfg, data) => { lastQzPrintCfg = cfg; lastQzPrintData = data; }
-};
 // The picture maker needs a real browser; here it hands back the tag page it would draw
 const realRenderer = window.renderTagLabelImages;
 const renderedModes = [];
@@ -539,94 +528,65 @@ window.renderTagLabelImages = async (mode) => {
   w.checked = mode !== 'without'; wo.checked = mode === 'without';
   try { return [window.buildTagPrintDocument(false)]; } finally { w.checked = before[0]; wo.checked = before[1]; }
 };
+// The Print window's parts on the page
+const cls = () => { const set = new Set(['hidden']); return { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on) => (on === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (on ? set.add(c) : set.delete(c))) }; };
+['psSendModal', 'ps-send-tagno', 'ps-send-letterhead'].forEach(id => { mockElements[id] = { classList: cls() }; });
+['ps-send-what', 'ps-send-printers-title', 'ps-send-status'].forEach(id => { mockElements[id] = { textContent: '', className: '' }; });
+['ps-send-queue', 'ps-send-list'].forEach(id => { mockElements[id] = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }; });
+mockElements['ps-send-tagno-with'] = { checked: true };
+mockElements['ps-send-tagno-without'] = { checked: false };
+mockElements['btn-ps-send'] = { disabled: false, focus() {} };
+const sentJobs = [];
+window.LabSupabase = {
+  listPrintStations: async (kind) => ({ success: true, stations: kind === 'TAGS' ? [{ id: 'p-tsc', stationName: 'PC 1', label: 'TSC left', online: true, waiting: 2, printing: 1 }] : [] }),
+  sendToPrintStation: async (job, kind) => { sentJobs.push({ job, kind }); return { success: true, job: { id: 'job-' + sentJobs.length }, station: { online: true } }; },
+  printJobStatus: async () => ({ success: true, job: { status: 'PRINTED' } }),
+  printQueue: async () => ({ success: true, live: [], done: [] })
+};
 (async () => {
   assert.strictEqual(typeof realRenderer, 'function', 'The tag picture maker is there');
-  await window.printTagsViaQzTray('with');
-  assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'QZ Tray must auto-select TSC printer');
-  assert.deepStrictEqual([lastQzPrintData[0].type, lastQzPrintData[0].format, lastQzPrintData[0].flavor], ['pixel', 'image', 'base64'], 'QZ Tray prints each tag as a picture');
-  assert(!('size' in lastQzPrintCfg) && !('density' in lastQzPrintCfg), 'No paper size or darkness is sent: the printer uses its own Windows settings');
-  assert.strictEqual(renderedModes.pop(), 'with');
-  assert(lastQzPrintData[0].data.includes('Q1'), 'QZ Print WITH Tag No shows Q1');
-  assert((readPrintedQr(lastQzPrintData[0].data) || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
-  await window.printTagsViaQzTray('without');
+  assert(typeof window.printTagsViaQzTray === 'undefined' && typeof window.connectQzTray === 'undefined', 'QZ Tray printing is removed');
+
+  // Print opens the Print window for tag printers, asking with / without tag no.
+  await window.openTagPrint();
+  assert(!mockElements.psSendModal.classList.contains('hidden'), 'Print opens the Print window');
+  assert(!mockElements['ps-send-tagno'].classList.contains('hidden'), 'Tags: it asks with / without tag no.');
+  assert(mockElements['ps-send-letterhead'].classList.contains('hidden'), 'Tags: no bill header question');
+  assert(/tag printers/.test(mockElements['ps-send-printers-title'].textContent), 'Only tag printers are listed');
+  assert(/TSC left/.test(mockElements['ps-send-list'].innerHTML) && /3 in queue/.test(mockElements['ps-send-list'].innerHTML), 'Each printer shows how many jobs are in its queue');
+  assert(/This computer/.test(mockElements['ps-send-list'].innerHTML), 'This computer is also offered');
+  window.closePrintStationPicker();
+
+  // Sending to a station printer: one picture per tag, with or without tag no.
+  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true }, { tagNoMode: 'without' }, () => {});
   assert.strictEqual(renderedModes.pop(), 'without');
-  assert(!lastQzPrintData[0].data.includes('Q1'), 'QZ Print WITHOUT Tag No must omit Q1');
-  mockElements['tag-weight-both'].checked = false;
-  mockElements['tag-weight-gross-only'].checked = true;
-  await window.printTagsViaQzTray('without');
-  assert(!lastQzPrintData[0].data.includes('NET WEIGHT'), 'Gross weight only: no net weight on the tag');
-  mockElements['tag-weight-both'].checked = true;
-  mockElements['tag-weight-gross-only'].checked = false;
-  console.log('  ✓ QZ Tray integration (printer discovery, tags as pictures with the printer\'s own settings, WITH/WITHOUT Tag No) verified.');
+  const tagJob = sentJobs.pop();
+  assert.strictEqual(tagJob.kind, 'TAGS');
+  assert.strictEqual(tagJob.job.printerId, 'p-tsc');
+  assert(Array.isArray(tagJob.job.document.images) && !tagJob.job.document.images[0].includes('Q1'), 'WITHOUT tag no. leaves Q1 off');
+  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true }, { tagNoMode: 'with' }, () => {});
+  const withJob = sentJobs.pop();
+  assert(withJob.job.document.images[0].includes('Q1'), 'WITH tag no. shows Q1');
+  assert((readPrintedQr(withJob.job.document.images[0]) || '').startsWith('45GNA3 / ROYCO'), 'The tag sent carries a scannable QR');
+  console.log('  ✓ Print window: tag printers with their queue, this computer; tags sent as pictures WITH/WITHOUT Tag No.');
 
   // Case 8: the 1200 DPI image and PDF exports are gone
   assert(typeof window.exportTagImages1200Dpi === 'undefined' && typeof window.exportTagPdf1200Dpi === 'undefined', '1200 DPI exports are removed');
 
-  // Case 9: printCustomTags() Direct QZ Tray vs Iframe Print Routing
-  let qzRouteCalls = 0;
-  const origPrintTagsViaQzTray = window.printTagsViaQzTray;
-  window.printTagsViaQzTray = async function(mode) {
-    qzRouteCalls++;
-    return origPrintTagsViaQzTray.call(this, mode);
-  };
-
-  // 9A: When qz is undefined -> must fall back cleanly to iframe print without hanging
-  const savedQz = global.qz;
-  delete global.qz;
+  // Case 9: "This computer" prints through the browser print window
   let logsBefore = iframePrintLogs.length;
   window.printCustomTags();
-  assert.strictEqual(qzRouteCalls, 0, 'printCustomTags must NOT route to QZ Tray when qz is undefined');
-  assert.strictEqual(iframePrintLogs.length, logsBefore + 1, 'printCustomTags must fall back to iframe print when qz is undefined');
-  assert(iframePrintLogs[logsBefore].writtenHtml.includes('gap:2.2mm') && iframePrintLogs[logsBefore].writtenHtml.includes('font-size:10.56pt'), 'Iframe fallback must render enlarged HUID and 2.2mm gap');
-
-  // 9B: When qz.websocket.isActive() === false (even with TSC TE244 selected) -> must fall back to iframe print
-  global.qz = savedQz;
-  global.qz.websocket.isActive = () => false;
-  mockElements['tag-qz-printer-select'].value = 'TSC TE244';
-  mockElements['modal-qz-printer-select'].value = 'TSC TE244';
+  assert.strictEqual(iframePrintLogs.length, logsBefore + 1, 'printCustomTags opens the print window');
+  assert(iframePrintLogs[logsBefore].writtenHtml.includes('gap:2.2mm') && iframePrintLogs[logsBefore].writtenHtml.includes('font-size:10.56pt'), 'Print window renders enlarged HUID and 2.2mm gap');
   logsBefore = iframePrintLogs.length;
   window.confirmTagPrintWithMode('without');
-  assert.strictEqual(qzRouteCalls, 0, 'printCustomTags must NOT route to QZ Tray when qz.websocket.isActive() is false');
-  assert.strictEqual(iframePrintLogs.length, logsBefore + 1, 'Inactive QZ websocket must fall back cleanly to iframe print');
-  assert(!iframePrintLogs[logsBefore].writtenHtml.includes('Q1'), 'Fallback confirmTagPrintWithMode("without") must omit Tag No in iframe HTML');
+  assert.strictEqual(iframePrintLogs.length, logsBefore + 1);
+  assert(!iframePrintLogs[logsBefore].writtenHtml.includes('Q1'), 'This computer, WITHOUT tag no.: no Q1');
   mockElements['tag-no-with'].checked = true;
   mockElements['tag-no-without'].checked = false;
-
-  // 9C: When qz.websocket.isActive() === true AND no printer is selected -> must fall back to iframe print
-  global.qz.websocket.isActive = () => true;
-  window.selectQzPrinter('');
-  mockElements['tag-qz-printer-select'].value = '';
-  mockElements['modal-qz-printer-select'].value = '';
-  logsBefore = iframePrintLogs.length;
-  window.printCustomTags();
-  assert.strictEqual(qzRouteCalls, 0, 'printCustomTags must NOT route to QZ Tray when no printer is selected');
-  assert.strictEqual(iframePrintLogs.length, logsBefore + 1, 'Active QZ without selected printer must fall back to iframe print');
-
-  // 9D: When qz.websocket.isActive() === true AND TSC TE244 is selected -> must route directly to printTagsViaQzTray
-  window.selectQzPrinter('TSC TE244');
-  mockElements['tag-qz-printer-select'].value = 'TSC TE244';
-  mockElements['modal-qz-printer-select'].value = 'TSC TE244';
-  logsBefore = iframePrintLogs.length;
-  const qzFindBefore = qzFindCalls;
-  lastQzPrintCfg = null;
-  lastQzPrintData = null;
-  await window.printCustomTags('with');
-  assert.strictEqual(qzRouteCalls, 1, 'printCustomTags must route to printTagsViaQzTray when qz.websocket.isActive() is true and printer is selected');
-  assert.strictEqual(iframePrintLogs.length, logsBefore, 'Direct QZ Tray handoff must NOT create/open iframe browser print');
-  assert.strictEqual(qzFindCalls, qzFindBefore, 'Already-active QZ with selected printer must not re-query qz.printers.find()');
-  assert.strictEqual(lastQzPrintCfg.printer, 'TSC TE244', 'printCustomTags must print to selected QZ printer');
-  assert((readPrintedQr(lastQzPrintData[0].data) || '').startsWith('45GNA3 / ROYCO'), 'QZ Print WITH Tag No must send a scannable QR');
-
-  // Also test confirmTagPrintWithMode('without') with active QZ
-  await window.confirmTagPrintWithMode('without');
-  assert.strictEqual(qzRouteCalls, 2, 'confirmTagPrintWithMode("without") must route to printTagsViaQzTray("without") when QZ is active');
-  assert(!lastQzPrintData[0].data.includes('Q1'), 'Active QZ confirmTagPrintWithMode("without") must omit Q1');
-  window.printTagsViaQzTray = origPrintTagsViaQzTray;
-
-  // Let scheduled iframe triggerPrint timers complete cleanly and assert iframe print() ran
   await new Promise(resolve => setTimeout(resolve, 180));
-  assert(iframePrintLogs.length === 3 && iframePrintLogs.every(entry => entry.printed === true), 'All iframe fallback prints must trigger contentWindow.print() cleanly');
-  console.log('  ✓ printCustomTags() QZ Tray handoff (only when qz.websocket.isActive() && printer selected) and iframe fallback verified.');
+  assert(iframePrintLogs.length === 2 && iframePrintLogs.every(entry => entry.printed === true), 'The print window opens cleanly');
+  console.log('  ✓ This computer: tags print through the browser print window.');
 
   console.log('\n=== ALL JEWELLERY TAG PRINTING & CALIBRATION TESTS PASSED SUCCESSFULLY! ===');
-})();
+})().catch((e) => { console.error(e); process.exit(1); });

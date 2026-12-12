@@ -1439,9 +1439,6 @@
 
     // Tags are always 50 x 15 mm now (the size choice was removed)
     try { onTagPresetChanged('50-15'); } catch (e) {}
-    if (typeof connectQzTray === 'function') {
-      connectQzTray(true);
-    }
   }
 
   let tagQueueSearchQuery = '';
@@ -3187,60 +3184,10 @@
     `;
   }
 
-  function openTagPrintOptionsModal() {
-    if (!activeTagBatch) {
-      showToast('NO ACTIVE BATCH SELECTED FOR PRINTING.', 'warning');
-      return;
-    }
-    if (!activeTagRows || activeTagRows.length === 0) {
-      const converted = convertExcelSheetToRows(excelSheetData);
-      if (converted && converted.length > 0) {
-        activeTagRows = converted;
-        if (activeTagBatch) {
-          activeTagBatch.tagData = converted;
-          activeTagBatch.tagStatus = 'DONE';
-        }
-      }
-    }
-    if (!activeTagRows || activeTagRows.length === 0) {
-      showToast('NO TAG ROWS TO PRINT. PASTE EXCEL DATA FIRST.', 'warning');
-      return;
-    }
-    const modal = document.getElementById('modal-tag-print-options');
-    if (modal) {
-      updateTagPrintModalWeightBadges();
-      modal.classList.remove('hidden');
-      if (typeof connectQzTray === 'function') {
-        connectQzTray(true);
-      }
-    } else {
-      printCustomTags();
-    }
-  }
-
-  function closeTagPrintOptionsModal() {
-    const modal = document.getElementById('modal-tag-print-options');
-    if (modal) modal.classList.add('hidden');
-  }
-
-  function updateTagPrintModalWeightBadges() {
-    const isGrossOnly = Boolean(document.getElementById('tag-weight-gross-only')?.checked);
-    const bothBtn = document.getElementById('modal-weight-both-btn');
-    const grossBtn = document.getElementById('modal-weight-gross-btn');
-    if (bothBtn && grossBtn) {
-      bothBtn.className = !isGrossOnly
-        ? 'px-2.5 py-1 rounded-lg font-bold border border-amber-500 bg-amber-100 text-amber-900 text-[11px] transition-all cursor-pointer'
-        : 'px-2.5 py-1 rounded-lg font-bold border border-slate-300 bg-white text-slate-600 text-[11px] transition-all cursor-pointer';
-      grossBtn.className = isGrossOnly
-        ? 'px-2.5 py-1 rounded-lg font-bold border border-amber-500 bg-amber-100 text-amber-900 text-[11px] transition-all cursor-pointer'
-        : 'px-2.5 py-1 rounded-lg font-bold border border-slate-300 bg-white text-slate-600 text-[11px] transition-all cursor-pointer';
-    }
-  }
-
   // ========================================================
   // TAG PICTURES: each tag is drawn as a sharp black-and-white picture (16 dots per mm) and
   // printed with the printer's own Windows settings (label size, darkness, speed). Used by
-  // QZ Tray on this PC and by the print stations.
+  // the print stations and by this computer's print window.
   // ========================================================
   const TAG_PX_PER_MM = 16;
   // A line too long for the tag (long customer names, ornament names) is made smaller until
@@ -3351,70 +3298,12 @@
     return [];
   }
 
-  let qzSecurityConfigured = false;
-  let selectedQzPrinter = '';
-
-  function updateQzUiStatus(connected, labelText = null) {
-    const text = labelText || (connected ? 'QZ CONNECTED' : 'QZ NOT RUNNING');
-    const cls = connected
-      ? 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300'
-      : 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300';
-    const b1 = document.getElementById('tag-qz-status-badge');
-    const b2 = document.getElementById('modal-qz-status-badge');
-    if (b1) { b1.textContent = text; b1.className = cls; }
-    if (b2) { b2.textContent = text; b2.className = cls; }
-  }
-
-  function initQzTraySecurity() {
-    if (qzSecurityConfigured || typeof qz === 'undefined' || !qz.security) return;
-    qzSecurityConfigured = true;
-    try {
-      qz.security.setCertificatePromise(function(resolve) {
-        resolve('');
-      });
-      qz.security.setSignaturePromise(function() {
-        return function(resolve) {
-          resolve('');
-        };
-      });
-    } catch (e) {}
-  }
-
-  function populateQzPrinterSelects(printers) {
-    const list = Array.isArray(printers) ? printers : (printers ? [printers] : []);
-    let saved = '';
-    try {
-      if (typeof localStorage !== 'undefined') saved = localStorage.getItem('tag_qz_saved_printer') || '';
-    } catch (e) {}
-
-    let chosen = selectedQzPrinter;
-    if (!chosen || !list.includes(chosen)) {
-      if (saved && list.includes(saved)) {
-        chosen = saved;
-      } else {
-        chosen = list.find(p => /tsc|ttp|te2|ta2|thermal|barcode|label/i.test(p)) || list[0] || '';
-      }
-    }
-    selectedQzPrinter = chosen;
-
-    ['tag-qz-printer-select', 'modal-qz-printer-select'].forEach(id => {
-      const sel = document.getElementById(id);
-      if (!sel) return;
-      if (list.length === 0) {
-        sel.innerHTML = '<option value="">-- No Printers Found --</option>';
-      } else {
-        sel.innerHTML = list.map(p => `<option value="${escapeHtmlStr(p)}">${escapeHtmlStr(p)}</option>`).join('');
-        sel.value = chosen;
-      }
-    });
-  }
 
   // ========================================================
   // PRINT STATIONS: print tags on another PC (the one with the tag printer). That PC runs
   // the small SSR print program; nobody signs in there. Settings -> Print stations.
   // ========================================================
   const PRINT_STATION_KEY = 'ssr_print_station_id';
-  let tagPrintStations = [];
   let printJobWatch = null;
 
   function labApi(name) {
@@ -3573,53 +3462,12 @@
   }
 
   // ---- Tag generation: send the saved tags to a print station ----
-  function psStatus(text, tone) {
-    const el = document.getElementById('tag-ps-status');
-    if (!el) return;
-    el.textContent = text || '';
-    el.className = 'text-[11px] font-semibold ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
-  }
-  async function loadTagPrintStations() {
-    const sel = document.getElementById('tag-ps-select');
-    const api = labApi('listPrintStations');
-    if (!sel) return;
-    if (!api) { sel.innerHTML = '<option value="">Print stations need the cloud</option>'; psStatus('Print stations work on the live website.', 'bad'); return; }
-    sel.innerHTML = '<option value="">Loading…</option>';
-    const res = await api('TAGS');
-    tagPrintStations = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
-    if (!tagPrintStations.length) {
-      sel.innerHTML = '<option value="">No print stations yet</option>';
-      psStatus(res && res.success === false ? `Could not load: ${res.error || 'no answer'}` : 'The super admin adds print stations in Settings → User Profile & Team Security.', 'bad');
-      return;
-    }
-    let remembered = '';
-    try { remembered = localStorage.getItem(PRINT_STATION_KEY) || ''; } catch (e) {}
-    sel.innerHTML = tagPrintStations.map(st => `<option value="${escapeHtmlStr(st.id)}">${escapeHtmlStr(st.name)} · ${st.online ? 'Online' : 'Offline'}</option>`).join('');
-    const pick = tagPrintStations.find(st => st.id === remembered) || tagPrintStations.find(st => st.online) || tagPrintStations[0];
-    sel.value = pick.id;
-    psStatus('');
-    refreshPrintQueues(true);
-  }
-  function togglePrintStationPanel() {
-    const panel = document.getElementById('tag-ps-panel');
-    const btn = document.getElementById('btn-send-print-station');
-    if (!panel) return;
-    const open = panel.classList.contains('hidden');
-    panel.classList.toggle('hidden', !open);
-    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) {
-      const without = Boolean(document.getElementById('tag-no-without')?.checked);
-      const r = document.getElementById(without ? 'tag-ps-mode-without' : 'tag-ps-mode-with');
-      if (r) r.checked = true;
-      loadTagPrintStations();
-    }
-  }
   function watchPrintJob(jobId, label, kind = 'TAGS', say = null) {
     if (printJobWatch) { clearInterval(printJobWatch); printJobWatch = null; }
     const statusApi = labApi('printJobStatus');
     if (!jobId || !statusApi) return;
     const api = id => statusApi(id, kind);
-    const report = say || psStatus;
+    const report = say || pickerSay;
     const started = Date.now();
     const names = { QUEUED: 'Waiting for the print station…', PRINTING: 'Printing…' };
     const tick = async () => {
@@ -3641,49 +3489,6 @@
     printJobWatch = setInterval(tick, 1500);
     tick();
   }
-  async function sendTagsToPrintStation() {
-    const rows = getActiveRowsForTagOutput();
-    if (!rows.length) { showToast('NO TAG DATA TO PRINT. SAVE THE TAGS FIRST.', 'warning'); return; }
-    const sel = document.getElementById('tag-ps-select');
-    const st = tagPrintStations.find(x => x.id === (sel && sel.value));
-    if (!st) { showToast('CHOOSE A PRINT STATION.', 'warning'); return; }
-    try { localStorage.setItem(PRINT_STATION_KEY, st.id); } catch (e) {}
-    const mode = document.getElementById('tag-ps-mode-without')?.checked ? 'without' : 'with';
-    const btn = document.getElementById('btn-tag-ps-send');
-    if (btn) btn.disabled = true;
-    psStatus('Preparing the tags…');
-    try {
-      let images = [];
-      try {
-        images = await callTagImageRenderer(mode);
-      } catch (e) {
-        psStatus('Could not prepare the tags for printing.', 'bad');
-        return;
-      }
-      // Large batches go as several jobs, one after the other in the same queue
-      const parts = splitTagImages(images);
-      const base = activeTagBatch ? batchLabel(activeTagBatch) : 'Tags';
-      let first = 0;
-      let lastJob = null;
-      let lastLabel = '';
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        const label = parts.length === 1
-          ? `${base} (${images.length} tag${images.length === 1 ? '' : 's'})`
-          : `${base} (tags ${first + 1}–${first + part.length} of ${images.length})`;
-        psStatus(parts.length === 1 ? 'Sending…' : `Sending part ${i + 1} of ${parts.length}…`);
-        const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images: part }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
-        if (!res || res.success === false) { psStatus(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-        if (res.station && !res.station.online) psStatus(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
-        first += part.length;
-        lastJob = res.job;
-        lastLabel = label;
-      }
-      watchPrintJob(lastJob && lastJob.id, lastLabel);
-      refreshPrintQueues(true);
-    } finally { if (btn) btn.disabled = false; }
-  }
-
   // ---- Print queue: each printer its own line, oldest first ----
   const KIND_NAMES = { TAGS: 'Tags', BILL: 'Bill', RECEIPT: 'Receipt' };
   let queueTimer = null;
@@ -3721,12 +3526,11 @@
   // The queues on screen: the Tag panel, the bill/receipt window, Settings
   async function refreshPrintQueues(now) {
     const jobs = [];
-    const tagPanel = document.getElementById('tag-ps-panel');
-    const tagSel = document.getElementById('tag-ps-select');
-    if (tagPanel && !tagPanel.classList.contains('hidden') && tagSel && tagSel.value) jobs.push(['TAGS', tagSel.value, 'tag-ps-queue']);
     const modal = document.getElementById('psSendModal');
-    const pickSel = document.getElementById('ps-send-select');
-    if (modal && !modal.classList.contains('hidden') && pickSel && pickSel.value && stationPicker) jobs.push([stationPicker.kind, pickSel.value, 'ps-send-queue']);
+    const pickerOpen = Boolean(modal && !modal.classList.contains('hidden') && stationPicker);
+    const chosen = pickerOpen ? chosenPrinterId() : '';
+    if (pickerOpen && chosen && chosen !== 'local') jobs.push([stationPicker.kind, chosen, 'ps-send-queue']);
+    else if (pickerOpen) { const q = document.getElementById('ps-send-queue'); if (q) q.innerHTML = ''; }
     const api = labApi('printQueue');
     if (api) {
       await Promise.all(jobs.map(async ([kind, stationId, boxId]) => {
@@ -3739,8 +3543,9 @@
       }));
     }
     if (openAdminQueue) await refreshAdminQueue();
+    if (pickerOpen && !now) refreshPickerCounts();
     if (queueTimer) { clearTimeout(queueTimer); queueTimer = null; }
-    if (jobs.length || openAdminQueue) queueTimer = setTimeout(() => refreshPrintQueues(), 3000);
+    if (jobs.length || openAdminQueue || pickerOpen) queueTimer = setTimeout(() => refreshPrintQueues(), 3000);
   }
 
   // Settings: one station's whole queue (all printers); the super admin can cancel any
@@ -3764,44 +3569,116 @@
     if (openAdminQueue) refreshPrintQueues(true);
   }
 
-  // ---- Bills and receipts: send the page to a print station ----
-  // picker: { kind: 'BILL' | 'RECEIPT', label, workflowId, build: async (opts) => ({ html, pageWmm, pageHmm, heightMm }) }
+  // ---- Print: the one print window of every page ----
+  // It lists the print-station printers of the right kind (tag / bill and A4 / receipt), each
+  // with how many jobs are in its line, and "This computer" (the PC's own print window).
+  // job: { kind: 'TAGS' | 'BILL' | 'RECEIPT', label, workflowId,
+  //        tagNo: true (ask with / without tag no.), letterhead: true (ask the bill header),
+  //        build: async (opts) => document for the station  (or send: async (printer, opts, say) for tags),
+  //        local: (opts) => print here }        opts: { tagNoMode, withLetterhead }
   let stationPicker = null;
   let pickerStations = [];
+  const KIND_PRINTER = { TAGS: 'tag printers', BILL: 'bill (A4) printers', RECEIPT: 'receipt printers' };
   function pickerSay(text, tone) {
     const el = document.getElementById('ps-send-status');
     if (!el) return;
     el.textContent = text || '';
     el.className = 'text-xs font-semibold min-h-[1.25rem] ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
   }
-  async function openPrintStationPicker(picker) {
-    stationPicker = picker;
-    const modal = document.getElementById('psSendModal');
-    if (!modal) return;
-    const what = document.getElementById('ps-send-what');
-    if (what) what.textContent = `${picker.label || (picker.kind === 'BILL' ? 'Bill' : 'Receipt')} — prints on the chosen PC's ${picker.kind === 'BILL' ? 'bill (A4)' : 'receipt'} printer.`;
-    const lh = document.getElementById('ps-send-letterhead');
-    if (lh) lh.classList.toggle('hidden', picker.kind !== 'BILL');
-    pickerSay('');
-    modal.classList.remove('hidden');
-    const sel = document.getElementById('ps-send-select');
-    const btn = document.getElementById('btn-ps-send');
-    const api = labApi('listPrintStations');
-    if (btn) btn.disabled = true;
-    if (!sel) return;
-    if (!api) { sel.innerHTML = '<option value="">Print stations need the cloud</option>'; pickerSay('Print stations work on the live website.', 'bad'); return; }
-    sel.innerHTML = '<option value="">Loading…</option>';
-    const res = await api(picker.kind);
-    pickerStations = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
-    if (!pickerStations.length) {
-      sel.innerHTML = '<option value="">No print station with this printer</option>';
-      pickerSay(res && res.success === false ? `Could not load: ${res.error || 'no answer'}` : `No print station has a ${picker.kind === 'BILL' ? 'bill' : 'receipt'} printer yet. The super admin sets one up in Settings → User Profile & Team Security.`, 'bad');
-      return;
-    }
+  function pickerOptions() {
+    return {
+      tagNoMode: document.getElementById('ps-send-tagno-without')?.checked ? 'without' : 'with',
+      withLetterhead: !document.getElementById('ps-send-lh-without')?.checked
+    };
+  }
+  function chosenPrinterId() {
+    const r = document.querySelector('#ps-send-list input[name="ps-send-printer"]:checked');
+    return r ? r.value : '';
+  }
+  function printerLineHtml(st) {
+    const inLine = (st.waiting || 0) + (st.printing || 0);
+    const line = inLine ? `${inLine} in queue` : 'Queue empty';
+    return `<span class="ps-dot${st.online ? ' ps-dot--on' : ''}">${st.online ? 'Online' : 'Offline'}</span>`
+      + `<span class="ps-wait${inLine ? ' ps-wait--busy' : ''}" title="${st.printing ? 'Printing now, ' : ''}${st.waiting || 0} waiting">${line}</span>`;
+  }
+  function renderPrinterChoices(note) {
+    const box = document.getElementById('ps-send-list');
+    const picker = stationPicker;
+    if (!box || !picker) return;
     let remembered = '';
     try { remembered = localStorage.getItem(`${PRINT_STATION_KEY}_${picker.kind}`) || ''; } catch (e) {}
-    sel.innerHTML = pickerStations.map(st => `<option value="${escapeHtmlStr(st.id)}">${escapeHtmlStr(st.name)} · ${st.online ? 'Online' : 'Offline'}${st.printerName ? ' · ' + escapeHtmlStr(st.printerName) : ''}</option>`).join('');
-    sel.value = (pickerStations.find(st => st.id === remembered) || pickerStations.find(st => st.online) || pickerStations[0]).id;
+    const current = chosenPrinterId() || remembered;
+    const cards = pickerStations.map(st => `<label class="ps-choice" data-printer="${escapeHtmlStr(st.id)}">
+        <input type="radio" name="ps-send-printer" value="${escapeHtmlStr(st.id)}">
+        <span class="ps-choice__name"><b>${escapeHtmlStr(st.label || st.printerName || st.name)}</b><span>${escapeHtmlStr(st.stationName || '')}</span></span>
+        <span class="ps-choice__line">${printerLineHtml(st)}</span>
+      </label>`).join('');
+    const local = `<label class="ps-choice ps-choice--local">
+        <input type="radio" name="ps-send-printer" value="local">
+        <span class="ps-choice__name"><b>This computer</b><span>Opens this PC's own print window</span></span>
+        <span class="ps-choice__line"></span>
+      </label>`;
+    box.innerHTML = (note ? `<p class="ps-empty">${escapeHtmlStr(note)}</p>` : '') + cards + local;
+    const pick = pickerStations.find(st => st.id === current) || pickerStations.find(st => st.online) || pickerStations[0];
+    const value = current === 'local' ? 'local' : (pick ? pick.id : 'local');
+    const radio = [...box.querySelectorAll('input[name="ps-send-printer"]')].find(r => r.value === value);
+    if (radio) radio.checked = true;
+    box.querySelectorAll('input[name="ps-send-printer"]').forEach(r => r.addEventListener('change', () => { pickerSay(''); refreshPrintQueues(true); }));
+  }
+  // Keeps the "in queue" numbers fresh while the window is open
+  async function refreshPickerCounts() {
+    const picker = stationPicker;
+    const api = labApi('listPrintStations');
+    if (!picker || !api) return;
+    const res = await api(picker.kind);
+    if (!res || res.success === false || !Array.isArray(res.stations) || picker !== stationPicker) return;
+    const box = document.getElementById('ps-send-list');
+    const sameList = res.stations.length === pickerStations.length && res.stations.every((st, i) => pickerStations[i] && pickerStations[i].id === st.id);
+    pickerStations = res.stations;
+    if (!sameList) { renderPrinterChoices(); return; }
+    pickerStations.forEach(st => {
+      const card = box && box.querySelector(`[data-printer="${CSS.escape(st.id)}"] .ps-choice__line`);
+      if (card) card.innerHTML = printerLineHtml(st);
+    });
+  }
+  async function openPrintStationPicker(picker) {
+    stationPicker = picker;
+    pickerStations = [];
+    const modal = document.getElementById('psSendModal');
+    if (!modal) { if (typeof picker.local === 'function') picker.local(pickerOptions()); return; }
+    const what = document.getElementById('ps-send-what');
+    if (what) what.textContent = `${picker.label || KIND_NAMES[picker.kind] || 'Print'}: choose one of the ${KIND_PRINTER[picker.kind] || 'printers'}, or this computer.`;
+    const title = document.getElementById('ps-send-printers-title');
+    if (title) title.textContent = `Choose the printer (${KIND_PRINTER[picker.kind] || 'printers'})`;
+    const tagNo = document.getElementById('ps-send-tagno');
+    if (tagNo) tagNo.classList.toggle('hidden', !picker.tagNo);
+    if (picker.tagNo) {
+      const without = picker.tagNoMode === 'without' || (picker.tagNoMode !== 'with' && Boolean(document.getElementById('tag-no-without')?.checked));
+      const r = document.getElementById(without ? 'ps-send-tagno-without' : 'ps-send-tagno-with');
+      if (r) r.checked = true;
+    }
+    const lh = document.getElementById('ps-send-letterhead');
+    if (lh) lh.classList.toggle('hidden', !picker.letterhead);
+    pickerSay('');
+    const queueBox = document.getElementById('ps-send-queue');
+    if (queueBox) queueBox.innerHTML = '';
+    const box = document.getElementById('ps-send-list');
+    if (box) box.innerHTML = '<p class="text-xs text-slate-500">Loading the printers…</p>';
+    modal.classList.remove('hidden');
+    const btn = document.getElementById('btn-ps-send');
+    if (btn) btn.disabled = true;
+    const api = labApi('listPrintStations');
+    let note = '';
+    if (!api) {
+      note = 'Print stations work on the live website. You can print on this computer.';
+    } else {
+      const res = await api(picker.kind);
+      if (picker !== stationPicker) return;
+      pickerStations = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
+      if (res && res.success === false) note = `Could not load the print stations (${res.error || 'no answer'}). You can print on this computer.`;
+      else if (!pickerStations.length) note = `No print station has ${KIND_PRINTER[picker.kind] || 'this printer'} yet. The super admin adds them in Settings → Print stations.`;
+    }
+    renderPrinterChoices(note);
     if (btn) { btn.disabled = false; btn.focus(); }
     refreshPrintQueues(true);
   }
@@ -3811,26 +3688,140 @@
   }
   async function sendFromPrintStationPicker() {
     const picker = stationPicker;
-    const sel = document.getElementById('ps-send-select');
-    const st = pickerStations.find(x => x.id === (sel && sel.value));
-    if (!picker || !st) { pickerSay('Choose a print station.', 'bad'); return; }
-    try { localStorage.setItem(`${PRINT_STATION_KEY}_${picker.kind}`, st.id); } catch (e) {}
+    const chosen = chosenPrinterId();
+    if (!picker) return;
+    if (!chosen) { pickerSay('Choose a printer.', 'bad'); return; }
+    try { localStorage.setItem(`${PRINT_STATION_KEY}_${picker.kind}`, chosen); } catch (e) {}
+    const opts = pickerOptions();
+    if (chosen === 'local') {
+      closePrintStationPicker();
+      if (typeof picker.local === 'function') picker.local(opts);
+      return;
+    }
+    const st = pickerStations.find(x => x.id === chosen);
+    if (!st) { pickerSay('Choose a printer.', 'bad'); return; }
     const btn = document.getElementById('btn-ps-send');
     if (btn) btn.disabled = true;
-    pickerSay('Preparing the page…');
+    pickerSay('Preparing…');
     try {
-      const doc = await picker.build({ withLetterhead: !document.getElementById('ps-send-lh-without')?.checked });
-      if (!doc || !doc.html) { pickerSay('Could not prepare the page.', 'bad'); return; }
-      pickerSay('Sending…');
-      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: doc, copies: 1, label: picker.label, workflowId: picker.workflowId }, picker.kind);
-      if (!res || res.success === false) { pickerSay(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
-      if (res.station && !res.station.online) pickerSay(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
-      watchPrintJob(res.job && res.job.id, picker.label || (picker.kind === 'BILL' ? 'Bill' : 'Receipt'), picker.kind, pickerSay);
+      if (typeof picker.send === 'function') {
+        await picker.send(st, opts, pickerSay);
+      } else {
+        const doc = await picker.build(opts);
+        if (!doc || !doc.html) { pickerSay('Could not prepare the page.', 'bad'); return; }
+        pickerSay('Sending…');
+        const label = picker.label || KIND_NAMES[picker.kind] || 'Print';
+        const res = await labApi('sendToPrintStation')({ printerId: st.id, document: doc, copies: 1, label, workflowId: picker.workflowId }, picker.kind);
+        if (!res || res.success === false) { pickerSay(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+        if (res.station && !res.station.online) pickerSay(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+        watchPrintJob(res.job && res.job.id, label, picker.kind, pickerSay);
+      }
+      refreshPickerCounts();
       refreshPrintQueues(true);
     } catch (e) {
       console.error('print station send', e);
       pickerSay('Could not prepare the page.', 'bad');
     } finally { if (btn) btn.disabled = false; }
+  }
+
+  // Tags: one picture per tag; a big batch goes as several jobs, one after the other
+  async function sendTagImagesToPrinter(st, opts, say) {
+    const rows = getActiveRowsForTagOutput();
+    if (!rows.length) { say('No tags to print. Save the tags first.', 'bad'); return; }
+    say('Preparing the tags…');
+    let images = [];
+    try { images = await callTagImageRenderer(opts.tagNoMode); } catch (e) { say('Could not prepare the tags for printing.', 'bad'); return; }
+    const parts = splitTagImages(images);
+    const base = activeTagBatch ? batchLabel(activeTagBatch) : 'Tags';
+    let first = 0;
+    let lastJob = null;
+    let lastLabel = '';
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const label = parts.length === 1
+        ? `${base} (${images.length} tag${images.length === 1 ? '' : 's'})`
+        : `${base} (tags ${first + 1}–${first + part.length} of ${images.length})`;
+      say(parts.length === 1 ? 'Sending…' : `Sending part ${i + 1} of ${parts.length}…`);
+      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images: part }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
+      if (!res || res.success === false) { say(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+      if (res.station && !res.station.online) say(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+      first += part.length;
+      lastJob = res.job;
+      lastLabel = label;
+    }
+    watchPrintJob(lastJob && lastJob.id, lastLabel, 'TAGS', say);
+  }
+  // Tag generation: the one Print button
+  function openTagPrint() {
+    if (!activeTagBatch) { showToast('NO ACTIVE BATCH SELECTED FOR PRINTING.', 'warning'); return; }
+    const rows = getActiveRowsForTagOutput();
+    if (!rows.length) { showToast('NO TAG ROWS TO PRINT. PASTE EXCEL DATA FIRST.', 'warning'); return; }
+    openPrintStationPicker({
+      kind: 'TAGS',
+      tagNo: true,
+      label: `${batchLabel(activeTagBatch)} (${rows.length} tag${rows.length === 1 ? '' : 's'})`,
+      workflowId: activeTagBatch.workflowId,
+      send: sendTagImagesToPrinter,
+      local: ({ tagNoMode }) => confirmTagPrintWithMode(tagNoMode)
+    });
+  }
+
+  // An A4 page for a print station: laid out at 210 mm, as many A4 pages as it needs.
+  // resolvePhotos: private photos get a short-lived link first (gate pass, dossier).
+  async function a4StationDocument(html, { resolvePhotos = false } = {}) {
+    let page = withSiteBase(html);
+    if (resolvePhotos && window.LabSupabase && typeof window.LabSupabase.resolvePhotosIn === 'function') {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:210mm;height:100mm;border:0;';
+      document.body.appendChild(frame);
+      try {
+        const d = frame.contentWindow.document;
+        d.open(); d.write(page); d.close();
+        try { await window.LabSupabase.resolvePhotosIn(d); } catch (e) {}
+        page = '<!DOCTYPE html>' + d.documentElement.outerHTML;
+      } finally { frame.remove(); }
+    }
+    const tall = await measurePageHeightMm(page, 210);
+    const pages = Math.max(1, Math.ceil((tall - 0.03 * 297) / 297));
+    return { html: page, pageWmm: 210, pageHmm: 297, heightMm: pages * 297 };
+  }
+  // A part of the screen (customer list, record slip …) as an A4 page, with the website's styles
+  function pagePartHtml(el, title) {
+    const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map(n => {
+      if (n.tagName === 'LINK') return `<link rel="stylesheet" href="${escapeHtmlStr(n.href)}">`;
+      return `<style>${n.textContent}</style>`;
+    }).join('');
+    const cls = document.documentElement.className || '';
+    return `<!DOCTYPE html><html class="${escapeHtmlStr(cls)}"><head><meta charset="utf-8"><title>${escapeHtmlStr(title || 'Print')}</title>${styles}`
+      + `<style>@page{size:A4;margin:10mm}html,body{background:#fff!important}body{margin:0;padding:8mm}.hidden-print,[data-no-print]{display:none!important}</style></head>`
+      + `<body>${el ? el.outerHTML : ''}</body></html>`;
+  }
+  function printPagePart(selector, title) {
+    const el = document.querySelector(selector);
+    openPrintStationPicker({
+      kind: 'BILL',
+      label: title || 'Page',
+      build: async () => a4StationDocument(pagePartHtml(el, title)),
+      local: () => window.print()
+    });
+  }
+
+  // Receipts (Receive batch, Assay centre receive): after the paper size, the Print window
+  function printReceiptVia(paperMm, job) {
+    openPrintStationPicker({
+      kind: 'RECEIPT',
+      label: job.name ? `Receipt ${job.name}` : 'Receipt',
+      workflowId: (confirmedReceipt && confirmedReceipt.batch && confirmedReceipt.batch.workflowId) || null,
+      build: async () => {
+        const built = await buildReceiptFrame(paperMm, job);
+        try {
+          const html = '<!DOCTYPE html>' + built.doc.documentElement.outerHTML;
+          return { html, pageWmm: paperMm, pageHmm: built.heightMm, heightMm: built.heightMm };
+        } finally { built.frame.remove(); }
+      },
+      local: () => printIntakeReceipt(paperMm, job)
+    });
   }
 
   // A full page (HTML) laid out at the paper's width; returns how tall it is in mm
@@ -3856,144 +3847,6 @@
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + base) : base + html;
   }
 
-  function openBillStationPicker() {
-    closeBillPrintOptionsModal();
-    if (!activeBillingBatch) { showToast('Please select a batch first to print its bill.', 'warning'); return; }
-    if (!activeBillingBatch.billConfirmed) { showToast('CONFIRM THE BILL FIRST: THE CLOUD GIVES IT ITS BILL NUMBER.', 'warning'); return; }
-    if (!activeBillingBatch.billDateTime) { showToast('Billing Date & Time are required! Please set and save Date & Time in AM/PM before printing.', 'error'); return; }
-    const batch = activeBillingBatch;
-    openPrintStationPicker({
-      kind: 'BILL',
-      label: batch.billNo ? `Bill ${batch.billNo}` : batchLabel(batch),
-      workflowId: batch.workflowId,
-      build: async ({ withLetterhead }) => {
-        saveActiveBillChanges(true);
-        const html = withSiteBase(generateTaxInvoicePrintContent(withLetterhead));
-        const tall = await measurePageHeightMm(html, 210);
-        const pages = Math.max(1, Math.ceil((tall - 0.03 * 297) / 297));
-        return { html, pageWmm: 210, pageHmm: 297, heightMm: pages * 297 };
-      }
-    });
-  }
-
-  async function sendReceiptToPrintStation(paperMm, job) {
-    openPrintStationPicker({
-      kind: 'RECEIPT',
-      label: job.name ? `Receipt ${job.name}` : 'Receipt',
-      workflowId: confirmedReceipt && confirmedReceipt.batch && confirmedReceipt.batch.workflowId,
-      build: async () => {
-        const built = await buildReceiptFrame(paperMm, job);
-        try {
-          const html = '<!DOCTYPE html>' + built.doc.documentElement.outerHTML;
-          return { html, pageWmm: paperMm, pageHmm: built.heightMm, heightMm: built.heightMm };
-        } finally { built.frame.remove(); }
-      }
-    });
-  }
-
-  function selectQzPrinter(printerName) {
-    selectedQzPrinter = printerName || '';
-    try {
-      if (typeof localStorage !== 'undefined') {
-        if (selectedQzPrinter) localStorage.setItem('tag_qz_saved_printer', selectedQzPrinter);
-        else localStorage.removeItem('tag_qz_saved_printer');
-      }
-    } catch (e) {}
-    ['tag-qz-printer-select', 'modal-qz-printer-select'].forEach(id => {
-      const sel = document.getElementById(id);
-      if (sel && sel.value !== selectedQzPrinter) sel.value = selectedQzPrinter;
-    });
-  }
-
-  async function connectQzTray(silent = false) {
-    if (typeof qz === 'undefined' || !qz.websocket) {
-      updateQzUiStatus(false, 'QZ SDK MISSING');
-      if (!silent) showToast('QZ TRAY LIBRARY NOT LOADED.', 'error');
-      return false;
-    }
-    initQzTraySecurity();
-    try {
-      if (!qz.websocket.isActive()) {
-        await qz.websocket.connect({ retries: silent ? 0 : 1, delay: 0.5 });
-      }
-      const printers = await qz.printers.find();
-      populateQzPrinterSelects(printers);
-      updateQzUiStatus(true, 'QZ CONNECTED');
-      if (!silent) {
-        showToast(`QZ TRAY CONNECTED (${(printers || []).length} PRINTERS FOUND).`, 'success');
-      }
-      return true;
-    } catch (err) {
-      updateQzUiStatus(false, 'START QZ TRAY APP');
-      if (!silent) {
-        showToast('QZ TRAY APP NOT RUNNING ON THIS PC. INSTALL/OPEN QZ TRAY (qz.io/download) AND CLICK CONNECT.', 'warning');
-      }
-      return false;
-    }
-  }
-
-  async function printTagsViaQzTray(tagNoMode = null) {
-    const rows = getActiveRowsForTagOutput();
-    if (!rows.length) {
-      showToast('NO TAG DATA AVAILABLE TO PRINT. PLEASE PASTE OR SUBMIT DATA FIRST.', 'warning');
-      return;
-    }
-
-    if (tagNoMode) {
-      const withRadio = document.getElementById('tag-no-with');
-      const withoutRadio = document.getElementById('tag-no-without');
-      if (withRadio && withoutRadio) {
-        withRadio.checked = (tagNoMode !== 'without');
-        withoutRadio.checked = (tagNoMode === 'without');
-      }
-      updateTagMiniPreview();
-    }
-
-    const modalSel = document.getElementById('modal-qz-printer-select');
-    const mainSel = document.getElementById('tag-qz-printer-select');
-    let printerName = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
-    const alreadyActive = typeof qz !== 'undefined' && qz && qz.websocket && typeof qz.websocket.isActive === 'function' && qz.websocket.isActive();
-
-    if (!alreadyActive || !printerName) {
-      const connected = await connectQzTray(false);
-      if (!connected) return;
-      printerName = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
-    } else {
-      initQzTraySecurity();
-      updateQzUiStatus(true, 'QZ CONNECTED');
-    }
-
-    if (!printerName) {
-      showToast('PLEASE SELECT YOUR TSC PRINTER FROM THE QZ TRAY DROPDOWN.', 'warning');
-      return;
-    }
-
-    try {
-      const resolvedMode = tagNoMode || (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-      const images = await callTagImageRenderer(resolvedMode);
-      // No paper size, darkness or speed is sent: the printer uses its own Windows settings
-      const config = qz.configs.create(printerName, { colorType: 'blackwhite', scaleContent: true, interpolation: 'nearest-neighbor', margins: 0 });
-      const printData = images.map(data => ({ type: 'pixel', format: 'image', flavor: 'base64', data }));
-      await qz.print(config, printData);
-      closeTagPrintOptionsModal();
-      showToast(`PRINTED ${images.length} TAG(S) ON "${printerName}".`, 'success');
-    } catch (err) {
-      console.error('QZ Tray print error:', err);
-      showToast(`QZ TRAY PRINT FAILED: ${(err && err.message) ? err.message : 'Check QZ Tray & printer connection'}`, 'error');
-    }
-  }
-
-  function setTagWeightModeFromModal(mode) {
-    const bothRadio = document.getElementById('tag-weight-both');
-    const grossRadio = document.getElementById('tag-weight-gross-only');
-    if (bothRadio && grossRadio) {
-      bothRadio.checked = (mode !== 'gross');
-      grossRadio.checked = (mode === 'gross');
-    }
-    updateTagPrintModalWeightBadges();
-    updateTagMiniPreview();
-  }
-
   function confirmTagPrintWithMode(tagNoMode) {
     const withRadio = document.getElementById('tag-no-with');
     const withoutRadio = document.getElementById('tag-no-without');
@@ -4001,7 +3854,6 @@
       withRadio.checked = (tagNoMode !== 'without');
       withoutRadio.checked = (tagNoMode === 'without');
     }
-    closeTagPrintOptionsModal();
     updateTagMiniPreview();
     return printCustomTags(tagNoMode);
   }
@@ -4026,21 +3878,6 @@
         showToast('NO TAG DATA AVAILABLE TO PRINT. PLEASE PASTE OR ENTER DATA FIRST.', 'warning');
         return;
       }
-    }
-
-    // Zero-grain direct QZ Tray handoff when QZ websocket is active and a printer is selected
-    const modalSel = document.getElementById('modal-qz-printer-select');
-    const mainSel = document.getElementById('tag-qz-printer-select');
-    const selectedPrinter = (modalSel && modalSel.value) || (mainSel && mainSel.value) || selectedQzPrinter;
-    const isQzActive = typeof qz !== 'undefined' && qz && qz.websocket && typeof qz.websocket.isActive === 'function' && qz.websocket.isActive();
-    if (isQzActive && selectedPrinter) {
-      const resolvedMode = (typeof tagNoModeOverride === 'string' && tagNoModeOverride)
-        ? tagNoModeOverride
-        : (document.getElementById('tag-no-without')?.checked ? 'without' : 'with');
-      const qzPrintFn = (typeof window !== 'undefined' && typeof window.printTagsViaQzTray === 'function')
-        ? window.printTagsViaQzTray
-        : printTagsViaQzTray;
-      return qzPrintFn(resolvedMode);
     }
 
     let printFrame = document.getElementById('tag-print-frame');
@@ -5651,6 +5488,59 @@
     if (activeDeliveryBatch) onDeliveryBatchSelected(activeDeliveryBatch.jobDocket);
   }
 
+  // The gate pass page, as printed here or on a print station's A4 printer
+  function gatePassPage(slipHtml, gpNo) {
+    return `<!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>GATE PASS - ${escapeHtmlStr(gpNo)}</title>
+          <style>
+            @page { size: auto; margin: 3mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Courier New', Courier, monospace; }
+            .gatepass-photo-img { max-height: 28mm !important; max-width: 100% !important; object-fit: contain !important; }
+          </style>
+        </head>
+        <body>
+          ${slipHtml}
+        </body>
+      </html>`;
+  }
+  // The gate pass is made now (with who released it); the Print window then sends it
+  function routeGatePass(slipHtml, gpNo, workflowId) {
+    return openPrintStationPicker({
+      kind: 'BILL',
+      label: `Gate pass ${gpNo}`,
+      workflowId: workflowId || null,
+      build: async () => a4StationDocument(gatePassPage(slipHtml, gpNo), { resolvePhotos: true }),
+      local: () => printGatePassHere(slipHtml, gpNo)
+    });
+  }
+  function printGatePassHere(slipHtml, gpNo) {
+    let printFrame = document.getElementById('delivery-print-iframe');
+    if (!printFrame) {
+      printFrame = document.createElement('iframe');
+      printFrame.id = 'delivery-print-iframe';
+      printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;';
+      document.body.appendChild(printFrame);
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(gatePassPage(slipHtml, gpNo));
+    frameDoc.close();
+    // Private photos need a short-lived link inside the print frame before printing.
+    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(frameDoc) : null;
+    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => {
+      try {
+        printFrame.contentWindow.focus();
+        printFrame.contentWindow.print();
+      } catch (err) {
+        console.error('Print gate pass error:', err);
+      }
+    }, 200));
+  }
+
   function printCurrentDeliveryGatePass(customGp) {
     if (!activeDeliveryBatch) {
       showToast('NO BATCH SELECTED TO PRINT GATE PASS.', 'warning');
@@ -5666,46 +5556,7 @@
 
     const slipHtml = generateGatePassHtml(activeDeliveryBatch, collector, collectorId, releasedBy, sealNo, gpNo, nowStr);
 
-    let printFrame = document.getElementById('delivery-print-iframe');
-    if (!printFrame) {
-      printFrame = document.createElement('iframe');
-      printFrame.id = 'delivery-print-iframe';
-      printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;';
-      document.body.appendChild(printFrame);
-    }
-
-    const frameDoc = printFrame.contentWindow.document;
-    frameDoc.open();
-    frameDoc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>GATE PASS - ${escapeHtmlStr(gpNo)}</title>
-          <style>
-            @page { size: auto; margin: 3mm; }
-            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body { margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Courier New', Courier, monospace; }
-            .gatepass-photo-img { max-height: 28mm !important; max-width: 100% !important; object-fit: contain !important; }
-          </style>
-        </head>
-        <body>
-          ${slipHtml}
-        </body>
-      </html>
-    `);
-    frameDoc.close();
-
-    // Private photos need a short-lived link inside the print frame before printing.
-    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(frameDoc) : null;
-    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => {
-      try {
-        printFrame.contentWindow.focus();
-        printFrame.contentWindow.print();
-      } catch (err) {
-        console.error('Print gate pass error:', err);
-      }
-    }, 200));
+    return routeGatePass(slipHtml, gpNo, activeDeliveryBatch.workflowId);
   }
 
   // The batch a line of the delivery ledger belongs to (older lines do not hold its numbers).
@@ -5738,46 +5589,7 @@
 
     const slipHtml = generateGatePassHtml(mockBatch, rec.collector, rec.collectorId, rec.releasedBy, rec.sealNo || '—', rec.gatePassNo, rec.dispatchTime);
 
-    let printFrame = document.getElementById('delivery-print-iframe');
-    if (!printFrame) {
-      printFrame = document.createElement('iframe');
-      printFrame.id = 'delivery-print-iframe';
-      printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;';
-      document.body.appendChild(printFrame);
-    }
-
-    const frameDoc = printFrame.contentWindow.document;
-    frameDoc.open();
-    frameDoc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>GATE PASS - ${escapeHtmlStr(rec.gatePassNo)}</title>
-          <style>
-            @page { size: auto; margin: 3mm; }
-            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body { margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Courier New', Courier, monospace; }
-            .gatepass-photo-img { max-height: 28mm !important; max-width: 100% !important; object-fit: contain !important; }
-          </style>
-        </head>
-        <body>
-          ${slipHtml}
-        </body>
-      </html>
-    `);
-    frameDoc.close();
-
-    // Private photos need a short-lived link inside the print frame before printing.
-    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(frameDoc) : null;
-    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => {
-      try {
-        printFrame.contentWindow.focus();
-        printFrame.contentWindow.print();
-      } catch (err) {
-        console.error('Print gate pass error:', err);
-      }
-    }, 200));
+    return routeGatePass(slipHtml, rec.gatePassNo, (ledgerBatch(rec) || {}).workflowId);
   }
 
   function renderDeliveryLedgerTable(recordsToRender) {
@@ -7756,6 +7568,18 @@
   function printAssayDeliveryDossier() {
     const printable = document.getElementById('deliv-assay-printable-dossier');
     if (!printable) return;
+    const batch = activeDeliveryAssayBatch;
+    openPrintStationPicker({
+      kind: 'BILL',
+      label: batch ? `Delivery dossier ${batchLabel(batch)}` : 'Delivery dossier',
+      workflowId: batch && batch.workflowId,
+      build: async () => a4StationDocument(pagePartHtml(printable, 'Delivery dossier'), { resolvePhotos: true }),
+      local: () => printAssayDeliveryDossierHere()
+    });
+  }
+  function printAssayDeliveryDossierHere() {
+    const printable = document.getElementById('deliv-assay-printable-dossier');
+    if (!printable) return;
     const printWin = window.open('', '_blank', 'width=900,height=700');
     if (!printWin) {
       window.print();
@@ -8351,10 +8175,10 @@
     const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
     set('intake-confirm-title', confirmed ? 'Batch registered' : 'Confirm intake docket entry');
     set('intake-confirm-sub', confirmed ? 'The batch is saved. You can now print or save its receipt.' : 'Review entered data before permanent audit registration');
-    set('intake-receipt-note', confirmed ? 'Choose Print receipt or Save PDF. You will be asked for the paper size (80 mm or 58 mm).' : 'Print receipt and Save PDF open after you confirm the batch.');
+    set('intake-receipt-note', confirmed ? 'Choose Print or Save PDF. You will be asked for the paper size (80 mm or 58 mm).' : 'Print and Save PDF open after you confirm the batch.');
     set('btn-intake-edit-label', confirmed ? 'Done' : 'Edit / review');
     set('btn-intake-edit-icon', confirmed ? 'check' : 'edit');
-    ['btn-print-intake-receipt', 'btn-pdf-intake-receipt', 'btn-station-intake-receipt'].forEach(id => { const b = $(id); if (b) b.disabled = !confirmed; });
+    ['btn-print-intake-receipt', 'btn-pdf-intake-receipt'].forEach(id => { const b = $(id); if (b) b.disabled = !confirmed; });
     const confirmBtn = $('btn-confirm-save-docket');
     if (confirmBtn) confirmBtn.classList.toggle('hidden', confirmed);
   }
@@ -8525,7 +8349,7 @@
     if (btn) btn.disabled = Boolean(checking);
     const note = document.getElementById('intake-receipt-note');
     if (note && checking) note.textContent = 'Checking that this job number is not used yet…';
-    else if (note && !confirmedReceipt) note.textContent = 'Print receipt and Save PDF open after you confirm the batch.';
+    else if (note && !confirmedReceipt) note.textContent = 'Print and Save PDF open after you confirm the batch.';
   }
 
   // Spaces another batch has taken: let them go on this form and say so
@@ -8863,7 +8687,7 @@
     const { batch, scrap } = confirmedReceipt;
     return {
       mode,
-      buttonId: mode === 'pdf' ? 'btn-pdf-intake-receipt' : mode === 'station' ? 'btn-station-intake-receipt' : 'btn-print-intake-receipt',
+      buttonId: mode === 'pdf' ? 'btn-pdf-intake-receipt' : 'btn-print-intake-receipt',
       name: batch.receiptNo || '',
       html: mm => generateIntakeReceiptContent(batch, scrap, mm)
     };
@@ -8874,7 +8698,7 @@
       showToast('CONFIRM THE BATCH FIRST. THEN YOU CAN PRINT OR SAVE THE RECEIPT.', 'warning');
       return;
     }
-    askReceiptSize(makeBatchReceiptJob(mode === 'pdf' ? 'pdf' : mode === 'station' ? 'station' : 'print'));
+    askReceiptSize(makeBatchReceiptJob(mode === 'pdf' ? 'pdf' : 'print'));
   }
 
   function askReceiptSize(job) {
@@ -8902,8 +8726,8 @@
     try { localStorage.setItem('ssr_receipt_size', String(size)); } catch (e) {}
     closeReceiptSizeModal();
     if (!receiptJob) return undefined;
-    if (receiptJob.mode === 'station') return sendReceiptToPrintStation(size, receiptJob);
-    return receiptJob.mode === 'pdf' ? saveIntakeReceiptPdf(size, receiptJob) : printIntakeReceipt(size, receiptJob);
+    if (receiptJob.mode === 'pdf') return saveIntakeReceiptPdf(size, receiptJob);
+    return printReceiptVia(size, receiptJob);
   }
 
   // Lays the receipt out in a hidden page of the paper's width; print and PDF both use it.
@@ -11393,7 +11217,15 @@
 
   let isPrintingInvoice = false;
 
-  function openBillPrintOptionsModal() {
+  function closeBillPrintOptionsModal() {
+    const modal = document.getElementById('billPrintOptionsModal');
+    if (modal) {
+      modal.classList.add('hidden');
+    }
+  }
+
+  // Print the bill: the Print window lists the bill (A4) printers of the print stations and this computer
+  function printTaxInvoice() {
     if (!activeBillingBatch) {
       showToast('Please select a batch first to print its bill.', 'warning');
       return;
@@ -11402,7 +11234,6 @@
       showToast('CONFIRM THE BILL FIRST: THE CLOUD GIVES IT ITS BILL NUMBER.', 'warning');
       return;
     }
-
     // Mandatory check: Date & Time must be saved before printing!
     if (!activeBillingBatch.billDateTime) {
       showToast('Billing Date & Time are required! Please set and save Date & Time in AM/PM before printing.', 'error');
@@ -11414,22 +11245,18 @@
       }
       return;
     }
-
-    const modal = document.getElementById('billPrintOptionsModal');
-    if (modal) {
-      modal.classList.remove('hidden');
-    }
-  }
-
-  function closeBillPrintOptionsModal() {
-    const modal = document.getElementById('billPrintOptionsModal');
-    if (modal) {
-      modal.classList.add('hidden');
-    }
-  }
-
-  function printTaxInvoice() {
-    openBillPrintOptionsModal();
+    const batch = activeBillingBatch;
+    openPrintStationPicker({
+      kind: 'BILL',
+      letterhead: true,
+      label: batch.billNo ? `Bill ${batch.billNo}` : batchLabel(batch),
+      workflowId: batch.workflowId,
+      build: async ({ withLetterhead }) => {
+        saveActiveBillChanges(true);
+        return a4StationDocument(generateTaxInvoicePrintContent(withLetterhead));
+      },
+      local: ({ withLetterhead }) => executePrintTaxInvoice(withLetterhead)
+    });
   }
 
   function executePrintTaxInvoice(withLetterhead = true) {
@@ -16230,7 +16057,7 @@
     set('assay-recv-confirm-back-label', done ? 'Done' : 'Edit / Back');
     set('assay-recv-confirm-back-icon', done ? 'check' : 'arrow_back');
     const note = $('assay-recv-confirm-note');
-    if (note) note.textContent = done ? 'Print receipt asks for the paper size: 80 mm or 58 mm.' : 'Print receipt opens after you confirm.';
+    if (note) note.textContent = done ? 'Print asks for the paper size: 80 mm or 58 mm.' : 'Print opens after you confirm.';
     const printBtn = $('btn-assay-recv-confirm-print');
     if (printBtn) printBtn.disabled = !done;
     const submit = $('btn-assay-recv-confirm-submit');
@@ -18264,7 +18091,7 @@
   }
 
   function printVisualCustodyTrail() {
-    window.print();
+    printPagePart('#visual-custody-modal > div', 'Visual custody chain');
   }
 
   // Expose necessary functions to global window for inline onclicks
@@ -18508,28 +18335,22 @@
   window.saveTagData = saveTagData;
   window.buildTagPrintDocument = buildTagPrintDocument;
   window.printCustomTags = printCustomTags;
-  window.openTagPrintOptionsModal = openTagPrintOptionsModal;
-  window.closeTagPrintOptionsModal = closeTagPrintOptionsModal;
-  window.setTagWeightModeFromModal = setTagWeightModeFromModal;
   window.confirmTagPrintWithMode = confirmTagPrintWithMode;
-  window.connectQzTray = connectQzTray;
-  window.selectQzPrinter = selectQzPrinter;
+  window.openTagPrint = openTagPrint;
+  window.sendTagImagesToPrinter = sendTagImagesToPrinter;
+  window.printPagePart = printPagePart;
   window.addPrintStation = addPrintStation;
   window.copyPrintStationLink = copyPrintStationLink;
   window.newPrintStationCode = newPrintStationCode;
   window.testPrintStation = testPrintStation;
   window.removePrintStationFromSettings = removePrintStationFromSettings;
   window.loadPrintStationsAdmin = loadPrintStationsAdmin;
-  window.togglePrintStationPanel = togglePrintStationPanel;
-  window.sendTagsToPrintStation = sendTagsToPrintStation;
-  window.openBillStationPicker = openBillStationPicker;
   window.closePrintStationPicker = closePrintStationPicker;
   window.refreshPrintQueues = refreshPrintQueues;
   window.togglePrintStationQueue = togglePrintStationQueue;
   window.changeStationPrinter = changeStationPrinter;
   window.renameStationPrinter = renameStationPrinter;
   window.sendFromPrintStationPicker = sendFromPrintStationPicker;
-  window.printTagsViaQzTray = printTagsViaQzTray;
   window.renderTagLabelImages = renderTagLabelImages;
   window.splitTagImages = splitTagImages;
   window.convertExcelSheetToRows = convertExcelSheetToRows;
@@ -18601,7 +18422,6 @@
   window.updateExactBillPreview = updateExactBillPreview;
   window.saveActiveBillChanges = saveActiveBillChanges;
   window.printTaxInvoice = printTaxInvoice;
-  window.openBillPrintOptionsModal = openBillPrintOptionsModal;
   window.closeBillPrintOptionsModal = closeBillPrintOptionsModal;
   window.executePrintTaxInvoice = executePrintTaxInvoice;
   window.generateTaxInvoicePrintContent = generateTaxInvoicePrintContent;

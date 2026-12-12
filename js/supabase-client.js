@@ -764,13 +764,14 @@
   function removePrintStation(id) { return apiRequest('DELETE', '/api/admin/print-stations', { id }); }
   // Staff: the stations, send to one, and how a sent job is doing. kind: TAGS (Tag generation),
   // BILL (Bill generation) or RECEIPT (Receive batch); each page's own endpoint checks the role.
-  const STATION_ENDPOINT = { TAGS: '/api/stages/tag-generation', BILL: '/api/stages/bill-generation', RECEIPT: '/api/stages/receive-batch' };
-  function stationEndpoint(kind) { return STATION_ENDPOINT[kind] || STATION_ENDPOINT.TAGS; }
-  function listPrintStations(kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'LIST_PRINT_STATIONS' }); }
-  function sendToPrintStation(job, kind) { return apiRequest('POST', stationEndpoint(kind), Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {})); }
-  function printJobStatus(jobId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'PRINT_JOB_STATUS', jobId }); }
-  function printQueue(printerId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'PRINT_QUEUE', printerId }); }
-  function cancelPrintJob(jobId, kind) { return apiRequest('POST', stationEndpoint(kind), { action: 'CANCEL_PRINT_JOB', jobId }); }
+  // Every page's Print window: one address for all, the kind (TAGS, BILL, RECEIPT) in the body
+  const PRINT_URL = '/api/stages/print';
+  function printKind(kind) { return ['TAGS', 'BILL', 'RECEIPT'].includes(kind) ? kind : 'TAGS'; }
+  function listPrintStations(kind) { return apiRequest('POST', PRINT_URL, { action: 'LIST_PRINT_STATIONS', kind: printKind(kind) }); }
+  function sendToPrintStation(job, kind) { return apiRequest('POST', PRINT_URL, Object.assign({ action: 'SEND_TO_PRINT_STATION' }, job || {}, { kind: printKind(kind) })); }
+  function printJobStatus(jobId, kind) { return apiRequest('POST', PRINT_URL, { action: 'PRINT_JOB_STATUS', jobId, kind: printKind(kind) }); }
+  function printQueue(printerId, kind) { return apiRequest('POST', PRINT_URL, { action: 'PRINT_QUEUE', printerId, kind: printKind(kind) }); }
+  function cancelPrintJob(jobId, kind) { return apiRequest('POST', PRINT_URL, { action: 'CANCEL_PRINT_JOB', jobId, kind: printKind(kind) }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }

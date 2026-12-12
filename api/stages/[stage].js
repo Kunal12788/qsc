@@ -9,6 +9,7 @@ module.exports = createDispatcher('stage', {
   'center-image': () => require('../_handlers/stages/center-image'),
   'delivery-assay': () => require('../_handlers/stages/delivery-assay'),
   'delivery': () => require('../_handlers/stages/delivery'),
+  'print': () => require('../_handlers/stages/print'),
   'receive-batch': () => require('../_handlers/stages/receive-batch'),
   'tag-generation': () => require('../_handlers/stages/tag-generation'),
 });

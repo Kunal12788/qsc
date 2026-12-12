@@ -769,6 +769,15 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(other.statusCode, 200);
       // The database's defaults (the test database has none): waiting, with the time sent
       db.ssr_print_jobs.forEach((j, i) => { j.status = j.status || 'QUEUED'; j.kind = j.kind || 'TAGS'; j.created_at = j.created_at || new Date(Date.now() + i * 1000).toISOString(); });
+      // The one Print window of every page: /api/stages/print, any staff role, kind in the body,
+      // each printer with how many jobs are in its line
+      delete require.cache[require.resolve('./api/_handlers/stages/print')];
+      const printApi = require('./api/_handlers/stages/print');
+      const pl = (await as(printApi, 'ASSAY CENTER RECEIVE', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'TAGS' })).body;
+      assert.deepStrictEqual(pl.stations.map(p => [p.label, p.waiting + p.printing]), [['TSC TE244', 2], ['TSC TE244 (2)', 1]], 'Tag printers only, with their queue');
+      assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'BILL' })).body.stations.length, 1, 'Bill (A4) printers for any page');
+      assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'NOPE' })).statusCode, 400);
+      assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'SEND_TO_PRINT_STATION', kind: 'BILL', printerId: list[0].id, document: { html: '<p>x</p>', pageWmm: 210, pageHmm: 297, heightMm: 297 } })).body.code, 'NO_PRINTER', 'An A4 page cannot go to a tag printer');
       const tq = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[0].id })).body;
       assert.deepStrictEqual(tq.live.map(j => [j.label, j.position]), [['ASSAY-07 (2 tags)', 1], ['ASSAY-08 (1 tag)', 2]], 'Tags in the order they were sent, per printer');
       const tq2 = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[1].id })).body;
