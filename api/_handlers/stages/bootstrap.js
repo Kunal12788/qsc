@@ -116,7 +116,7 @@ module.exports = async (req, res) => {
     : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
 
   const [
-    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, printersRes
   ] = await Promise.all([
     ids.length ? readForIds(main, 'intake_batches', ids) : none,
     ids.length ? readForIds(main, 'ssr_tags', ids) : none,
@@ -136,6 +136,10 @@ module.exports = async (req, res) => {
     main.from('ssr_vault_trays').select('*').order('sort_order', { ascending: true })
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
     main.from('ssr_tray_spaces').select('tray_id, slot, workflow_id')
+      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
+    // Tag printer profiles (migration 09): a small list, always sent whole. null = not set up yet.
+    main.from('ssr_printer_profiles').select('id, name, brand, model, printer_name, print_method, settings, notes, sort_order, updated_at')
+      .order('sort_order', { ascending: true }).order('name', { ascending: true })
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null }))
   ]);
 
@@ -197,6 +201,7 @@ module.exports = async (req, res) => {
     locks: take('locks', locksRes),
     trays: traysRes.rows,
     traySpaces: spacesRes.rows,
+    printerProfiles: printersRes.rows,
     signedUrlsByWorkflow
   });
 };

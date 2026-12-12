@@ -1445,6 +1445,9 @@
     if (typeof loadTsplSettings === 'function') {
       loadTsplSettings();
     }
+    // The printer profile this computer uses goes on top of its own saved settings
+    printerProfileApplied = { id: '', stamp: '' };
+    try { renderPrinterProfiles(); } catch (e) {}
     if (typeof connectQzTray === 'function') {
       connectQzTray(true);
     }
@@ -3592,6 +3595,7 @@
       }
     }
     selectedQzPrinter = chosen;
+    pickPrinterProfileForPrinter(chosen);
 
     ['tag-qz-printer-select', 'modal-qz-printer-select'].forEach(id => {
       const sel = document.getElementById(id);
@@ -3603,6 +3607,187 @@
         sel.value = chosen;
       }
     });
+  }
+
+  // ========================================================
+  // PRINTER PROFILES: one printer's settings, kept in the cloud by the super admin.
+  // Each computer remembers which profile it uses; choosing a printer in QZ Tray picks the
+  // profile whose "printer name in Windows" matches it.
+  // ========================================================
+  const PRINTER_PROFILE_FIELDS = {
+    dpi: 'tag-tspl-dpi', density: 'tag-tspl-density', speed: 'tag-tspl-speed', gap: 'tag-tspl-gap',
+    direction: 'tag-tspl-direction', shiftX: 'tag-tspl-shift-x', shiftY: 'tag-tspl-shift-y', baud: 'tag-tspl-baud',
+    calTop: 'tag-cal-top', calLeft: 'tag-cal-left', calBottom: 'tag-cal-bottom', calGap: 'tag-cal-gap', fontScale: 'tag-cal-font-scale'
+  };
+  const PRINTER_PROFILE_KEY = 'ssr_printer_profile_id';
+  let printerProfileApplied = { id: '', stamp: '' };
+  let printerProfileFormEditing = false;
+
+  function printerProfiles() { return Array.isArray(state.printerProfiles) ? state.printerProfiles : []; }
+  function chosenPrinterProfileId() {
+    try { return (typeof localStorage !== 'undefined' && localStorage.getItem(PRINTER_PROFILE_KEY)) || ''; } catch (e) { return ''; }
+  }
+  function rememberPrinterProfileId(id) {
+    try { if (typeof localStorage !== 'undefined') { if (id) localStorage.setItem(PRINTER_PROFILE_KEY, id); else localStorage.removeItem(PRINTER_PROFILE_KEY); } } catch (e) {}
+  }
+  function findPrinterProfile(id) { return printerProfiles().find(p => p.id === id) || null; }
+  function readPrinterSettingsFromPage() {
+    const out = {};
+    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
+      const el = document.getElementById(id);
+      if (el && String(el.value).trim() !== '') out[key] = String(el.value).trim();
+    });
+    return out;
+  }
+  function applyPrinterSettingsToPage(settings) {
+    const src = settings || {};
+    Object.entries(PRINTER_PROFILE_FIELDS).forEach(([key, id]) => {
+      const el = document.getElementById(id);
+      if (el && src[key] !== undefined && src[key] !== null && String(src[key]) !== '') el.value = String(src[key]);
+    });
+    try { saveTsplSettings(); } catch (e) {}
+    try { syncTsplModalControls(); } catch (e) {}
+    try { updateTagMiniPreview(); } catch (e) {}
+  }
+  function describePrinterProfile(p) {
+    if (!p) return '';
+    const st = p.settings || {};
+    const bits = [[p.brand, p.model].filter(Boolean).join(' '), st.dpi ? `${st.dpi} DPI` : '', p.print_method === 'driver' ? 'prints through the Windows driver' : 'prints direct (TSC language)'];
+    if (p.printer_name) bits.push(`picked by itself for printer "${p.printer_name}"`);
+    return bits.filter(Boolean).join(' · ') + (p.notes ? ` — ${p.notes}` : '');
+  }
+  function renderPrinterProfiles() {
+    const sel = document.getElementById('tag-printer-profile-select');
+    const info = document.getElementById('tag-printer-profile-info');
+    const list = printerProfiles();
+    const cloudReady = Array.isArray(state.printerProfiles);
+    let chosen = chosenPrinterProfileId();
+    if (chosen && cloudReady && !findPrinterProfile(chosen)) { chosen = ''; rememberPrinterProfileId(''); }
+    if (sel) {
+      sel.innerHTML = '<option value="">This computer\'s own settings</option>'
+        + list.map(p => `<option value="${escapeHtmlStr(p.id)}">${escapeHtmlStr(p.name)}</option>`).join('');
+      sel.value = findPrinterProfile(chosen) ? chosen : '';
+    }
+    const p = findPrinterProfile(chosen);
+    // A profile changed by the super admin reaches this computer on its next sync
+    const stamp = p ? String(p.updated_at || '') + JSON.stringify(p.settings || {}) : '';
+    if (p && (printerProfileApplied.id !== p.id || printerProfileApplied.stamp !== stamp)) {
+      applyPrinterSettingsToPage(p.settings);
+      printerProfileApplied = { id: p.id, stamp };
+    }
+    if (info) {
+      info.textContent = p
+        ? `${describePrinterProfile(p)}. Changes made below last until the page is reloaded.`
+        : (cloudReady
+          ? (list.length ? 'Using the settings saved on this computer. Choose a profile to load a printer\'s settings.' : 'No printer profiles yet. The super admin can save the settings below as a profile.')
+          : 'Printer profiles load from the cloud (not available here). Using the settings saved on this computer.');
+    }
+    const admin = isSuperAdmin() && cloudReady;
+    document.querySelectorAll('[data-printer-admin]').forEach(el => el.classList.toggle('hidden', !admin));
+    ['btn-printer-profile-update', 'btn-printer-profile-edit', 'btn-printer-profile-remove'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = !p;
+    });
+  }
+  function choosePrinterProfile(id, opts = {}) {
+    const p = findPrinterProfile(id);
+    rememberPrinterProfileId(p ? p.id : '');
+    printerProfileApplied = { id: '', stamp: '' };
+    if (!p) { try { loadTsplSettings(); } catch (e) {} }
+    renderPrinterProfiles();
+    if (!opts.silent) showToast(p ? `PRINTER PROFILE "${p.name}" LOADED.` : 'USING THIS COMPUTER\'S OWN PRINTER SETTINGS.', 'info');
+  }
+  // Choosing a printer picks the profile made for it (the longest matching printer name wins)
+  function pickPrinterProfileForPrinter(printerName) {
+    const name = String(printerName || '').toLowerCase();
+    if (!name) return;
+    const match = printerProfiles()
+      .filter(p => p.printer_name && name.includes(String(p.printer_name).toLowerCase()))
+      .sort((a, b) => String(b.printer_name).length - String(a.printer_name).length)[0];
+    if (match && match.id !== chosenPrinterProfileId()) choosePrinterProfile(match.id);
+  }
+
+  async function sendPrinterProfile(body, doneText) {
+    const lab = window.LabSupabase;
+    if (!lab || typeof lab.savePrinterProfile !== 'function') { showToast('PRINTER PROFILES NEED THE CLOUD.', 'warning'); return null; }
+    const res = await lab.savePrinterProfile(body);
+    if (!res || res.success === false) {
+      showToast(`PROFILE NOT SAVED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error');
+      return null;
+    }
+    const saved = res.profile;
+    if (saved) {
+      const list = printerProfiles().filter(p => p.id !== saved.id);
+      list.push(saved);
+      list.sort((a, b) => (a.sort_order || 1000) - (b.sort_order || 1000) || String(a.name).localeCompare(String(b.name)));
+      state.printerProfiles = list;
+      rememberPrinterProfileId(saved.id);
+      printerProfileApplied = { id: saved.id, stamp: String(saved.updated_at || '') + JSON.stringify(saved.settings || {}) };
+      renderPrinterProfiles();
+    }
+    showToast(doneText, 'success');
+    if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(true);
+    return saved;
+  }
+  async function updatePrinterProfileFromPage() {
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE PRINTER PROFILES.', 'warning'); return; }
+    const p = findPrinterProfile(chosenPrinterProfileId());
+    if (!p) { showToast('CHOOSE A PROFILE FIRST, OR MAKE A NEW ONE.', 'warning'); return; }
+    await sendPrinterProfile({ id: p.id, name: p.name, brand: p.brand, model: p.model, printerName: p.printer_name, printMethod: p.print_method, notes: p.notes, settings: readPrinterSettingsFromPage() },
+      `PROFILE "${p.name}" SAVED. EVERY COMPUTER USING IT GETS THESE SETTINGS.`);
+  }
+  function openPrinterProfileForm(editing) {
+    if (!isSuperAdmin()) return;
+    const p = editing ? findPrinterProfile(chosenPrinterProfileId()) : null;
+    if (editing && !p) return;
+    printerProfileFormEditing = Boolean(p);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    set('pp-name', p ? p.name : '');
+    set('pp-printer-name', p ? p.printer_name : (selectedQzPrinter || ''));
+    set('pp-brand', p ? p.brand : '');
+    set('pp-model', p ? p.model : '');
+    set('pp-method', p ? p.print_method : 'direct');
+    set('pp-notes', p ? p.notes : '');
+    const title = document.getElementById('tag-printer-profile-form-title');
+    if (title) title.textContent = p ? `Edit "${p.name}" — name and details (settings are saved with "Save settings to this profile")` : 'New printer profile — saves the settings shown below';
+    const form = document.getElementById('tag-printer-profile-form');
+    if (form) form.classList.remove('hidden');
+    const first = document.getElementById('pp-name');
+    if (first && typeof first.focus === 'function') first.focus();
+  }
+  function closePrinterProfileForm() {
+    const form = document.getElementById('tag-printer-profile-form');
+    if (form) form.classList.add('hidden');
+  }
+  async function submitPrinterProfileForm() {
+    if (!isSuperAdmin()) return;
+    const val = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    const name = val('pp-name');
+    if (!name) { showToast('GIVE THE PROFILE A NAME.', 'warning'); return; }
+    const p = printerProfileFormEditing ? findPrinterProfile(chosenPrinterProfileId()) : null;
+    const body = { name, brand: val('pp-brand'), model: val('pp-model'), printerName: val('pp-printer-name'), printMethod: val('pp-method'), notes: val('pp-notes'),
+      settings: p ? (p.settings || {}) : readPrinterSettingsFromPage() };
+    if (p) body.id = p.id;
+    const btn = document.getElementById('btn-pp-save');
+    if (btn) btn.disabled = true;
+    try {
+      const saved = await sendPrinterProfile(body, p ? `PROFILE "${name}" UPDATED.` : `PROFILE "${name}" SAVED WITH THE SETTINGS BELOW.`);
+      if (saved) closePrinterProfileForm();
+    } finally { if (btn) btn.disabled = false; }
+  }
+  async function removePrinterProfileFromPage() {
+    if (!isSuperAdmin()) return;
+    const p = findPrinterProfile(chosenPrinterProfileId());
+    if (!p) return;
+    if (typeof window.confirm === 'function' && !window.confirm(`Remove the printer profile "${p.name}"? Computers using it go back to their own settings.`)) return;
+    const res = await window.LabSupabase.removePrinterProfile(p.id);
+    if (!res || res.success === false) { showToast(`PROFILE NOT REMOVED: ${(res && res.error) || 'no answer from the cloud'}.`, 'error'); return; }
+    state.printerProfiles = printerProfiles().filter(x => x.id !== p.id);
+    rememberPrinterProfileId('');
+    printerProfileApplied = { id: '', stamp: '' };
+    renderPrinterProfiles();
+    showToast(`PROFILE "${p.name}" REMOVED.`, 'success');
+    if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(true);
   }
 
   function selectQzPrinter(printerName) {
@@ -3617,6 +3802,7 @@
       const sel = document.getElementById(id);
       if (sel && sel.value !== selectedQzPrinter) sel.value = selectedQzPrinter;
     });
+    pickPrinterProfileForPrinter(selectedQzPrinter);
   }
 
   async function connectQzTray(silent = false) {
@@ -13478,6 +13664,11 @@
     // Shared vault trays (null when the cloud has not set them up yet)
     if (Array.isArray(boot.trays)) state.cloudTrays = boot.trays;
     if (Array.isArray(boot.traySpaces)) state.cloudTraySpaces = boot.traySpaces;
+    // Tag printer profiles (null when the cloud has not set them up yet)
+    if (Array.isArray(boot.printerProfiles)) {
+      state.printerProfiles = boot.printerProfiles;
+      try { renderPrinterProfiles(); } catch (e) { console.warn('printer profiles', e); }
+    }
     try { recomputeTrays(); } catch (e) { console.warn('trays', e); }
 
     // Who is working on which batch
@@ -18299,6 +18490,13 @@
   window.printTagsTsplDirect = printTagsTsplDirect;
   window.connectQzTray = connectQzTray;
   window.selectQzPrinter = selectQzPrinter;
+  window.choosePrinterProfile = choosePrinterProfile;
+  window.updatePrinterProfileFromPage = updatePrinterProfileFromPage;
+  window.openPrinterProfileForm = openPrinterProfileForm;
+  window.closePrinterProfileForm = closePrinterProfileForm;
+  window.submitPrinterProfileForm = submitPrinterProfileForm;
+  window.removePrinterProfileFromPage = removePrinterProfileFromPage;
+  window.renderPrinterProfiles = renderPrinterProfiles;
   window.printTagsViaQzTray = printTagsViaQzTray;
   window.downloadTsplPrintFile = downloadTsplPrintFile;
   window.copyTsplToClipboard = copyTsplToClipboard;

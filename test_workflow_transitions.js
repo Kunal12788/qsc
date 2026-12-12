@@ -668,6 +668,36 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     }
     console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
 
+    // ---- Tag printer profiles: super admin only, settings kept inside their ranges ----
+    {
+      const db = authMockClient._db;
+      db.ssr_printer_profiles = [];
+      delete require.cache[require.resolve('./api/_handlers/admin/printer-profiles')];
+      const profAdmin = require('./api/_handlers/admin/printer-profiles');
+      const call = async (role, method, body) => {
+        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
+        await profAdmin(req, res);
+        return res;
+      };
+      assert.strictEqual((await call('TAG GENERATION', 'POST', { name: 'X' })).statusCode, 403, 'Only the super admin edits printer profiles');
+      assert.strictEqual((await call('SUPER ADMIN', 'POST', { name: '' })).statusCode, 400, 'A profile needs a name');
+      const made = await call('SUPER ADMIN', 'POST', { name: 'Zebra ZD230 counter 2', brand: 'Zebra', printerName: 'ZDesigner ZD230', printMethod: 'driver',
+        settings: { dpi: '300', density: 99, shiftX: '-5', fontScale: 40, hack: 'x' } });
+      assert.strictEqual(made.statusCode, 200, JSON.stringify(made.body));
+      const row = db.ssr_printer_profiles.find(r => r.name === 'Zebra ZD230 counter 2');
+      assert.deepStrictEqual(row.settings, { dpi: '300', density: '15', shiftX: '-5', fontScale: '70' }, 'Unknown settings dropped, numbers kept in range');
+      assert.strictEqual(row.print_method, 'driver');
+      const cs = profAdmin.cleanSettings({ dpi: '150', direction: '1', calTop: '1.2' });
+      assert.deepStrictEqual(cs, { direction: '1', calTop: '1.2' }, 'Only known DPI values');
+      row.id = crypto.randomUUID();
+      const upd = await call('SUPER ADMIN', 'POST', { id: row.id, name: 'Zebra ZD230 counter 2', settings: { dpi: '203' } });
+      assert.strictEqual(upd.statusCode, 200, JSON.stringify(upd.body));
+      assert.strictEqual(db.ssr_printer_profiles.find(r => r.id === row.id).settings.dpi, '203');
+      assert.strictEqual((await call('SUPER ADMIN', 'DELETE', { id: row.id })).statusCode, 200);
+      assert.ok(!db.ssr_printer_profiles.some(r => r.id === row.id));
+    }
+    console.log('  ✓ Printer profiles: only the super admin saves them; settings stay inside their ranges.');
+
     // Every save tells all open devices at once (Supabase Realtime broadcast, ids only)
     {
       const sent = [];

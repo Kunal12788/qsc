@@ -749,6 +749,9 @@
   // Shared vault trays (super admin): add or change one, or remove one.
   function saveVaultTray(tray) { return apiRequest('POST', '/api/admin/vault-trays', tray || {}); }
   function removeVaultTray(id) { return apiRequest('DELETE', '/api/admin/vault-trays', { id }); }
+  // Tag printer profiles (super admin): add or change one, or remove one.
+  function savePrinterProfile(profile) { return apiRequest('POST', '/api/admin/printer-profiles', profile || {}); }
+  function removePrinterProfile(id) { return apiRequest('DELETE', '/api/admin/printer-profiles', { id }); }
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
@@ -2287,6 +2290,8 @@
     postStage,
     saveVaultTray,
     removeVaultTray,
+    savePrinterProfile,
+    removePrinterProfile,
     claimBatch,
     subscribeLiveChanges,
     announceChange,
