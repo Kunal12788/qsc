@@ -987,6 +987,18 @@ console.log('\n[Suite 12] Job number only where it belongs:');
     assert.strictEqual(els['job-number'].value, '', 'FAIL: The job number box must be empty');
     assert.strictEqual(els['req-number'].value, '', 'FAIL: The request number box must be empty');
     assert.strictEqual(els['receipt-number'].value, 'ASSAY-03', 'FAIL: The receipt number is the receive number');
+    ['receipt-number', 'receive-date', 'customer-name-input', 'pieces-count'].forEach(id => assert.strictEqual(els[id].readOnly, true, `FAIL: ${id} comes from the picked batch and cannot be changed`));
+    assert.strictEqual(els['customer-name-input'].value, 'SILVER HOUSE');
+    assert.strictEqual(els['pieces-count'].value, '2');
+    assert.strictEqual(els['receive-date'].value, '2026-12-11');
+    assert.strictEqual(els['btn-metal-gold'].disabled && els['purity-dropdown-btn'].disabled, true, 'FAIL: Metal and purity come from the picked batch');
+    assert.strictEqual(els['req-number'].readOnly || false, false, 'FAIL: The request number is typed by staff');
+    // A changed box does not change what is saved: the batch's own values win
+    els['customer-name-input'].value = 'SOMEONE ELSE';
+    els['pieces-count'].value = '99';
+    w.handleSaveReceiveEntry();
+    assert.strictEqual(els['customer-name-input'].value, 'SILVER HOUSE', 'FAIL: The saved customer is the batch customer');
+    assert.strictEqual(els['pieces-count'].value, '2', 'FAIL: The saved pieces are the batch pieces');
     noJob(els['recv-batch-status-list'] ? els['recv-batch-status-list'].innerHTML : '', 'A waiting batch');
 
     // One job number, one batch

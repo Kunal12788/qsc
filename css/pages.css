@@ -337,3 +337,11 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .lab-switch:disabled { opacity: .6; cursor: progress; }
 .lab-switch:focus-visible { outline: 3px solid rgb(var(--focus)); outline-offset: 2px; }
 @media (max-width: 640px) { .lab-hours { flex-direction: column; align-items: flex-start; } }
+
+/* Receive batch: details that come from the picked batch cannot be changed here */
+#view-receive [data-from-centre] { cursor: not-allowed; }
+#view-receive input[data-from-centre] { background: #eef0f3 !important; color: #334155; }
+#view-receive button[data-from-centre]:disabled { opacity: 1; }
+/* Metal from the batch: the chosen one stays clearly marked, the other one plain */
+#view-receive #metal-button-group button[data-from-centre]:disabled { background: transparent !important; color: #94a3b8 !important; box-shadow: none !important; }
+#view-receive #metal-button-group button.bg-primary-container[data-from-centre]:disabled { background: rgb(20, 20, 22) !important; color: rgb(255, 179, 138) !important; }

@@ -842,6 +842,7 @@
   }
 
   function togglePurityMenu(open) {
+    if (open !== false && document.getElementById('view-receive') && metalPurityLocked()) return; // comes from the picked batch
     const menu = document.getElementById('purity-options-menu');
     const chevron = document.getElementById('purity-chevron');
     if (!menu) return;
@@ -942,7 +943,9 @@
           focusAndHighlightField(document.getElementById('pieces-count'));
           return;
         }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        if ((e.key.startsWith('Arrow')) && metalPurityLocked()) {
+          e.preventDefault(); // comes from the picked batch
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
           e.preventDefault();
           setMetalType('GOLD');
         } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
@@ -8400,6 +8403,19 @@
 
   function handleSaveReceiveEntry() {
     clearFieldErrorHighlights();
+    const sourceBatch = receiveSourceBatch();
+    if (!sourceBatch) {
+      showToast('FIRST PICK A BATCH FROM CENTER IMAGE RECEIVE STATUS (NOT DONE) AT THE TOP.', 'warning');
+      const panel = document.getElementById('receive-batch-status-panel');
+      if (panel && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return false;
+    }
+    // The picked batch's own details, whatever the boxes show
+    const fromBatch = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null && String(val) !== '' && el.readOnly) el.value = val; };
+    fromBatch('receipt-number', receiveNoOf(sourceBatch) || realReceiptNo(sourceBatch));
+    fromBatch('receive-date', normalizeAssayRecvDateToISO(sourceBatch));
+    fromBatch('customer-name-input', sourceBatch.customer);
+    fromBatch('pieces-count', sourceBatch.pcs ? String(sourceBatch.pcs) : '');
     const { errors, invalidElements } = validateReceiveBatchForm();
 
     if (errors.length > 0) {
@@ -9220,6 +9236,8 @@
   function resetReceiveBatchForm() {
     const intakeForm = document.getElementById('intake-form');
     if (intakeForm) intakeForm.reset();
+    activeReceiveSourceDocket = null;
+    ['receipt-number', 'receive-date', 'customer-name-input', 'customer-select', 'pieces-count'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     clearCustomerAutocomplete();
     resetWeightInputs();
     setMetalType('GOLD');
@@ -9265,6 +9283,7 @@
     }
     // Clear validation highlights
     document.querySelectorAll('.field-error-highlight').forEach(el => el.classList.remove('field-error-highlight'));
+    applyReceiveSourceLock();
   }
 
   function renderIntakeBatchesTable(filteredList = null) {
@@ -12112,6 +12131,7 @@
     if (!input) return;
 
     input.addEventListener('focus', () => {
+      if (input.readOnly) return; // the customer comes from the picked batch
       renderCustomerSuggestions(input.value);
     });
 
@@ -12552,7 +12572,8 @@
     const sequence = [];
     const pushIfVisible = id => {
       const el = document.getElementById(id);
-      if (el && !el.disabled && el.offsetParent !== null) {
+      // Fields that come from the picked batch are skipped (they cannot be changed here)
+      if (el && !el.disabled && !el.readOnly && el.getAttribute('tabindex') !== '-1' && el.offsetParent !== null) {
         sequence.push(el);
       }
     };
@@ -17954,6 +17975,7 @@
   }
 
   function renderReceiveBatchStatusPanel() {
+    try { applyReceiveSourceLock(); } catch (e) {}
     const listEl = document.getElementById('recv-batch-status-list');
     const pendingCountEl = document.getElementById('recv-status-pending-count');
     const doneCountEl = document.getElementById('recv-status-done-count');
@@ -18008,6 +18030,55 @@
     }).join('');
   }
 
+  // Receive batch: receipt number, receive date, customer, total pieces, metal and purity come
+  // from the batch picked in Center Image Receive Status and cannot be changed here. (A
+  // value the batch does not have, for very old batches, can still be typed.)
+  const RECEIVE_FROM_BATCH = ['receipt-number', 'receive-date', 'customer-name-input', 'pieces-count'];
+  function receiveSourceBatch() {
+    return activeReceiveSourceDocket ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket) || null : null;
+  }
+  function metalPurityLocked() {
+    const b = receiveSourceBatch();
+    return !b || Boolean(b.metal && b.purity);
+  }
+  function applyReceiveSourceLock() {
+    const batch = receiveSourceBatch();
+    const mark = (el, on) => {
+      if (!el || typeof el.setAttribute !== 'function') return;
+      if (on) el.setAttribute('data-from-centre', ''); else el.removeAttribute('data-from-centre');
+    };
+    const lockEl = (el, locked) => {
+      if (!el) return;
+      el.readOnly = locked;
+      mark(el, locked);
+      el.title = locked ? (batch ? 'From the batch picked in Center Image Receive Status. Cannot be changed here.' : 'Pick a batch from Center Image Receive Status first.') : '';
+    };
+    RECEIVE_FROM_BATCH.forEach(id => {
+      const el = document.getElementById(id);
+      lockEl(el, !batch || Boolean(el && String(el.value || '').trim()));
+    });
+    const mp = metalPurityLocked();
+    ['btn-metal-gold', 'btn-metal-silver', 'purity-dropdown-btn', 'customer-clear-btn', 'customer-dropdown-toggle-btn'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const locked = id.startsWith('customer') ? true : mp;
+      el.disabled = locked;
+      mark(el, locked);
+    });
+    const group = document.getElementById('metal-button-group');
+    if (group && typeof group.setAttribute === 'function') group.setAttribute('tabindex', mp ? '-1' : '0');
+    const text = document.getElementById('receive-source-text');
+    const banner = document.getElementById('receive-source-banner');
+    if (text) {
+      text.innerHTML = batch
+        ? `Batch <b>${escapeHtmlStr(receiveNoOf(batch) || '—')}</b> · ${escapeHtmlStr(batch.customer || '')} — from Center Image Receive Status. Receipt number, receive date, customer, pieces, metal and purity cannot be changed here.`
+        : 'First pick a batch from <b>Center Image Receive Status</b> above. Receipt number, receive date, customer, pieces, metal and purity come from that batch.';
+    }
+    if (banner) banner.className = batch
+      ? 'flex items-start gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[12px] text-emerald-900'
+      : 'flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-900';
+  }
+
   function loadCenterImageBatchIntoReceiveForm(jobDocket) {
     const batch = (state.intakeBatches || []).find(b => b.jobDocket === jobDocket);
     if (!batch) return;
@@ -18025,9 +18096,12 @@
 
     // The receipt the customer holds carries the receive number
     if (receiptEl) receiptEl.value = receiveNoOf(batch) || realReceiptNo(batch);
-    if (dateEl && batch.date) dateEl.value = batch.date;
+    if (dateEl) dateEl.value = normalizeAssayRecvDateToISO(batch) || '';
     if (custEl) custEl.value = batch.customer || '';
-    if (pcsEl) pcsEl.value = String(batch.pcs || 1);
+    const custHidden = document.getElementById('customer-select');
+    if (custHidden) custHidden.value = batch.customer || '';
+    if (pcsEl) pcsEl.value = batch.pcs ? String(batch.pcs) : '';
+    if (typeof onPiecesCountChanged === 'function') { try { onPiecesCountChanged(); } catch (e) {} }
     const loadedArticles = getAssayRecvBatchArticles(batch);
     if (!loadedArticles.length && batch.articleType) loadedArticles.push({ type: batch.articleType, pieces: 0 });
     if (loadedArticles.length === 1 && !loadedArticles[0].pieces) loadedArticles[0].pieces = batch.pcs || 1;
@@ -18059,6 +18133,7 @@
     if (purityDisplay && batch.purity) purityDisplay.textContent = batch.purity;
     if (typeof calculateTareWeight === 'function') calculateTareWeight();
 
+    applyReceiveSourceLock();
     showToast(`LOADED ${[batch.customer, receiveNoOf(batch)].filter(Boolean).join(' - ')}. TYPE THE REQUEST NUMBER AND JOB NUMBER.`, 'success');
   }
 
