@@ -6,7 +6,7 @@
 // POST { action: 'UPDATE', id, name?, profileId? }
 // POST { action: 'TEST', id }              -> a test on each of its printers
 // POST { action: 'QUEUE', id }             -> its print queue (all printers)
-// POST { action: 'UPDATE_PRINTER', id, printerId, label?, profileId? } -> name / profile of one printer
+// POST { action: 'UPDATE_PRINTER', id, printerId, label?, tsplSettings? } -> name / TSC settings of one printer
 // POST { action: 'CANCEL', id, jobId }     -> cancel a waiting job
 // DELETE { id }                            -> remove it (its program stops at once)
 
@@ -84,6 +84,8 @@ module.exports = async (req, res) => {
       changes.label = label;
     }
     if (body.profileId !== undefined) changes.profile_id = profileId;
+    if (body.tsplSettings !== undefined) changes.tspl_settings = ps.cleanTsplSettings(body.tsplSettings);
+    if (!Object.keys(changes).length) return res.status(400).json({ error: 'Nothing to change.' });
     const { data, error } = await db.from('ssr_station_printers').update(changes).eq('id', printerId).eq('station_id', id).select().maybeSingle();
     if (missing(error)) return res.status(503).json({ error: ps.NOT_SET_UP, code: 'STATIONS_NOT_SET_UP' });
     if (error) return res.status(502).json({ error: error.message || 'Could not save the printer.' });
@@ -136,7 +138,7 @@ module.exports = async (req, res) => {
     const only = body.printerId ? String(body.printerId) : '';
     const tests = (pr.rows || []).filter((p) => !only || p.id === only).map((p) => {
       const name = p.label || p.printer_name;
-      if (p.kind === 'TAGS') return { printer: p, label: `Test print (${name})`, commands: ps.testTagDocument(`${st.name} · ${name}`) };
+      if (p.kind === 'TAGS') return { printer: p, label: `Test print (${name})`, commands: ps.testTagCommands(`${st.name} · ${name}`, p.tspl_settings) };
       return { printer: p, label: `Test print (${name})`, commands: ps.testDocument(p.kind, `${st.name} · ${name}`) };
     });
     if (!tests.length) return res.status(409).json({ error: 'This print station has no printer chosen. Set it up again.', code: 'NO_PRINTER' });

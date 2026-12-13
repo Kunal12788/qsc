@@ -13,11 +13,11 @@ const jsContent = fs.readFileSync(path.join(__dirname, 'js', 'app.js'), 'utf8');
 // Test Suite 1: index.html Structure & UI Controls
 console.log('[Suite 1] UI Controls & Preset Structure Verification:');
 
-// The size choice, margins, TSC settings box and printer profiles are gone: tags are 50 x 15 mm
-// and print with the printer's own Windows settings
-assert(!/id="tag-preset-|id="tag-tspl-|tag-printer-profile|id="ps-new-profile"|btn-tspl-|modal-tspl-|id="pp-name"/.test(htmlContent), 'Size presets, TSC settings, profiles and TSPL buttons are removed');
-assert(/Printing preferences/.test(htmlContent), 'The page says where the printer settings are changed');
-console.log('  ✓ Size choice, margins, TSC settings box and printer profiles removed from the page.');
+// Tags are 50 x 15 mm; the old size choice, per-computer TSC box and profiles are gone. The TSC
+// settings are kept per tag printer (super admin box on the page) and go with the TSC commands.
+assert(!/id="tag-preset-|id="tag-tspl-|tag-printer-profile|id="ps-new-profile"|btn-tspl-|modal-tspl-|id="pp-name"/.test(htmlContent), 'Size presets, per-computer TSC box, profiles and old TSPL buttons are removed');
+assert(htmlContent.includes('id="tag-tsc-settings"') && htmlContent.includes('id="tsc-set-density"') && htmlContent.includes('id="tsc-set-shift-x"'), 'TSC settings per tag printer');
+console.log('  ✓ Old size choice and per-computer settings removed; TSC settings per tag printer on the page.');
 
 // Inputs
 assert(htmlContent.includes('id="tag-custom-width" value="50"'), 'Width custom input default not 50mm');
@@ -462,7 +462,7 @@ function readPrintedQr(html) {
 const docWithTag = window.buildTagPrintDocument(false);
 assert.strictEqual(readPrintedQr(docWithTag), '45GNA3 / ROYCO JEWELLERS CHINSURAH / GOLD 22K 916 / MIX ORNAMENTS / GW 11.990 NW 11.990', 'Printed QR must scan back to the full details');
 assert(/size:\s*50mm 15mm/.test(docWithTag), 'Tags are 50 x 15 mm');
-assert(typeof window.buildTsplTagCommands === 'undefined' && typeof window.getTsplPrinterConfig === 'undefined', 'TSC printer commands are no longer made');
+assert(typeof window.buildTsplTagCommands === 'function' && window.buildTsplTagCommands('with').includes('SIZE 50.0 mm, 15.0 mm'), 'TSC commands are made for 50 x 15 mm tags');
 // Large batches are split so each print-station job stays small enough
 assert.deepStrictEqual(window.splitTagImages(['aaaa', 'bbbb', 'cccc'], 9).map(p => p.length), [1, 1, 1]);
 assert.deepStrictEqual(window.splitTagImages(['aa', 'bb', 'cc'], 9).map(p => p.length), [2, 1]);
@@ -538,7 +538,7 @@ mockElements['ps-send-tagno-without'] = { checked: false };
 mockElements['btn-ps-send'] = { disabled: false, focus() {} };
 const sentJobs = [];
 window.LabSupabase = {
-  listPrintStations: async (kind) => ({ success: true, stations: kind === 'TAGS' ? [{ id: 'p-tsc', stationName: 'PC 1', label: 'TSC left', online: true, waiting: 2, printing: 1 }] : [] }),
+  listPrintStations: async (kind) => ({ success: true, stations: kind === 'TAGS' ? [{ id: 'p-tsc', stationName: 'PC 1', label: 'TSC left', online: true, waiting: 2, printing: 1, tsplSettings: { density: 11, shiftX: -20, shiftY: 3 } }] : [] }),
   sendToPrintStation: async (job, kind) => { sentJobs.push({ job, kind }); return { success: true, job: { id: 'job-' + sentJobs.length }, station: { online: true } }; },
   printJobStatus: async () => ({ success: true, job: { status: 'PRINTED' } }),
   printQueue: async () => ({ success: true, live: [], done: [] })
@@ -554,21 +554,34 @@ window.LabSupabase = {
   assert(mockElements['ps-send-letterhead'].classList.contains('hidden'), 'Tags: no bill header question');
   assert(/tag printers/.test(mockElements['ps-send-printers-title'].textContent), 'Only tag printers are listed');
   assert(/TSC left/.test(mockElements['ps-send-list'].innerHTML) && /3 in queue/.test(mockElements['ps-send-list'].innerHTML), 'Each printer shows how many jobs are in its queue');
-  assert(/This computer/.test(mockElements['ps-send-list'].innerHTML), 'This computer is also offered');
+  assert(!/This computer/.test(mockElements['ps-send-list'].innerHTML), 'Tags print only through the print station (QZ Tray there)');
   window.closePrintStationPicker();
 
-  // Sending to a station printer: one picture per tag, with or without tag no.
-  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true }, { tagNoMode: 'without' }, () => {});
-  assert.strictEqual(renderedModes.pop(), 'without');
+  // Sending to a station printer: TSC commands with that TSC's own settings, with or without tag no.
+  const tscSettings = { density: 11, shiftX: -20, shiftY: 3 };
+  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true, tsplSettings: tscSettings }, { tagNoMode: 'without' }, () => {});
   const tagJob = sentJobs.pop();
   assert.strictEqual(tagJob.kind, 'TAGS');
   assert.strictEqual(tagJob.job.printerId, 'p-tsc');
-  assert(Array.isArray(tagJob.job.document.images) && !tagJob.job.document.images[0].includes('Q1'), 'WITHOUT tag no. leaves Q1 off');
-  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true }, { tagNoMode: 'with' }, () => {});
-  const withJob = sentJobs.pop();
-  assert(withJob.job.document.images[0].includes('Q1'), 'WITH tag no. shows Q1');
-  assert((readPrintedQr(withJob.job.document.images[0]) || '').startsWith('45GNA3 / ROYCO'), 'The tag sent carries a scannable QR');
-  console.log('  ✓ Print window: tag printers with their queue, this computer; tags sent as pictures WITH/WITHOUT Tag No.');
+  const tspl = tagJob.job.document.tspl;
+  assert(typeof tspl === 'string' && tspl.includes('SIZE 50.0 mm, 15.0 mm\r\n') && tspl.includes('PRINT 1,1'), 'TSC commands are sent');
+  assert(tspl.includes('DENSITY 11\r\n') && tspl.includes('SHIFT -160,24\r\n'), 'The chosen TSC\'s own darkness and shift are used');
+  assert(!tspl.includes('Q1'), 'WITHOUT tag no. leaves Q1 off');
+  await window.sendTagImagesToPrinter({ id: 'p-tsc', name: 'PC 1 · TSC left', online: true, tsplSettings: null }, { tagNoMode: 'with' }, () => {});
+  const withTspl = sentJobs.pop().job.document.tspl;
+  assert(withTspl.includes('Q1') && withTspl.includes('DENSITY 8\r\n') && withTspl.includes('SHIFT -152,28\r\n'), 'WITH tag no.; a TSC without saved settings uses the standard ones');
+  // The QR is drawn dot by dot (BAR): paint it like the printer does and read it back
+  const bars = [...withTspl.split('PRINT 1,1')[0].matchAll(/BAR (\d+),(\d+),(\d+),(\d+)/g)].map(m => m.slice(1).map(Number));
+  assert(bars.length > 50, 'The QR is drawn with BAR commands');
+  const W = 50 * 8, H = 15 * 8, k = 3;
+  const px = new Uint8ClampedArray(W * k * H * k * 4).fill(255);
+  bars.forEach(([x, y, w, h]) => { for (let j = y * k; j < (y + h) * k; j++) for (let i = x * k; i < (x + w) * k; i++) { const o = (j * W * k + i) * 4; px[o] = px[o + 1] = px[o + 2] = 0; } });
+  const scanned = readQr(px, W * k, H * k, { inversionAttempts: 'dontInvert' });
+  assert(scanned && scanned.data.startsWith('45GNA3 / ROYCO'), 'The printed QR scans back to the details');
+  assert(!withTspl.includes('QRCODE'), 'The printer\'s own QRCODE command (Model 1) is not used');
+  // 300 DPI TSC: 12 dots per mm
+  assert.strictEqual(window.getTsplPrinterConfig({ dpi: 300 }).dpm, 12);
+  console.log('  ✓ Print window: only print-station tag printers; tags sent as TSC commands with each TSC\'s own settings, QR scans.');
 
   // Case 8: the 1200 DPI image and PDF exports are gone
   assert(typeof window.exportTagImages1200Dpi === 'undefined' && typeof window.exportTagPdf1200Dpi === 'undefined', '1200 DPI exports are removed');

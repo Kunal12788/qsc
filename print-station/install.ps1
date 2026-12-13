@@ -2,7 +2,8 @@
 # Started by SSR-Print-Station-Setup.cmd, which Settings -> Print stations gives you.
 # It asks which printers to use (tags, bills, receipts; several of a kind are fine), pairs this PC with the website using the one-time code,
 # and makes the small print program start with Windows (hidden, no window).
-# Nothing is installed system-wide and no administrator rights are needed.
+# For tag printers it also gives QZ Tray (installed separately) a certificate of this PC, so
+# QZ Tray prints without asking: Windows asks once for permission for that.
 param([string]$Site, [string]$Code)
 
 $ErrorActionPreference = 'Stop'
@@ -96,6 +97,54 @@ $config = [ordered]@{
   key = $pair.key
 }
 $config | ConvertTo-Json | Set-Content -Path (Join-Path $dir 'config.json') -Encoding UTF8
+
+# 3b. Tag printers print through QZ Tray on this PC. QZ Tray only prints without asking when
+# the request is signed with a certificate it trusts: make one for this PC and give it to QZ Tray.
+if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
+  Write-Host ''
+  Say 'Tag printers print through QZ Tray. Setting up QZ Tray for this PC...' 'Cyan'
+  $certFile = Join-Path $dir 'qz-cert.pem'
+  $keyFile = Join-Path $dir 'qz-key.pem'
+  try {
+    $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq 'CN=SSR Print Station QZ' -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date).AddYears(1) } | Select-Object -First 1
+    if (-not $cert) {
+      $cert = New-SelfSignedCertificate -Subject 'CN=SSR Print Station QZ' -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable `
+        -Provider 'Microsoft Software Key Storage Provider' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(25) `
+        -KeyUsage DigitalSignature, CertSign -HashAlgorithm SHA256 -TextExtension @('2.5.29.19={text}CA=true')
+    }
+    $pemOf = { param([byte[]]$bytes, [string]$label) "-----BEGIN $label-----`r`n" + ([Convert]::ToBase64String($bytes) -replace '(.{64})', "`$1`r`n").TrimEnd() + "`r`n-----END $label-----`r`n" }
+    [System.IO.File]::WriteAllText($certFile, (& $pemOf $cert.RawData 'CERTIFICATE'), (New-Object System.Text.UTF8Encoding($false)))
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    $pkcs8 = $rsa.Key.Export([System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
+    [System.IO.File]::WriteAllText($keyFile, (& $pemOf $pkcs8 'PRIVATE KEY'), (New-Object System.Text.UTF8Encoding($false)))
+    Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/js/qz-tray.js') -OutFile (Join-Path $dir 'qz-tray.js')
+  } catch {
+    Say ('Could not make the certificate for QZ Tray: ' + $_.Exception.Message) 'Red'
+  }
+  $qzDir = @("$env:ProgramFiles\QZ Tray", "${env:ProgramFiles(x86)}\QZ Tray") | Where-Object { $_ -and (Test-Path (Join-Path $_ 'qz-tray.exe')) } | Select-Object -First 1
+  if (-not $qzDir) {
+    Say 'QZ Tray is not installed on this PC. Install it from https://qz.io/download and run this setup again.' 'Yellow'
+  } elseif (Test-Path $certFile) {
+    # QZ Tray trusts our certificate (override.crt in its folder: Windows asks once for permission)
+    Say 'Windows will ask "Do you want to allow this app to make changes?" - click Yes.' 'Yellow'
+    $tmp = Join-Path $env:TEMP 'ssr-qz-override.crt'
+    Copy-Item -Force $certFile $tmp
+    try {
+      Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', ("Copy-Item -Force -LiteralPath '" + $tmp + "' -Destination '" + (Join-Path $qzDir 'override.crt') + "'"))
+    } catch { Say 'Permission was not given; QZ Tray will ask "Allow" when tags print. Run this setup again to fix it.' 'Yellow' }
+    # Also remembered as allowed
+    $console = Join-Path $qzDir 'qz-tray-console.exe'
+    if (Test-Path $console) { try { & $console --allow $certFile | Out-Null } catch {} }
+    # QZ Tray starts again to read it
+    try {
+      Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($qzDir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 2
+      Start-Process -FilePath (Join-Path $qzDir 'qz-tray.exe')
+    } catch {}
+    if (Test-Path (Join-Path $qzDir 'override.crt')) { Say 'QZ Tray is set up for the tag printers.' 'Green' }
+    Say 'On the first test tag, if QZ Tray still asks, tick "Remember this decision" and click Allow.' 'Yellow'
+  }
+}
 
 # 4. Start with Windows, hidden (a small file in this user's Startup folder)
 $station = Join-Path $dir 'station.ps1'

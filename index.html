@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.4"/>
+  <link rel="stylesheet" href="css/app.css?v=5.5"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.4"/>
@@ -2768,6 +2768,47 @@
                     <span>QR Code (Tail / Right Flap)</span>
                   </label>
                 </div>
+                <!-- TSC settings of each tag printer (super admin): every PC that prints on it uses them -->
+                <section id="tag-tsc-settings" hidden aria-labelledby="tag-tsc-settings-title" class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col gap-2.5">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <h4 id="tag-tsc-settings-title" class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                        <span class="material-symbols-outlined text-[17px] text-primary-container" aria-hidden="true">tune</span>
+                        <span>TSC printer settings</span>
+                      </h4>
+                      <p class="text-[11px] text-slate-500 mt-0.5">For one tag printer of a print station. Every PC that prints on it uses these.</p>
+                    </div>
+                    <select id="tsc-set-printer" aria-label="Tag printer" onchange="showTscSettings()" class="h-9 min-w-[220px] max-w-full px-2.5 bg-white rounded-lg text-xs font-bold text-slate-900 border border-slate-300 cursor-pointer"></select>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">DPI
+                      <select id="tsc-set-dpi" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"><option value="203">203 DPI</option><option value="300">300 DPI</option></select>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">Darkness (1-15)
+                      <input type="number" id="tsc-set-density" min="1" max="15" step="1" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"/>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">Speed (1-6)
+                      <input type="number" id="tsc-set-speed" min="1" max="6" step="1" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"/>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">Label gap (mm)
+                      <input type="number" id="tsc-set-gap" min="0" max="10" step="0.5" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"/>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">Direction
+                      <select id="tsc-set-direction" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"><option value="1">1 - Standard</option><option value="0">0 - Flipped 180°</option></select>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">X shift (mm) <span class="normal-case font-normal text-slate-500">- left / + right</span>
+                      <input type="number" id="tsc-set-shift-x" min="-40" max="40" step="0.5" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"/>
+                    </label>
+                    <label class="flex flex-col gap-1 text-[10px] font-bold uppercase text-slate-600">Y shift (mm) <span class="normal-case font-normal text-slate-500">- up / + down</span>
+                      <input type="number" id="tsc-set-shift-y" min="-25" max="25" step="0.5" class="h-8 px-2 bg-white rounded-md text-xs font-mono font-bold text-slate-900 border border-slate-300"/>
+                    </label>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-tsc-set-save" onclick="saveTscSettings()" class="h-8 px-3 rounded-lg bg-primary-container text-secondary-fixed text-[11px] font-bold cursor-pointer disabled:opacity-50">Save settings</button>
+                    <button type="button" id="btn-tsc-set-test" onclick="testTscSettings()" class="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-800 text-[11px] font-bold cursor-pointer disabled:opacity-50">Test print</button>
+                    <p id="tsc-set-status" class="text-[11px] font-semibold text-slate-600" role="status" aria-live="polite"></p>
+                  </div>
+                </section>
               </div>
 
               <!-- Miniature Tag Preview Box (Right) -->
@@ -2821,7 +2862,7 @@
                       <span>Print</span>
                     </button>
                   </div>
-                  <p class="text-[10px] text-slate-500">Label size, darkness and speed come from the tag printer's Printing preferences in Windows, on the PC that prints.</p>
+                  <p class="text-[10px] text-slate-500">Print sends the tags to the print station with the TSC; QZ Tray there prints them with that TSC's settings.</p>
                 </div>
               </div>
             </div>
@@ -6255,7 +6296,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=8.6"></script>
+  <script src="js/app.js?v=8.7"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

@@ -1,9 +1,9 @@
 # SSR Print Station - the background print program (hidden, starts with Windows)
 # It keeps asking the cloud for work; the cloud answers the moment something is sent, so a
 # print starts at once. Each printer of this PC prints on its own (two printers print at the
-# same time). Tags come as one picture per tag and print with the tag printer's own Windows
-# settings (Printers -> Printing preferences). Bills and receipts are drawn as a sharp picture
-# by Microsoft Edge (hidden) and printed.
+# same time). Tags come as TSC commands and are handed to QZ Tray on this PC (signed, so QZ
+# Tray prints them without asking). Bills and receipts are drawn as a sharp picture by
+# Microsoft Edge (hidden, kept open) and printed.
 # Before printing it checks the printer: switched off, out of paper or jammed, the job waits
 # (the sender sees why) and prints when the printer is back. "Printed" is said only when
 # Windows has really sent the job to the printer.
@@ -254,6 +254,7 @@ function Render-PageFast($doc, [string]$name, [string]$profile) {
   $h = [int][Math]::Ceiling([double]$doc.heightMm / 25.4 * 96)
   $scale = 3
   while ($scale -gt 1 -and ($h * $scale) -gt 16000) { $scale-- }
+  $script:cdp.qzLoaded = $false
   [void](Cdp-Call 'Emulation.setDeviceMetricsOverride' @{ width = $w; height = $h; deviceScaleFactor = $scale; mobile = $false })
   $script:cdp.events.Clear()
   [void](Cdp-Call 'Page.navigate' @{ url = ('file:///' + ($html -replace '\\', '/')) })
@@ -267,6 +268,73 @@ function Render-PageFast($doc, [string]$name, [string]$profile) {
 function Draw-Page($doc, [string]$name, [string]$profile) {
   try { return (Render-PageFast $doc $name $profile) }
   catch { Log ("Fast drawing did not work (" + $_.Exception.Message + "); drawing the slower way."); Cdp-Stop; return (Render-Page $doc $name $profile) }
+}
+
+# ---- Tags: the TSC commands are handed to QZ Tray on this PC ----
+# QZ Tray only prints without asking if the request is signed with a certificate it trusts: the
+# setup made one for this PC (qz-cert.pem / qz-key.pem) and gave it to QZ Tray (override.crt).
+# A small page in the hidden Edge loads QZ Tray's own library, signs and prints.
+$QzPage = @"
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>SSR QZ</title><script src="qz-tray.js"></script>
+<script>
+var ssrQzReady = null;
+function ssrB64(buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function ssrSetup(cert, keyPem) {
+  if (ssrQzReady) return ssrQzReady;
+  ssrQzReady = (async function () {
+    if (!window.qz) throw new Error('The QZ Tray library did not load.');
+    var der = Uint8Array.from(atob(keyPem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), function (c) { return c.charCodeAt(0); });
+    var key = await crypto.subtle.importKey('pkcs8', der.buffer, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' }, false, ['sign']);
+    qz.security.setCertificatePromise(function (resolve) { resolve(cert); });
+    qz.security.setSignatureAlgorithm('SHA512');
+    qz.security.setSignaturePromise(function (toSign) {
+      return function (resolve, reject) {
+        crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(toSign)).then(function (sig) { resolve(ssrB64(sig)); }, reject);
+      };
+    });
+  })();
+  ssrQzReady.catch(function () { ssrQzReady = null; });
+  return ssrQzReady;
+}
+async function ssrQzPrint(printer, data, jobName, cert, keyPem) {
+  await ssrSetup(cert, keyPem);
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 2, delay: 1 });
+  var cfg = qz.configs.create(printer, { jobName: jobName });
+  await qz.print(cfg, [{ type: 'raw', format: 'command', flavor: 'plain', data: data }]);
+  return 'ok';
+}
+</script></head><body>SSR</body></html>
+"@
+function Ensure-QzFiles {
+  $js = Join-Path $dir 'qz-tray.js'
+  if (-not (Test-Path $js) -or (Get-Item $js).Length -lt 10000) {
+    if (-not $cfg.site) { throw 'The QZ Tray library is missing. Run the print-station setup again.' }
+    Invoke-WebRequest -UseBasicParsing -Uri ($cfg.site.TrimEnd('/') + '/js/qz-tray.js') -OutFile $js -TimeoutSec 60
+  }
+  $page = Join-Path $dir 'qz-page.html'
+  [System.IO.File]::WriteAllText($page, $QzPage, (New-Object System.Text.UTF8Encoding($false)))
+  $certFile = Join-Path $dir 'qz-cert.pem'; $keyFile = Join-Path $dir 'qz-key.pem'
+  if (-not (Test-Path $certFile) -or -not (Test-Path $keyFile)) { throw 'QZ Tray is not set up for this print station. Run the print-station setup again on this PC.' }
+  return @{ page = $page; cert = [System.IO.File]::ReadAllText($certFile); key = [System.IO.File]::ReadAllText($keyFile) }
+}
+function Js([string]$text) { return ($text | ConvertTo-Json -Compress) }
+# Sends the TSC commands to the printer through QZ Tray. Returns null or throws with the problem.
+function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$profile) {
+  $ErrorActionPreference = 'Stop'
+  $f = Ensure-QzFiles
+  if (-not $script:cdp -or $script:cdp.proc.HasExited -or $script:cdp.ws.State -ne 'Open') { Cdp-Start $profile }
+  if (-not $script:cdp.qzLoaded) {
+    $script:cdp.events.Clear()
+    [void](Cdp-Call 'Page.navigate' @{ url = ('file:///' + ($f.page -replace '\\', '/')) })
+    Cdp-WaitEvent 'Page.loadEventFired' 20000
+    $script:cdp.qzLoaded = $true
+  }
+  $expr = 'ssrQzPrint(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
+  $r = Cdp-Call 'Runtime.evaluate' @{ expression = $expr; awaitPromise = $true; returnByValue = $true } 180000
+  if ($r.exceptionDetails) {
+    $why = if ($r.exceptionDetails.exception -and $r.exceptionDetails.exception.description) { [string]$r.exceptionDetails.exception.description } else { [string]$r.exceptionDetails.text }
+    throw ('QZ Tray: ' + (($why -split "`n")[0]))
+  }
 }
 
 # Prints the picture on the printer, cut into pages of the paper's size. Returns null or the problem.
@@ -366,6 +434,34 @@ function Run-Job($job) {
   try {
     $doc = $null
     try { $doc = [string]$job.commands | ConvertFrom-Json } catch {}
+    if ($kind -eq 'TAGS' -and $doc -and $doc.tspl) {
+      for ($c = 0; $c -lt $copies; $c++) {
+        $docName = 'SSR tags: ' + $label + ' [' + ([string]$job.id).Substring(0, 8) + '-' + $c + ']'
+        $lastNote = $null
+        while ($true) {
+          try { Send-ViaQz $printer ([string]$doc.tspl) $docName $profile; break }
+          catch {
+            $msg = $_.Exception.Message
+            # QZ Tray closed or not started yet: wait for it (the sender sees why), like a printer that is off
+            if ($msg -match 'establish|connect|websocket|not running|Connection') {
+              $note = 'QZ Tray is not running on the print-station PC - waiting. Start QZ Tray there.'
+              $st = Progress $job.id $note
+              if ($st -eq 'CANCELLED' -or $st -eq 'GONE') { Log ("Cancelled " + $label); return }
+              if ($note -ne $lastNote) { Log ("Waiting for QZ Tray: " + $msg); $lastNote = $note }
+              Start-Sleep -Seconds 3
+              continue
+            }
+            throw
+          }
+        }
+        if ($lastNote) { Progress $job.id '' | Out-Null }
+        $done = Wait-Spooled $printer $docName $job.id
+        if ($done -eq 'CANCELLED') { Log ("Cancelled " + $label); return }
+      }
+      Report $job.id $true $null
+      Log ("Printed " + $label + " on " + $printer + " (QZ Tray)")
+      return
+    }
     if ($kind -eq 'TAGS') {
       if ($doc -and $doc.images) {
         $i = 0
@@ -434,7 +530,7 @@ function Get-Worker([string]$printer) {
 # Warm up: the printer driver is loaded before the first job comes
 try { $warm = New-Object System.Drawing.Printing.PrintDocument; $warm.PrinterSettings.PrinterName = $printerName; [void]$warm.PrinterSettings.IsValid; [void](Get-PrinterState $printerName) } catch {}
 $kinds = @($cfg.printers | Where-Object { $_ -and $_.name -eq $printerName } | ForEach-Object { [string]$_.kind })
-if ($kinds -contains 'BILL' -or $kinds -contains 'RECEIPT') { try { Cdp-Start ('edge-' + ($printerName -replace '[^A-Za-z0-9]', '_')) } catch { Log ('Edge could not be kept open: ' + $_.Exception.Message) } }
+if ($kinds -contains 'BILL' -or $kinds -contains 'RECEIPT' -or $kinds -contains 'TAGS') { try { Cdp-Start ('edge-' + ($printerName -replace '[^A-Za-z0-9]', '_')) } catch { Log ('Edge could not be kept open: ' + $_.Exception.Message) } }
 foreach ($j in $queue.GetConsumingEnumerable()) {
   try { Run-Job $j } catch { Log ("Job error (" + [string]$j.label + "): " + $_.Exception.Message) }
   $gone = $null; [void]$inProgress.TryRemove([string]$j.id, [ref]$gone)

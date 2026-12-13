@@ -1426,6 +1426,7 @@
 
   function initTagGenerationView() {
     bindStageEmployees();
+    try { loadTscSettingsPanel(); } catch (e) {}
     if (!state.intakeBatches || state.intakeBatches.length === 0) {
       const queueEl = document.getElementById('tag-batch-queue-container');
       if (queueEl) queueEl.innerHTML = '<div class="py-8 text-center text-slate-400 font-bold uppercase text-xs w-full">No intake batches registered. Please receive a batch first.</div>';
@@ -3289,6 +3290,210 @@
     return parts;
   }
 
+  // ---- TSC commands (TSPL): sent to the print station, which hands them to QZ Tray ----
+  function escapeTsplString(str) {
+    return String(str || '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\\/g, '')
+      .replace(/"/g, '\\["]')
+      .trim();
+  }
+
+  // The TSC settings of a tag printer (kept per printer in the cloud by the super admin)
+  const TSPL_DEFAULTS = { dpi: 203, density: 8, speed: 2, gap: 2, direction: 1, shiftX: -19, shiftY: 3.5 };
+  function getTsplPrinterConfig(settings) {
+    const st = Object.assign({}, TSPL_DEFAULTS, settings || {});
+    const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+    const dpi = parseInt(st.dpi, 10) === 300 ? 300 : 203;
+    const dpm = dpi === 300 ? 12 : 8; // TSC firmware standard: 8 dots/mm (203 DPI), 12 dots/mm (300 DPI)
+    const density = Math.min(15, Math.max(1, Math.round(num(st.density, 8))));
+    const speed = Math.min(6, Math.max(1, Math.round(num(st.speed, 2))));
+    const gapSensorMm = Math.min(10, Math.max(0, num(st.gap, 2)));
+    const direction = String(st.direction) === '0' ? 0 : 1;
+    const shiftXMm = Math.min(40, Math.max(-40, num(st.shiftX, -19)));
+    const shiftYMm = Math.min(25, Math.max(-25, num(st.shiftY, 3.5)));
+    const shiftXDots = Math.round(shiftXMm * dpm);
+    const shiftYDots = Math.round(shiftYMm * dpm);
+    return { dpi, dpm, density, speed, gapSensorMm, direction, shiftXMm, shiftYMm, shiftXDots, shiftYDots };
+  }
+
+  function buildTsplTagCommands(tagNoModeOverride = null, settings = null, range = null) {
+    const widthInput = document.getElementById('tag-custom-width') || document.getElementById('tag-print-width');
+    const heightInput = document.getElementById('tag-custom-height') || document.getElementById('tag-print-height');
+    const rawW = parseFloat(widthInput?.value || tagConfig.wMm || 50);
+    const rawH = parseFloat(heightInput?.value || tagConfig.hMm || 15);
+    const unit = (document.getElementById('tag-print-unit') || document.getElementById('tag-cfg-unit'))?.value || 'mm';
+    const layout = document.getElementById('tag-print-layout')?.value || (rawW >= 45 ? 'split' : 'compact');
+
+    const wMm = unit === 'in' ? rawW * 25.4 : rawW;
+    const hMm = unit === 'in' ? rawH * 25.4 : rawH;
+
+    const topOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-top')?.value ?? tagConfig.topCal ?? 0.5) || 0);
+    const leftOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-left')?.value ?? tagConfig.leftCal ?? 0.5) || 0);
+    const botOffsetMm = Math.max(0, parseFloat(document.getElementById('tag-cal-bottom')?.value ?? tagConfig.bottomCal ?? 0.5) || 0);
+    const bridgeGapMm = Math.max(0, parseFloat(document.getElementById('tag-cal-gap')?.value ?? tagConfig.bridgeGap ?? 0) || 0);
+
+    const incCust = document.getElementById('tag-opt-cust')?.checked !== false;
+    const incOrnament = document.getElementById('tag-opt-ornament')?.checked !== false;
+    const incHuid = document.getElementById('tag-opt-huid')?.checked !== false;
+    const incQr = document.getElementById('tag-opt-qr')?.checked !== false;
+    const showNetWt = !(document.getElementById('tag-weight-gross-only')?.checked);
+    const showTagNo = tagNoModeOverride
+      ? (tagNoModeOverride !== 'without')
+      : !(document.getElementById('tag-no-without')?.checked);
+
+    const { dpm, density, speed, gapSensorMm, direction, shiftXDots, shiftYDots } = getTsplPrinterConfig(settings);
+    const x0 = Math.max(0, Math.round(leftOffsetMm * dpm));
+    const y0 = Math.max(0, Math.round(topOffsetMm * dpm));
+    const usableW = Math.max(12, wMm - (leftOffsetMm * 2));
+    const usableH = Math.max(5, hMm - (topOffsetMm + botOffsetMm));
+    const usableWDots = Math.round(usableW * dpm);
+    const usableHDots = Math.round(usableH * dpm);
+
+    const defaultCustomer = (activeTagBatch ? activeTagBatch.customer : '') || 'ROYCO JEWELLERS';
+    const defaultMetal = (activeTagBatch ? activeTagBatch.metal : '') || 'Gold';
+    const defaultPurity = (activeTagBatch ? activeTagBatch.purity : '') || '22K 916';
+    const defaultBox = (activeTagBatch ? (activeTagBatch.tray || activeTagBatch.boxNo) : '') || 'BOX-TR-05';
+    const batchDateStr = formatTagDateStr(activeTagBatch ? (activeTagBatch.receivedDate || activeTagBatch.date) : null);
+
+    const allRows = getActiveRowsForTagOutput();
+    const rowsToPrint = range ? allRows.slice(range.from || 0, range.to == null ? allRows.length : range.to) : allRows;
+    const effectiveRows = rowsToPrint.length > 0
+      ? rowsToPrint
+      : [{
+          customer: defaultCustomer,
+          date: batchDateStr,
+          purity: defaultPurity,
+          articleType: defaultMetal,
+          ornamentsType: 'MIX ORNAMENTS',
+          grossWt: '11.990g',
+          netWt: '11.990g',
+          huid: '45GNA3',
+          boxNo: defaultBox
+        }];
+
+    const lines = [
+      `SIZE ${wMm.toFixed(1)} mm, ${hMm.toFixed(1)} mm`,
+      `GAP ${gapSensorMm.toFixed(1)} mm, 0 mm`,
+      `DIRECTION ${direction},0`,
+      'REFERENCE 0,0',
+      'OFFSET 0 mm',
+      `SHIFT ${shiftXDots},${shiftYDots}`,
+      `SPEED ${speed}`,
+      `DENSITY ${density}`,
+      'SET TEAR ON'
+    ];
+
+    effectiveRows.forEach((row, idx) => {
+      const customerName = String(row.customer || defaultCustomer).toUpperCase();
+      const dateStr = String(row.date || batchDateStr);
+      const purityVal = String(row.purity || defaultPurity);
+      const articleVal = String((row.articleType || defaultMetal).replace(purityVal, '').trim() || defaultMetal);
+      const ornamentsType = String(row.ornamentsType || row.itemDesc || 'MIX ORNAMENTS').toUpperCase();
+      const grossVal = String(row.grossWt || row.weight || '11.990') + (String(row.grossWt || '').includes('g') ? '' : 'g');
+      const netVal = String(row.netWt || row.weight || row.grossWt || '11.990') + (String(row.netWt || '').includes('g') ? '' : 'g');
+      const huidStr = String(row.huid || ('45GNA' + (idx > 0 ? (idx + 1) : '3'))).toUpperCase();
+      const tagNoStr = String(row.tagNo || row.tagNumber || (row.slNo ? ('Q' + row.slNo) : ('Q' + (idx + 1)))).toUpperCase();
+
+      const hasBridge = bridgeGapMm > 0 && usableW > bridgeGapMm + 15;
+      const bridgeDots = hasBridge ? Math.round(bridgeGapMm * dpm) : 0;
+      // Keep exact 50% / 50% split at the 25mm center fold line on 50x15mm tags
+      const headDots = Math.round((usableWDots - bridgeDots) * 0.5);
+      const tailX = x0 + headDots + bridgeDots + Math.round(0.5 * dpm);
+      const tailDots = Math.max(32, usableWDots - headDots - bridgeDots - Math.round(0.5 * dpm));
+
+      lines.push('CLS');
+
+      // Use TSC built-in bold condensed scalable vector Font "0" so text prints visibly larger
+      const dataFont = '0';
+
+      // Customer Name; Date + Metal + TagNo + Purity (same line with clear space); GW; NW; Ornament
+      const detailLines = [];
+      if (incCust) {
+        detailLines.push(customerName);
+      }
+      if (incCust || incOrnament) {
+        const metaTsplLine = [
+          dateStr,
+          articleVal,
+          ...(showTagNo ? [tagNoStr] : []),
+          purityVal
+        ].filter(Boolean).join('  ');
+        detailLines.push(metaTsplLine);
+      }
+      if (incOrnament) {
+        detailLines.push(showNetWt ? `GW:${grossVal}` : `WEIGHT:${grossVal}`);
+        if (showNetWt) detailLines.push(`NW:${netVal}`);
+        detailLines.push(`ORN:${ornamentsType}`);
+      }
+
+      const bottomYLimit = y0 + usableHDots;
+      const availDetailDots = Math.max(14, bottomYLimit - y0);
+      const stepY = Math.max(dpm === 12 ? 20 : 14, Math.floor(availDetailDots / Math.max(1, detailLines.length)));
+      // TSPL2 Font "0" uses points: 1pt ≈ dpm * 25.4 / 72 dots (~2.82 dots @ 203 DPI, ~4.23 dots @ 300 DPI)
+      // Lock cleanly to 8 pt for BOTH With & Without Net Weight (non-bold thermal darkness = DENSITY 5)
+      const dotsPerPt = (dpm * 25.4) / 72;
+      const maxFitVertPt = Math.min(8, Math.max(5, Math.round((stepY / dotsPerPt) * 1.02)));
+      const tsplFontPt = maxFitVertPt;
+      // TSPL Font "0" is condensed (~0.42 * pt height per char advance): condense X-pt slightly if a line is long rather than cutting off purity/HUID
+      const charDotsPerPt = dpm === 12 ? 1.75 : 1.15;
+      const maxFitAtFullPt = Math.max(12, Math.floor(headDots / (tsplFontPt * charDotsPerPt)));
+
+      let dy = y0;
+      detailLines.forEach((lineText) => {
+        if (dy + Math.round(tsplFontPt * dotsPerPt * 0.65) <= bottomYLimit) {
+          const lineFontX = lineText.length > maxFitAtFullPt
+            ? Math.max(4, Math.min(tsplFontPt, Math.floor(headDots / (Math.max(1, lineText.length) * charDotsPerPt))))
+            : tsplFontPt;
+          const maxLineChars = Math.max(maxFitAtFullPt, Math.floor(headDots / (lineFontX * charDotsPerPt)));
+          lines.push(`TEXT ${x0},${dy},"${dataFont}",0,${lineFontX},${tsplFontPt},"${escapeTsplString(lineText.slice(0, maxLineChars))}"`);
+          dy += stepY;
+        }
+      });
+
+      // QR on Right Half with enlarged vertical HUID (Font 10-11pt) and wider 2.2mm clear space before QR
+      if (incQr) {
+        const totalTagHDots = Math.round(hMm * dpm);
+        const qrRightQuietDots = Math.max(6, Math.round(0.75 * dpm));
+        const capFontPt = Math.min(11, Math.max(tsplFontPt + 2, 10));
+        const huidGlyphThick = Math.round(capFontPt * dotsPerPt * 0.85);
+        const huidGapDots = Math.max(16, Math.round(2.2 * dpm));
+        const huidReserveDots = huidGlyphThick + huidGapDots;
+        const qrBoxDots = Math.max(40, tailDots - huidReserveDots - qrRightQuietDots); // room across
+
+        // Scan text: HUID / JEWELLER / METAL PURITY / ARTICLE / WEIGHTS
+        const qrStr = buildCompactTagQrData(huidStr, tagNoStr, showTagNo, dateStr, articleVal, purityVal, grossVal, customerName, ornamentsType, netVal, showNetWt, hMm, dpm);
+        const qr = createTagQrMatrix(qrStr, hMm, dpm);
+        const modCount = qr.getModuleCount();
+        const cellSize = Math.max(2, Math.min(qr._cellDots, Math.floor(qrBoxDots / modCount)));
+        const approxQrSize = cellSize * modCount;
+        const qrX = Math.max(tailX + huidReserveDots, (x0 + usableWDots) - approxQrSize - Math.max(qrRightQuietDots, cellSize * TAG_QR_QUIET_MODULES));
+        const qrY = Math.max(0, Math.floor((totalTagHDots - approxQrSize) / 2));
+
+        // Draw the code dot by dot. The printer's own QRCODE command is not used: without a model
+        // setting TSC printers make the old "Model 1" QR, which phone scanners cannot read.
+        for (let r = 0; r < modCount; r++) {
+          for (let c = 0; c < modCount; c++) {
+            if (!qr.isDark(r, c)) continue;
+            const start = c;
+            while (c < modCount && qr.isDark(r, c)) c++;
+            lines.push(`BAR ${qrX + start * cellSize},${qrY + r * cellSize},${(c - start) * cellSize},${cellSize}`);
+          }
+        }
+
+        // Larger vertical HUID (only HUID size increased) with extra 2.2mm clear spacing before QR code (270 deg = bottom-to-top)
+        const estHuidLen = Math.round(huidStr.length * capFontPt * charDotsPerPt);
+        const capX = Math.max(tailX, qrX - huidGlyphThick - huidGapDots);
+        const capY = Math.min(totalTagHDots - 1, Math.max(estHuidLen + 2, Math.round(qrY + (approxQrSize + estHuidLen) / 2)));
+        lines.push(`TEXT ${capX},${capY},"0",270,${capFontPt},${capFontPt},"${escapeTsplString(huidStr)}"`);
+      }
+
+      lines.push('PRINT 1,1');
+    });
+
+    return lines.join('\r\n') + '\r\n';
+  }
+
   function getActiveRowsForTagOutput() {
     if (activeTagRows && activeTagRows.length > 0) return activeTagRows;
     const converted = convertExcelSheetToRows(excelSheetData);
@@ -3630,7 +3835,7 @@
         <span class="ps-choice__name"><b>${escapeHtmlStr(st.label || st.printerName || st.name)}</b><span>${escapeHtmlStr(st.stationName || '')}</span></span>
         <span class="ps-choice__line">${printerLineHtml(st)}</span>
       </label>`).join('');
-    const local = `<label class="ps-choice ps-choice--local">
+    const local = picker.noLocal ? '' : `<label class="ps-choice ps-choice--local">
         <input type="radio" name="ps-send-printer" value="local">
         <span class="ps-choice__name"><b>This computer</b><span>Opens this PC's own print window</span></span>
         <span class="ps-choice__line"></span>
@@ -3638,7 +3843,7 @@
     box.innerHTML = (note ? `<p class="ps-empty">${escapeHtmlStr(note)}</p>` : '') + cards + local;
     const usable = st => st.online && !['OFF', 'PAPER_OUT', 'ERROR', 'PAUSED', 'NOT_FOUND'].includes(st.printerState);
     const pick = pickerStations.find(st => st.id === current) || pickerStations.find(usable) || pickerStations.find(st => st.online) || pickerStations[0];
-    const value = current === 'local' ? 'local' : (pick ? pick.id : 'local');
+    const value = current === 'local' && !picker.noLocal ? 'local' : (pick ? pick.id : (picker.noLocal ? '' : 'local'));
     const radio = [...box.querySelectorAll('input[name="ps-send-printer"]')].find(r => r.value === value);
     if (radio) radio.checked = true;
     const sayState = () => {
@@ -3672,7 +3877,7 @@
     const modal = document.getElementById('psSendModal');
     if (!modal) { if (typeof picker.local === 'function') picker.local(pickerOptions()); return; }
     const what = document.getElementById('ps-send-what');
-    if (what) what.textContent = `${picker.label || KIND_NAMES[picker.kind] || 'Print'}: choose one of the ${KIND_PRINTER[picker.kind] || 'printers'}, or this computer.`;
+    if (what) what.textContent = `${picker.label || KIND_NAMES[picker.kind] || 'Print'}: choose one of the ${KIND_PRINTER[picker.kind] || 'printers'}${picker.noLocal ? '' : ', or this computer'}.`;
     const title = document.getElementById('ps-send-printers-title');
     if (title) title.textContent = `Choose the printer (${KIND_PRINTER[picker.kind] || 'printers'})`;
     const tagNo = document.getElementById('ps-send-tagno');
@@ -3708,8 +3913,10 @@
       if (res && res.success === false) note = `Could not load the print stations (${res.error || 'no answer'}). You can print on this computer.`;
       else if (!pickerStations.length) note = `No print station has ${KIND_PRINTER[picker.kind] || 'this printer'} yet. The super admin adds them in Settings → Print stations.`;
     }
+    if (!api && picker.noLocal) note = 'Tags print through a print station (QZ Tray on the PC with the TSC). This works on the live website.';
+    else if (picker.noLocal && note) note = note.replace(' You can print on this computer.', '');
     renderPrinterChoices(note);
-    if (btn) { btn.disabled = false; btn.focus(); }
+    if (btn) { btn.disabled = picker.noLocal && !pickerStations.length; if (!btn.disabled) btn.focus(); }
     refreshPrintQueues(true);
   }
   // The page is made while the person is choosing a printer, so Print sends at once
@@ -3765,44 +3972,100 @@
     } finally { if (btn) btn.disabled = false; }
   }
 
-  // Tags: one picture per tag. The first 10 go at once (they print while the rest are made);
-  // the rest follow in parts, one after the other in the same queue.
+  // Tags: TSC commands made with the chosen TSC's own settings. The print station hands them to
+  // QZ Tray. The first 10 tags go at once (they print while the rest are made), then parts of 50.
   async function sendTagImagesToPrinter(st, opts, say) {
     const rows = getActiveRowsForTagOutput();
     if (!rows.length) { say('No tags to print. Save the tags first.', 'bad'); return; }
     const total = rows.length;
     const base = activeTagBatch ? batchLabel(activeTagBatch) : 'Tags';
-    let first = 0;
-    let part = 0;
+    const settings = st.tsplSettings || null;
     let lastJob = null;
     let lastLabel = '';
-    const send = async (images) => {
-      const label = images.length >= total
+    say('Preparing the tags…');
+    for (let from = 0, part = 0; from < total; part++) {
+      const take = part === 0 ? (total <= 15 ? total : 10) : 50;
+      const to = Math.min(total, from + take);
+      let tspl = '';
+      try { tspl = buildTsplTagCommands(opts.tagNoMode, settings, { from, to }); } catch (e) { say('Could not prepare the tags for printing.', 'bad'); return; }
+      const label = (from === 0 && to === total)
         ? `${base} (${total} tag${total === 1 ? '' : 's'})`
-        : `${base} (tags ${first + 1}–${first + images.length} of ${total})`;
-      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
-      if (!res || res.success === false) { say(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return false; }
+        : `${base} (tags ${from + 1}–${to} of ${total})`;
+      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { tspl }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
+      if (!res || res.success === false) { say(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
       if (res.station && !res.station.online) say(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
-      first += images.length;
       lastJob = res.job;
       lastLabel = label;
-      return true;
-    };
-    say('Preparing the tags…');
-    for (let from = 0; from < total;) {
-      const take = part === 0 ? Math.min(total, total <= 15 ? total : 10) : 100;
-      let images = [];
-      try { images = await callTagImageRenderer(opts.tagNoMode, { from, to: from + take }); } catch (e) { say('Could not prepare the tags for printing.', 'bad'); return; }
-      if (!images.length) break;
-      for (const piece of splitTagImages(images)) {
-        if (!(await send(piece))) return;
-      }
-      from += Math.max(take, images.length);
-      part++;
-      if (from < total) say(`Sent ${first} of ${total} tags; preparing the rest…`);
+      from = to;
+      if (from < total) say(`Sent ${from} of ${total} tags; preparing the rest…`);
     }
     watchPrintJob(lastJob && lastJob.id, lastLabel, 'TAGS', say);
   }
+  // ---- TSC printer settings (super admin, Tag generation): kept per tag printer in the cloud ----
+  let tscPrinters = [];
+  function tscSay(text, tone) {
+    const el = document.getElementById('tsc-set-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'text-[11px] font-semibold ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
+  }
+  async function loadTscSettingsPanel() {
+    const box = document.getElementById('tag-tsc-settings');
+    if (!box) return;
+    const api = labApi('listPrintStations');
+    const show = isSuperAdmin() && Boolean(api) && Boolean(labApi('printStationAdmin'));
+    box.hidden = !show;
+    if (!show) return;
+    const sel = document.getElementById('tsc-set-printer');
+    const res = await api('TAGS');
+    tscPrinters = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
+    if (!sel) return;
+    if (!tscPrinters.length) {
+      sel.innerHTML = '<option value="">No tag printer yet</option>';
+      tscSay('Add a print station with a tag printer in Settings → Print stations first.', 'bad');
+      showTscSettings();
+      return;
+    }
+    const keep = sel.value;
+    sel.innerHTML = tscPrinters.map(p => `<option value="${escapeHtmlStr(p.id)}">${escapeHtmlStr(p.name)}</option>`).join('');
+    if (tscPrinters.some(p => p.id === keep)) sel.value = keep;
+    tscSay('');
+    showTscSettings();
+  }
+  function showTscSettings() {
+    const sel = document.getElementById('tsc-set-printer');
+    const p = tscPrinters.find(x => x.id === (sel && sel.value));
+    const st = Object.assign({}, TSPL_DEFAULTS, (p && p.tsplSettings) || {});
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    set('tsc-set-dpi', st.dpi); set('tsc-set-density', st.density); set('tsc-set-speed', st.speed); set('tsc-set-gap', st.gap);
+    set('tsc-set-direction', st.direction); set('tsc-set-shift-x', st.shiftX); set('tsc-set-shift-y', st.shiftY);
+    ['btn-tsc-set-save', 'btn-tsc-set-test'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = !p; });
+  }
+  function readTscSettingsForm() {
+    const v = id => (document.getElementById(id) || {}).value;
+    return { dpi: v('tsc-set-dpi'), density: v('tsc-set-density'), speed: v('tsc-set-speed'), gap: v('tsc-set-gap'),
+      direction: v('tsc-set-direction'), shiftX: v('tsc-set-shift-x'), shiftY: v('tsc-set-shift-y') };
+  }
+  async function saveTscSettings() {
+    const sel = document.getElementById('tsc-set-printer');
+    const p = tscPrinters.find(x => x.id === (sel && sel.value));
+    if (!p) return null;
+    tscSay('Saving…');
+    const res = await labApi('printStationAdmin')({ action: 'UPDATE_PRINTER', id: p.stationId, printerId: p.id, tsplSettings: readTscSettingsForm() });
+    if (!res || res.success === false) { tscSay(`Not saved: ${(res && res.error) || 'no answer'}`, 'bad'); return null; }
+    p.tsplSettings = (res.printer && res.printer.tsplSettings) || p.tsplSettings;
+    showTscSettings();
+    tscSay(`Saved for ${p.name}. Every PC uses these from the next print.`, 'ok');
+    return p;
+  }
+  async function testTscSettings() {
+    const p = await saveTscSettings();
+    if (!p) return;
+    const res = await labApi('printStationAdmin')({ action: 'TEST', id: p.stationId, printerId: p.id });
+    if (!res || res.success === false) { tscSay(`Test not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+    tscSay(res.online ? 'Saved. A test tag is printing on that TSC.' : 'Saved. The test waits until that PC is back on.', res.online ? 'ok' : 'bad');
+  }
+
   // Tag generation: the one Print button
   function openTagPrint() {
     if (!activeTagBatch) { showToast('NO ACTIVE BATCH SELECTED FOR PRINTING.', 'warning'); return; }
@@ -3813,8 +4076,8 @@
       tagNo: true,
       label: `${batchLabel(activeTagBatch)} (${rows.length} tag${rows.length === 1 ? '' : 's'})`,
       workflowId: activeTagBatch.workflowId,
-      send: sendTagImagesToPrinter,
-      local: ({ tagNoMode }) => confirmTagPrintWithMode(tagNoMode)
+      noLocal: true,
+      send: sendTagImagesToPrinter
     });
   }
 
@@ -18389,6 +18652,9 @@
   window.printCustomTags = printCustomTags;
   window.confirmTagPrintWithMode = confirmTagPrintWithMode;
   window.openTagPrint = openTagPrint;
+  window.showTscSettings = showTscSettings;
+  window.saveTscSettings = saveTscSettings;
+  window.testTscSettings = testTscSettings;
   window.sendTagImagesToPrinter = sendTagImagesToPrinter;
   window.printPagePart = printPagePart;
   window.addPrintStation = addPrintStation;
@@ -18404,6 +18670,8 @@
   window.renameStationPrinter = renameStationPrinter;
   window.sendFromPrintStationPicker = sendFromPrintStationPicker;
   window.renderTagLabelImages = renderTagLabelImages;
+  window.buildTsplTagCommands = buildTsplTagCommands;
+  window.getTsplPrinterConfig = getTsplPrinterConfig;
   window.splitTagImages = splitTagImages;
   window.convertExcelSheetToRows = convertExcelSheetToRows;
   window.openTagPrintTab = openTagPrintTab;

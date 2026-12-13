@@ -816,6 +816,17 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(mineNow.statusCode, 200, 'Staff cancel their own: ' + JSON.stringify(mineNow.body));
       const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: stationId })).body;
       assert.deepStrictEqual(aq.live.map(j => [j.kind, j.printer]), [['BILL', 'EPSON L3210'], ['TAGS', 'TSC TE244 (2)']], 'Settings sees all printers, named; cancelled ones leave the line');
+      // The TSC settings of one tag printer: kept in range, shared with every PC, used by its test tag
+      const tset = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'UPDATE_PRINTER', id: stationId, printerId: list[1].id, tsplSettings: { density: 99, speed: 3, shiftX: -20, hack: 1 } });
+      assert.strictEqual(tset.statusCode, 200, JSON.stringify(tset.body));
+      assert.deepStrictEqual(tset.body.printer.tsplSettings, { density: 15, speed: 3, shiftX: -20 });
+      assert.deepStrictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations[1].tsplSettings, { density: 15, speed: 3, shiftX: -20 }, 'Every PC gets that TSC\'s settings');
+      assert.strictEqual((await as(stAdmin, 'TAG GENERATION', 'POST', { action: 'UPDATE_PRINTER', id: stationId, printerId: list[1].id, tsplSettings: { density: 1 } })).statusCode, 403, 'Only the super admin changes them');
+      // TSC commands are accepted for tags
+      const tsplSent = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[1].id, document: { tspl: 'SIZE 50.0 mm, 15.0 mm\r\nCLS\r\nPRINT 1,1\r\n' }, label: 'TSPL' });
+      assert.strictEqual(tsplSent.statusCode, 200, JSON.stringify(tsplSent.body));
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[1].id, document: { tspl: 'hello' } })).statusCode, 400, 'Not TSC commands: refused');
+      db.ssr_print_jobs = db.ssr_print_jobs.filter(j => j.label !== 'TSPL');
       // Rename a printer
       const ren = await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'UPDATE_PRINTER', id: stationId, printerId: list[1].id, label: 'TSC right' });
       assert.strictEqual(ren.statusCode, 200, JSON.stringify(ren.body));
@@ -830,7 +841,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(tested.statusCode, 200, JSON.stringify(tested.body));
       assert.deepStrictEqual(tested.body.jobs.map(j => j.kind).sort(), ['BILL', 'TAGS']);
       const testTag = db.ssr_print_jobs.find(j => j.kind === 'TAGS' && /SSR TEST TAG/.test(j.commands));
-      assert.ok(testTag && JSON.parse(testTag.commands).pageWmm === 50, 'The test tag is a 50 x 15 mm page the PC draws');
+      assert.ok(testTag && /^SIZE 50\.0 mm, 15\.0 mm/.test(JSON.parse(testTag.commands).tspl), 'The test tag is TSC commands (for QZ Tray)');
       const adminList = (await as(stAdmin, 'SUPER ADMIN', 'GET', {})).body.stations;
       assert.strictEqual(adminList[0].paired, true);
       assert.deepStrictEqual(adminList[0].printers.map(p => p.label), ['TSC right', 'EPSON L3210']);

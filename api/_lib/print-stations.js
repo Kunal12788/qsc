@@ -55,7 +55,28 @@ function publicStation(row, now = Date.now(), printers = []) {
 }
 function publicPrinter(p) {
   return { id: p.id, kind: p.kind, printerName: p.printer_name, label: p.label || p.printer_name, profileId: p.profile_id || null,
-    state: p.state || null, stateText: p.state_text || '', stateAt: p.state_at || null };
+    state: p.state || null, stateText: p.state_text || '', stateAt: p.state_at || null,
+    tsplSettings: p.kind === 'TAGS' ? cleanTsplSettings(p.tspl_settings) : null };
+}
+// A tag printer's TSC settings, kept inside what the TSC accepts (anything else is dropped)
+function cleanTsplSettings(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  const num = (v, lo, hi, step) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    const r = step ? Math.round(n / step) * step : n;
+    return Math.min(hi, Math.max(lo, Number(r.toFixed(2))));
+  };
+  if (raw.dpi !== undefined) out.dpi = Number(raw.dpi) === 300 ? 300 : 203;
+  const set = (k, v) => { if (v !== undefined) out[k] = v; };
+  set('density', raw.density === undefined ? undefined : num(raw.density, 1, 15, 1));
+  set('speed', raw.speed === undefined ? undefined : num(raw.speed, 1, 6, 1));
+  set('gap', raw.gap === undefined ? undefined : num(raw.gap, 0, 10, 0.5));
+  if (raw.direction !== undefined) out.direction = String(raw.direction) === '0' ? 0 : 1;
+  set('shiftX', raw.shiftX === undefined ? undefined : num(raw.shiftX, -40, 40, 0.5));
+  set('shiftY', raw.shiftY === undefined ? undefined : num(raw.shiftY, -25, 25, 0.5));
+  return Object.keys(out).length ? out : null;
 }
 // How a printer is now, as its PC last said (UNKNOWN when the PC is off or has not said lately)
 function printerState(p, stationOnline, now = Date.now()) {
@@ -129,6 +150,12 @@ function cleanDocument(doc) {
 // its own Windows printer settings (label size, darkness, speed).
 const PNG_B64 = /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/;
 function cleanTagImages(doc) {
+  // TSC commands, handed to QZ Tray on the print station
+  if (doc && typeof doc.tspl === 'string') {
+    const t = doc.tspl;
+    if (!t.trim() || t.length > MAX_JOB_CHARS - 100 || !/\bPRINT\b/.test(t) || !/\bSIZE\b/.test(t)) return null;
+    return JSON.stringify({ tspl: t });
+  }
   const list = doc && Array.isArray(doc.images) ? doc.images : null;
   if (!list || !list.length || list.length > 2000) return null;
   if (!list.every((b) => typeof b === 'string' && b.length < 400000 && PNG_B64.test(b))) return null;
@@ -236,6 +263,7 @@ async function handleStageAction(req, res, auth, kind) {
       (printers.rows || []).filter((p) => p.station_id === st.id && p.kind === kind).forEach((p) => {
         out.push({ id: p.id, stationId: st.id, stationName: st.name, name: `${st.name} · ${p.label || p.printer_name}`, printerName: p.printer_name,
           label: p.label || p.printer_name, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null, waiting: 0, printing: 0,
+          tsplSettings: kind === 'TAGS' ? cleanTsplSettings(p.tspl_settings) : null,
           printerState: printerState(p, isOnline(st, now), now).state, printerStateText: printerState(p, isOnline(st, now), now).text });
       });
     });
@@ -317,6 +345,21 @@ function testDocument(kind, stationName) {
 }
 
 // A test tag (50 x 15 mm), drawn by the printer PC and printed with its Windows settings
+function testTagCommands(stationName, settings) {
+  const st = Object.assign({ dpi: 203, density: 8, speed: 2, gap: 2, direction: 1, shiftX: -19, shiftY: 3.5 }, cleanTsplSettings(settings) || {});
+  const dpm = st.dpi === 300 ? 12 : 8;
+  const when = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const safe = (s) => String(s || '').replace(/["\r\n\\]+/g, ' ').slice(0, 30);
+  const tspl = [
+    'SIZE 50.0 mm, 15.0 mm', `GAP ${Number(st.gap).toFixed(1)} mm, 0 mm`, `DIRECTION ${st.direction},0`, 'REFERENCE 0,0', 'OFFSET 0 mm',
+    `SHIFT ${Math.round(st.shiftX * dpm)},${Math.round(st.shiftY * dpm)}`, `SPEED ${st.speed}`, `DENSITY ${st.density}`, 'SET TEAR ON', 'CLS',
+    `TEXT ${4 * dpm / 8 | 0},${4 * dpm / 8 | 0},"0",0,10,10,"SSR TEST TAG"`,
+    `TEXT ${4 * dpm / 8 | 0},${dpm * 6},"0",0,7,7,"${safe(stationName)}"`,
+    `TEXT ${4 * dpm / 8 | 0},${dpm * 10},"0",0,7,7,"${when}"`,
+    'PRINT 1,1', ''
+  ].join('\r\n');
+  return JSON.stringify({ tspl });
+}
 function testTagDocument(stationName) {
   const when = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
   const safe = String(stationName || '').replace(/[<>&"]/g, '').slice(0, 40);
@@ -328,7 +371,7 @@ function testTagDocument(stationName) {
 
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
-  isOnline, publicStation, publicPrinter, printerState, testTagDocument, tablesMissing,
+  isOnline, publicStation, publicPrinter, printerState, cleanTsplSettings, testTagCommands, testTagDocument, tablesMissing,
   KIND_LIST, hasPrinterFor, readPrinters, cleanPrinterChoices, syncStationPrinters,
   cleanDocument, cleanTagImages, handleStageAction, isStationAction, testDocument,
   senderKey, readQueue, cancelJob
