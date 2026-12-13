@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.7"/>
+  <link rel="stylesheet" href="css/app.css?v=5.8"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.4"/>
@@ -4765,7 +4765,7 @@
           <header class="stage-head page-head">
             <div class="stage-head-main">
               <h1 class="stage-head-title">Sheet entry</h1>
-              <p class="stage-head-desc">Fire assay sheet: choose the purity and up to 11 jobs, type the weights before and after melting, and save. A saved sheet can't be changed.</p>
+              <p class="stage-head-desc">Fire assay sheet: tick up to 11 jobs of one purity, type the weights before and after melting, and save. A saved sheet can't be changed.</p>
             </div>
           </header>
 
@@ -4774,22 +4774,29 @@
             <button type="button" role="tab" aria-selected="false" disabled title="Silver sheet comes next" class="h-9 px-4 rounded-xl border border-slate-300 bg-white text-slate-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-not-allowed">Silver <span class="text-[10px] font-semibold">(coming soon)</span></button>
           </div>
 
-          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            <!-- 1. Purity and jobs -->
-            <aside class="xl:col-span-3 bg-surface-container-lowest rounded-2xl border border-surface-container p-4 flex flex-col gap-3">
-              <div class="flex flex-col gap-1.5">
-                <label for="se-purity" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">1. Purity</label>
-                <select id="se-purity" onchange="seChoosePurity(this.value)" class="h-10 px-3 rounded-xl bg-white border border-slate-300 text-sm font-bold text-slate-900 cursor-pointer"></select>
+          <div class="flex flex-col gap-4">
+            <!-- 1. Jobs ready for a sheet: all at once; purity, search and count in one row -->
+            <section class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4 flex flex-col gap-3" aria-labelledby="se-jobs-title">
+              <div class="flex flex-wrap items-end gap-3">
+                <h3 id="se-jobs-title" class="text-sm font-bold text-slate-900 mr-auto self-center">Jobs ready for a sheet</h3>
+                <div class="flex flex-col gap-1">
+                  <label for="se-purity" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Purity</label>
+                  <select id="se-purity" onchange="seChoosePurity(this.value)" class="h-9 px-3 rounded-lg bg-white border border-slate-300 text-sm font-bold text-slate-900 cursor-pointer min-w-[190px]"></select>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="se-job-search" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Find</label>
+                  <input id="se-job-search" type="search" oninput="seRenderJobs()" placeholder="Job no. or customer" class="h-9 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 w-48"/>
+                </div>
+                <div class="flex flex-col gap-1 items-end">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Jobs on this sheet</span>
+                  <span id="se-picked" class="h-9 px-3 rounded-lg bg-slate-900 text-white text-sm font-bold tabular-nums flex items-center" aria-live="polite">0 of 11</span>
+                </div>
               </div>
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">2. Jobs (up to 11)</span>
-                <span id="se-picked" class="text-[11px] font-bold text-slate-700 tabular-nums" aria-live="polite">0 of 11</span>
-              </div>
-              <input id="se-job-search" type="search" oninput="seRenderJobs()" placeholder="Find a job no. or customer" class="h-9 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"/>
-              <div id="se-jobs" class="flex flex-col gap-1.5 max-h-[420px] overflow-y-auto pr-1"></div>
-            </aside>
+              <p class="text-[11px] text-slate-500">Tick the jobs for this sheet (up to 11). One sheet holds one purity: after the first job, jobs of other purities can't be added.</p>
+              <div id="se-jobs" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-2 max-h-[300px] overflow-y-auto pr-1"></div>
+            </section>
 
-            <div class="xl:col-span-9 flex flex-col gap-4 min-w-0">
+            <div class="flex flex-col gap-4 min-w-0">
               <!-- 3. The sheet: lot, date, who -->
               <div class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="flex flex-col gap-1">
@@ -6342,7 +6349,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=9.1"></script>
+  <script src="js/app.js?v=9.2"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

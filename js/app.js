@@ -11683,7 +11683,8 @@
   let seEmployee = null;
   let sePicked = [];         // [{ key, jobNo, workflowId, batch }]
   let seValues = {};         // key -> { sampleWt, tests: [{ testWt, cornetWt, silver, copper, lead } x2] }
-  let sePurity = '';
+  let sePurity = '';         // the sheet's purity: that of the first job ticked
+  let sePurityFilter = '';   // the Purity box only narrows the list ('' = all purities)
   function isGoldBatch(b) { return /gold/i.test(String(b.metal || '')) || (!b.metal && /\d{2}\s*K/i.test(String(b.purity || ''))); }
   function fireJobsOf() { return Array.isArray(state.fireSheetJobs) ? state.fireSheetJobs : []; }
   // New list from the cloud; details already loaded for Records (lot, tests …) are kept
@@ -11757,36 +11758,40 @@
   function seRenderPurities() {
     const sel = document.getElementById('se-purity');
     if (!sel) return;
+    const all = seEligibleJobs();
     const counts = {};
-    seEligibleJobs().forEach(j => { if (j.purity) counts[j.purity] = (counts[j.purity] || 0) + 1; });
+    all.forEach(j => { if (j.purity) counts[j.purity] = (counts[j.purity] || 0) + 1; });
     const list = Object.keys(counts).sort((a, b) => (sePurityValue(b) || 0) - (sePurityValue(a) || 0));
-    if (sePurity && !list.includes(sePurity) && sePicked.length) list.unshift(sePurity);
-    sel.innerHTML = '<option value="">Choose the purity…</option>' + list.map(p => `<option value="${escapeHtmlStr(p)}">${escapeHtmlStr(p)} (${counts[p] || 0} job${counts[p] === 1 ? '' : 's'})</option>`).join('');
-    sel.value = sePurity && list.includes(sePurity) ? sePurity : '';
+    sel.innerHTML = `<option value="">All purities (${all.length} job${all.length === 1 ? '' : 's'})</option>` + list.map(p => `<option value="${escapeHtmlStr(p)}">${escapeHtmlStr(p)} (${counts[p]} job${counts[p] === 1 ? '' : 's'})</option>`).join('');
+    sel.value = sePurityFilter && list.includes(sePurityFilter) ? sePurityFilter : '';
+    if (sel.value !== sePurityFilter) sePurityFilter = sel.value;
   }
+  // The Purity box narrows the list; the sheet's purity comes from the first job ticked
   function seChoosePurity(p) {
-    if (p !== sePurity && sePicked.length && typeof window.confirm === 'function' && !window.confirm('Change the purity? The chosen jobs and their weights are cleared.')) {
-      const sel = document.getElementById('se-purity'); if (sel) sel.value = sePurity; return;
-    }
-    if (p !== sePurity) { sePicked = []; seValues = {}; }
-    sePurity = p || '';
-    seRenderJobs(); seRenderTable(); seRecalc();
+    sePurityFilter = p || '';
+    seRenderJobs();
   }
   function seRenderJobs() {
     const box = document.getElementById('se-jobs');
     const picked = document.getElementById('se-picked');
-    if (picked) picked.textContent = `${sePicked.length} of ${SE_MAX_JOBS}`;
+    if (picked) picked.textContent = `${sePicked.length} of ${SE_MAX_JOBS}${sePurity ? ' · ' + sePurity : ''}`;
     if (!box) return;
-    if (!sePurity) { box.innerHTML = '<p class="text-xs text-slate-500">Choose the purity first.</p>'; return; }
     const q = String((document.getElementById('se-job-search') || {}).value || '').toLowerCase().trim();
-    const jobs = seEligibleJobs().filter(j => j.purity === sePurity && (!q || j.jobNo.toLowerCase().includes(q) || String(j.batch.customer || '').toLowerCase().includes(q)));
-    if (!jobs.length) { box.innerHTML = '<p class="text-xs text-slate-500">No jobs of this purity are waiting for a sheet.</p>'; return; }
+    const jobs = seEligibleJobs().filter(j => (!sePurityFilter || j.purity === sePurityFilter)
+      && (!q || j.jobNo.toLowerCase().includes(q) || String(j.batch.customer || '').toLowerCase().includes(q) || j.purity.toLowerCase().includes(q)));
+    if (!jobs.length) {
+      box.innerHTML = `<p class="col-span-full text-xs text-slate-500 py-3">${seEligibleJobs().length ? 'No job matches.' : 'No jobs are waiting for a sheet. Jobs come here after Receive batch.'}</p>`;
+      return;
+    }
     const full = sePicked.length >= SE_MAX_JOBS;
     box.innerHTML = jobs.map(j => {
       const on = sePicked.some(p => p.key === j.key);
-      return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white'} ${!on && full ? 'opacity-50' : 'cursor-pointer'}">
-        <input type="checkbox" class="mt-0.5 w-4 h-4 accent-slate-900" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} onchange="seToggleJob(${jsArg(j.key)}, this.checked)">
-        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)}</b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span></span>
+      const otherPurity = !on && sePicked.length && j.purity !== sePurity;
+      const off = !on && (full || otherPurity);
+      const why = otherPurity ? `This sheet is ${sePurity}` : (full && !on ? `At most ${SE_MAX_JOBS} jobs` : '');
+      return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200 bg-white'} ${off ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-slate-400'}" ${why ? `title="${escapeHtmlStr(why)}"` : ''}>
+        <input type="checkbox" class="mt-0.5 w-4 h-4 accent-slate-900" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="seToggleJob(${jsArg(j.key)}, this.checked)">
+        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)} <span class="font-sans font-semibold text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 ml-0.5">${escapeHtmlStr(j.purity || '—')}</span></b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span></span>
       </label>`;
     }).join('');
   }
@@ -11794,10 +11799,14 @@
     if (on) {
       if (sePicked.length >= SE_MAX_JOBS) { showToast(`AT MOST ${SE_MAX_JOBS} JOBS ON ONE SHEET.`, 'warning'); seRenderJobs(); return; }
       const j = seEligibleJobs().find(x => x.key === key);
-      if (j && !sePicked.some(p => p.key === key)) sePicked.push(j);
+      if (!j) return;
+      if (sePicked.length && j.purity !== sePurity) { showToast(`THIS SHEET IS ${sePurity}. ONE SHEET HOLDS ONE PURITY.`, 'warning'); seRenderJobs(); return; }
+      if (!sePicked.some(p => p.key === key)) sePicked.push(j);
+      sePurity = sePicked[0].purity;
     } else {
       sePicked = sePicked.filter(p => p.key !== key);
       delete seValues[key];
+      if (!sePicked.length) sePurity = '';
     }
     seRenderJobs(); seRenderTable(); seRecalc();
   }
@@ -11813,7 +11822,7 @@
   function seRenderTable() {
     const body = document.getElementById('se-table');
     if (!body) return;
-    if (!sePicked.length) { body.innerHTML = '<tr><td colspan="12" class="py-8 text-center text-slate-500 text-xs">Choose jobs on the left. Each job gets two tests.</td></tr>'; return; }
+    if (!sePicked.length) { body.innerHTML = '<tr><td colspan="12" class="py-8 text-center text-slate-500 text-xs">Tick jobs above. Each job gets two tests.</td></tr>'; return; }
     const pv = sePurityValue(sePurity);
     const cell = (key, field, test, value, step, label) => `<td class="p-1"><input type="number" inputmode="decimal" step="${step}" min="0" value="${escapeHtmlStr(value)}" aria-label="${escapeHtmlStr(label)}" oninput="seInput(${jsArg(key)}, '${field}', ${test === null ? 'null' : test}, this.value)" class="h-8 w-24 px-2 rounded-md bg-white border border-slate-300 text-xs font-mono text-right text-slate-900 tabular-nums"/></td>`;
     body.innerHTML = sePicked.map(p => {
@@ -11869,7 +11878,7 @@
     });
   }
   function seClear(keepStatus) {
-    sePicked = []; seValues = {};
+    sePicked = []; seValues = {}; sePurity = '';
     [1, 2, 3].forEach(i => { ['before', 'after', 'silver', 'copper', 'lead'].forEach(f => { const el = document.getElementById(`se-c${i}-${f}`); if (el) el.value = ''; }); const s = document.getElementById(`se-c${i}-sel`); if (s) s.checked = i < 3; });
     const tb = document.getElementById('se-tested-by'); if (tb) tb.value = '';
     if (seEmployee) seEmployee.reset();
@@ -11879,8 +11888,7 @@
   let seSaving = false;
   async function seSave() {
     if (seSaving) return;
-    if (!sePurity) { seSay('Choose the purity first.', 'bad'); return; }
-    if (!sePicked.length) { seSay('Choose at least one job.', 'bad'); return; }
+    if (!sePicked.length || !sePurity) { seSay('Tick at least one job.', 'bad'); return; }
     const testedBy = String((document.getElementById('se-tested-by') || {}).value || '').trim();
     if (!testedBy) { seSay('Type who tested it (Tested by).', 'bad'); const el = document.getElementById('se-tested-by'); if (el) el.focus(); return; }
     const checks = seChecks();
