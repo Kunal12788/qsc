@@ -850,6 +850,66 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     }
     console.log('  ✓ Print stations: one-time pairing code, hashed printer key, tags / bills / receipts each to their printer, super admin manages.');
 
+    // ---- Sheet Entry (fire assay, gold): job numbers of received batches, one purity, maths checked ----
+    {
+      const db = authMockClient._db;
+      db.ssr_fire_sheets = [];
+      db.ssr_fire_sheet_jobs = [];
+      const fire = require('./api/_lib/fire-sheet');
+      // The arithmetic, with the numbers of the HMS sheet
+      const md = fire.meanDelta([{ before: 147.871, after: 147.855, selected: true }, { before: 147.870, after: 147.858, selected: true }, { before: null, after: null, selected: false }]);
+      assert.strictEqual(md, 0.014);
+      assert.strictEqual(fire.fineness({ testWt: 160.398, cornetWt: 147.084 }, md), 917.0);
+      assert.strictEqual(fire.fineness({ testWt: 160.383, cornetWt: 147.103 }, md), 917.2, '917.29 is cut, not rounded');
+      assert.deepStrictEqual(fire.jobResult({ tests: [{ testWt: 160.398, cornetWt: 147.084 }, { testWt: 160.383, cornetWt: 147.103 }] }, md, 916), { finenesses: [917.0, 917.2], mean: 917.1, passed: true });
+      assert.strictEqual(fire.purityValue('22K 916'), 916);
+      assert.strictEqual(fire.jobResult({ tests: [{ testWt: 160, cornetWt: 146.4 }, { testWt: 160, cornetWt: 146.5 }] }, 0, 916).passed, false, 'Below the purity fails');
+
+      const wfGold = crypto.randomUUID(), wfGold2 = crypto.randomUUID(), wf18 = crypto.randomUUID(), wfNew = crypto.randomUUID();
+      db.ssr_workflows.push(
+        { id: wfGold, workflow_status: 'BATCH_CREATED', receive_batch_id: '7658', metadata: { purity: '22K 916', metal: 'Gold', batch: { jobDocket: '7658' } } },
+        { id: wfGold2, workflow_status: 'BATCH_CREATED', receive_batch_id: '7659, 7660', metadata: { purity: '22K 916', metal: 'Gold', batch: { jobDocket: '7659, 7660' } } },
+        { id: wf18, workflow_status: 'BATCH_CREATED', receive_batch_id: '7661', metadata: { purity: '18K 750', metal: 'Gold', batch: { jobDocket: '7661' } } },
+        { id: wfNew, workflow_status: 'IMAGE_VERIFIED', receive_batch_id: null, metadata: { purity: '22K 916', metal: 'Gold' } }
+      );
+      delete require.cache[require.resolve('./api/_handlers/stages/sheet-entry')];
+      const sheetApi = require('./api/_handlers/stages/sheet-entry');
+      const call = async (role, body, method = 'POST') => {
+        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
+        await sheetApi(req, res);
+        return res;
+      };
+      const checks = [{ before: 147.871, after: 147.855, copper: 13, selected: true }, { before: 147.870, after: 147.858, copper: 13, selected: true }, { selected: false }];
+      const tests = [{ testWt: 160.398, cornetWt: 147.084 }, { testWt: 160.383, cornetWt: 147.103 }];
+      const sheet = (jobs, extra) => Object.assign({ action: 'SAVE', metal: 'GOLD', purity: '22K 916', employeeId: 'EMP-USER-3', testedBy: 'Srijit Biswas', checks, jobs }, extra || {});
+      // Any staff role may use it (here: the delivery role)
+      const saved = await call('DELIVERY', sheet([{ workflowId: wfGold, jobNo: '7658', sampleWt: 0.37, tests }, { workflowId: wfGold2, jobNo: '7660', sampleWt: 0.4, tests: [{ testWt: 160, cornetWt: 146.4 }, { testWt: 160, cornetWt: 146.5 }] }]));
+      assert.strictEqual(saved.statusCode, 200, JSON.stringify(saved.body));
+      assert.strictEqual(saved.body.sheet.lotNo, 1, 'The first lot of the day is 1');
+      assert.deepStrictEqual(saved.body.jobs.map(j => [j.jobNo, j.mean, j.passed]), [['7658', 917.1, true], ['7660', 915.3, false]], 'The server works the figures out itself');
+      assert.strictEqual(db.ssr_fire_sheets[0].tested_by, 'Srijit Biswas');
+      assert.strictEqual(db.ssr_fire_sheets[0].employee_name, 'Test user-3', 'Saved by (Employee ID) can differ from Tested by');
+      // Next sheet of the day: lot 2; a job number never gets a second gold sheet
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfGold, jobNo: '7658', sampleWt: 0.37, tests }]))).body.code, 'ALREADY_SHEETED');
+      const second = await call('TAG GENERATION', sheet([{ workflowId: wfGold2, jobNo: '7659', sampleWt: 0.3, tests }]));
+      assert.strictEqual(second.body.sheet.lotNo, 2);
+      // Refused: other purity, not received, not that batch's job no., 12 jobs, no check sample, no Tested by
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }]))).body.code, 'OTHER_PURITY');
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfNew, jobNo: '9999', tests }]))).body.code, 'NOT_RECEIVED');
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfGold2, jobNo: '7658', tests }]))).body.code, 'NOT_ITS_JOB');
+      const twelve = Array.from({ length: 12 }, (_, i) => ({ workflowId: wfGold, jobNo: String(8000 + i), tests }));
+      assert.strictEqual((await call('DELIVERY', sheet(twelve))).body.code, 'TOO_MANY_JOBS');
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }], { purity: '18K 750', checks: [{ selected: false }] }))).body.code, 'NO_CHECK_SAMPLE');
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }], { purity: '18K 750', testedBy: '' }))).statusCode, 400);
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }], { purity: '18K 750', employeeId: 'NOBODY-1' }))).body.code, 'EMPLOYEE_NOT_FOUND');
+      // The list (for the page and Records)
+      const list = (await call('RECEIVE BATCH', {}, 'GET')).body.jobs;
+      assert.deepStrictEqual(list.map(j => j.jobNo).sort(), ['7658', '7659', '7660']);
+      assert.ok(list.every(j => j.lotNo && j.testedBy === 'Srijit Biswas'));
+      db.ssr_workflows = db.ssr_workflows.filter(w => ![wfGold, wfGold2, wf18, wfNew].includes(w.id));
+    }
+    console.log('  ✓ Sheet entry (gold): HMS figures (917.0 / 917.2 / mean 917.1), lot 1, 2 a day, one sheet per job no., checks refused.');
+
     // Every save tells all open devices at once (Supabase Realtime broadcast, ids only)
     {
       const sent = [];

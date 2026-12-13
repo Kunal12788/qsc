@@ -10,6 +10,7 @@ module.exports = createDispatcher('stage', {
   'delivery-assay': () => require('../_handlers/stages/delivery-assay'),
   'delivery': () => require('../_handlers/stages/delivery'),
   'print': () => require('../_handlers/stages/print'),
+  'sheet-entry': () => require('../_handlers/stages/sheet-entry'),
   'receive-batch': () => require('../_handlers/stages/receive-batch'),
   'tag-generation': () => require('../_handlers/stages/tag-generation'),
 });

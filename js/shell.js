@@ -16,6 +16,7 @@
     'bill-generation': { group: 'Workflow · Stage 5', title: 'Bill generation', icon: 'receipt_long', short: 'Bill' },
     delivery: { group: 'Workflow · Stage 6', title: 'Delivery', icon: 'local_shipping', short: 'Delivery' },
     'delivery-assay': { group: 'Workflow · Stage 7', title: 'Delivery (assay centre)', icon: 'verified_user', short: 'Verify' },
+    'sheet-entry': { group: 'Lab', title: 'Sheet entry', icon: 'science', short: 'Sheet' },
     'records-history': { group: 'Ledger', title: 'Records', icon: 'history_edu', short: 'Records' },
     'customer-information': { group: 'Ledger', title: 'Customers', icon: 'storefront', short: 'Customers' },
     settings: { group: 'Ledger', title: 'Settings', icon: 'tune', short: 'Settings' },
@@ -23,7 +24,7 @@
     'sign-in': { group: '', title: 'Sign in', icon: 'login', short: 'Sign in' }
   };
   // Tab bar priority: the busiest counter tasks first.
-  const TAB_PRIORITY = ['dashboard', 'receive', 'tag-generation', 'bill-generation', 'assay_center_receive', 'center_image_receive', 'delivery', 'delivery-assay', 'records-history', 'settings'];
+  const TAB_PRIORITY = ['dashboard', 'receive', 'tag-generation', 'bill-generation', 'assay_center_receive', 'center_image_receive', 'delivery', 'delivery-assay', 'sheet-entry', 'records-history', 'settings'];
 
   const $ = (id) => document.getElementById(id);
   const M = () => window.SSRMotion;

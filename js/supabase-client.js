@@ -35,8 +35,8 @@
       label: 'SUPER ADMIN',
       workstationTitle: 'MASTER LABORATORY CONTROL TERMINAL • SUPER ADMIN MODE',
       workstationSubtitle: 'Unrestricted master control across all 7 operational steps, dashboard analytics, records, and system settings.',
-      allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
     },
     'ADMIN': {
@@ -47,8 +47,8 @@
       label: 'ADMIN',
       workstationTitle: 'OPERATIONS MANAGEMENT TERMINAL • ADMIN MODE',
       workstationSubtitle: 'Operations Manager control across all 7 operational steps, analytical dashboard, and audit records.',
-      allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
     },
     'ASSAY CENTER RECEIVE': {
@@ -59,8 +59,8 @@
       label: 'ASSAY CENTER RECEIVE',
       workstationTitle: 'INTAKE & PIECE PHOTOGRAPHY TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Specialized intake terminal for batch registration, optical macro photography, and custody baseline initialization.',
-      allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'assay_center_receive', 'receive'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'receive'],
       defaultRoute: 'assay_center_receive'
     },
     'CENTER IMAGE': {
@@ -71,8 +71,8 @@
       label: 'CENTER IMAGE',
       workstationTitle: 'CENTER IMAGE VERIFICATION TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Dedicated image verification terminal for inspecting Assay Center Receive captures and approving custody records.',
-      allowedRoutes: ['dashboard', 'center_image_receive', 'center-image-receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'center_image_receive'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'center_image_receive', 'center-image-receive', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'center_image_receive'],
       defaultRoute: 'center_image_receive'
     },
     'RECEIVE BATCH': {
@@ -83,8 +83,8 @@
       label: 'RECEIVE BATCH',
       workstationTitle: 'RECEIVE BATCH REGISTRATION TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Batch intake terminal for creating receive batches from verified Center Image customer records.',
-      allowedRoutes: ['dashboard', 'receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'receive'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'receive', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'receive'],
       defaultRoute: 'receive'
     },
     'TAG GENERATION': {
@@ -95,8 +95,8 @@
       label: 'TAG GENERATION',
       workstationTitle: 'LASER & BARCODE TAG GENERATION TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Dedicated tag generation terminal for printing QR/barcode jewellery tags for created receive batches.',
-      allowedRoutes: ['dashboard', 'tag-generation', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'tag-generation'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'tag-generation', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'tag-generation'],
       defaultRoute: 'tag-generation'
     },
     'BILL GENERATION': {
@@ -107,8 +107,8 @@
       label: 'BILL GENERATION',
       workstationTitle: 'BILLING & INVOICING TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Dedicated billing terminal for generating GST-compliant hallmarking invoices for tagged batches.',
-      allowedRoutes: ['dashboard', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'bill-generation', 'records-history'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history'],
       defaultRoute: 'bill-generation'
     },
     'DELIVERY': {
@@ -119,8 +119,8 @@
       label: 'DELIVERY',
       workstationTitle: 'DELIVERY VERIFICATION TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'First-stage delivery verification terminal for billed batches and recipient custody validation.',
-      allowedRoutes: ['dashboard', 'delivery', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'delivery'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'delivery', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'delivery'],
       defaultRoute: 'delivery'
     },
     'DELIVERY (ASSAY CENTER)': {
@@ -131,8 +131,8 @@
       label: 'DELIVERY (ASSAY CENTER)',
       workstationTitle: 'FINAL ASSAY CENTER DELIVERY TERMINAL • OPERATOR MODE',
       workstationSubtitle: 'Final delivery verification and workflow completion terminal at the Assay Center.',
-      allowedRoutes: ['dashboard', 'delivery-assay', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'delivery-assay'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'delivery-assay', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'delivery-assay'],
       defaultRoute: 'delivery-assay'
     },
     'PAYMENT': {
@@ -143,8 +143,8 @@
       label: 'PAYMENT',
       workstationTitle: 'BILLING & STATUTORY SETTLEMENT TERMINAL • CASHIER & ACCOUNTS MODE',
       workstationSubtitle: 'Dedicated accounts terminal for hallmarking invoicing, GST compliance, receipt settlement, and billing ledger.',
-      allowedRoutes: ['dashboard', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'bill-generation', 'records-history'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history'],
       defaultRoute: 'bill-generation'
     }
   };
@@ -729,7 +729,8 @@
     'tag-generation': '/api/stages/tag-generation',
     'bill-generation': '/api/stages/bill-generation',
     'delivery': '/api/stages/delivery',
-    'delivery-assay': '/api/stages/delivery-assay'
+    'delivery-assay': '/api/stages/delivery-assay',
+    'sheet-entry': '/api/stages/sheet-entry'
   };
   async function lookupEmployee(employeeId, stage) {
     const id = normalizeEmployeeId(employeeId);
@@ -764,6 +765,10 @@
   function removePrintStation(id) { return apiRequest('DELETE', '/api/admin/print-stations', { id }); }
   // Staff: the stations, send to one, and how a sent job is doing. kind: TAGS (Tag generation),
   // BILL (Bill generation) or RECEIPT (Receive batch); each page's own endpoint checks the role.
+  // Sheet Entry (fire assay sheets): the job numbers that already have a sheet, and saving a sheet
+  function listFireSheetJobs() { return apiRequest('GET', '/api/stages/sheet-entry'); }
+  function saveFireSheet(sheet) { return apiRequest('POST', '/api/stages/sheet-entry', Object.assign({ action: 'SAVE' }, sheet || {})); }
+
   // Every page's Print window: one address for all, the kind (TAGS, BILL, RECEIPT) in the body
   const PRINT_URL = '/api/stages/print';
   function printKind(kind) { return ['TAGS', 'BILL', 'RECEIPT'].includes(kind) ? kind : 'TAGS'; }
@@ -2314,6 +2319,8 @@
     printStationAdmin,
     removePrintStation,
     listPrintStations,
+    listFireSheetJobs,
+    saveFireSheet,
     sendToPrintStation,
     printJobStatus,
     printQueue,

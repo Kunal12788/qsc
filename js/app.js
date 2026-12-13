@@ -63,6 +63,7 @@
     'delivery',
     'delivery-assay',
     'records-history',
+    'sheet-entry',
     'settings',
     'access-restricted'
   ];
@@ -95,11 +96,11 @@
     }
     if (currentRole === 'SUPER ADMIN' || currentRole === 'ADMIN') return true;
     if (currentRole === 'ASSAY CENTER RECEIVE') {
-      const allowed = ['dashboard', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information'];
+      const allowed = ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information'];
       return allowed.includes(route);
     }
     if (currentRole === 'PAYMENT') {
-      const allowed = ['dashboard', 'bill-generation', 'records-history', 'customer-information'];
+      const allowed = ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information'];
       return allowed.includes(route);
     }
     return true;
@@ -269,6 +270,10 @@
     }
     if (route === 'records-history') {
       renderRecordsHistory();
+      loadFireSheetJobs().catch(() => {});
+    }
+    if (route === 'sheet-entry') {
+      initSheetEntryView();
     }
     if (route === 'tag-generation') {
       initTagGenerationView();
@@ -11653,6 +11658,230 @@
   function finalizeCurrentBill() {
     return confirmCurrentBill();
   }
+  // --- SHEET ENTRY (fire assay, gold): purity, up to 11 job numbers, two tests each ---
+  // The same arithmetic as api/_lib/fire-sheet.js (the server works it out again on save).
+  const SE_MAX_JOBS = 11;
+  const seRound3 = n => Math.round(Number(n) * 1000) / 1000;
+  const seCut1 = n => Math.floor(Number(n) * 10 + 1e-6) / 10;
+  function seNum(v) { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; }
+  function sePurityValue(p) { const m = String(p || '').match(/(\d{3})(?!.*\d{3})/); return m ? Number(m[1]) : null; }
+  function seCheckDelta(c) { const b = seNum(c.before), a = seNum(c.after); return (b === null || a === null || b <= 0 || a <= 0) ? null : seRound3(b - a); }
+  function seMeanDelta(checks) {
+    const ds = checks.filter(c => c.selected).map(seCheckDelta).filter(d => d !== null);
+    return ds.length ? seRound3(ds.reduce((a, b) => a + b, 0) / ds.length) : null;
+  }
+  function seFineness(t, md) {
+    const tw = seNum(t.testWt), cw = seNum(t.cornetWt);
+    return (tw === null || cw === null || tw <= 0 || cw <= 0 || md === null) ? null : seCut1(((cw + md) / tw) * 1000);
+  }
+  let seEmployee = null;
+  let sePicked = [];         // [{ key, jobNo, workflowId, batch }]
+  let seValues = {};         // key -> { sampleWt, tests: [{ testWt, cornetWt, silver, copper, lead } x2] }
+  let sePurity = '';
+  function isGoldBatch(b) { return /gold/i.test(String(b.metal || '')) || (!b.metal && /\d{2}\s*K/i.test(String(b.purity || ''))); }
+  function fireJobsOf() { return Array.isArray(state.fireSheetJobs) ? state.fireSheetJobs : []; }
+  function sheetedJobNos(metal = 'GOLD') { return new Set(fireJobsOf().filter(j => j.metal === metal).map(j => String(j.jobNo).toUpperCase())); }
+  // Job numbers that can go on a gold sheet: received, gold, in the cloud, no sheet yet
+  function seEligibleJobs() {
+    const done = sheetedJobNos('GOLD');
+    const out = [];
+    (state.intakeBatches || []).forEach(b => {
+      if (!b || !b.workflowId || !isBatchReceiveDone(b) || !b.receiveBatchDone && b.assayCenterReceiveStatus || !isGoldBatch(b)) return;
+      splitJobNumbers(b.jobDocket).forEach(jobNo => {
+        if (/^WF-/i.test(jobNo) || done.has(jobNo)) return;
+        out.push({ key: `${b.workflowId}|${jobNo}`, jobNo, workflowId: b.workflowId, batch: b, purity: String(b.purity || '').trim() });
+      });
+    });
+    return out.sort((x, y) => x.jobNo.localeCompare(y.jobNo, undefined, { numeric: true }));
+  }
+  function seSay(text, tone) {
+    const el = document.getElementById('se-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'text-xs font-semibold mr-auto ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
+  }
+  async function loadFireSheetJobs() {
+    const api = labApi('listFireSheetJobs');
+    if (!api) return;
+    const res = await api();
+    if (res && res.success !== false && Array.isArray(res.jobs)) {
+      state.fireSheetJobs = res.jobs;
+      if (res.notSetUp) state.fireSheetsNotSetUp = true;
+    }
+  }
+  async function initSheetEntryView() {
+    if (!seEmployee) seEmployee = createEmployeeField({ prefix: 'se-', stage: 'sheet-entry',
+      onFound: () => { const b = document.getElementById('btn-se-save'); if (b && typeof b.focus === 'function') b.focus(); } });
+    seEmployee.bind();
+    const d = document.getElementById('se-date');
+    if (d) d.textContent = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+    seRenderPurities();
+    seRenderJobs();
+    seRenderTable();
+    seRecalc();
+    await loadFireSheetJobs();
+    if (state.fireSheetsNotSetUp) seSay('Sheet Entry is not set up yet: the super admin must run migration 13 in Supabase.', 'bad');
+    seRenderPurities();
+    seRenderJobs();
+  }
+  function seRenderPurities() {
+    const sel = document.getElementById('se-purity');
+    if (!sel) return;
+    const counts = {};
+    seEligibleJobs().forEach(j => { if (j.purity) counts[j.purity] = (counts[j.purity] || 0) + 1; });
+    const list = Object.keys(counts).sort((a, b) => (sePurityValue(b) || 0) - (sePurityValue(a) || 0));
+    if (sePurity && !list.includes(sePurity) && sePicked.length) list.unshift(sePurity);
+    sel.innerHTML = '<option value="">Choose the purity…</option>' + list.map(p => `<option value="${escapeHtmlStr(p)}">${escapeHtmlStr(p)} (${counts[p] || 0} job${counts[p] === 1 ? '' : 's'})</option>`).join('');
+    sel.value = sePurity && list.includes(sePurity) ? sePurity : '';
+  }
+  function seChoosePurity(p) {
+    if (p !== sePurity && sePicked.length && typeof window.confirm === 'function' && !window.confirm('Change the purity? The chosen jobs and their weights are cleared.')) {
+      const sel = document.getElementById('se-purity'); if (sel) sel.value = sePurity; return;
+    }
+    if (p !== sePurity) { sePicked = []; seValues = {}; }
+    sePurity = p || '';
+    seRenderJobs(); seRenderTable(); seRecalc();
+  }
+  function seRenderJobs() {
+    const box = document.getElementById('se-jobs');
+    const picked = document.getElementById('se-picked');
+    if (picked) picked.textContent = `${sePicked.length} of ${SE_MAX_JOBS}`;
+    if (!box) return;
+    if (!sePurity) { box.innerHTML = '<p class="text-xs text-slate-500">Choose the purity first.</p>'; return; }
+    const q = String((document.getElementById('se-job-search') || {}).value || '').toLowerCase().trim();
+    const jobs = seEligibleJobs().filter(j => j.purity === sePurity && (!q || j.jobNo.toLowerCase().includes(q) || String(j.batch.customer || '').toLowerCase().includes(q)));
+    if (!jobs.length) { box.innerHTML = '<p class="text-xs text-slate-500">No jobs of this purity are waiting for a sheet.</p>'; return; }
+    const full = sePicked.length >= SE_MAX_JOBS;
+    box.innerHTML = jobs.map(j => {
+      const on = sePicked.some(p => p.key === j.key);
+      return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white'} ${!on && full ? 'opacity-50' : 'cursor-pointer'}">
+        <input type="checkbox" class="mt-0.5 w-4 h-4 accent-slate-900" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} onchange="seToggleJob(${jsArg(j.key)}, this.checked)">
+        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)}</b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span></span>
+      </label>`;
+    }).join('');
+  }
+  function seToggleJob(key, on) {
+    if (on) {
+      if (sePicked.length >= SE_MAX_JOBS) { showToast(`AT MOST ${SE_MAX_JOBS} JOBS ON ONE SHEET.`, 'warning'); seRenderJobs(); return; }
+      const j = seEligibleJobs().find(x => x.key === key);
+      if (j && !sePicked.some(p => p.key === key)) sePicked.push(j);
+    } else {
+      sePicked = sePicked.filter(p => p.key !== key);
+      delete seValues[key];
+    }
+    seRenderJobs(); seRenderTable(); seRecalc();
+  }
+  function seVal(key) {
+    if (!seValues[key]) seValues[key] = { sampleWt: '', tests: [{ testWt: '', cornetWt: '', silver: '', copper: '', lead: '' }, { testWt: '', cornetWt: '', silver: '', copper: '', lead: '' }] };
+    return seValues[key];
+  }
+  function seInput(key, field, test, value) {
+    const v = seVal(key);
+    if (test === null || test === undefined || test === '') v[field] = value; else v.tests[Number(test)][field] = value;
+    seRecalc();
+  }
+  function seRenderTable() {
+    const body = document.getElementById('se-table');
+    if (!body) return;
+    if (!sePicked.length) { body.innerHTML = '<tr><td colspan="12" class="py-8 text-center text-slate-500 text-xs">Choose jobs on the left. Each job gets two tests.</td></tr>'; return; }
+    const pv = sePurityValue(sePurity);
+    const cell = (key, field, test, value, step, label) => `<td class="p-1"><input type="number" inputmode="decimal" step="${step}" min="0" value="${escapeHtmlStr(value)}" aria-label="${escapeHtmlStr(label)}" oninput="seInput(${jsArg(key)}, '${field}', ${test === null ? 'null' : test}, this.value)" class="h-8 w-24 px-2 rounded-md bg-white border border-slate-300 text-xs font-mono text-right text-slate-900 tabular-nums"/></td>`;
+    body.innerHTML = sePicked.map(p => {
+      const v = seVal(p.key);
+      const safe = p.key.replace(/[^A-Za-z0-9]/g, '_');
+      return [0, 1].map(t => `<tr class="${t === 1 ? 'border-b border-slate-200' : ''}">
+        ${t === 0 ? `<td rowspan="2" class="p-1.5 align-middle font-mono font-bold text-slate-900">${escapeHtmlStr(p.jobNo)}</td>
+        ${cell(p.key, 'sampleWt', null, v.sampleWt, '0.001', `Sample wt of job ${p.jobNo} (g)`).replace('<td class="p-1">', '<td rowspan="2" class="p-1 align-middle">')}
+        <td rowspan="2" class="p-1.5 align-middle text-right font-mono">${pv || '—'}</td>` : ''}
+        ${cell(p.key, 'testWt', t, v.tests[t].testWt, '0.001', `Job ${p.jobNo} test ${t + 1}: test sample wt before melting (mg)`)}
+        ${cell(p.key, 'silver', t, v.tests[t].silver, '0.001', `Job ${p.jobNo} test ${t + 1}: silver (mg)`)}
+        ${cell(p.key, 'copper', t, v.tests[t].copper, '0.001', `Job ${p.jobNo} test ${t + 1}: copper (mg)`)}
+        ${cell(p.key, 'lead', t, v.tests[t].lead, '0.001', `Job ${p.jobNo} test ${t + 1}: lead (mg)`)}
+        ${cell(p.key, 'cornetWt', t, v.tests[t].cornetWt, '0.001', `Job ${p.jobNo} test ${t + 1}: cornet wt after melting (mg)`)}
+        <td class="p-1.5 text-right font-mono font-bold tabular-nums" id="se-f-${safe}-${t}">—</td>
+        <td class="p-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap" id="se-calc-${safe}-${t}">—</td>
+        ${t === 0 ? `<td rowspan="2" class="p-1.5 align-middle text-right font-mono text-sm font-bold tabular-nums" id="se-mean-${safe}">—</td>
+        <td rowspan="2" class="p-1.5 align-middle text-center" id="se-res-${safe}">—</td>` : ''}
+      </tr>`).join('');
+    }).join('');
+  }
+  function seChecks() {
+    return [1, 2, 3].map(i => {
+      const g = f => (document.getElementById(`se-c${i}-${f}`) || {}).value;
+      return { before: g('before'), after: g('after'), silver: g('silver'), copper: g('copper'), lead: g('lead'), selected: Boolean((document.getElementById(`se-c${i}-sel`) || {}).checked) };
+    });
+  }
+  function seRecalc() {
+    const checks = seChecks();
+    checks.forEach((c, i) => { const el = document.getElementById(`se-c${i + 1}-delta`); const d = seCheckDelta(c); if (el) el.textContent = d === null ? '—' : d.toFixed(3); });
+    const md = seMeanDelta(checks);
+    const mdEl = document.getElementById('se-mean-delta');
+    if (mdEl) mdEl.textContent = md === null ? '—' : md.toFixed(3);
+    const pv = sePurityValue(sePurity);
+    sePicked.forEach(p => {
+      const v = seVal(p.key);
+      const safe = p.key.replace(/[^A-Za-z0-9]/g, '_');
+      const fs = v.tests.map((t, i) => {
+        const f = seFineness(t, md);
+        const fe = document.getElementById(`se-f-${safe}-${i}`);
+        const ce = document.getElementById(`se-calc-${safe}-${i}`);
+        if (fe) fe.textContent = f === null ? '—' : f.toFixed(1);
+        if (ce) ce.textContent = f === null ? '—' : `[{(${Number(t.cornetWt).toFixed(3)} + ${md.toFixed(3)}) / ${Number(t.testWt).toFixed(3)}} x 1000]`;
+        return f;
+      });
+      const mean = fs.every(f => f !== null) ? seCut1((fs[0] + fs[1]) / 2) : null;
+      const me = document.getElementById(`se-mean-${safe}`);
+      const re = document.getElementById(`se-res-${safe}`);
+      if (me) me.textContent = mean === null ? '—' : mean.toFixed(1);
+      if (re) re.innerHTML = mean === null || pv === null ? '—' : (mean >= pv
+        ? '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Pass</span>'
+        : '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Fail</span>');
+    });
+  }
+  function seClear(keepStatus) {
+    sePicked = []; seValues = {};
+    [1, 2, 3].forEach(i => { ['before', 'after', 'silver', 'copper', 'lead'].forEach(f => { const el = document.getElementById(`se-c${i}-${f}`); if (el) el.value = ''; }); const s = document.getElementById(`se-c${i}-sel`); if (s) s.checked = i < 3; });
+    const tb = document.getElementById('se-tested-by'); if (tb) tb.value = '';
+    if (seEmployee) seEmployee.reset();
+    if (!keepStatus) seSay('');
+    seRenderPurities(); seRenderJobs(); seRenderTable(); seRecalc();
+  }
+  let seSaving = false;
+  async function seSave() {
+    if (seSaving) return;
+    if (!sePurity) { seSay('Choose the purity first.', 'bad'); return; }
+    if (!sePicked.length) { seSay('Choose at least one job.', 'bad'); return; }
+    const testedBy = String((document.getElementById('se-tested-by') || {}).value || '').trim();
+    if (!testedBy) { seSay('Type who tested it (Tested by).', 'bad'); const el = document.getElementById('se-tested-by'); if (el) el.focus(); return; }
+    const checks = seChecks();
+    const md = seMeanDelta(checks);
+    if (md === null) { seSay('Fill at least one check sample (before and after melting) and tick Select.', 'bad'); return; }
+    for (const p of sePicked) {
+      const v = seVal(p.key);
+      if (v.tests.some(t => seFineness(t, md) === null)) { seSay(`Fill both tests of job ${p.jobNo} (test sample wt and cornet wt).`, 'bad'); return; }
+    }
+    const emp = requireStageEmployee(seEmployee, 'se-', seSave);
+    if (!emp) return;
+    const api = labApi('saveFireSheet');
+    if (!api) { seSay('Saving sheets needs the live website.', 'bad'); return; }
+    seSaving = true;
+    const btn = document.getElementById('btn-se-save'); if (btn) btn.disabled = true;
+    seSay('Saving…');
+    try {
+      const res = await api({ metal: 'GOLD', purity: sePurity, employeeId: emp.id, testedBy, checks,
+        jobs: sePicked.map(p => { const v = seVal(p.key); return { workflowId: p.workflowId, jobNo: p.jobNo, sampleWt: v.sampleWt, tests: v.tests }; }) });
+      if (!res || res.success === false) { seSay(`Not saved: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+      const lot = res.sheet && res.sheet.lotNo;
+      const lotEl = document.getElementById('se-lot'); if (lotEl) lotEl.textContent = lot ? `Lot ${lot} saved` : 'Saved';
+      const passed = (res.jobs || []).filter(j => j.passed).length;
+      await loadFireSheetJobs();
+      seClear(true);
+      seSay(`Sheet saved: lot ${lot}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
+      showToast(`SHEET SAVED: LOT ${lot}.`, 'success');
+      try { renderRecordsHistory(); } catch (e) {}
+    } finally { seSaving = false; if (btn) btn.disabled = false; }
+  }
+
   // --- RECORDS: every batch, newest first; one search box; click a batch for all its details ---
   const RECORD_STAGES = {
     PENDING_CENTER_IMAGE: 'Centre image', IMAGE_VERIFIED: 'Receive batch', BATCH_CREATED: 'Tag generation',
@@ -11814,7 +12043,13 @@
       block('Bill', [row('Bill no.', b.billNo), row('Bill date', b.billDateTime || [b.billDate, b.billTime].filter(Boolean).join(' ')), row('Rate per piece', b.rate ? `₹${Number(b.rate).toFixed(2)}` : ''),
         row('Passed pieces', disp.passed != null ? disp.passed : ''), row('Rejected pieces', disp.rejected != null ? disp.rejected : (disp.failed != null ? disp.failed : ''))]),
       block('Delivery', [row('Gate pass no.', b.gatePassNo), row('Collected by', b.collector || di.collector), row('Collector ID', di.collectorId), row('Released by', di.releasedBy), row('Seal no.', di.sealNo), row('Delivered at', b.deliveryTime)]),
-      block('Delivery (assay centre)', [row('Completed at', b.deliveryCompletedAt)])
+      block('Delivery (assay centre)', [row('Completed at', b.deliveryCompletedAt)]),
+      ...fireJobsOf().filter(j => j.workflowId === b.workflowId).map(j => block(`Fire assay (${j.metal === 'SILVER' ? 'silver' : 'gold'}) · job ${j.jobNo}`, [
+        row('Lot no.', j.lotNo ? `${j.lotNo} (${String(j.sheetDate || '').split('-').reverse().join('-')})` : ''),
+        row('Test 1 fineness', j.tests && j.tests[0] && j.tests[0].fineness != null ? Number(j.tests[0].fineness).toFixed(1) : ''),
+        row('Test 2 fineness', j.tests && j.tests[1] && j.tests[1].fineness != null ? Number(j.tests[1].fineness).toFixed(1) : ''),
+        row('Mean', Number(j.mean).toFixed(1)), row('Result', j.passed ? `Pass (≥ ${j.purityValue})` : `Fail (below ${j.purityValue})`),
+        row('Tested by', j.testedBy), row('Saved by', j.employeeName)]))
     ].filter(Boolean).join('');
     modal.classList.remove('hidden');
   }
@@ -18691,6 +18926,17 @@
   window.switchHistoryTab = switchHistoryTab;
   window.openRecordModalForJob = openRecordModalForJob;
   window.renderRecordsHistory = renderRecordsHistory;
+  window.seChoosePurity = seChoosePurity;
+  window.seRenderJobs = seRenderJobs;
+  window.seToggleJob = seToggleJob;
+  window.seInput = seInput;
+  window.seRecalc = seRecalc;
+  window.seRenderTable = seRenderTable;
+  window.seClear = seClear;
+  window.seSave = seSave;
+  window.initSheetEntryView = initSheetEntryView;
+  window.seFineness = seFineness;
+  window.seMeanDelta = seMeanDelta;
   window.filterHistoryRecords = filterHistoryRecords;
   window.switchSettingsTab = switchSettingsTab;
   window.exportBatchesToExcel = exportBatchesToExcel;
@@ -19567,14 +19813,14 @@
   function applyRolePermissions(roleName) {
     const role = roleName || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN');
     const roleConfig = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[role]) || {
-      visibleNav: ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
-      allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
       bg: 'bg-amber-500'
     };
 
     // 1. Filter Desktop & Mobile Navigation Links
-    const allowedNav = roleConfig.visibleNav || ['dashboard', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'];
+    const allowedNav = roleConfig.visibleNav || ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'];
     document.querySelectorAll('[data-path]').forEach(link => {
       const p = link.getAttribute('data-path');
       if (allowedNav.includes(p)) {

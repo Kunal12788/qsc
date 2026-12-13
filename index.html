@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.6"/>
+  <link rel="stylesheet" href="css/app.css?v=5.7"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.4"/>
@@ -122,6 +122,8 @@
       <a class="nav-link" data-path="bill-generation" href="#/bill-generation"><span class="material-symbols-outlined">receipt_long</span><span class="nav-label">Bill generation</span></a>
       <a class="nav-link" data-path="delivery" href="#/delivery"><span class="material-symbols-outlined">local_shipping</span><span class="nav-label">Delivery</span></a>
       <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay"><span class="material-symbols-outlined">verified_user</span><span class="nav-label">Delivery (assay centre)</span></a>
+      <p class="shell-nav-group">Lab</p>
+      <a class="nav-link" data-path="sheet-entry" href="#/sheet-entry"><span class="material-symbols-outlined">science</span><span class="nav-label">Sheet entry</span></a>
       <p class="shell-nav-group">Ledger</p>
       <a class="nav-link" data-path="records-history" href="#/records-history"><span class="material-symbols-outlined">history_edu</span><span class="nav-label">Records</span></a>
       <a class="nav-link" data-path="settings" href="#/settings"><span class="material-symbols-outlined">tune</span><span class="nav-label">Settings</span></a>
@@ -165,6 +167,8 @@
       <a class="nav-link" data-path="bill-generation" href="#/bill-generation" title="Bill generation"><span class="material-symbols-outlined">receipt_long</span><span class="nav-label sidebar-text">Bill generation</span></a>
       <a class="nav-link" data-path="delivery" href="#/delivery" title="Delivery"><span class="material-symbols-outlined">local_shipping</span><span class="nav-label sidebar-text">Delivery</span></a>
       <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay" title="Delivery (assay centre)"><span class="material-symbols-outlined">verified_user</span><span class="nav-label sidebar-text">Delivery (assay centre)</span></a>
+      <p class="shell-nav-group sidebar-text">Lab</p>
+      <a class="nav-link" data-path="sheet-entry" href="#/sheet-entry" title="Sheet entry"><span class="material-symbols-outlined">science</span><span class="nav-label sidebar-text">Sheet entry</span></a>
       <p class="shell-nav-group sidebar-text">Ledger</p>
       <a class="nav-link" data-path="records-history" href="#/records-history" title="Records"><span class="material-symbols-outlined">history_edu</span><span class="nav-label sidebar-text">Records</span></a>
       <a class="nav-link" data-path="settings" href="#/settings" title="Settings"><span class="material-symbols-outlined">tune</span><span class="nav-label sidebar-text">Settings</span></a>
@@ -4756,6 +4760,156 @@
         <!-- ========================================== -->
         <!-- VIEW 5: RECORDS / HISTORY                  -->
         <!-- ========================================== -->
+        <!-- ========================================== -->
+        <!-- SHEET ENTRY: fire assay sheets (gold now, silver later) -->
+        <!-- ========================================== -->
+        <section id="view-sheet-entry" class="page-view hidden flex flex-col w-full pt-space-md">
+          <header class="stage-head page-head">
+            <div class="stage-head-main">
+              <h1 class="stage-head-title">Sheet entry</h1>
+              <p class="stage-head-desc">Fire assay sheet: choose the purity and up to 11 jobs, type the weights before and after melting, and save. A saved sheet can't be changed.</p>
+            </div>
+          </header>
+
+          <div class="flex items-center gap-2 mb-4" role="tablist" aria-label="Metal">
+            <button type="button" role="tab" aria-selected="true" class="h-9 px-4 rounded-xl bg-primary-container text-white text-xs font-bold inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-[17px] text-amber-400" aria-hidden="true">workspace_premium</span>Gold</button>
+            <button type="button" role="tab" aria-selected="false" disabled title="Silver sheet comes next" class="h-9 px-4 rounded-xl border border-slate-300 bg-white text-slate-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-not-allowed">Silver <span class="text-[10px] font-semibold">(coming soon)</span></button>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <!-- 1. Purity and jobs -->
+            <aside class="xl:col-span-3 bg-surface-container-lowest rounded-2xl border border-surface-container p-4 flex flex-col gap-3">
+              <div class="flex flex-col gap-1.5">
+                <label for="se-purity" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">1. Purity</label>
+                <select id="se-purity" onchange="seChoosePurity(this.value)" class="h-10 px-3 rounded-xl bg-white border border-slate-300 text-sm font-bold text-slate-900 cursor-pointer"></select>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">2. Jobs (up to 11)</span>
+                <span id="se-picked" class="text-[11px] font-bold text-slate-700 tabular-nums" aria-live="polite">0 of 11</span>
+              </div>
+              <input id="se-job-search" type="search" oninput="seRenderJobs()" placeholder="Find a job no. or customer" class="h-9 px-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"/>
+              <div id="se-jobs" class="flex flex-col gap-1.5 max-h-[420px] overflow-y-auto pr-1"></div>
+            </aside>
+
+            <div class="xl:col-span-9 flex flex-col gap-4 min-w-0">
+              <!-- 3. The sheet: lot, date, who -->
+              <div class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="flex flex-col gap-1">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Lot no.</span>
+                  <span id="se-lot" class="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 flex items-center">Given on save</span>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Date</span>
+                  <span id="se-date" class="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 flex items-center">—</span>
+                </div>
+                <div class="flex flex-col gap-1 col-span-2 lg:col-span-2">
+                  <label for="se-tested-by" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Tested by *</label>
+                  <input id="se-tested-by" type="text" maxlength="60" autocomplete="off" placeholder="Name of the person who tested" class="h-9 px-3 rounded-lg bg-white border border-slate-300 text-sm font-semibold text-slate-900 uppercase"/>
+                </div>
+                <div class="col-span-2 lg:col-span-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="flex flex-col gap-1">
+                      <label for="se-employee-id" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee ID *</label>
+                      <div class="relative">
+                        <input type="password" id="se-employee-id" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore autocapitalize="characters" spellcheck="false" placeholder="Type your employee ID" class="w-full pl-3 pr-16 py-2 text-xs font-mono font-bold rounded-xl bg-surface-container-low border border-surface-container text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"/>
+                        <button type="button" id="btn-se-employee-show" aria-pressed="false" aria-label="Show employee ID" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer">Show</button>
+                      </div>
+                      <span class="text-[10px] text-slate-500">The person saving the sheet. Press Enter to find your name</span>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                      <label for="se-employee-name" class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Employee name</label>
+                      <div class="relative">
+                        <span id="se-employee-status-icon" class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-slate-400 pointer-events-none" aria-hidden="true">badge</span>
+                        <input type="text" id="se-employee-name" readonly tabindex="-1" placeholder="Filled in from the employee ID" class="w-full pl-8 pr-3 py-2 text-xs font-bold rounded-xl bg-primary/5 border border-primary/20 text-slate-900 cursor-default focus:outline-none placeholder:font-normal"/>
+                      </div>
+                      <span id="se-employee-name-hint" class="text-[10px] text-slate-500" aria-live="polite">From the employee list. Can't be changed.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. Check samples (proof gold): weight before and cornet after melting -->
+              <div class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                  <h3 class="text-sm font-bold text-slate-900">Check samples <span class="text-[11px] font-normal text-slate-500">weights in mg</span></h3>
+                  <p class="text-xs text-slate-700">Mean delta <b id="se-mean-delta" class="font-mono text-base text-slate-900 tabular-nums">—</b></p>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full min-w-[640px] text-xs">
+                    <thead>
+                      <tr class="text-[10px] uppercase tracking-wider text-slate-500">
+                        <th class="p-1.5 text-left font-semibold"></th>
+                        <th class="p-1.5 text-right font-semibold">Before melting</th>
+                        <th class="p-1.5 text-right font-semibold">Cornet wt</th>
+                        <th class="p-1.5 text-right font-semibold">Silver</th>
+                        <th class="p-1.5 text-right font-semibold">Copper</th>
+                        <th class="p-1.5 text-right font-semibold">Lead</th>
+                        <th class="p-1.5 text-right font-semibold">Delta</th>
+                        <th class="p-1.5 text-center font-semibold">Select</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row" class="p-1.5 text-left text-xs font-bold text-slate-700 whitespace-nowrap">Sample 1</th>
+                        <td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c1-before" aria-label="Check sample 1: weight before melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c1-after" aria-label="Check sample 1: cornet weight after melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c1-silver" aria-label="Check sample 1: silver (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c1-copper" aria-label="Check sample 1: copper (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c1-lead" aria-label="Check sample 1: lead (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td>
+                        <td class="p-1.5 text-right font-mono text-xs font-bold text-slate-900 tabular-nums" id="se-c1-delta">—</td>
+                        <td class="p-1.5 text-center"><input type="checkbox" id="se-c1-sel" onchange="seRecalc()" aria-label="Use check sample 1" class="w-4 h-4 accent-slate-900 cursor-pointer" checked/></td>
+                      </tr>
+                      <tr>
+                        <th scope="row" class="p-1.5 text-left text-xs font-bold text-slate-700 whitespace-nowrap">Sample 2</th>
+                        <td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c2-before" aria-label="Check sample 2: weight before melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c2-after" aria-label="Check sample 2: cornet weight after melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c2-silver" aria-label="Check sample 2: silver (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c2-copper" aria-label="Check sample 2: copper (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c2-lead" aria-label="Check sample 2: lead (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td>
+                        <td class="p-1.5 text-right font-mono text-xs font-bold text-slate-900 tabular-nums" id="se-c2-delta">—</td>
+                        <td class="p-1.5 text-center"><input type="checkbox" id="se-c2-sel" onchange="seRecalc()" aria-label="Use check sample 2" class="w-4 h-4 accent-slate-900 cursor-pointer" checked/></td>
+                      </tr>
+                      <tr>
+                        <th scope="row" class="p-1.5 text-left text-xs font-bold text-slate-700 whitespace-nowrap">Sample 3</th>
+                        <td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c3-before" aria-label="Check sample 3: weight before melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c3-after" aria-label="Check sample 3: cornet weight after melting (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c3-silver" aria-label="Check sample 3: silver (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c3-copper" aria-label="Check sample 3: copper (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td><td class="p-1.5"><input type="number" inputmode="decimal" step="0.001" min="0" id="se-c3-lead" aria-label="Check sample 3: lead (mg)" oninput="seRecalc()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary w-full tabular-nums text-right"/></td>
+                        <td class="p-1.5 text-right font-mono text-xs font-bold text-slate-900 tabular-nums" id="se-c3-delta">—</td>
+                        <td class="p-1.5 text-center"><input type="checkbox" id="se-c3-sel" onchange="seRecalc()" aria-label="Use check sample 3" class="w-4 h-4 accent-slate-900 cursor-pointer"/></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- 5. The jobs: two tests each -->
+              <div class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                  <h3 class="text-sm font-bold text-slate-900">Tests <span class="text-[11px] font-normal text-slate-500">two per job; test sample and cornet in mg, sample wt in g</span></h3>
+                  <p class="text-[11px] text-slate-500">Fineness = (cornet wt + mean delta) ÷ test sample wt × 1000, cut to 1 decimal</p>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full min-w-[980px] text-xs">
+                    <thead>
+                      <tr class="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                        <th class="p-1.5 text-left font-semibold">Job no.</th>
+                        <th class="p-1.5 text-right font-semibold">Sample wt (g)</th>
+                        <th class="p-1.5 text-right font-semibold">Prelim.</th>
+                        <th class="p-1.5 text-right font-semibold">Test sample wt</th>
+                        <th class="p-1.5 text-right font-semibold">Silver</th>
+                        <th class="p-1.5 text-right font-semibold">Copper</th>
+                        <th class="p-1.5 text-right font-semibold">Lead</th>
+                        <th class="p-1.5 text-right font-semibold">Cornet wt</th>
+                        <th class="p-1.5 text-right font-semibold">Fineness</th>
+                        <th class="p-1.5 text-left font-semibold">Calculation</th>
+                        <th class="p-1.5 text-right font-semibold">Mean</th>
+                        <th class="p-1.5 text-center font-semibold">Result</th>
+                      </tr>
+                    </thead>
+                    <tbody id="se-table"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-3">
+                <p id="se-status" class="text-xs font-semibold text-slate-600 mr-auto" role="status" aria-live="polite"></p>
+                <button type="button" onclick="seClear()" class="h-10 px-4 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer">Clear</button>
+                <button type="button" id="btn-se-save" onclick="seSave()" class="h-10 px-5 rounded-xl bg-primary-container text-white text-xs font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"><span class="material-symbols-outlined text-[17px] text-amber-400" aria-hidden="true">save</span>Save sheet</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section id="view-records-history" class="page-view hidden flex flex-col w-full pt-space-md">
           <!-- Top Metadata Strip -->
           <header class="stage-head page-head">
@@ -6178,7 +6332,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=5.9"></script>
+  <script src="js/supabase-client.js?v=6.0"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6188,9 +6342,9 @@
   <script src="js/vendor/gsap/Flip.min.js"></script>
   <script src="js/vendor/gsap/CustomEase.min.js"></script>
   <script src="js/motion.js?v=3.1"></script>
-  <script src="js/shell.js?v=3.8"></script>
+  <script src="js/shell.js?v=3.9"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=8.9"></script>
+  <script src="js/app.js?v=9.0"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>
