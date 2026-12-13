@@ -487,7 +487,30 @@ window.handleExcelGridPaste({
 });
 saveTagsAs('EMP01');
 
+// Saved: the batch closes and leaves the queue (it goes on to Bill generation)
+const savedOnce = window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369');
+assert.strictEqual(savedOnce.tagStatus, 'DONE');
+assert(!/RING/.test(window.buildTagPrintDocument(false)), 'After saving, the batch is closed');
+mockElements['tag-batch-queue-container'] = { innerHTML: '' };
+mockElements['tag-queue-search'] = { value: '' };
+window.renderTagStatusQueue();
+assert(!mockElements['tag-batch-queue-container'].innerHTML.includes('JOB-2026-2369'), 'A saved batch is not in the queue');
+mockElements['tag-queue-search'].value = 'JOB-2026-2369';
+window.renderTagStatusQueue();
+assert(/JOB-2026-2369[\s\S]*SAVED/.test(mockElements['tag-batch-queue-container'].innerHTML), 'A search still finds it, to print again');
+mockElements['tag-queue-search'].value = '';
+window.renderTagStatusQueue();
+// Opened again: its tags can be printed, not changed
+window.selectTagBatch('JOB-2026-2369');
 assert(/RING/.test(readPrintedQr(window.buildTagPrintDocument(false)) || ''), 'Printed QR must hold the details');
+const savedRows = JSON.stringify(savedOnce.tagData);
+mockElements['tag-employee-id'].value = 'EMP01'; window.lookupStageEmployee('tag');
+window.saveTagData();
+assert.strictEqual(JSON.stringify(savedOnce.tagData), savedRows, 'Saved tags are not saved again');
+console.log('  ✓ After saving, the batch leaves the queue; a search finds it to print again (not to change).');
+// The next checks use the same batch as if it were still waiting for tags
+function reopenPending() { savedOnce.tagStatus = 'PENDING'; window.selectTagBatch('JOB-2026-2369'); }
+reopenPending();
 
 // Saving arranges the rows by Tag ID, smallest first (Q2 before Q10; no Tag ID last)
 window.handleExcelGridPaste({
@@ -499,7 +522,7 @@ window.handleExcelGridPaste({
 saveTagsAs('EMP01');
 assert.strictEqual(mockElements['tag-employee-id'].value, '', 'The Employee ID box empties after saving');
 const beforeNoId = JSON.stringify(window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369').tagData);
-const toastsBefore = (global.__toasts || []).length;
+reopenPending();
 window.saveTagData();
 assert.strictEqual(JSON.stringify(window.state.intakeBatches.find(b => b.jobDocket === 'JOB-2026-2369').tagData), beforeNoId, 'Tags are not saved without an Employee ID');
 console.log('  ✓ Saving tags needs the Employee ID; the box empties after each save.');
@@ -510,6 +533,7 @@ assert.deepStrictEqual(sortedBatch.tagData.map(r => r.slNo), [1, 2, 3, 4], 'S No
 console.log('  ✓ Saving arranges the tags by Tag ID, smallest first.');
 
 // Restore standard Q1 / 11.990 batch row
+reopenPending();
 window.handleExcelGridPaste({
   clipboardData: {
     getData: () => 'S No.\tItem Category\tNo Of Unit\tHUID\tTag Id\tWeight of Article(Gms)\n1\tRING\t1\t45GNA3\tQ1\t11.990'
@@ -517,6 +541,7 @@ window.handleExcelGridPaste({
   preventDefault() {}
 });
 saveTagsAs('EMP01');
+window.selectTagBatch('JOB-2026-2369'); // opened again to print its tags
 
 // The picture maker needs a real browser; here it hands back the tag page it would draw
 const realRenderer = window.renderTagLabelImages;

@@ -1488,33 +1488,14 @@
       b.workflowStatus === 'COMPLETED' ||
       (!b.workflowStatus && !b.assayCenterReceiveStatus)
     );
-    const totalCount = batches.length;
     const pendingCount = batches.filter(b => b.tagStatus !== 'DONE').length;
-    const doneCount = batches.filter(b => b.tagStatus === 'DONE').length;
-
-    const statAll = document.getElementById('tag-stat-all');
     const statPending = document.getElementById('tag-stat-pending');
-    const statDone = document.getElementById('tag-stat-done');
-    if (statAll) statAll.textContent = `ALL: ${totalCount}`;
     if (statPending) statPending.textContent = `PENDING: ${pendingCount}`;
-    if (statDone) statDone.textContent = `DONE: ${doneCount}`;
-
-    // Filter Buttons Styling
-    ['all', 'pending', 'done'].forEach(f => {
-      const btn = document.getElementById(`tag-filter-${f}`);
-      if (btn) {
-        if (f.toUpperCase() === filter) {
-          btn.className = 'px-2.5 py-1 rounded-md bg-white shadow-2xs text-slate-800';
-        } else {
-          btn.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800';
-        }
-      }
-    });
 
     const filtered = batches.filter(b => {
-      // 1. Status Filter
-      if (filter === 'PENDING' && b.tagStatus === 'DONE') return false;
-      if (filter === 'DONE' && b.tagStatus !== 'DONE') return false;
+      // 1. Only batches still waiting for tags. Saved ones have moved on to Bill generation;
+      //    a search still finds them (to print their tags again).
+      if (b.tagStatus === 'DONE' && !query) return false;
 
       // 2. Real-time Search by Name, Job Docket, Request Number, BIS Number, Tray
       if (query) {
@@ -1530,9 +1511,9 @@
     });
 
     if (filtered.length === 0) {
-      const emptyMsg = query 
-        ? `NO BATCHES FOUND MATCHING "${escapeHtmlStr(query)}".` 
-        : 'NO BATCHES MATCHING THIS QUEUE FILTER.';
+      const emptyMsg = query
+        ? `NO BATCHES FOUND MATCHING "${escapeHtmlStr(query)}".`
+        : 'NO BATCHES WAITING FOR TAGS. SAVED BATCHES ARE IN BILL GENERATION AND RECORDS.';
       queueContainer.innerHTML = `<div class="py-6 text-center text-slate-400 font-bold uppercase text-xs w-full">${emptyMsg}</div>`;
       return;
     }
@@ -1567,7 +1548,7 @@
             ${isDone ? `
               <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
                 <span class="material-symbols-outlined text-[12px]">check_circle</span>
-                <span>DONE</span>
+                <span>SAVED · REPRINT</span>
               </span>
             ` : `
               <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
@@ -1590,6 +1571,18 @@
   function syncTagPrintButtonState() {
     const hasData = (activeTagRows && activeTagRows.length > 0) || (excelSheetData && excelSheetData.some(r => r && r.some(c => c !== undefined && c !== null && String(c).trim() !== '')));
     const isDone = activeTagBatch && (activeTagBatch.tagStatus === 'DONE' || hasData);
+
+    // A saved batch (opened from a search) is for printing its tags again only
+    const saved = Boolean(activeTagBatch && activeTagBatch.tagStatus === 'DONE');
+    const submitBtn = document.getElementById('btn-submit-tag-data');
+    if (submitBtn) {
+      submitBtn.disabled = saved;
+      submitBtn.title = saved ? 'These tags are already saved. You can print them again.' : '';
+      submitBtn.classList.toggle('opacity-50', saved);
+      submitBtn.classList.toggle('cursor-not-allowed', saved);
+      const lbl = submitBtn.querySelector && submitBtn.querySelector('span:last-child');
+      if (lbl) lbl.textContent = saved ? 'SAVED' : 'SUBMIT DATA';
+    }
 
     const topBtn = document.getElementById('btn-print-tags');
     const bottomBtn = document.getElementById('btn-print-tags-bottom');
@@ -2799,6 +2792,10 @@
       showToast('NO ACTIVE BATCH SELECTED TO SAVE.', 'warning');
       return;
     }
+    if (activeTagBatch.tagStatus === 'DONE') {
+      showToast('THESE TAGS ARE ALREADY SAVED. YOU CAN ONLY PRINT THEM AGAIN.', 'info');
+      return;
+    }
     const tagEmp = requireStageEmployee(tagEmployee, 'tag-', saveTagData);
     if (!tagEmp) return;
     const waitForLock = lockBeforeSave('tag', activeTagBatch, saveTagData);
@@ -2854,12 +2851,19 @@
     }
 
     tagEmployee.reset();
+    // The batch is done here: it closes and leaves the queue (it is now in Bill generation and
+    // Records). To print its tags again, search for it in the queue.
+    activeTagBatch = null;
+    activeTagRows = [];
+    excelSheetData = [];
+    try { if (typeof renderExcelGrid === 'function') renderExcelGrid(); } catch (e) {}
+    showBatchWork('tag', false);
     syncTagPrintButtonState();
     renderTagStatusQueue();
     updateTagMiniPreview();
     if (typeof renderBillQueue === 'function') renderBillQueue();
 
-    showToast('SUCCESS: ' + rows.length + ' TAGS SUBMITTED & READY FOR BILL GENERATION.', 'success');
+    showToast('SUCCESS: ' + rows.length + ' TAGS SAVED. THE BATCH HAS MOVED TO BILL GENERATION. TO PRINT ITS TAGS AGAIN, SEARCH IT IN THE QUEUE.', 'success');
     ssrStamp('Tags saved', rows.length + ' tags ready for billing');
   }
 
