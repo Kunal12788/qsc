@@ -117,7 +117,10 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
     $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
     $pkcs8 = $rsa.Key.Export([System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
     [System.IO.File]::WriteAllText($keyFile, (& $pemOf $pkcs8 'PRIVATE KEY'), (New-Object System.Text.UTF8Encoding($false)))
-    Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/js/qz-tray.js') -OutFile (Join-Path $dir 'qz-tray.js')
+    Say '  certificate ready' 'DarkGray'
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/js/qz-tray.js') -OutFile (Join-Path $dir 'qz-tray.js') -TimeoutSec 60
+    Say '  QZ Tray library downloaded' 'DarkGray'
   } catch {
     Say ('Could not make the certificate for QZ Tray: ' + $_.Exception.Message) 'Red'
   }
@@ -141,14 +144,22 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
         if ($p -and -not $p.WaitForExit(120000)) { Say 'No answer from Windows in 2 minutes; going on.' 'Yellow' }
       } catch { Say 'Permission was not given; QZ Tray will ask "Allow" when tags print. Run this setup again to fix it.' 'Yellow' }
     }
-    # Also remembered as allowed
+    Say '  certificate given to QZ Tray' 'DarkGray'
+    # Also remembered as allowed (QZ Tray's own tool; it is stopped after 40 seconds if it does not finish)
     $console = Join-Path $qzDir 'qz-tray-console.exe'
-    if (Test-Path $console) { try { & $console --allow $certFile | Out-Null } catch {} }
+    if (Test-Path $console) {
+      try {
+        $c = Start-Process -FilePath $console -ArgumentList @('--allow', ('"' + $certFile + '"')) -PassThru -WindowStyle Hidden
+        if (-not $c.WaitForExit(40000)) { try { $c.Kill() } catch {} }
+        Say '  added to QZ Tray''s allowed list' 'DarkGray'
+      } catch {}
+    }
     # QZ Tray starts again to read it
     try {
       Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($qzDir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
       Start-Sleep -Seconds 2
       Start-Process -FilePath (Join-Path $qzDir 'qz-tray.exe')
+      Say '  QZ Tray started again' 'DarkGray'
     } catch {}
     if (Test-Path (Join-Path $qzDir 'override.crt')) { Say 'QZ Tray is set up for the tag printers.' 'Green' }
     Say 'On the first test tag, if QZ Tray still asks, tick "Remember this decision" and click Allow.' 'Yellow'
