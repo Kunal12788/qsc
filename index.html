@@ -4833,6 +4833,20 @@
                 </div>
               </div>
 
+              <!-- Paste from HMS: check samples and each job's cornet weights fill the sheet below -->
+              <section class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4 flex flex-col gap-2" aria-labelledby="se-paste-title">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 id="se-paste-title" class="text-sm font-bold text-slate-900">Paste from HMS</h3>
+                  <p class="text-[11px] text-slate-500">Tick the jobs and type their test sample weights first. Then copy the HMS fire sheet (check samples and the table) and paste it here.</p>
+                </div>
+                <textarea id="se-paste" rows="5" spellcheck="false" placeholder="Paste the HMS sheet here (Ctrl + V)" onpaste="setTimeout(seFillFromPaste, 0)" class="w-full p-3 rounded-xl bg-white border border-slate-300 text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary"></textarea>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="seFillFromPaste()" class="h-9 px-4 rounded-lg bg-primary-container text-white text-xs font-bold cursor-pointer">Fill the sheet</button>
+                  <button type="button" onclick="document.getElementById('se-paste').value=''; seSayPaste('');" class="h-9 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer">Clear paste</button>
+                  <p id="se-paste-status" class="text-xs font-semibold text-slate-600" role="status" aria-live="polite"></p>
+                </div>
+              </section>
+
               <!-- 4. Check samples (proof gold): weight before and cornet after melting -->
               <div class="bg-surface-container-lowest rounded-2xl border border-surface-container p-4">
                 <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
@@ -6349,7 +6363,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=9.3"></script>
+  <script src="js/app.js?v=9.5"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

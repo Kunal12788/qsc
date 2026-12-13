@@ -11880,10 +11880,178 @@
         : '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Fail</span>');
     });
   }
+  // ── Paste from HMS ─────────────────────────────────────────────────────────────
+  // Staff tick the jobs and type the test sample weights, then paste the HMS fire sheet.
+  // The paste brings the real check-sample weights and each job's two cornet weights
+  // (plus silver / copper / lead when they are in it). Our own sums decide the result:
+  // where the HMS Fineness / Mean (or its test sample wt) differs, it is shown in red.
+  function seSayPaste(text, tone) {
+    const el = document.getElementById('se-paste-status');
+    if (!el) return;
+    el.innerHTML = text || '';
+    el.className = 'text-xs font-semibold ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600');
+  }
+  const seNumIn = s => { const m = String(s == null ? '' : s).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/); return m ? m[0] : ''; };
+  const seIsNum = s => /^-?\d+(?:\.\d+)?$/.test(String(s || '').replace(/,/g, '').trim());
+  // HMS tables copy with tabs between columns; typed or PDF text has spaces
+  function seCells(line) {
+    if (line.includes('\t')) return line.split('\t').map(c => c.trim());
+    return line.trim().split(/\s{2,}|\s+(?=-?\d)|(?<=\d)\s+/).map(c => c.trim()).filter(Boolean);
+  }
+  // Column names in an HMS heading row → our fields
+  function seHeadingField(h) {
+    const t = String(h || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    if (/assay code|job/.test(t)) return 'job';
+    if (/test sample|test wt|before/.test(t)) return 'testWt';
+    if (/cornet|after/.test(t)) return 'cornetWt';
+    if (/silver/.test(t)) return 'silver';
+    if (/copper/.test(t)) return 'copper';
+    if (/lead/.test(t)) return 'lead';
+    if (/fineness/.test(t)) return 'fineness';
+    if (/mean/.test(t)) return 'mean';
+    if (/sample wt|sample weight/.test(t)) return 'sampleWt';
+    if (/^(sample|check|proof)/.test(t)) return 'check';
+    return '';
+  }
+  function seParseHms(text) {
+    const out = { checks: {}, jobs: {}, unknownJobs: [] };
+    const ticked = new Map(sePicked.map(p => [String(p.jobNo).trim().toUpperCase(), p]));
+    const waiting = new Set(seEligibleJobs().map(j => String(j.jobNo).trim().toUpperCase()));
+    let cols = null;            // field per column from the last heading row
+    let lastJob = null;         // job a following row with no job no. belongs to (its 2nd test)
+    String(text || '').split(/\r?\n/).forEach(raw => {
+      if (!raw.trim()) return;
+      const cells = seCells(raw);
+      const fields = cells.map(seHeadingField);
+      // A heading row: words, and one of them is the cornet column
+      if (fields.includes('cornetWt') && cells.filter(seIsNum).length === 0) { cols = fields; lastJob = null; return; }
+      // Check sample row: "Sample 1", "Check 2", "S3" …
+      const labelRe = /^\s*(?:check\s*|proof\s*)?(?:sample|s|c)\s*[-#:.]?\s*([123])(?![\d.])/i;
+      const cm = String(raw).match(labelRe);
+      if (cm) {
+        const n = Number(cm[1]);
+        const order = ['before', 'after', 'silver', 'copper', 'lead'];
+        const asCheck = f => f === 'cornetWt' ? 'after' : (f === 'testWt' ? 'before' : f);
+        const rec = {};
+        const tabbed = raw.includes('\t');
+        const rest = tabbed ? cells.slice(1) : seCells(String(raw).replace(labelRe, ''));
+        const loose = [];
+        for (let i = 0; i < rest.length; i++) {
+          const c = rest[i];
+          if (!seIsNum(c)) {
+            // Labelled numbers: "Cornet 147.855", "Copper 13"
+            const f = asCheck(seHeadingField(c));
+            if (order.includes(f)) { const v = seNumIn(c) || (seIsNum(rest[i + 1]) ? rest[++i] : ''); if (v) rec[f] = v; }
+            continue;
+          }
+          if (tabbed && cols) { const f = asCheck(cols[i + 1]); if (order.includes(f)) { if (!rec[f]) rec[f] = c; continue; } }
+          loose.push(c);
+        }
+        // Unlabelled numbers: in the heading's column order if there is one, else the sheet's order
+        const seq = (cols && !tabbed) ? cols.map(asCheck).filter(f => order.includes(f)) : order;
+        loose.forEach(v => { const f = seq.find(k => !rec[k]); if (f) rec[f] = v; });
+        if (rec.before || rec.after) out.checks[n] = rec;
+        return;
+      }
+      // Job rows: a job no. (Assay Code) starts the job; the next row without one is test 2
+      const jobCol = cols ? cols.indexOf('job') : 0;
+      const first = String(cells[jobCol >= 0 ? jobCol : 0] || '').trim().toUpperCase();
+      let job = null; let shift = 0;
+      const otherJob = first && (waiting.has(first) || (/^\d{3,}$/.test(first) && cells.length > 1));
+      if (first && ticked.has(first)) { job = ticked.get(first); lastJob = job; }
+      else if (otherJob) {
+        if (!out.unknownJobs.includes(first)) out.unknownJobs.push(first);
+        lastJob = null; return;
+      } else if (first && !seIsNum(first)) { return; }   // a text line (title, totals …)
+      else if (lastJob) {
+        job = lastJob; lastJob = null;
+        // Without tabs the empty job cell is gone: the columns move one to the left
+        if (cols && !raw.includes('\t') && jobCol >= 0 && cells.length < cols.length) shift = -1;
+      } else return;
+      const rec = out.jobs[job.key] || (out.jobs[job.key] = { job, tests: [] });
+      if (rec.tests.length >= 2) return;
+      const t = {};
+      if (cols) {
+        cols.forEach((f, i) => {
+          if (!f || f === 'job' || f === 'check') return;
+          const idx = i + shift;
+          if (shift && i < jobCol) return;
+          const c = cells[idx];
+          if (c !== undefined && seIsNum(c)) t[f] = String(c).replace(/,/g, '');
+        });
+      } else {
+        // No heading row: after the job no. come the cornet weight(s) — one per line or both on one line
+        const nums = cells.slice(job === lastJob || first === String(job.jobNo).trim().toUpperCase() ? 1 : 0).filter(seIsNum);
+        if (nums.length >= 2 && !rec.tests.length) { rec.tests.push({ cornetWt: nums[0] }, { cornetWt: nums[1] }); return; }
+        if (nums.length) t.cornetWt = nums[nums.length === 1 ? 0 : nums.length - 1];
+      }
+      if (Object.keys(t).length) rec.tests.push(t);
+    });
+    return out;
+  }
+  function seFillFromPaste() {
+    const box = document.getElementById('se-paste');
+    const text = box ? box.value : '';
+    if (!text.trim()) { seSayPaste('Paste the HMS sheet in the box first.', 'bad'); return; }
+    if (!sePicked.length) { seSayPaste('Tick the jobs of this sheet first, then paste.', 'bad'); return; }
+    const parsed = seParseHms(text);
+    const notes = [];
+    // Check samples
+    const checkNos = Object.keys(parsed.checks);
+    checkNos.forEach(n => {
+      const rec = parsed.checks[n];
+      ['before', 'after', 'silver', 'copper', 'lead'].forEach(f => { const el = document.getElementById(`se-c${n}-${f}`); if (el && rec[f] !== undefined) el.value = rec[f]; });
+      const sel = document.getElementById(`se-c${n}-sel`); if (sel && Number(n) === 3 && rec.before && rec.after) sel.checked = true;
+    });
+    // Jobs: cornet (and silver / copper / lead) from HMS; the typed test sample wt stays
+    const filled = []; const missing = []; const hms = {};
+    sePicked.forEach(p => {
+      const rec = parsed.jobs[p.key];
+      if (!rec || !rec.tests.length) { missing.push(p.jobNo); return; }
+      const v = seVal(p.key);
+      rec.tests.slice(0, 2).forEach((t, i) => {
+        if (t.cornetWt !== undefined) v.tests[i].cornetWt = t.cornetWt;
+        ['silver', 'copper', 'lead'].forEach(f => { if (t[f] !== undefined) v.tests[i][f] = t[f]; });
+        if (t.testWt !== undefined) {
+          if (v.tests[i].testWt === '' || v.tests[i].testWt === undefined) v.tests[i].testWt = t.testWt;
+          else if (Math.abs(Number(v.tests[i].testWt) - Number(t.testWt)) > 0.0005) notes.push(`${p.jobNo} test ${i + 1}: typed test sample wt ${Number(v.tests[i].testWt).toFixed(3)}, HMS ${Number(t.testWt).toFixed(3)}`);
+        }
+      });
+      hms[p.key] = rec.tests;
+      filled.push(p.jobNo);
+    });
+    seRenderTable(); seRecalc();
+    // Compare HMS Fineness / Mean with ours
+    const md = seMeanDelta(seChecks());
+    sePicked.forEach(p => {
+      const tests = hms[p.key]; if (!tests) return;
+      const v = seVal(p.key);
+      const ours = v.tests.map(t => seFineness(t, md));
+      tests.forEach((t, i) => {
+        if (t.fineness !== undefined && ours[i] !== null && Math.abs(Number(t.fineness) - ours[i]) > 0.05) notes.push(`${p.jobNo} test ${i + 1}: HMS fineness ${t.fineness}, ours ${ours[i].toFixed(1)}`);
+      });
+      const hMean = tests.map(t => t.mean).find(m => m !== undefined);
+      const oMean = ours.every(f => f !== null) ? seCut1((ours[0] + ours[1]) / 2) : null;
+      if (hMean !== undefined && oMean !== null && Math.abs(Number(hMean) - oMean) > 0.05) notes.push(`${p.jobNo}: HMS mean ${hMean}, ours ${oMean.toFixed(1)}`);
+      const safe = p.key.replace(/[^A-Za-z0-9]/g, '_');
+      if (notes.some(n => n.startsWith(p.jobNo + ' ') || n.startsWith(p.jobNo + ':'))) {
+        const me = document.getElementById(`se-mean-${safe}`); if (me) me.classList.add('text-rose-700');
+      }
+    });
+    const parts = [];
+    parts.push(checkNos.length ? `Check samples ${checkNos.join(', ')} filled.` : 'No check samples found in the paste.');
+    parts.push(filled.length ? `Cornet weights filled for ${filled.length} job${filled.length === 1 ? '' : 's'}.` : 'No ticked job numbers found in the paste.');
+    if (missing.length) parts.push(`Not in the paste: ${missing.map(escapeHtmlStr).join(', ')}.`);
+    if (parsed.unknownJobs.length) parts.push(`Left out (not ticked): ${parsed.unknownJobs.map(escapeHtmlStr).join(', ')}.`);
+    const bad = notes.length || !filled.length || missing.length;
+    seSayPaste(parts.join(' ') + (notes.length ? `<span class="block text-rose-700 mt-1">Different from HMS — check before saving: ${notes.map(escapeHtmlStr).join('; ')}.</span>` : ''), notes.length || !filled.length ? 'bad' : (bad ? '' : 'ok'));
+  }
   function seClear(keepStatus) {
     sePicked = []; seValues = {}; sePurity = '';
     [1, 2, 3].forEach(i => { ['before', 'after', 'silver', 'copper', 'lead'].forEach(f => { const el = document.getElementById(`se-c${i}-${f}`); if (el) el.value = ''; }); const s = document.getElementById(`se-c${i}-sel`); if (s) s.checked = i < 3; });
     const tb = document.getElementById('se-tested-by'); if (tb) tb.value = '';
+    const pb = document.getElementById('se-paste'); if (pb) pb.value = ''; seSayPaste('');
     if (seEmployee) seEmployee.reset();
     if (!keepStatus) seSay('');
     seRenderPurities(); seRenderJobs(); seRenderTable(); seRecalc();
@@ -18976,6 +19144,8 @@
   window.seInput = seInput;
   window.seRecalc = seRecalc;
   window.seRenderTable = seRenderTable;
+  window.seFillFromPaste = seFillFromPaste;
+  window.seSayPaste = seSayPaste;
   window.seClear = seClear;
   window.seSave = seSave;
   window.initSheetEntryView = initSheetEntryView;
