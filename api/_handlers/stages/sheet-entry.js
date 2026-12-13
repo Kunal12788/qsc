@@ -124,6 +124,7 @@ module.exports = async (req, res) => {
     const m = wf.metadata || {};
     const b = m.batch || {};
     if (!wf.receive_batch_id) return res.status(409).json({ error: `Job ${j.jobNo} has not been through Receive batch yet.`, code: 'NOT_RECEIVED' });
+    if (wf.workflow_status && wf.workflow_status !== 'BATCH_CREATED') return res.status(409).json({ error: `Job ${j.jobNo} is already past Sheet entry.`, code: 'NOT_WAITING' });
     if (!splitJobs(b.jobDocket || wf.receive_batch_id).includes(j.jobNo)) return res.status(400).json({ error: `${j.jobNo} is not a job number of that batch.`, code: 'NOT_ITS_JOB' });
     const metalOf = String(m.metal || b.metal || '');
     if (metalOf && !/gold/i.test(metalOf)) return res.status(400).json({ error: `Job ${j.jobNo} is not gold.`, code: 'NOT_GOLD' });

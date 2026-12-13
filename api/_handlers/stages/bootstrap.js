@@ -116,7 +116,7 @@ module.exports = async (req, res) => {
     : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
 
   const [
-    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, sheetsRes
   ] = await Promise.all([
     ids.length ? readForIds(main, 'intake_batches', ids) : none,
     ids.length ? readForIds(main, 'ssr_tags', ids) : none,
@@ -136,6 +136,10 @@ module.exports = async (req, res) => {
     main.from('ssr_vault_trays').select('*').order('sort_order', { ascending: true })
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
     main.from('ssr_tray_spaces').select('tray_id, slot, workflow_id')
+      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
+    // Sheet entry results (migration 13): which job numbers have a fire sheet (a batch goes on to
+    // Tag generation only when all its job numbers have one). Small; always sent whole.
+    main.from('ssr_fire_sheet_jobs').select('workflow_id, job_no, metal, mean, passed, purity_value').limit(20000)
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null }))
   ]);
 
@@ -197,6 +201,7 @@ module.exports = async (req, res) => {
     locks: take('locks', locksRes),
     trays: traysRes.rows,
     traySpaces: spacesRes.rows,
+    fireSheetJobs: sheetsRes.rows ? sheetsRes.rows.map((j) => ({ workflowId: j.workflow_id, jobNo: j.job_no, metal: j.metal, mean: Number(j.mean), passed: Boolean(j.passed), purityValue: Number(j.purity_value) })) : null,
     signedUrlsByWorkflow
   });
 };

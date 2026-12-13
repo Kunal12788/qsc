@@ -133,6 +133,17 @@ module.exports = async (req, res) => {
   if (!lock.ok) {
     return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
   }
+  // Sheet entry comes first: every job number of the batch needs its fire sheet
+  {
+    const m = wf.metadata || {};
+    const jobNos = String((m.batch && m.batch.jobDocket) || wf.receive_batch_id || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
+    const metal = /silver/i.test(String(m.metal || '')) ? 'SILVER' : 'GOLD';
+    const sh = await auth.mainClient.from('ssr_fire_sheet_jobs').select('job_no').eq('metal', metal).in('job_no', jobNos);
+    if (sh.error) return res.status(503).json({ error: 'Could not check the sheets (Sheet entry). Try again.', code: 'SHEET_CHECK_FAILED' });
+    const have = new Set((sh.data || []).map((r) => String(r.job_no).toUpperCase()));
+    const missing = jobNos.filter((n) => !have.has(n));
+    if (missing.length) return res.status(409).json({ error: `Sheet entry first: job ${missing.join(', ')} has no saved ${metal === 'SILVER' ? 'silver' : 'gold'} sheet.`, code: 'SHEET_MISSING' });
+  }
 
   const tagId = crypto.randomUUID();
   const tagRow = {

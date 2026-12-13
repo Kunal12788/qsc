@@ -585,6 +585,13 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const wrongEmp = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-bad-emp', employeeId: 'NOBODY-99' } });
       await tagHandler(wrongEmp.req, wrongEmp.res);
       assert.strictEqual(wrongEmp.res.body.code, 'EMPLOYEE_NOT_FOUND', 'An Employee ID not on the list is refused');
+      // Sheet entry comes first: no tags until every job number of the batch has its fire sheet
+      authMockClient._db.ssr_fire_sheet_jobs = [];
+      const noSheet = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-no-sheet', employeeId: 'EMP-USER-3' } });
+      await tagHandler(noSheet.req, noSheet.res);
+      assert.strictEqual(noSheet.res.body.code, 'SHEET_MISSING', 'Tags wait for Sheet entry');
+      const jobNoOf = String((authMockClient._db.ssr_workflows.find(w => w.id === wfs[2]).metadata.batch || {}).jobDocket || '').toUpperCase();
+      authMockClient._db.ssr_fire_sheet_jobs.push({ id: crypto.randomUUID(), metal: 'GOLD', job_no: jobNoOf, workflow_id: wfs[2], mean: 917.1, passed: true, purity_value: 916 });
       const again = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-ok', employeeId: 'EMP-USER-3' } });
       await tagHandler(again.req, again.res);
       assert.strictEqual(again.res.statusCode, 201, JSON.stringify(again.res.body));

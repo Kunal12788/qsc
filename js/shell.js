@@ -12,11 +12,11 @@
     assay_center_receive: { group: 'Workflow · Stage 1', title: 'Assay centre receive', icon: 'photo_camera_front', short: 'Assay in' },
     center_image_receive: { group: 'Workflow · Stage 2', title: 'Centre image', icon: 'photo_library', short: 'Image' },
     receive: { group: 'Workflow · Stage 3', title: 'Receive batch', icon: 'move_to_inbox', short: 'Receive' },
-    'tag-generation': { group: 'Workflow · Stage 4', title: 'Tag generation', icon: 'sell', short: 'Tags' },
-    'bill-generation': { group: 'Workflow · Stage 5', title: 'Bill generation', icon: 'receipt_long', short: 'Bill' },
-    delivery: { group: 'Workflow · Stage 6', title: 'Delivery', icon: 'local_shipping', short: 'Delivery' },
-    'delivery-assay': { group: 'Workflow · Stage 7', title: 'Delivery (assay centre)', icon: 'verified_user', short: 'Verify' },
-    'sheet-entry': { group: 'Lab', title: 'Sheet entry', icon: 'science', short: 'Sheet' },
+    'sheet-entry': { group: 'Workflow · Stage 4', title: 'Sheet entry', icon: 'science', short: 'Sheet' },
+    'tag-generation': { group: 'Workflow · Stage 5', title: 'Tag generation', icon: 'sell', short: 'Tags' },
+    'bill-generation': { group: 'Workflow · Stage 6', title: 'Bill generation', icon: 'receipt_long', short: 'Bill' },
+    delivery: { group: 'Workflow · Stage 7', title: 'Delivery', icon: 'local_shipping', short: 'Delivery' },
+    'delivery-assay': { group: 'Workflow · Stage 8', title: 'Delivery (assay centre)', icon: 'verified_user', short: 'Verify' },
     'records-history': { group: 'Ledger', title: 'Records', icon: 'history_edu', short: 'Records' },
     'customer-information': { group: 'Ledger', title: 'Customers', icon: 'storefront', short: 'Customers' },
     settings: { group: 'Ledger', title: 'Settings', icon: 'tune', short: 'Settings' },
@@ -24,7 +24,7 @@
     'sign-in': { group: '', title: 'Sign in', icon: 'login', short: 'Sign in' }
   };
   // Tab bar priority: the busiest counter tasks first.
-  const TAB_PRIORITY = ['dashboard', 'receive', 'tag-generation', 'bill-generation', 'assay_center_receive', 'center_image_receive', 'delivery', 'delivery-assay', 'sheet-entry', 'records-history', 'settings'];
+  const TAB_PRIORITY = ['dashboard', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'assay_center_receive', 'center_image_receive', 'delivery', 'delivery-assay', 'records-history', 'settings'];
 
   const $ = (id) => document.getElementById(id);
   const M = () => window.SSRMotion;

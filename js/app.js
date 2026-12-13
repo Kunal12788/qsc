@@ -1493,14 +1493,16 @@
       b.workflowStatus === 'COMPLETED' ||
       (!b.workflowStatus && !b.assayCenterReceiveStatus)
     );
-    const pendingCount = batches.filter(b => b.tagStatus !== 'DONE').length;
+    const pendingCount = batches.filter(b => b.tagStatus !== 'DONE' && batchSheetDone(b)).length;
     const statPending = document.getElementById('tag-stat-pending');
     if (statPending) statPending.textContent = `PENDING: ${pendingCount}`;
 
     const filtered = batches.filter(b => {
-      // 1. Only batches still waiting for tags. Saved ones have moved on to Bill generation;
-      //    a search still finds them (to print their tags again).
+      // 1. Only batches still waiting for tags, and only once Sheet entry is done for all their
+      //    job numbers. Saved ones have moved on to Bill generation; a search still finds them
+      //    (to print their tags again).
       if (b.tagStatus === 'DONE' && !query) return false;
+      if (b.tagStatus !== 'DONE' && !batchSheetDone(b)) return false;
 
       // 2. Real-time Search by Name, Job Docket, Request Number, BIS Number, Tray
       if (query) {
@@ -1518,7 +1520,7 @@
     if (filtered.length === 0) {
       const emptyMsg = query
         ? `NO BATCHES FOUND MATCHING "${escapeHtmlStr(query)}".`
-        : 'NO BATCHES WAITING FOR TAGS. SAVED BATCHES ARE IN BILL GENERATION AND RECORDS.';
+        : 'NO BATCHES WAITING FOR TAGS. A BATCH COMES HERE ONCE SHEET ENTRY IS SAVED FOR ALL ITS JOB NUMBERS.';
       queueContainer.innerHTML = `<div class="py-6 text-center text-slate-400 font-bold uppercase text-xs w-full">${emptyMsg}</div>`;
       return;
     }
@@ -1536,7 +1538,7 @@
         >
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
             <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(b.jobDocket)}</span>
-            ${lockBadgeHtml(b, 'tag') || `<span class="text-[9.5px] font-mono text-slate-400">${escapeHtmlStr(receiveNoOf(b) || b.receiptNo || '')}</span>`}
+            ${sheetFailedBadge(b)}${lockBadgeHtml(b, 'tag') || `<span class="text-[9.5px] font-mono text-slate-400">${escapeHtmlStr(receiveNoOf(b) || b.receiptNo || '')}</span>`}
           </div>
 
           <div class="font-bold text-slate-900 text-xs uppercase truncate mb-1" title="${escapeHtmlStr(b.customer)}">
@@ -2799,6 +2801,10 @@
     }
     if (activeTagBatch.tagStatus === 'DONE') {
       showToast('THESE TAGS ARE ALREADY SAVED. YOU CAN ONLY PRINT THEM AGAIN.', 'info');
+      return;
+    }
+    if (activeTagBatch.workflowId && !batchSheetDone(activeTagBatch)) {
+      showToast('SHEET ENTRY FIRST: SAVE THE FIRE SHEET FOR ALL JOB NUMBERS OF THIS BATCH.', 'warning');
       return;
     }
     const tagEmp = requireStageEmployee(tagEmployee, 'tag-', saveTagData);
@@ -10997,7 +11003,7 @@
               <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 shrink-0">BILL:</span>
               <span class="text-xs font-bold text-slate-900 group-hover:text-primary-container transition-colors truncate">${escapeHtmlStr(b.billConfirmed ? b.billNo : 'NOT CONFIRMED')}</span>
             </div>
-            ${lockBadgeHtml(b, 'bill')}
+            ${sheetFailedBadge(b)}${lockBadgeHtml(b, 'bill')}
             <span class="font-mono text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">${escapeHtmlStr(b.jobDocket || b.receiptNo)}</span>
           </div>
 
@@ -11680,6 +11686,29 @@
   let sePurity = '';
   function isGoldBatch(b) { return /gold/i.test(String(b.metal || '')) || (!b.metal && /\d{2}\s*K/i.test(String(b.purity || ''))); }
   function fireJobsOf() { return Array.isArray(state.fireSheetJobs) ? state.fireSheetJobs : []; }
+  // New list from the cloud; details already loaded for Records (lot, tests …) are kept
+  function mergeFireSheetJobs(list) {
+    const old = new Map(fireJobsOf().map(j => [`${j.metal}|${String(j.jobNo).toUpperCase()}`, j]));
+    state.fireSheetJobs = (list || []).map(j => Object.assign({}, old.get(`${j.metal}|${String(j.jobNo).toUpperCase()}`) || {}, j));
+  }
+  function batchSheetMetal(b) { return /silver/i.test(String((b && b.metal) || '')) ? 'SILVER' : 'GOLD'; }
+  // Sheet entry comes after Receive batch: a batch goes on to Tag generation only when every one
+  // of its job numbers has a saved fire sheet (of its metal)
+  function batchSheetDone(b) {
+    if (!b) return false;
+    const nos = splitJobNumbers(b.jobDocket).filter(n => !/^WF-/i.test(n));
+    if (!nos.length) return false;
+    const done = sheetedJobNos(batchSheetMetal(b));
+    return nos.every(n => done.has(n));
+  }
+  // A job of this batch failed on its sheet (Mean below the purity)
+  function batchSheetFailed(b) {
+    const nos = new Set(splitJobNumbers(b && b.jobDocket));
+    return fireJobsOf().some(j => j.metal === batchSheetMetal(b) && nos.has(String(j.jobNo).toUpperCase()) && j.passed === false);
+  }
+  function sheetFailedBadge(b) {
+    return batchSheetFailed(b) ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-rose-100 text-rose-800 border border-rose-300" title="A job of this batch failed the fire assay (Sheet entry). See Records.">FAILED</span>' : '';
+  }
   function sheetedJobNos(metal = 'GOLD') { return new Set(fireJobsOf().filter(j => j.metal === metal).map(j => String(j.jobNo).toUpperCase())); }
   // Job numbers that can go on a gold sheet: received, gold, in the cloud, no sheet yet
   function seEligibleJobs() {
@@ -11687,6 +11716,7 @@
     const out = [];
     (state.intakeBatches || []).forEach(b => {
       if (!b || !b.workflowId || !isBatchReceiveDone(b) || !b.receiveBatchDone && b.assayCenterReceiveStatus || !isGoldBatch(b)) return;
+      if (b.tagStatus === 'DONE' || (b.workflowStatus && b.workflowStatus !== 'BATCH_CREATED')) return; // already past this step
       splitJobNumbers(b.jobDocket).forEach(jobNo => {
         if (/^WF-/i.test(jobNo) || done.has(jobNo)) return;
         out.push({ key: `${b.workflowId}|${jobNo}`, jobNo, workflowId: b.workflowId, batch: b, purity: String(b.purity || '').trim() });
@@ -11705,7 +11735,7 @@
     if (!api) return;
     const res = await api();
     if (res && res.success !== false && Array.isArray(res.jobs)) {
-      state.fireSheetJobs = res.jobs;
+      mergeFireSheetJobs(res.jobs);
       if (res.notSetUp) state.fireSheetsNotSetUp = true;
     }
   }
@@ -11875,6 +11905,7 @@
       const lotEl = document.getElementById('se-lot'); if (lotEl) lotEl.textContent = lot ? `Lot ${lot} saved` : 'Saved';
       const passed = (res.jobs || []).filter(j => j.passed).length;
       await loadFireSheetJobs();
+      try { renderTagStatusQueue(); } catch (e) {}
       seClear(true);
       seSay(`Sheet saved: lot ${lot}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
       showToast(`SHEET SAVED: LOT ${lot}.`, 'success');
@@ -11893,6 +11924,7 @@
   function recordStage(b) {
     if (b.workflowStatus === 'COMPLETED') return { text: 'Completed', tone: 'done' };
     if (recordDelivered(b)) return { text: 'Delivered · assay centre next', tone: 'done' };
+    if (b.workflowStatus === 'BATCH_CREATED' && !batchSheetDone(b)) return { text: 'At Sheet entry', tone: 'run' };
     const next = RECORD_STAGES[b.workflowStatus];
     if (next) return { text: 'At ' + next, tone: 'run' };
     return { text: b.status || '—', tone: 'run' };
@@ -14140,6 +14172,7 @@
     // Shared vault trays (null when the cloud has not set them up yet)
     if (Array.isArray(boot.trays)) state.cloudTrays = boot.trays;
     if (Array.isArray(boot.traySpaces)) state.cloudTraySpaces = boot.traySpaces;
+    if (Array.isArray(boot.fireSheetJobs)) mergeFireSheetJobs(boot.fireSheetJobs);
     try { recomputeTrays(); } catch (e) { console.warn('trays', e); }
 
     // Who is working on which batch
