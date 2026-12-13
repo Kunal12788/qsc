@@ -54,7 +54,7 @@
   <!-- Design tokens, compiled Tailwind (npm run build:css), app styles -->
   <link rel="stylesheet" href="css/palette.css?v=4.0"/>
   <link rel="stylesheet" href="css/theme.css?v=4.3"/>
-  <link rel="stylesheet" href="css/app.css?v=5.5"/>
+  <link rel="stylesheet" href="css/app.css?v=5.6"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
   <link rel="stylesheet" href="css/pages.css?v=5.4"/>
@@ -4761,7 +4761,7 @@
           <header class="stage-head page-head">
             <div class="stage-head-main">
               <h1 class="stage-head-title">Records</h1>
-              <p class="stage-head-desc">Every intake and invoice on file, from counter receipt to final settlement.</p>
+              <p class="stage-head-desc">Every batch on file, newest first. Click a batch to see all its details.</p>
             </div>
             <div class="stage-head-actions">
               <button type="button" class="ui-btn" onclick="exportBatchesToExcel()"><span class="material-symbols-outlined" aria-hidden="true">table_view</span><span>Export to Excel</span></button>
@@ -4769,83 +4769,31 @@
             </div>
           </header>
 
-          <!-- Section Header & Switcher Tabs -->
-          <div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-end">
-            <div class="xl:col-span-7 flex flex-col gap-space-xs">
-              <div class="flex items-center gap-2 flex-wrap">
-                <h2 class="text-lg font-semibold tracking-tight text-on-surface">History</h2>
-              </div>
-              <p class="font-body-md text-body-md text-on-surface-variant">Switch between intake entries and invoices. Filter by receive number, customer or date.</p>
-            </div>
-            <div class="xl:col-span-5 flex justify-start xl:justify-end">
-              <div class="inline-flex p-1.5 rounded-2xl bg-white border border-surface-container shadow-2xs">
-                <button id="btnTabEntries" onclick="switchHistoryTab('entries')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-container text-secondary-fixed font-label-md text-xs font-bold shadow-xs transition-all cursor-pointer">
-                  <span class="material-symbols-outlined text-[18px] text-secondary-fixed">inventory_2</span>
-                  <span>Historical Intake</span>
-                  <span id="hist-tab-entries-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-white/15 text-white font-data-mono text-[10px]">0</span>
-                </button>
-                <button id="btnTabInvoices" onclick="switchHistoryTab('invoices')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-on-surface-variant hover:text-on-surface font-label-md text-xs font-semibold transition-all cursor-pointer">
-                  <span class="material-symbols-outlined text-[18px]">receipt_long</span>
-                  <span>Historical Invoices</span>
-                  <span id="hist-tab-invoices-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-surface-container text-on-surface-variant font-data-mono text-[10px]">0</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Search & Filter Console -->
-          <div class="mt-5 bg-surface-container-lowest rounded-2xl p-4 sm:p-5">
-            <div class="flex flex-col gap-space-md">
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
-                <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Receive number</label>
-                  <div class="relative flex items-center">
-                    <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">tag</span>
-                    <input aria-label="Receive number" id="historySearchJob" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-data-mono text-data-mono text-on-surface focus:outline-none" placeholder="e.g. ASSAY-02" type="text"/>
-                  </div>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Customer / Jeweller</label>
-                  <div class="relative flex items-center">
-                    <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]">storefront</span>
-                    <input aria-label="Customer / Jeweller" onkeyup="filterHistoryRecords()" class="w-full h-10 pl-9 pr-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none" placeholder="Search by name..." type="text"/>
-                  </div>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Audit Period Range</label>
-                  <select aria-label="Audit Period Range" class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
-                    <option>Current Fiscal Month (Oct 2024)</option>
-                    <option>Last 7 Days</option>
-                    <option>Previous Month (Sep 2024)</option>
-                  </select>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Assay Status</label>
-                  <select aria-label="Assay Status" class="w-full h-10 px-3 rounded-xl bg-surface border border-surface-container font-body-sm text-body-sm text-on-surface focus:outline-none">
-                    <option>All Statuses</option>
-                    <option>Delivered</option>
-                    <option>Ready Dispatch</option>
-                    <option>In Testing</option>
-                  </select>
+          <!-- Search: one box finds receive, request and job numbers, customers, dates and times -->
+          <div class="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-3 items-end">
+              <div class="flex flex-col gap-1.5">
+                <label for="historySearch" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Search</label>
+                <div class="relative flex items-center">
+                  <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]" aria-hidden="true">search</span>
+                  <input id="historySearch" type="search" oninput="renderRecordsHistory()" autocomplete="off" class="w-full h-11 pl-9 pr-3 rounded-xl bg-surface border border-surface-container text-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" placeholder="Receive no., request no., job no., customer, date (13-12-2026) or time (4:15 PM)"/>
                 </div>
               </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="historyStatus" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Status</label>
+                <select id="historyStatus" onchange="renderRecordsHistory()" class="w-full h-11 px-3 rounded-xl bg-surface border border-surface-container text-sm text-on-surface focus:outline-none cursor-pointer">
+                  <option value="ALL">All batches</option>
+                  <option value="PROGRESS">In progress</option>
+                  <option value="BILLED">Billed (not delivered)</option>
+                  <option value="DELIVERED">Delivered</option>
+                </select>
+              </div>
             </div>
+            <p id="historyCount" class="text-[11px] text-on-surface-variant" aria-live="polite"></p>
           </div>
 
           <!-- Macro Bento Bar -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
-            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #0e1c2f, #2b4c77);">
-              <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">Archived Bullion Mass</span>
-                <div class="flex items-baseline gap-1.5 mt-1">
-                  <span id="hist-stat-mass" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.00</span>
-                  <span class="font-data-mono text-body-sm text-secondary font-semibold">g</span>
-                </div>
-              </div>
-              <div class="w-11 h-11 rounded-xl bg-surface-container-low border border-surface-container flex items-center justify-center text-secondary">
-                <span class="material-symbols-outlined text-[22px]">scale</span>
-              </div>
-            </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
             <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
               <div class="flex flex-col">
                 <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">916 (22K) Standard Share</span>
@@ -4887,23 +4835,21 @@
               <table class="w-full text-left border-collapse min-w-[850px]">
                 <thead>
                   <tr class="bg-surface font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                    <th class="py-3 px-4 font-semibold">Record ID</th>
-                    <th class="py-3 px-4 font-semibold">Date & Time</th>
-                    <th class="py-3 px-4 font-semibold">Receive / Req No</th>
-                    <th class="py-3 px-4 font-semibold">Customer & BIS Lic</th>
+                    <th class="py-3 px-4 font-semibold">Receive no.</th>
+                    <th class="py-3 px-4 font-semibold">Request no.</th>
+                    <th class="py-3 px-4 font-semibold">Job no.</th>
+                    <th class="py-3 px-4 font-semibold">Date &amp; time</th>
+                    <th class="py-3 px-4 font-semibold">Customer</th>
                     <th class="py-3 px-3 font-semibold text-right">Pcs</th>
                     <th class="py-3 px-4 font-semibold text-center">Purity</th>
-                    <th class="py-3 px-4 font-semibold text-right">Net Wt (g)</th>
-                    <th class="py-3 px-3 font-semibold">Stream</th>
-                    <th class="py-3 px-4 font-semibold text-center">Status</th>
-                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                    <th class="py-3 px-4 font-semibold text-right">Net wt (g)</th>
+                    <th class="py-3 px-4 font-semibold">Bill no.</th>
+                    <th class="py-3 px-4 font-semibold">Stage</th>
                   </tr>
                 </thead>
                 <tbody id="historyTableBody" class="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface">
                   <tr>
-                    <td colspan="10" class="py-10 px-4 text-center text-on-surface-variant font-mono text-xs">
-                      No historical intake or invoice records yet.
-                    </td>
+                    <td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">No batches yet.</td>
                   </tr>
                 </tbody>
               </table>
@@ -5352,7 +5298,7 @@
   <!-- ========================================== -->
   <!-- MODAL: FORENSIC AUDIT RECORD DETAILS       -->
   <!-- ========================================== -->
-  <div id="recordModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4">
+  <div id="recordModal" onclick="if (event.target === this) this.classList.add('hidden')" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="modalRecordTitle">
     <div class="w-full max-w-4xl bg-surface-container-lowest rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="p-4 sm:p-space-lg bg-primary-container text-on-primary-fixed flex items-center justify-between">
         <div class="flex items-center gap-3">
@@ -5361,10 +5307,9 @@
           </div>
           <div class="flex flex-col">
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="modalRecordTitle" class="font-headline-md text-headline-md text-surface-container-lowest font-bold">Assay Certificate Record</span>
-              <span class="px-2 py-0.5 rounded-full font-data-mono text-[10px] bg-secondary-fixed text-on-secondary-fixed font-bold">BIS compliant</span>
+              <span id="modalRecordTitle" class="font-headline-md text-headline-md text-surface-container-lowest font-bold">Batch record</span>
             </div>
-            <span class="font-data-mono text-label-sm text-on-primary-container">Laser HUID Registry: —</span>
+            <span id="modalRecordSub" class="font-data-mono text-label-sm text-on-primary-container">—</span>
           </div>
         </div>
         <button onclick="document.getElementById('recordModal').classList.add('hidden')" class="p-2 rounded-lg text-on-primary-container hover:text-surface-container-lowest transition-colors">
@@ -5372,58 +5317,14 @@
         </button>
       </div>
 
-      <div class="p-4 sm:p-space-lg overflow-y-auto space-y-space-md">
-        <div class="p-space-md rounded-xl bg-surface-container-low grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Receive Number</span>
-            <p id="modalJobNo" class="font-data-mono text-body-md font-bold text-on-surface mt-0.5">—</p>
-          </div>
-          <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Customer House</span>
-            <p id="modalCustHouse" class="font-label-md font-semibold text-on-surface mt-0.5">—</p>
-          </div>
-          <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Tested Fineness</span>
-            <p id="modalFineness" class="font-data-mono text-body-md font-bold text-secondary mt-0.5">—</p>
-          </div>
-          <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Net Scale Weight</span>
-            <p id="modalNetWt" class="font-data-mono text-body-md font-bold text-on-surface mt-0.5">0.000 g</p>
-          </div>
-          <div>
-            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Vault Tray & Space</span>
-            <p id="modalTraySlot" class="font-data-mono text-body-md font-bold text-on-surface mt-0.5">—</p>
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <span class="font-label-md text-label-md font-semibold text-on-surface">Forensic Assay Measurements (XRF & Gravimetric)</span>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="p-3 rounded-lg bg-surface flex flex-col">
-              <span class="font-label-sm text-label-sm text-on-surface-variant">Au (Pure Gold)</span>
-              <span class="font-data-mono text-headline-sm font-bold text-on-surface mt-1">91.642%</span>
-              <span class="font-data-mono text-[10px] text-on-surface-variant mt-0.5">Target: 91.600% min</span>
-            </div>
-            <div class="p-3 rounded-lg bg-surface flex flex-col">
-              <span class="font-label-sm text-label-sm text-on-surface-variant">Ag (Fine Silver)</span>
-              <span class="font-data-mono text-headline-sm font-bold text-on-surface mt-1">5.210%</span>
-              <span class="font-data-mono text-[10px] text-on-surface-variant mt-0.5">Alloy balancer</span>
-            </div>
-            <div class="p-3 rounded-lg bg-surface flex flex-col">
-              <span class="font-label-sm text-label-sm text-on-surface-variant">Cu (Copper)</span>
-              <span class="font-data-mono text-headline-sm font-bold text-on-surface mt-1">3.148%</span>
-              <span class="font-data-mono text-[10px] text-on-surface-variant mt-0.5">Ductility balancer</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <div id="recordModalBody" class="p-4 sm:p-space-lg overflow-y-auto flex flex-col gap-4"></div>
 
       <div class="p-space-md bg-surface-container-low flex items-center justify-between">
         <button onclick="document.getElementById('recordModal').classList.add('hidden')" class="px-4 py-2 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors">
           Close
         </button>
-        <button type="button" onclick="printPagePart('#recordModal > div', 'Record slip')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-on-primary-fixed font-label-md text-label-md hover:bg-inverse-surface transition-colors">
-          <span class="material-symbols-outlined text-[18px]">print</span>
+        <button type="button" onclick="printPagePart('#recordModal > div', 'Record slip')" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-white font-label-md text-label-md font-bold hover:bg-slate-800 transition-colors cursor-pointer">
+          <span class="material-symbols-outlined text-[18px] text-amber-400" aria-hidden="true">print</span>
           <span>Print</span>
         </button>
       </div>
@@ -6289,7 +6190,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=3.8"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=8.8"></script>
+  <script src="js/app.js?v=8.9"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

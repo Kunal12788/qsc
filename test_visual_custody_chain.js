@@ -1030,12 +1030,15 @@ console.log('\n[Suite 12] Job number only where it belongs:');
   }
   // Page labels
   const view = id => { const s = indexHtml.indexOf(`<section id="view-${id}"`); const e = indexHtml.indexOf('<section id="view-', s + 10); return indexHtml.slice(s, e < 0 ? undefined : e); };
-  ['assay-center-receive', 'center-image-receive', 'delivery', 'delivery-assay', 'records-history'].forEach(id => {
+  ['assay-center-receive', 'center-image-receive', 'delivery', 'delivery-assay'].forEach(id => {
     const html = view(id).replace(/<!--[\s\S]*?-->/g, '');
     assert.ok(html.length > 500, `FAIL: view ${id} not found`);
     assert.ok(!/job (docket|number|no\b|#)|JOB-20/i.test(html), `FAIL: ${id} still mentions a job number: ${(html.match(/.{40}(job (docket|number|no\b|#)|JOB-20).{30}/i) || [])[0]}`);
   });
   ['receive', 'tag-generation', 'bill-generation'].forEach(id => assert.ok(/job (docket|number|#)/i.test(view(id)), `FAIL: ${id} must keep the job number`));
+  // Records shows and searches the job number too (with receive and request numbers)
+  assert.ok(/Job no\./.test(view('records-history')) && /Request no\./.test(view('records-history')), 'FAIL: Records lists job and request numbers');
+  assert.ok(!/JOB-20/.test(view('records-history')), 'FAIL: no made-up job numbers in Records');
   console.log('  ✓ Delivery, centre image, records, gate pass and scans use the receive number; made-up numbers never print.');
   console.log('  ✓ Receive batch asks staff for the job and request number, one job number per batch.');
 }

@@ -267,8 +267,8 @@
         }, 150);
       }
     }
-    if (route === 'records-history' && options.tab) {
-      setTimeout(() => switchHistoryTab(options.tab), 100);
+    if (route === 'records-history') {
+      renderRecordsHistory();
     }
     if (route === 'tag-generation') {
       initTagGenerationView();
@@ -11653,68 +11653,170 @@
   function finalizeCurrentBill() {
     return confirmCurrentBill();
   }
-  // --- RECORDS / HISTORY MODULE ---
-  function switchHistoryTab(tab) {
-    const btnEntries = document.getElementById('btnTabEntries');
-    const btnInvoices = document.getElementById('btnTabInvoices');
-
-    if (tab === 'entries') {
-      if (btnEntries) {
-        btnEntries.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-        btnEntries.classList.remove('text-on-surface-variant');
-      }
-      if (btnInvoices) {
-        btnInvoices.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-        btnInvoices.classList.add('text-on-surface-variant');
-      }
-      showToast('Historical Receiving entries active.');
-    } else {
-      if (btnInvoices) {
-        btnInvoices.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-        btnInvoices.classList.remove('text-on-surface-variant');
-      }
-      if (btnEntries) {
-        btnEntries.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-        btnEntries.classList.add('text-on-surface-variant');
-      }
-      showToast('Historical Invoices & Tax Bills active.');
-    }
+  // --- RECORDS: every batch, newest first; one search box; click a batch for all its details ---
+  const RECORD_STAGES = {
+    PENDING_CENTER_IMAGE: 'Centre image', IMAGE_VERIFIED: 'Receive batch', BATCH_CREATED: 'Tag generation',
+    TAG_GENERATED: 'Bill generation', BILL_GENERATED: 'Delivery', PENDING_DELIVERY: 'Delivery',
+    DELIVERY_VERIFIED: 'Delivery (assay centre)', COMPLETED: 'Completed'
+  };
+  function recordJobNo(b) { return isBatchReceiveDone(b) ? String(b.jobDocket || '').trim() : ''; }
+  function recordDelivered(b) { return b.workflowStatus === 'DELIVERY_VERIFIED' || b.workflowStatus === 'COMPLETED' || String(b.status || '').toLowerCase() === 'delivered' || b.deliveryStatus === 'DELIVERED'; }
+  function recordStage(b) {
+    if (b.workflowStatus === 'COMPLETED') return { text: 'Completed', tone: 'done' };
+    if (recordDelivered(b)) return { text: 'Delivered · assay centre next', tone: 'done' };
+    const next = RECORD_STAGES[b.workflowStatus];
+    if (next) return { text: 'At ' + next, tone: 'run' };
+    return { text: b.status || '—', tone: 'run' };
   }
+  // Date as staff type it: 13-12-2026, 13/12/2026, 2026-12-13, 13 Dec 2026, Dec 13
+  function recordDateWords(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    let d = null;
+    let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (!d) { m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m) d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])); }
+    if (!d || isNaN(d)) { const p = new Date(t); if (!isNaN(p)) d = p; }
+    if (!d || isNaN(d)) return t.toLowerCase();
+    const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0'), yyyy = d.getFullYear();
+    const mon = d.toLocaleString('en', { month: 'short' }).toLowerCase(), month = d.toLocaleString('en', { month: 'long' }).toLowerCase();
+    return [t, `${dd}-${mm}-${yyyy}`, `${dd}/${mm}/${yyyy}`, `${dd}.${mm}.${yyyy}`, `${yyyy}-${mm}-${dd}`, `${d.getDate()}-${d.getMonth() + 1}-${yyyy}`,
+      `${d.getDate()}/${d.getMonth() + 1}/${yyyy}`, `${d.getDate()} ${mon} ${yyyy}`, `${dd} ${mon} ${yyyy}`, `${d.getDate()} ${month} ${yyyy}`, `${mon} ${d.getDate()}`].join(' | ').toLowerCase();
+  }
+  // Time as staff type it: 16:15, 4:15 pm, 4:15pm, 04:15 PM
+  function recordTimeWords(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    const m = t.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i);
+    if (!m) return t.toLowerCase();
+    let h = Number(m[1]); const min = m[2];
+    const ap = m[3] ? m[3].toLowerCase().replace(/\./g, '') : '';
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    const h12 = h % 12 || 12, ampm = h < 12 ? 'am' : 'pm';
+    return [t, `${String(h).padStart(2, '0')}:${min}`, `${h}:${min}`, `${h12}:${min} ${ampm}`, `${h12}:${min}${ampm}`, `${String(h12).padStart(2, '0')}:${min} ${ampm}`].join(' | ').toLowerCase();
+  }
+  function recordShownDateTime(b) {
+    const d = String(b.date || '').trim(), t = String(b.time || '').trim();
+    let dShown = d;
+    const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) dShown = `${m[3]}-${m[2]}-${m[1]}`;
+    let tShown = t;
+    const tm = t.match(/^(\d{1,2}):(\d{2})/);
+    if (tm && !/[ap]m/i.test(t)) { const h = Number(tm[1]); tShown = `${h % 12 || 12}:${tm[2]} ${h < 12 ? 'AM' : 'PM'}`; }
+    return [dShown, tShown].filter(Boolean).join(' · ');
+  }
+  function recordSortKey(b) {
+    const d = String(b.date || ''), t = String(b.time || '');
+    let m = d.match(/^(\d{4})-(\d{2})-(\d{2})/) || null;
+    let key = m ? `${m[1]}${m[2]}${m[3]}` : '';
+    if (!key) { const m2 = d.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m2) key = `${m2[3]}${m2[2].padStart(2, '0')}${m2[1].padStart(2, '0')}`; }
+    const tm = t.match(/(\d{1,2}):(\d{2})\s*([ap]m)?/i);
+    let hh = tm ? Number(tm[1]) : 0;
+    if (tm && tm[3] && /pm/i.test(tm[3]) && hh < 12) hh += 12;
+    if (tm && tm[3] && /am/i.test(tm[3]) && hh === 12) hh = 0;
+    return key + (tm ? String(hh).padStart(2, '0') + tm[2] : '0000');
+  }
+  // Everything one batch can be found by (the search box matches every word typed)
+  function recordSearchText(b) {
+    return [receiveNoOf(b), realReqNo(b), recordJobNo(b), realReceiptNo(b), b.billNo, b.gatePassNo, b.customer, b.bis,
+      recordDateWords(b.date), recordTimeWords(b.time), recordDateWords(b.billDate), recordTimeWords(b.billTime)]
+      .filter(Boolean).join(' | ').toLowerCase();
+  }
+  function recordMatches(b, query) {
+    const words = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = recordSearchText(b);
+    // "4:15 pm" / "13 dec 2026" also match as a whole
+    if (hay.includes(String(query).toLowerCase().trim())) return true;
+    return words.every(w => hay.includes(w));
+  }
+  function recordStatusOk(b, status) {
+    if (status === 'DELIVERED') return recordDelivered(b);
+    if (status === 'BILLED') return Boolean(b.billConfirmed || b.billNo) && !recordDelivered(b);
+    if (status === 'PROGRESS') return !recordDelivered(b);
+    return true;
+  }
+  function renderRecordsHistory() {
+    const body = document.getElementById('historyTableBody');
+    if (!body) return;
+    const query = (document.getElementById('historySearch') || {}).value || '';
+    const status = (document.getElementById('historyStatus') || {}).value || 'ALL';
+    const all = (state.intakeBatches || []).filter(b => b && (b.customer || receiveNoOf(b)));
+    const list = all.filter(b => recordStatusOk(b, status) && recordMatches(b, query))
+      .sort((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true }));
+    const count = document.getElementById('historyCount');
+    if (count) count.textContent = query.trim() || status !== 'ALL' ? `${list.length} of ${all.length} batches` : `${all.length} batch${all.length === 1 ? '' : 'es'}`;
+    // The figures above the list follow what is shown
+    const pct = (n) => list.length ? `${(n * 100 / list.length).toFixed(1)}%` : '0.0%';
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('hist-stat-916', pct(list.filter(b => /916|22\s*k/i.test(String(b.purity || ''))).length));
+    set('hist-stat-999', pct(list.filter(b => /999|24\s*k/i.test(String(b.purity || ''))).length));
+    const tested = list.filter(b => b.disposition && Number(b.pcs) > 0);
+    const totalPcs = tested.reduce((n, b) => n + (Number(b.pcs) || 0), 0);
+    const passed = tested.reduce((n, b) => n + (Number(b.disposition.passed != null ? b.disposition.passed : b.pcs) || 0), 0);
+    set('hist-stat-compliance', totalPcs ? `${(passed * 100 / totalPcs).toFixed(1)}%` : '—');
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No batch matches this search.' : 'No batches yet.'}</td></tr>`;
+      return;
+    }
+    const cellNo = v => v ? `<span class="font-mono font-semibold">${escapeHtmlStr(v)}</span>` : '<span class="text-on-surface-variant">—</span>';
+    body.innerHTML = list.map(b => {
+      const st = recordStage(b);
+      const net = Number(b.netWt);
+      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
+        <td class="py-3 px-4">${cellNo(receiveNoOf(b))}</td>
+        <td class="py-3 px-4">${cellNo(realReqNo(b))}</td>
+        <td class="py-3 px-4">${cellNo(recordJobNo(b))}</td>
+        <td class="py-3 px-4 whitespace-nowrap">${escapeHtmlStr(recordShownDateTime(b) || '—')}</td>
+        <td class="py-3 px-4"><span class="font-semibold">${escapeHtmlStr(b.customer || '—')}</span></td>
+        <td class="py-3 px-3 text-right tabular-nums">${Number(b.pcs) || 0}</td>
+        <td class="py-3 px-4 text-center">${escapeHtmlStr(b.purity || '—')}</td>
+        <td class="py-3 px-4 text-right tabular-nums">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
+        <td class="py-3 px-4">${cellNo(b.billNo)}</td>
+        <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></td>
+      </tr>`;
+    }).join('');
+  }
+  // Older pages and links still call these
+  function filterHistoryRecords() { renderRecordsHistory(); }
+  function switchHistoryTab() { renderRecordsHistory(); }
 
+  // One batch: all its details, stage by stage (the window can be printed)
   function openRecordModalForJob(jobId) {
     const modal = document.getElementById('recordModal');
-    if (!modal) return;
-
-    const batch = state.intakeBatches.find(b => b.jobDocket === jobId) || state.intakeBatches[0];
+    const body = document.getElementById('recordModalBody');
+    const b = (state.intakeBatches || []).find(x => x.jobDocket === jobId);
+    if (!modal || !body || !b) return;
     const title = document.getElementById('modalRecordTitle');
-    const jobEl = document.getElementById('modalJobNo');
-    const custEl = document.getElementById('modalCustHouse');
-    const finenessEl = document.getElementById('modalFineness');
-    const wtEl = document.getElementById('modalNetWt');
-    const trayEl = document.getElementById('modalTraySlot');
-
-    if (title) title.textContent = `Assay Certificate Record: ${batchLabel(batch)}`;
-    if (jobEl) jobEl.textContent = receiveNoOf(batch) || '—';
-    if (custEl) custEl.textContent = batch.customer;
-    if (finenessEl) finenessEl.textContent = `${batch.purity} Fineness`;
-    if (wtEl) wtEl.textContent = `${batch.netWt.toFixed(3)} g`;
-    if (trayEl) trayEl.textContent = batch.tray || 'BOX-TR-14 • Slot #03';
-
+    const sub = document.getElementById('modalRecordSub');
+    if (title) title.textContent = `Batch ${receiveNoOf(b) || batchLabel(b)}`;
+    if (sub) sub.textContent = `${b.customer || ''}${recordShownDateTime(b) ? ' · ' + recordShownDateTime(b) : ''}`;
+    const st = recordStage(b);
+    const row = (label, value) => value == null || value === '' ? '' : `<div class="flex flex-col"><span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">${escapeHtmlStr(label)}</span><span class="text-sm font-semibold text-on-surface break-words">${escapeHtmlStr(String(value))}</span></div>`;
+    const block = (heading, rows) => {
+      const inner = rows.filter(Boolean).join('');
+      return inner ? `<section class="rounded-xl border border-surface-container p-3.5"><h4 class="text-xs font-bold text-on-surface mb-2.5">${escapeHtmlStr(heading)}</h4><div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${inner}</div></section>` : '';
+    };
+    const wt = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '' : `${Number(v).toFixed(3)} g`;
+    const arts = Array.isArray(b.articleDetails) ? b.articleDetails.map(a => `${a.type} × ${a.pieces}`).join(', ') : (b.articleType || '');
+    const disp = b.disposition || {};
+    const tags = Array.isArray(b.tagData) ? b.tagData.length : 0;
+    const di = b.deliveryInfo || {};
+    body.innerHTML = [
+      `<div class="flex items-center gap-2 flex-wrap"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></div>`,
+      block('Numbers', [row('Receive no.', receiveNoOf(b)), row('Request no.', realReqNo(b)), row('Job no.', recordJobNo(b)), row('Receipt no.', realReceiptNo(b)), row('Bill no.', b.billNo), row('Gate pass no.', b.gatePassNo)]),
+      block('Assay centre receive', [row('Customer', b.customer), row('BIS licence', b.bis && b.bis !== 'N/A' ? b.bis : ''), row('Date & time', recordShownDateTime(b)),
+        row('Metal', b.metal), row('Declared purity', b.purity), row('Pieces', Number(b.pcs) || 0), row('Articles', arts), row('Received by', b.employeeName)]),
+      block('Centre image', [row('Photos taken', Array.isArray(b.centerImagePhotos) && b.centerImagePhotos.length ? b.centerImagePhotos.length : ''), row('By', b.centerImageEmployeeName), row('At', b.centerImageSubmittedAt)]),
+      block('Receive batch', [row('Gross weight', wt(b.grossWt)), row('Net weight', wt(b.netWt)), row('Tray', b.tray), row('Depositor', b.depositor), row('Received by', b.receiver)]),
+      block('Tags', [row('Tags saved', tags || (b.tagStatus === 'DONE' ? 'Yes' : '')), row('Status', b.tagStatus === 'DONE' ? 'Saved' : '')]),
+      block('Bill', [row('Bill no.', b.billNo), row('Bill date', b.billDateTime || [b.billDate, b.billTime].filter(Boolean).join(' ')), row('Rate per piece', b.rate ? `₹${Number(b.rate).toFixed(2)}` : ''),
+        row('Passed pieces', disp.passed != null ? disp.passed : ''), row('Rejected pieces', disp.rejected != null ? disp.rejected : (disp.failed != null ? disp.failed : ''))]),
+      block('Delivery', [row('Gate pass no.', b.gatePassNo), row('Collected by', b.collector || di.collector), row('Collector ID', di.collectorId), row('Released by', di.releasedBy), row('Seal no.', di.sealNo), row('Delivered at', b.deliveryTime)]),
+      block('Delivery (assay centre)', [row('Completed at', b.deliveryCompletedAt)])
+    ].filter(Boolean).join('');
     modal.classList.remove('hidden');
-  }
-
-  function filterHistoryRecords() {
-    const query = (document.getElementById('historySearchJob')?.value || '').toLowerCase().trim();
-    const rows = document.querySelectorAll('#historyTableBody tr');
-
-    rows.forEach(row => {
-      const text = row.innerText.toLowerCase();
-      if (!query || text.includes(query)) {
-        row.style.display = '';
-      } else {
-        row.style.display = 'none';
-      }
-    });
   }
 
   // --- SETTINGS MODULE ---
@@ -13857,6 +13959,7 @@
     safe(() => updateDeliveryStats());
     safe(() => renderDeliveryQueue());
     safe(() => renderDeliveryLedgerTable());
+    safe(() => renderRecordsHistory());
     safe(() => updateDeliveryAssayStats());
     safe(() => renderDeliveryAssayQueue(false));
     safe(() => renderAdminWorkflowMonitor());
@@ -18587,6 +18690,7 @@
   window.setJobClassification = setJobClassification;
   window.switchHistoryTab = switchHistoryTab;
   window.openRecordModalForJob = openRecordModalForJob;
+  window.renderRecordsHistory = renderRecordsHistory;
   window.filterHistoryRecords = filterHistoryRecords;
   window.switchSettingsTab = switchSettingsTab;
   window.exportBatchesToExcel = exportBatchesToExcel;
