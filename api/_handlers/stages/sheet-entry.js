@@ -98,6 +98,8 @@ module.exports = async (req, res) => {
     const jobNo = splitJobs(j && j.jobNo)[0] || '';
     const workflowId = String((j && j.workflowId) || '');
     if (!jobNo || !isValidUuid(workflowId)) return res.status(400).json({ error: 'A job on the sheet is not right.' });
+    // Numbers the app made up for older batches (JOB-2026-2372) are not real job numbers
+    if (/^JOB-\d{4}-\d+$/i.test(jobNo) || /^WF-/i.test(jobNo)) return res.status(400).json({ error: `${jobNo} is not a real job number. Type the job number in Receive batch.`, code: 'NOT_A_JOB_NO' });
     if (jobs.some((x) => x.jobNo === jobNo)) return res.status(400).json({ error: `Job ${jobNo} is on the sheet twice.` });
     const sampleWt = cleanWeight(j.sampleWt, 10000);
     if (sampleWt === undefined) return res.status(400).json({ error: `Sample Wt of job ${jobNo} is not right.` });

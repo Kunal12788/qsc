@@ -11692,12 +11692,15 @@
     const old = new Map(fireJobsOf().map(j => [`${j.metal}|${String(j.jobNo).toUpperCase()}`, j]));
     state.fireSheetJobs = (list || []).map(j => Object.assign({}, old.get(`${j.metal}|${String(j.jobNo).toUpperCase()}`) || {}, j));
   }
+  // Numbers the app made up for older batches (JOB-2026-2372) or its own keys (WF-…): not real
+  // job numbers typed in Receive batch
+  function isMadeUpJobNo(n) { return /^WF-/i.test(String(n || '')) || /^JOB-\d{4}-\d+$/i.test(String(n || '').trim()); }
   function batchSheetMetal(b) { return /silver/i.test(String((b && b.metal) || '')) ? 'SILVER' : 'GOLD'; }
   // Sheet entry comes after Receive batch: a batch goes on to Tag generation only when every one
   // of its job numbers has a saved fire sheet (of its metal)
   function batchSheetDone(b) {
     if (!b) return false;
-    const nos = splitJobNumbers(b.jobDocket).filter(n => !/^WF-/i.test(n));
+    const nos = splitJobNumbers(b.jobDocket).filter(n => !isMadeUpJobNo(n));
     if (!nos.length) return false;
     const done = sheetedJobNos(batchSheetMetal(b));
     return nos.every(n => done.has(n));
@@ -11719,7 +11722,7 @@
       if (!b || !b.workflowId || !isBatchReceiveDone(b) || !b.receiveBatchDone && b.assayCenterReceiveStatus || !isGoldBatch(b)) return;
       if (b.tagStatus === 'DONE' || (b.workflowStatus && b.workflowStatus !== 'BATCH_CREATED')) return; // already past this step
       splitJobNumbers(b.jobDocket).forEach(jobNo => {
-        if (/^WF-/i.test(jobNo) || done.has(jobNo)) return;
+        if (isMadeUpJobNo(jobNo) || done.has(jobNo)) return;
         out.push({ key: `${b.workflowId}|${jobNo}`, jobNo, workflowId: b.workflowId, batch: b, purity: String(b.purity || '').trim() });
       });
     });
@@ -11774,7 +11777,7 @@
   function seRenderJobs() {
     const box = document.getElementById('se-jobs');
     const picked = document.getElementById('se-picked');
-    if (picked) picked.textContent = `${sePicked.length} of ${SE_MAX_JOBS}${sePurity ? ' · ' + sePurity : ''}`;
+    if (picked) picked.textContent = `Ticked: ${sePicked.length} (max ${SE_MAX_JOBS})${sePurity ? ' · ' + sePurity : ''}`;
     if (!box) return;
     const q = String((document.getElementById('se-job-search') || {}).value || '').toLowerCase().trim();
     const jobs = seEligibleJobs().filter(j => (!sePurityFilter || j.purity === sePurityFilter)

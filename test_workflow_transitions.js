@@ -904,6 +904,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }]))).body.code, 'OTHER_PURITY');
       assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfNew, jobNo: '9999', tests }]))).body.code, 'NOT_RECEIVED');
       assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfGold2, jobNo: '7658', tests }]))).body.code, 'NOT_ITS_JOB');
+      assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wfGold, jobNo: 'JOB-2026-2372', tests }]))).body.code, 'NOT_A_JOB_NO', 'Made-up numbers are not job numbers');
       const twelve = Array.from({ length: 12 }, (_, i) => ({ workflowId: wfGold, jobNo: String(8000 + i), tests }));
       assert.strictEqual((await call('DELIVERY', sheet(twelve))).body.code, 'TOO_MANY_JOBS');
       assert.strictEqual((await call('DELIVERY', sheet([{ workflowId: wf18, jobNo: '7661', tests }], { purity: '18K 750', checks: [{ selected: false }] }))).body.code, 'NO_CHECK_SAMPLE');
