@@ -1570,6 +1570,7 @@
       return;
     }
 
+    filtered.sort(compareBatchLots);
     queueContainer.innerHTML = filtered.map(b => {
       const isActive = activeTagBatch && activeTagBatch.jobDocket === b.jobDocket;
       const isDone = b.tagStatus === 'DONE';
@@ -1585,6 +1586,7 @@
             <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(b.jobDocket)}</span>
             ${sheetFailedBadge(b)}${lockBadgeHtml(b, 'tag') || `<span class="text-[9.5px] font-mono text-slate-400">${escapeHtmlStr(receiveNoOf(b) || b.receiptNo || '')}</span>`}
           </div>
+          ${lotBadge(b, 'tag') ? `<div class="flex flex-wrap items-center mb-1.5">${lotBadge(b, 'tag')}</div>` : ''}
 
           <div class="font-bold text-slate-900 text-xs uppercase truncate mb-1" title="${escapeHtmlStr(b.customer)}">
             ${escapeHtmlStr(b.customer)}
@@ -1675,6 +1677,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
+    if (refuseLotOrder(batch, 'tag')) return;
     activeTagBatch = batch;
     showBatchWork('tag', true);
 
@@ -4500,6 +4503,7 @@
       return;
     }
 
+    filtered.sort(compareBatchLots);
     container.innerHTML = filtered.map(b => {
       const isSelected = activeDeliveryBatch && activeDeliveryBatch.jobDocket === b.jobDocket;
       const isDelivered = b.status === 'Delivered';
@@ -4514,7 +4518,7 @@
           <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
             <span class="font-mono font-bold text-xs text-primary-container">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
             <div class="flex items-center gap-1">
-              ${lockBadgeHtml(b, 'delivery')}
+              ${lockBadgeHtml(b, 'delivery')}${lotBadge(b, 'delivery')}
               ${photoCount > 0 ? `
                 <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
                   <span class="material-symbols-outlined text-[10px]">photo_camera</span>
@@ -4630,6 +4634,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
+    if (refuseLotOrder(batch, 'delivery')) return;
     activeDeliveryBatch = batch;
     showBatchWork('delivery', true);
 
@@ -6553,6 +6558,7 @@
       return;
     }
 
+    list.sort(compareBatchLots);
     container.innerHTML = list.map(b => {
       const isSelected = activeDeliveryAssayBatch && activeDeliveryAssayBatch.jobDocket === b.jobDocket;
       const isCompleted = b.deliveryAssayStatus === 'COMPLETED';
@@ -6572,7 +6578,7 @@
           <div class="flex items-start justify-between gap-2">
             <div>
               <span class="font-mono text-[10px] font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">${escapeHtmlStr(receiveNoOf(b) || '—')}</span>
-              ${lockBadgeHtml(b, 'delivery_assay')}
+              ${lockBadgeHtml(b, 'delivery_assay')}${lotBadge(b, 'delivery_assay')}
               <h4 class="text-xs font-black text-slate-900 mt-1 uppercase line-clamp-1">${escapeHtmlStr(b.customer)}</h4>
               <span class="text-[10px] text-slate-500 font-mono">REQ: ${escapeHtmlStr(realReqNo(b) || '—')}</span>
             </div>
@@ -6613,6 +6619,7 @@
     if (!docket || !state.intakeBatches) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
+    if (refuseLotOrder(batch, 'delivery_assay')) return;
 
     activeDeliveryAssayBatch = batch;
     showBatchWork('delivery_assay', true);
@@ -11033,6 +11040,7 @@
       return;
     }
 
+    filteredBatches.sort(compareBatchLots);
     container.innerHTML = filteredBatches.map(b => {
       const isSelected = activeBillingBatch && activeBillingBatch.jobDocket === b.jobDocket;
       const hasDateTime = !!b.billDateTime;
@@ -11049,7 +11057,7 @@
               <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 shrink-0">BILL:</span>
               <span class="text-xs font-bold text-slate-900 group-hover:text-primary-container transition-colors truncate">${escapeHtmlStr(b.billConfirmed ? b.billNo : 'NOT CONFIRMED')}</span>
             </div>
-            ${sheetFailedBadge(b)}${lockBadgeHtml(b, 'bill')}
+            ${sheetFailedBadge(b)}${lockBadgeHtml(b, 'bill')}${lotBadge(b, 'bill')}
             <span class="font-mono text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">${escapeHtmlStr(b.jobDocket || b.receiptNo)}</span>
           </div>
 
@@ -11234,6 +11242,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
+    if (refuseLotOrder(batch, 'bill')) return;
 
     activeBillingBatch = batch;
     showBatchWork('bill', true);
@@ -11759,6 +11768,81 @@
   function sheetFailedBadge(b) {
     return batchSheetFailed(b) ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-rose-100 text-rose-800 border border-rose-300" title="A job of this batch failed the fire assay (Sheet entry). See Records.">FAILED</span>' : '';
   }
+  // ── Lots ────────────────────────────────────────────────────────────────────────
+  // Each saved sheet is Lot 1, 2, 3 … of its day; each job on it gets an ID by its row:
+  // Lot 1-A, Lot 1-B … A batch goes by its first lot. Tags, Bill, Delivery and Delivery
+  // (assay centre) list batches in lot order, and a lot must be finished at a step before
+  // the next lot can be worked there.
+  const LOT_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  function lotLetter(pos) { const n = Number(pos); return n >= 1 && n <= 26 ? LOT_LETTERS[n - 1] : (n > 26 ? String(n) : ''); }
+  function lotDateText(d) { return String(d || '').split('-').reverse().join('-'); }
+  function jobLotId(j) { return j && j.lotNo ? `Lot ${j.lotNo}${lotLetter(j.position) ? '-' + lotLetter(j.position) : ''}` : ''; }
+  // This batch's sheeted jobs that have a lot, in lot order
+  function batchLotJobs(b) {
+    if (!b) return [];
+    const nos = new Set(splitJobNumbers(b.jobDocket));
+    const metal = batchSheetMetal(b);
+    return fireJobsOf().filter(j => j.metal === metal && j.lotNo && nos.has(String(j.jobNo).toUpperCase()))
+      .sort((x, y) => String(x.sheetDate || '').localeCompare(String(y.sheetDate || '')) || x.lotNo - y.lotNo || (x.position || 0) - (y.position || 0));
+  }
+  function batchFirstLot(b) { return batchLotJobs(b)[0] || null; }
+  function lotKeyOf(j) { return j ? `${j.sheetDate || ''}|${String(j.lotNo).padStart(5, '0')}` : ''; }
+  function compareBatchLots(a, b) {
+    const x = batchFirstLot(a); const y = batchFirstLot(b);
+    if (!x && !y) return 0;
+    if (!x) return 1;
+    if (!y) return -1;
+    return String(x.sheetDate || '').localeCompare(String(y.sheetDate || '')) || x.lotNo - y.lotNo || (x.position || 0) - (y.position || 0);
+  }
+  const WF_RANK = { BATCH_CREATED: 1, TAG_GENERATED: 2, BILL_GENERATED: 3, PENDING_DELIVERY: 3, DELIVERY_VERIFIED: 4, COMPLETED: 5 };
+  function doneAtStage(b, stage) {
+    const r = WF_RANK[b.workflowStatus] || 0;
+    if (stage === 'tag') return b.tagStatus === 'DONE' || r >= 2;
+    if (stage === 'bill') return r >= 3;
+    if (stage === 'delivery') return r >= 4 || b.status === 'Delivered' || b.deliveryStatus === 'DELIVERY_VERIFIED';
+    if (stage === 'delivery_assay') return r >= 5 || b.deliveryAssayStatus === 'COMPLETED';
+    return false;
+  }
+  // The lot being worked at this step: the earliest lot that still has a batch not done here
+  function openLotAt(stage) {
+    let first = null;
+    (state.intakeBatches || []).forEach(b => {
+      if (!b || doneAtStage(b, stage) || !batchSheetDone(b)) return;
+      const l = batchFirstLot(b);
+      if (l && (!first || lotKeyOf(l) < lotKeyOf(first))) first = l;
+    });
+    return first;
+  }
+  // null = can be worked now; else the lot that must be finished first
+  function lotWaitsFor(b, stage) {
+    if (!b || doneAtStage(b, stage)) return null;
+    const l = batchFirstLot(b);
+    if (!l) return null;
+    const open = openLotAt(stage);
+    return open && lotKeyOf(open) !== lotKeyOf(l) ? open : null;
+  }
+  function lotIdsText(b) {
+    const js = batchLotJobs(b);
+    if (!js.length) return '';
+    const byLot = new Map();
+    js.forEach(j => { const k = lotKeyOf(j); if (!byLot.has(k)) byLot.set(k, { j, letters: [] }); byLot.get(k).letters.push(lotLetter(j.position)); });
+    return [...byLot.values()].map(({ j, letters }) => `Lot ${j.lotNo}-${letters.join(', ')}`).join(' · ');
+  }
+  function lotBadge(b, stage) {
+    const txt = lotIdsText(b);
+    if (!txt) return '';
+    const first = batchFirstLot(b);
+    const wait = stage ? lotWaitsFor(b, stage) : null;
+    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono bg-indigo-50 text-indigo-800 border border-indigo-200 whitespace-nowrap" title="Sheet of ${escapeHtmlStr(lotDateText(first.sheetDate))}">${escapeHtmlStr(txt)} <span class="font-sans font-semibold text-indigo-500">${escapeHtmlStr(lotDateText(first.sheetDate).slice(0, 5))}</span></span>`
+      + (wait ? `<span class="block w-full mt-1 text-[10px] font-bold text-amber-800">Waits: finish Lot ${escapeHtmlStr(String(wait.lotNo))} (${escapeHtmlStr(lotDateText(wait.sheetDate))}) first</span>` : '');
+  }
+  // Refuse opening a batch whose lot's turn has not come at this step
+  function refuseLotOrder(b, stage) {
+    const wait = lotWaitsFor(b, stage);
+    if (!wait) return false;
+    showToast(`FINISH LOT ${wait.lotNo} (${lotDateText(wait.sheetDate)}) FIRST. ${lotIdsText(b).toUpperCase()} COMES AFTER IT.`, 'warning');
+    return true;
+  }
   function sheetedJobNos(metal = 'GOLD') { return new Set(fireJobsOf().filter(j => j.metal === metal).map(j => String(j.jobNo).toUpperCase())); }
   // Job numbers that can go on a gold sheet: received, gold, in the cloud, no sheet yet
   function seEligibleJobs() {
@@ -12132,7 +12216,8 @@
       await loadFireSheetJobs();
       try { renderTagStatusQueue(); } catch (e) {}
       seClear(true);
-      seSay(`Sheet saved: lot ${lot}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
+      const ids = (res.jobs || []).map((j, i) => `${j.jobNo} = Lot ${lot}-${lotLetter(i + 1)}`).join(', ');
+      seSay(`Sheet saved: Lot ${lot}. ${ids}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
       showToast(`SHEET SAVED: LOT ${lot}.`, 'success');
       try { renderRecordsHistory(); } catch (e) {}
     } finally { seSaving = false; if (btn) btn.disabled = false; }
@@ -12206,7 +12291,8 @@
   // Everything one batch can be found by (the search box matches every word typed)
   function recordSearchText(b) {
     return [receiveNoOf(b), realReqNo(b), recordJobNo(b), realReceiptNo(b), b.billNo, b.gatePassNo, b.customer, b.bis,
-      recordDateWords(b.date), recordTimeWords(b.time), recordDateWords(b.billDate), recordTimeWords(b.billTime)]
+      recordDateWords(b.date), recordTimeWords(b.time), recordDateWords(b.billDate), recordTimeWords(b.billTime),
+      ...batchLotJobs(b).flatMap(j => [jobLotId(j), jobLotId(j).replace('-', ' '), jobLotId(j).replace('Lot ', '').replace('-', ''), recordDateWords(lotDateText(j.sheetDate))])]
       .filter(Boolean).join(' | ').toLowerCase();
   }
   function recordMatches(b, query) {
@@ -12253,7 +12339,7 @@
       return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
         <td class="py-3 px-4">${cellNo(receiveNoOf(b))}</td>
         <td class="py-3 px-4">${cellNo(realReqNo(b))}</td>
-        <td class="py-3 px-4">${cellNo(recordJobNo(b))}</td>
+        <td class="py-3 px-4">${cellNo(recordJobNo(b))}${lotIdsText(b) ? `<span class="block text-[10px] font-mono font-bold text-indigo-700">${escapeHtmlStr(lotIdsText(b))}</span>` : ''}</td>
         <td class="py-3 px-4 whitespace-nowrap">${escapeHtmlStr(recordShownDateTime(b) || '—')}</td>
         <td class="py-3 px-4"><span class="font-semibold">${escapeHtmlStr(b.customer || '—')}</span></td>
         <td class="py-3 px-3 text-right tabular-nums">${Number(b.pcs) || 0}</td>
@@ -12291,7 +12377,7 @@
     const di = b.deliveryInfo || {};
     body.innerHTML = [
       `<div class="flex items-center gap-2 flex-wrap"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></div>`,
-      block('Numbers', [row('Receive no.', receiveNoOf(b)), row('Request no.', realReqNo(b)), row('Job no.', recordJobNo(b)), row('Receipt no.', realReceiptNo(b)), row('Bill no.', b.billNo), row('Gate pass no.', b.gatePassNo)]),
+      block('Numbers', [row('Receive no.', receiveNoOf(b)), row('Request no.', realReqNo(b)), row('Job no.', recordJobNo(b)), row('Lot ID', lotIdsText(b) ? `${lotIdsText(b)} (${lotDateText(batchFirstLot(b).sheetDate)})` : ''), row('Receipt no.', realReceiptNo(b)), row('Bill no.', b.billNo), row('Gate pass no.', b.gatePassNo)]),
       block('Assay centre receive', [row('Customer', b.customer), row('BIS licence', b.bis && b.bis !== 'N/A' ? b.bis : ''), row('Date & time', recordShownDateTime(b)),
         row('Metal', b.metal), row('Declared purity', b.purity), row('Pieces', Number(b.pcs) || 0), row('Articles', arts), row('Received by', b.employeeName)]),
       block('Centre image', [row('Photos taken', Array.isArray(b.centerImagePhotos) && b.centerImagePhotos.length ? b.centerImagePhotos.length : ''), row('By', b.centerImageEmployeeName), row('At', b.centerImageSubmittedAt)]),
@@ -12302,7 +12388,7 @@
       block('Delivery', [row('Gate pass no.', b.gatePassNo), row('Collected by', b.collector || di.collector), row('Collector ID', di.collectorId), row('Released by', di.releasedBy), row('Seal no.', di.sealNo), row('Delivered at', b.deliveryTime)]),
       block('Delivery (assay centre)', [row('Completed at', b.deliveryCompletedAt)]),
       ...fireJobsOf().filter(j => j.workflowId === b.workflowId).map(j => block(`Fire assay (${j.metal === 'SILVER' ? 'silver' : 'gold'}) · job ${j.jobNo}`, [
-        row('Lot no.', j.lotNo ? `${j.lotNo} (${String(j.sheetDate || '').split('-').reverse().join('-')})` : ''),
+        row('Lot ID', j.lotNo ? `${jobLotId(j)} (${lotDateText(j.sheetDate)})` : ''),
         row('Test 1 fineness', j.tests && j.tests[0] && j.tests[0].fineness != null ? Number(j.tests[0].fineness).toFixed(1) : ''),
         row('Test 2 fineness', j.tests && j.tests[1] && j.tests[1].fineness != null ? Number(j.tests[1].fineness).toFixed(1) : ''),
         row('Mean', Number(j.mean).toFixed(1)), row('Result', j.passed ? `Pass (≥ ${j.purityValue})` : `Fail (below ${j.purityValue})`),

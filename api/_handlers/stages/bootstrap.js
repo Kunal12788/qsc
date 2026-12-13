@@ -116,7 +116,7 @@ module.exports = async (req, res) => {
     : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
 
   const [
-    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, sheetsRes
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, sheetsRes, sheetHeadsRes
   ] = await Promise.all([
     ids.length ? readForIds(main, 'intake_batches', ids) : none,
     ids.length ? readForIds(main, 'ssr_tags', ids) : none,
@@ -139,7 +139,10 @@ module.exports = async (req, res) => {
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
     // Sheet entry results (migration 13): which job numbers have a fire sheet (a batch goes on to
     // Tag generation only when all its job numbers have one). Small; always sent whole.
-    main.from('ssr_fire_sheet_jobs').select('workflow_id, job_no, metal, mean, passed, purity_value').limit(20000)
+    main.from('ssr_fire_sheet_jobs').select('workflow_id, job_no, metal, mean, passed, purity_value, sheet_id, position').limit(20000)
+      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
+    // Their lots: Lot 1, 2, 3 … of each day; a job's lot ID is Lot 1-A, 1-B … by its row on the sheet
+    main.from('ssr_fire_sheets').select('id, lot_no, sheet_date').limit(20000)
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null }))
   ]);
 
@@ -201,7 +204,14 @@ module.exports = async (req, res) => {
     locks: take('locks', locksRes),
     trays: traysRes.rows,
     traySpaces: spacesRes.rows,
-    fireSheetJobs: sheetsRes.rows ? sheetsRes.rows.map((j) => ({ workflowId: j.workflow_id, jobNo: j.job_no, metal: j.metal, mean: Number(j.mean), passed: Boolean(j.passed), purityValue: Number(j.purity_value) })) : null,
+    fireSheetJobs: sheetsRes.rows ? (() => {
+      const heads = new Map(((sheetHeadsRes && sheetHeadsRes.rows) || []).map((h) => [h.id, h]));
+      return sheetsRes.rows.map((j) => {
+        const h = heads.get(j.sheet_id) || {};
+        return { workflowId: j.workflow_id, jobNo: j.job_no, metal: j.metal, mean: Number(j.mean), passed: Boolean(j.passed), purityValue: Number(j.purity_value),
+          lotNo: h.lot_no != null ? Number(h.lot_no) : null, sheetDate: h.sheet_date || null, position: j.position != null ? Number(j.position) : null };
+      });
+    })() : null,
     signedUrlsByWorkflow
   });
 };
