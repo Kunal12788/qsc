@@ -644,19 +644,64 @@
     container.classList.remove('hidden');
     const count = grid.children.length + 2;
     const item = document.createElement('div');
-    item.className = 'flex items-center gap-1.5 bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-outline-variant/50 shadow-xs focus-within:border-primary-container transition-all';
+    item.className = 'job-row flex flex-col gap-1.5 bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-outline-variant/50 shadow-xs focus-within:border-primary-container transition-all';
+    item.setAttribute('data-job-wrap', '');
     item.innerHTML = `
-      <span class="text-[11px] font-bold text-on-surface-variant font-data-mono shrink-0">#${count}</span>
-      <input class="w-full h-8 px-1.5 bg-transparent text-on-surface font-data-mono text-body-sm focus:outline-none additional-job-number" type="text" value=""/>
-      <button onclick="removeJobRow(this)" class="p-1 text-on-surface-variant hover:text-error hover:bg-error-container/20 rounded transition-colors cursor-pointer shrink-0" type="button" title="Remove Job #${count}">
-        <span class="material-symbols-outlined text-[16px]">close</span>
-      </button>
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-bold text-on-surface-variant font-data-mono shrink-0">#${count}</span>
+        <input data-job-input data-subs="0" oninput="renderSubJobs(this)" placeholder="Job number" class="flex-1 min-w-0 w-full h-8 px-1.5 bg-transparent text-on-surface font-data-mono text-body-sm focus:outline-none additional-job-number" type="text" value=""/>
+        <button onclick="removeJobRow(this)" class="p-1 text-on-surface-variant hover:text-error hover:bg-error-container/20 rounded transition-colors cursor-pointer shrink-0" type="button" title="Remove Job #${count}">
+          <span class="material-symbols-outlined text-[16px]">close</span>
+        </button>
+      </div>
+      <div class="job-subs flex flex-wrap gap-1.5" aria-live="polite"></div>
     `;
     grid.appendChild(item);
+    renderSubJobs(item.querySelector('[data-job-input]'));
     updateAdditionalJobsCountBadge();
     const input = item.querySelector('input');
     if (input) input.focus();
   }
+
+  // ── Sub job numbers ──────────────────────────────────────────────────────────
+  // A job number can have any number of sub job numbers: 7658-1, 7658-2, 7658-3 …
+  // Then the sub job numbers are the jobs (each gets its own fire assay); the main
+  // number on its own is not saved as a job.
+  function jobBoxOf(el) { const w = el && typeof el.closest === 'function' && el.closest('[data-job-wrap]'); return w ? w.querySelector('[data-job-input]') : null; }
+  function subJobCount(inp) { return Math.max(0, parseInt((inp && inp.dataset && inp.dataset.subs) || '0', 10) || 0); }
+  function jobNumbersOfInput(inp) {
+    const nos = splitJobNumbers(inp && inp.value);
+    const n = subJobCount(inp);
+    if (!n) return nos;
+    return nos.flatMap(no => Array.from({ length: n }, (_, i) => `${no}-${i + 1}`));
+  }
+  function renderSubJobs(inp) {
+    if (!inp || typeof inp.closest !== 'function') return;
+    const wrap = inp.closest('[data-job-wrap]');
+    const box = wrap && wrap.querySelector('.job-subs');
+    if (!box) return;
+    const n = subJobCount(inp);
+    if (!n) { box.innerHTML = '<button type="button" onclick="addSubJob(this)" class="self-start inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary-container hover:underline cursor-pointer"><span class="material-symbols-outlined text-[13px]">add</span>Sub job numbers</button>'; return; }
+    const base = splitJobNumbers(inp.value)[0] || '…';
+    box.innerHTML = Array.from({ length: n }, (_, i) => `<span class="inline-flex items-center gap-0.5 pl-2 pr-0.5 h-7 rounded-md bg-surface-container-low border border-outline-variant/50 text-xs font-data-mono font-semibold text-on-surface">${escapeHtmlStr(base)}-${i + 1}<button type="button" onclick="removeSubJob(this)" class="p-0.5 text-on-surface-variant hover:text-error rounded cursor-pointer" title="Remove a sub job number" aria-label="Remove sub job ${escapeHtmlStr(base)}-${i + 1}"><span class="material-symbols-outlined text-[14px]">close</span></button></span>`).join('')
+      + `<button type="button" onclick="addSubJob(this)" class="inline-flex items-center gap-0.5 px-2 h-7 rounded-md border border-dashed border-primary-container/60 text-xs font-semibold text-primary-container cursor-pointer"><span class="material-symbols-outlined text-[14px]">add</span>${escapeHtmlStr(base)}-${n + 1}</button>`
+      + `<span class="self-center text-[11px] text-on-surface-variant">${n} sub job${n === 1 ? '' : 's'}</span>`;
+  }
+  function addSubJob(btn) {
+    const inp = jobBoxOf(btn);
+    if (!inp) return;
+    if (!inp.value.trim()) { showToast('TYPE THE JOB NUMBER FIRST, THEN ADD SUB JOB NUMBERS.', 'warning'); inp.focus(); return; }
+    inp.dataset.subs = String(subJobCount(inp) + 1);
+    renderSubJobs(inp);
+  }
+  // Removing one moves the later ones down, so they stay 1, 2, 3 … with no gaps
+  function removeSubJob(btn) {
+    const inp = jobBoxOf(btn);
+    if (!inp) return;
+    inp.dataset.subs = String(Math.max(0, subJobCount(inp) - 1));
+    renderSubJobs(inp);
+  }
+  function clearSubJobs(inp) { if (inp && inp.dataset) { inp.dataset.subs = '0'; renderSubJobs(inp); } }
 
   // Job numbers typed in Receive batch: one, or several separated by commas.
   function splitJobNumbers(text) {
@@ -670,7 +715,7 @@
   }
 
   function removeJobRow(btn) {
-    const item = btn.closest('.flex');
+    const item = btn.closest('.job-row') || btn.closest('.flex');
     if (!item) return;
     const grid = document.getElementById('additional-jobs-grid');
     const container = document.getElementById('additional-jobs-container');
@@ -8270,7 +8315,7 @@
       : null;
     const typedJobs = new Set();
     [jobNumberInput, ...extraJobs].forEach(inp => {
-      splitJobNumbers(inp && inp.value).forEach(jobNo => {
+      jobNumbersOfInput(inp).forEach(jobNo => {
         const owner = findJobNumberOwner(jobNo, sourceBatch);
         if (owner) addError(inp, `JOB NUMBER ${jobNo} IS ALREADY USED (${[owner.customer, receiveNoOf(owner)].filter(Boolean).join(', ')})`, 'SECTION A');
         else if (typedJobs.has(jobNo)) addError(inp, `JOB NUMBER ${jobNo} IS TYPED TWICE`, 'SECTION A');
@@ -8428,8 +8473,8 @@
       : 'N/A';
     
     // Manual Job Number (infinite support) & Single Request Number
-    const extraJobs = Array.from(document.querySelectorAll('.additional-job-number')).map(i => i.value);
-    const finalJobDocket = splitJobNumbers([jobNumberInput.value, ...extraJobs].join(',')).join(', ');
+    // Sub job numbers (7658-1, 7658-2 …) stand in for their main job number
+    const finalJobDocket = [jobNumberInput, ...document.querySelectorAll('.additional-job-number')].flatMap(jobNumbersOfInput).join(', ');
 
     const finalReqNo = reqNumberInput.value.trim();
     const metal = metalTypeInput && metalTypeInput.value === 'SILVER' ? 'SILVER' : 'GOLD';
@@ -9224,6 +9269,7 @@
     }
     setReceiveArticleRows([]);
     clearAllAdditionalJobs(true);
+    clearSubJobs(document.getElementById('job-number'));
     closeArticleTypeDropdown();
     const puritySelect = document.getElementById('purity-select');
     const purityDisplay = document.getElementById('purity-display-text');
@@ -18763,6 +18809,7 @@
     // Staff type the real request number and job number
     if (reqEl) reqEl.value = '';
     if (jobEl) jobEl.value = '';
+    clearSubJobs(jobEl);
     clearAllAdditionalJobs(true);
     // Section C starts empty: staff weigh and type the weights, and type both employee IDs
     resetWeightInputs();
@@ -19020,6 +19067,9 @@
   window.renderEditCustomerList = renderEditCustomerList;
   window.selectCustomerToEdit = selectCustomerToEdit;
   window.addAdditionalJobRow = addAdditionalJobRow;
+  window.addSubJob = addSubJob;
+  window.removeSubJob = removeSubJob;
+  window.renderSubJobs = renderSubJobs;
   window.addReceiveArticleRow = addReceiveArticleRow;
   window.removeReceiveArticleRow = removeReceiveArticleRow;
   window.clearReceiveArticleRows = clearReceiveArticleRows;

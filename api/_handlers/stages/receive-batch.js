@@ -30,17 +30,29 @@ function splitJobNumbers(text) {
 }
 
 // Another batch that already has one of these job numbers -> { jobNumber, customer }, else null.
+// Sub job numbers (7658-1, 7658-2 …) are looked up once per main number, so a job with many
+// sub jobs is still one question to the database.
 async function findUsedJobNumber(mainClient, jobDocket, workflowId) {
-  for (const jobNumber of splitJobNumbers(jobDocket)) {
-    const pattern = `%${jobNumber.replace(/[\\%_]/g, '\\$&')}%`;
+  const wanted = splitJobNumbers(jobDocket);
+  const groups = new Map();
+  wanted.forEach((no) => {
+    const base = no.replace(/-\d+$/, '') || no;
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(no);
+  });
+  for (const [base, nos] of groups) {
+    const pattern = `%${base.replace(/[\\%_]/g, '\\$&')}%`;
     const { data, error } = await mainClient
       .from('intake_batches')
       .select('job_docket, workflow_id, customer')
       .ilike('job_docket', pattern)
-      .limit(200);
+      .limit(1000);
     if (error) return { error };
-    const owner = (data || []).find((b) => splitJobNumbers(b.job_docket).includes(jobNumber) && (!workflowId || b.workflow_id !== workflowId));
-    if (owner) return { jobNumber, customer: owner.customer || '' };
+    const others = (data || []).filter((b) => !workflowId || b.workflow_id !== workflowId);
+    for (const jobNumber of nos) {
+      const owner = others.find((b) => splitJobNumbers(b.job_docket).includes(jobNumber));
+      if (owner) return { jobNumber, customer: owner.customer || '' };
+    }
   }
   return null;
 }
@@ -99,7 +111,7 @@ module.exports = async (req, res) => {
 
   // The form asks this before the batch is confirmed.
   if (String(body.action || '').toUpperCase() === 'CHECK_JOB_NUMBER') {
-    const asked = sanitizeString(body.jobDocket, 2000);
+    const asked = sanitizeString(body.jobDocket, 20000);
     if (!asked) return res.status(400).json({ error: 'Job number is required.' });
     const found = await findUsedJobNumber(auth.mainClient, asked, body.workflowId);
     if (found && found.error) return res.status(502).json({ error: found.error.message || 'Could not check the job number.' });
@@ -160,7 +172,7 @@ module.exports = async (req, res) => {
     return res.status(409).json({ error: `${lock.employeeName} is working on this batch.`, code: 'BATCH_LOCKED', employeeName: lock.employeeName });
   }
 
-  const jobDocket = splitJobNumbers(sanitizeString(body.jobDocket || body.job_docket, 2000)).join(', ');
+  const jobDocket = splitJobNumbers(sanitizeString(body.jobDocket || body.job_docket, 20000)).join(', ');
   if (!jobDocket) return res.status(400).json({ error: 'Job number is required.' });
   const used = await findUsedJobNumber(auth.mainClient, jobDocket, wf.id);
   if (used && used.error) return res.status(502).json({ error: used.error.message || 'Could not check the job number.' });
