@@ -126,12 +126,21 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
     Say 'QZ Tray is not installed on this PC. Install it from https://qz.io/download and run this setup again.' 'Yellow'
   } elseif (Test-Path $certFile) {
     # QZ Tray trusts our certificate (override.crt in its folder: Windows asks once for permission)
-    Say 'Windows will ask "Do you want to allow this app to make changes?" - click Yes.' 'Yellow'
-    $tmp = Join-Path $env:TEMP 'ssr-qz-override.crt'
-    Copy-Item -Force $certFile $tmp
-    try {
-      Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', ("Copy-Item -Force -LiteralPath '" + $tmp + "' -Destination '" + (Join-Path $qzDir 'override.crt') + "'"))
-    } catch { Say 'Permission was not given; QZ Tray will ask "Allow" when tags print. Run this setup again to fix it.' 'Yellow' }
+    $target = Join-Path $qzDir 'override.crt'
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($isAdmin) {
+      # Already running as administrator: no question needed
+      try { Copy-Item -Force -LiteralPath $certFile -Destination $target } catch { Say ('Could not give QZ Tray the certificate: ' + $_.Exception.Message) 'Yellow' }
+    } else {
+      Say 'Windows will ask "Do you want to allow this app to make changes?" - click Yes.' 'Yellow'
+      Say '(If you do not see it, look for a flashing shield icon in the taskbar.)' 'DarkGray'
+      $tmp = Join-Path $env:TEMP 'ssr-qz-override.crt'
+      Copy-Item -Force $certFile $tmp
+      try {
+        $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', ("Copy-Item -Force -LiteralPath '" + $tmp + "' -Destination '" + $target + "'"))
+        if ($p -and -not $p.WaitForExit(120000)) { Say 'No answer from Windows in 2 minutes; going on.' 'Yellow' }
+      } catch { Say 'Permission was not given; QZ Tray will ask "Allow" when tags print. Run this setup again to fix it.' 'Yellow' }
+    }
     # Also remembered as allowed
     $console = Join-Path $qzDir 'qz-tray-console.exe'
     if (Test-Path $console) { try { & $console --allow $certFile | Out-Null } catch {} }
