@@ -3204,7 +3204,7 @@
       }
     });
   }
-  async function renderTagLabelImages(tagNoMode) {
+  async function renderTagLabelImages(tagNoMode, range) {
     const withRadio = document.getElementById('tag-no-with');
     const withoutRadio = document.getElementById('tag-no-without');
     const before = withRadio && withoutRadio ? [withRadio.checked, withoutRadio.checked] : null;
@@ -3229,8 +3229,8 @@
     } finally { frame.remove(); }
     if (!tags.length) throw new Error('No tags to print.');
     const serializer = new XMLSerializer();
-    const out = [];
-    for (const tag of tags) {
+    const chosen = range ? tags.slice(range.from || 0, range.to == null ? tags.length : range.to) : tags;
+    const drawOne = async (tag) => {
       tag.style.setProperty('page-break-after', 'auto');
       tag.style.setProperty('break-after', 'auto');
       const wMm = parseFloat(tag.style.width) || 50;
@@ -3261,14 +3261,19 @@
         px[i + 3] = 255;
       }
       ctx.putImageData(data, 0, 0);
-      out.push(canvas.toDataURL('image/png').split(',')[1]);
+      return canvas.toDataURL('image/png').split(',')[1];
+    };
+    // Several at a time (in order): about twice as fast for big batches
+    const out = [];
+    for (let i = 0; i < chosen.length; i += 6) {
+      out.push(...await Promise.all(chosen.slice(i, i + 6).map(drawOne)));
     }
     return out;
   }
   // Uses window.renderTagLabelImages when replaced (tests), else the one above
-  function callTagImageRenderer(tagNoMode) {
+  function callTagImageRenderer(tagNoMode, range) {
     const fn = (typeof window !== 'undefined' && typeof window.renderTagLabelImages === 'function') ? window.renderTagLabelImages : renderTagLabelImages;
-    return fn(tagNoMode);
+    return fn(tagNoMode, range);
   }
   // Keeps each print-station job under the size the server accepts
   function splitTagImages(images, maxChars = 3500000) {
@@ -3679,7 +3684,12 @@
     }
     const lh = document.getElementById('ps-send-letterhead');
     if (lh) lh.classList.toggle('hidden', !picker.letterhead);
+    if (lh && lh.dataset && !lh.dataset.bound && typeof lh.addEventListener === 'function') {
+      lh.dataset.bound = '1';
+      lh.addEventListener('change', () => { if (stationPicker) prepareInAdvance(stationPicker); });
+    }
     pickerSay('');
+    prepareInAdvance(picker);
     const queueBox = document.getElementById('ps-send-queue');
     if (queueBox) queueBox.innerHTML = '';
     const box = document.getElementById('ps-send-list');
@@ -3701,6 +3711,16 @@
     renderPrinterChoices(note);
     if (btn) { btn.disabled = false; btn.focus(); }
     refreshPrintQueues(true);
+  }
+  // The page is made while the person is choosing a printer, so Print sends at once
+  function prepareInAdvance(picker) {
+    if (!picker || typeof picker.build !== 'function') return null;
+    const opts = pickerOptions();
+    const key = JSON.stringify(opts);
+    if (picker._ready && picker._ready.key === key) return picker._ready.promise;
+    const promise = Promise.resolve().then(() => picker.build(opts)).catch(() => null);
+    picker._ready = { key, promise };
+    return promise;
   }
   function closePrintStationPicker() {
     const modal = document.getElementById('psSendModal');
@@ -3727,7 +3747,8 @@
       if (typeof picker.send === 'function') {
         await picker.send(st, opts, pickerSay);
       } else {
-        const doc = await picker.build(opts);
+        const ready = picker._ready && picker._ready.key === JSON.stringify(opts) ? await picker._ready.promise : null;
+        const doc = ready || await picker.build(opts);
         if (!doc || !doc.html) { pickerSay('Could not prepare the page.', 'bad'); return; }
         pickerSay('Sending…');
         const label = picker.label || KIND_NAMES[picker.kind] || 'Print';
@@ -3744,30 +3765,41 @@
     } finally { if (btn) btn.disabled = false; }
   }
 
-  // Tags: one picture per tag; a big batch goes as several jobs, one after the other
+  // Tags: one picture per tag. The first 10 go at once (they print while the rest are made);
+  // the rest follow in parts, one after the other in the same queue.
   async function sendTagImagesToPrinter(st, opts, say) {
     const rows = getActiveRowsForTagOutput();
     if (!rows.length) { say('No tags to print. Save the tags first.', 'bad'); return; }
-    say('Preparing the tags…');
-    let images = [];
-    try { images = await callTagImageRenderer(opts.tagNoMode); } catch (e) { say('Could not prepare the tags for printing.', 'bad'); return; }
-    const parts = splitTagImages(images);
+    const total = rows.length;
     const base = activeTagBatch ? batchLabel(activeTagBatch) : 'Tags';
     let first = 0;
+    let part = 0;
     let lastJob = null;
     let lastLabel = '';
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      const label = parts.length === 1
-        ? `${base} (${images.length} tag${images.length === 1 ? '' : 's'})`
-        : `${base} (tags ${first + 1}–${first + part.length} of ${images.length})`;
-      say(parts.length === 1 ? 'Sending…' : `Sending part ${i + 1} of ${parts.length}…`);
-      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images: part }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
-      if (!res || res.success === false) { say(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
+    const send = async (images) => {
+      const label = images.length >= total
+        ? `${base} (${total} tag${total === 1 ? '' : 's'})`
+        : `${base} (tags ${first + 1}–${first + images.length} of ${total})`;
+      const res = await labApi('sendToPrintStation')({ printerId: st.id, document: { images }, copies: 1, label, workflowId: activeTagBatch && activeTagBatch.workflowId }, 'TAGS');
+      if (!res || res.success === false) { say(`Not sent: ${(res && res.error) || 'no answer'}`, 'bad'); return false; }
       if (res.station && !res.station.online) say(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
-      first += part.length;
+      first += images.length;
       lastJob = res.job;
       lastLabel = label;
+      return true;
+    };
+    say('Preparing the tags…');
+    for (let from = 0; from < total;) {
+      const take = part === 0 ? Math.min(total, total <= 15 ? total : 10) : 100;
+      let images = [];
+      try { images = await callTagImageRenderer(opts.tagNoMode, { from, to: from + take }); } catch (e) { say('Could not prepare the tags for printing.', 'bad'); return; }
+      if (!images.length) break;
+      for (const piece of splitTagImages(images)) {
+        if (!(await send(piece))) return;
+      }
+      from += Math.max(take, images.length);
+      part++;
+      if (from < total) say(`Sent ${first} of ${total} tags; preparing the rest…`);
     }
     watchPrintJob(lastJob && lastJob.id, lastLabel, 'TAGS', say);
   }

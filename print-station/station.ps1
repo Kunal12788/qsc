@@ -156,12 +156,117 @@ function Render-Page($doc, [string]$name, [string]$profile = 'edge') {
   $scale = 3
   while ($scale -gt 1 -and ($h * $scale) -gt 16000) { $scale-- }
   $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    ('--user-data-dir="' + (Join-Path $dir $profile) + '"'), "--force-device-scale-factor=$scale", "--window-size=$w,$h", '--virtual-time-budget=3000',
+    ('--user-data-dir="' + (Join-Path $dir ($profile + '-once')) + '"'), "--force-device-scale-factor=$scale", "--window-size=$w,$h", '--virtual-time-budget=3000',
     ('--screenshot="' + $png + '"'), ('"file:///' + ($html -replace '\\', '/') + '"'))
   $p = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru -WindowStyle Hidden
   if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; throw 'Drawing the page took too long.' }
   if (-not (Test-Path $png)) { throw 'Microsoft Edge could not draw the page.' }
   return $png
+}
+
+# ---- A hidden Edge kept open for this printer: a page is drawn in a fraction of a second ----
+# (talks to Edge through its DevTools connection; if anything goes wrong, Render-Page is used)
+$script:cdp = $null
+function Cdp-Receive([int]$timeoutMs = 15000) {
+  $ErrorActionPreference = 'Stop'
+  $ws = $script:cdp.ws
+  $buf = New-Object byte[] 262144
+  $ms = New-Object System.IO.MemoryStream
+  do {
+    $seg = New-Object System.ArraySegment[byte] -ArgumentList @(, $buf)
+    $t = $ws.ReceiveAsync($seg, [System.Threading.CancellationToken]::None)
+    if (-not $t.Wait($timeoutMs)) { throw 'Edge did not answer in time.' }
+    $r = $t.Result
+    $ms.Write($buf, 0, $r.Count)
+  } while (-not $r.EndOfMessage)
+  $txt = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+  # A big picture: taken out by hand (too big for ConvertFrom-Json in Windows PowerShell)
+  if ($txt.Length -gt 500000) {
+    $id = [int]([regex]::Match($txt, '"id":(\d+)').Groups[1].Value)
+    $i = $txt.IndexOf('"data":"') + 8; $j = $txt.IndexOf('"', $i)
+    return [pscustomobject]@{ id = $id; result = [pscustomobject]@{ data = $txt.Substring($i, $j - $i) } }
+  }
+  return ($txt | ConvertFrom-Json)
+}
+function Cdp-Call([string]$method, $params, [int]$timeoutMs = 15000) {
+  $ErrorActionPreference = 'Stop'
+  $script:cdp.id++
+  $id = $script:cdp.id
+  $msg = @{ id = $id; method = $method; params = $params } | ConvertTo-Json -Depth 8 -Compress
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($msg)
+  $seg = New-Object System.ArraySegment[byte] -ArgumentList @(, $bytes)
+  if (-not $script:cdp.ws.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, [System.Threading.CancellationToken]::None).Wait($timeoutMs)) { throw 'Edge did not take the command.' }
+  while ($true) {
+    $m = Cdp-Receive $timeoutMs
+    if ($m.id -eq $id) {
+      if ($m.error) { throw ('Edge: ' + $m.error.message) }
+      return $m.result
+    }
+    if ($m.method) { [void]$script:cdp.events.Add([string]$m.method) }
+  }
+}
+function Cdp-WaitEvent([string]$name, [int]$timeoutMs = 15000) {
+  $ErrorActionPreference = 'Stop'
+  $until = (Get-Date).AddMilliseconds($timeoutMs)
+  while ($true) {
+    if ($script:cdp.events.Contains($name)) { [void]$script:cdp.events.Remove($name); return }
+    $left = [int](($until - (Get-Date)).TotalMilliseconds)
+    if ($left -le 0) { throw ('Edge: no ' + $name) }
+    $m = Cdp-Receive $left
+    if ($m.method) { [void]$script:cdp.events.Add([string]$m.method) }
+  }
+}
+function Cdp-Stop {
+  if ($script:cdp) {
+    try { $script:cdp.ws.Dispose() } catch {}
+    try { if (-not $script:cdp.proc.HasExited) { $script:cdp.proc.Kill() } } catch {}
+  }
+  $script:cdp = $null
+}
+function Cdp-Start([string]$profile) {
+  $ErrorActionPreference = 'Stop'
+  Cdp-Stop
+  $edge = Find-Edge
+  if (-not $edge) { throw 'Microsoft Edge is not installed on this PC (it draws the bill / receipt).' }
+  $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0); $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
+  $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    ('--user-data-dir="' + (Join-Path $dir $profile) + '"'), "--remote-debugging-port=$port", '--remote-allow-origins=*', 'about:blank')
+  $proc = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru -WindowStyle Hidden
+  $target = $null
+  for ($i = 0; $i -lt 100 -and -not $target; $i++) {
+    try { $list = Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$port/json/list" -TimeoutSec 2; $target = $list | ForEach-Object { $_ } | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1 } catch {}
+    if (-not $target) { Start-Sleep -Milliseconds 100 }
+  }
+  if (-not $target) { try { $proc.Kill() } catch {}; throw 'Edge did not start.' }
+  $ws = New-Object System.Net.WebSockets.ClientWebSocket
+  if (-not $ws.ConnectAsync([Uri][string]$target.webSocketDebuggerUrl, [System.Threading.CancellationToken]::None).Wait(5000)) { try { $proc.Kill() } catch {}; throw 'Could not reach Edge.' }
+  $script:cdp = @{ proc = $proc; ws = $ws; id = 0; events = (New-Object System.Collections.ArrayList); profile = $profile }
+  [void](Cdp-Call 'Page.enable' @{})
+}
+# Draws the page with the Edge kept open; returns the picture's path (or throws)
+function Render-PageFast($doc, [string]$name, [string]$profile) {
+  $ErrorActionPreference = 'Stop'
+  if (-not $script:cdp -or $script:cdp.proc.HasExited -or $script:cdp.ws.State -ne 'Open') { Cdp-Start $profile }
+  $html = Join-Path $work ($name + '.html')
+  $png = Join-Path $work ($name + '.png')
+  [System.IO.File]::WriteAllText($html, [string]$doc.html, (New-Object System.Text.UTF8Encoding($false)))
+  $w = [int][Math]::Round([double]$doc.pageWmm / 25.4 * 96)
+  $h = [int][Math]::Ceiling([double]$doc.heightMm / 25.4 * 96)
+  $scale = 3
+  while ($scale -gt 1 -and ($h * $scale) -gt 16000) { $scale-- }
+  [void](Cdp-Call 'Emulation.setDeviceMetricsOverride' @{ width = $w; height = $h; deviceScaleFactor = $scale; mobile = $false })
+  $script:cdp.events.Clear()
+  [void](Cdp-Call 'Page.navigate' @{ url = ('file:///' + ($html -replace '\\', '/')) })
+  Cdp-WaitEvent 'Page.loadEventFired' 20000
+  try { [void](Cdp-Call 'Runtime.evaluate' @{ expression = 'document.fonts ? document.fonts.ready.then(function(){return 1}) : 1'; awaitPromise = $true } 5000) } catch {}
+  $shot = Cdp-Call 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $true; clip = @{ x = 0; y = 0; width = $w; height = $h; scale = 1 } } 30000
+  [System.IO.File]::WriteAllBytes($png, [Convert]::FromBase64String([string]$shot.data))
+  return $png
+}
+# The fast way first; if Edge kept open misbehaves, start it afresh for this page (the old way)
+function Draw-Page($doc, [string]$name, [string]$profile) {
+  try { return (Render-PageFast $doc $name $profile) }
+  catch { Log ("Fast drawing did not work (" + $_.Exception.Message + "); drawing the slower way."); Cdp-Stop; return (Render-Page $doc $name $profile) }
 }
 
 # Prints the picture on the printer, cut into pages of the paper's size. Returns null or the problem.
@@ -270,13 +375,13 @@ function Run-Job($job) {
           $files += $f
         }
       } elseif ($doc -and $doc.html) {
-        $files += (Render-Page $doc ('job-' + $job.id) $profile)
+        $files += (Draw-Page $doc ('job-' + $job.id) $profile)
       } else {
         Report $job.id $false 'This tag job is from an older version of the website. Send the tags again.'; return
       }
     } else {
       if (-not ($doc -and $doc.html)) { Report $job.id $false 'Nothing to print in this job.'; return }
-      $png = Render-Page $doc ('job-' + $job.id) $profile
+      $png = Draw-Page $doc ('job-' + $job.id) $profile
     }
     for ($c = 0; $c -lt $copies; $c++) {
       $docName = 'SSR ' + $kind.ToLower() + ': ' + $label + ' [' + ([string]$job.id).Substring(0, 8) + '-' + $c + ']'
@@ -301,6 +406,11 @@ function Run-Job($job) {
 . ([scriptblock]::Create($Lib))
 
 if (-not $cfg.key -or -not $cfg.supabaseUrl) { Log 'Settings missing. Run the setup again.'; exit 1 }
+try {
+  $mine = (Join-Path $dir 'edge-')
+  Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($mine) } |
+    ForEach-Object { try { Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null } catch {} }
+} catch {}
 Log ("Started. Station: " + $cfg.stationName + " / printers: " + (@($cfg.printers | ForEach-Object { $_.kind + '=' + $_.name }) -join ', '))
 
 # Each printer has its own worker, always ready (the print code is loaded once and the
@@ -323,6 +433,8 @@ function Get-Worker([string]$printer) {
 
 # Warm up: the printer driver is loaded before the first job comes
 try { $warm = New-Object System.Drawing.Printing.PrintDocument; $warm.PrinterSettings.PrinterName = $printerName; [void]$warm.PrinterSettings.IsValid; [void](Get-PrinterState $printerName) } catch {}
+$kinds = @($cfg.printers | Where-Object { $_ -and $_.name -eq $printerName } | ForEach-Object { [string]$_.kind })
+if ($kinds -contains 'BILL' -or $kinds -contains 'RECEIPT') { try { Cdp-Start ('edge-' + ($printerName -replace '[^A-Za-z0-9]', '_')) } catch { Log ('Edge could not be kept open: ' + $_.Exception.Message) } }
 foreach ($j in $queue.GetConsumingEnumerable()) {
   try { Run-Job $j } catch { Log ("Job error (" + [string]$j.label + "): " + $_.Exception.Message) }
   $gone = $null; [void]$inProgress.TryRemove([string]$j.id, [ref]$gone)
