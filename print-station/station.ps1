@@ -1,16 +1,32 @@
 # SSR Print Station - the background print program (hidden, starts with Windows)
-# Every 2 seconds it asks the cloud for what was sent to this station and prints it with
-# no print window. Tags come as one picture per tag and print with the tag printer's own
-# Windows settings (label size, darkness, speed: Printers -> Printing preferences).
-# Bills and receipts are drawn as a sharp picture by Microsoft Edge (hidden) and printed.
-# Then it says "printed" or "failed". It uses a printer key that can do nothing else.
-# If the super admin removes this station, the program stops and removes itself from Startup.
+# It keeps asking the cloud for work; the cloud answers the moment something is sent, so a
+# print starts at once. Each printer of this PC prints on its own (two printers print at the
+# same time). Tags come as one picture per tag and print with the tag printer's own Windows
+# settings (Printers -> Printing preferences). Bills and receipts are drawn as a sharp picture
+# by Microsoft Edge (hidden) and printed.
+# Before printing it checks the printer: switched off, out of paper or jammed, the job waits
+# (the sender sees why) and prints when the printer is back. "Printed" is said only when
+# Windows has really sent the job to the printer.
+# It tells the cloud how each printer is (ready / off / out of paper) and updates itself from
+# the website. If the super admin removes this station, it stops and removes itself from Startup.
 
 $ErrorActionPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $dir 'station.log'
 
+# Only one copy runs at a time
+$mutex = New-Object System.Threading.Mutex($false, 'Local\SSRPrintStation')
+if (-not $mutex.WaitOne(0)) { exit }
+
+$cfg = Get-Content -Raw -Path (Join-Path $dir 'config.json') | ConvertFrom-Json
+$work = Join-Path $dir 'work'
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+Add-Type -AssemblyName System.Drawing
+
+# Everything a print job needs. The same text runs in the main loop and in each job's own
+# thread (so one printer waiting never holds up another).
+$Lib = @'
 function Log($text) {
   try {
     if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Move-Item -Force $logFile ($logFile + '.old') }
@@ -18,15 +34,105 @@ function Log($text) {
   } catch {}
 }
 
-# Only one copy runs at a time
-$mutex = New-Object System.Threading.Mutex($false, 'Local\SSRPrintStation')
-if (-not $mutex.WaitOne(0)) { exit }
+# Calls a database function of the print station; returns its answer (UTF-8 read by hand)
+function Rpc([string]$name, $body, [int]$timeout = 30) {
+  $headers = @{ apikey = $cfg.anonKey; Authorization = ('Bearer ' + $cfg.anonKey) }
+  $url = $cfg.supabaseUrl.TrimEnd('/') + '/rest/v1/rpc/' + $name
+  $json = $body | ConvertTo-Json -Depth 6 -Compress
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+  $resp = Invoke-WebRequest -UseBasicParsing -Method Post -Uri $url -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec $timeout
+  return ([System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json)
+}
 
-$cfg = Get-Content -Raw -Path (Join-Path $dir 'config.json') | ConvertFrom-Json
-if (-not $cfg.key -or -not $cfg.supabaseUrl) { Log 'Settings missing. Run the setup again.'; exit 1 }
-$work = Join-Path $dir 'work'
-New-Item -ItemType Directory -Force -Path $work | Out-Null
-Add-Type -AssemblyName System.Drawing
+function Report($jobId, [bool]$ok, $problem) {
+  for ($try = 0; $try -lt 5; $try++) {
+    try { Rpc 'ssr_print_station_report' @{ p_key = $cfg.key; p_job = $jobId; p_ok = $ok; p_error = $problem } 20 | Out-Null; return }
+    catch { Start-Sleep -Seconds 3 }
+  }
+  Log "Could not report job $jobId"
+}
+
+# Says what a job is waiting for; answers the job's status now (CANCELLED: the sender cancelled it)
+function Progress($jobId, [string]$note) {
+  try { $r = Rpc 'ssr_print_station_progress' @{ p_key = $cfg.key; p_job = $jobId; p_note = $note } 20; return [string]$r.status }
+  catch { return 'UNKNOWN' }
+}
+
+# How a Windows printer is: READY, OFF, PAPER_OUT, ERROR, PAUSED or NOT_FOUND (+ words for people)
+function State-Of($p) {
+  if (-not $p) { return @{ state = 'NOT_FOUND'; text = 'Not installed on this PC' } }
+  $err = [int]$p.DetectedErrorState
+  if ($p.WorkOffline -or [int]$p.PrinterStatus -eq 7 -or [int]$p.ExtendedPrinterStatus -eq 7 -or $err -eq 9) { return @{ state = 'OFF'; text = 'Printer is off or not connected' } }
+  if ($err -eq 4) { return @{ state = 'PAPER_OUT'; text = 'Out of paper' } }
+  if ($err -eq 8) { return @{ state = 'ERROR'; text = 'Paper jam' } }
+  if ($err -eq 7) { return @{ state = 'ERROR'; text = 'Printer cover is open' } }
+  if ($err -eq 6) { return @{ state = 'ERROR'; text = 'No ink / ribbon' } }
+  if ($err -eq 10 -or $err -eq 11) { return @{ state = 'ERROR'; text = 'Printer needs attention' } }
+  if ([int]$p.ExtendedPrinterStatus -eq 8 -or [int]$p.PrinterStatus -eq 6) { return @{ state = 'PAUSED'; text = 'Paused in Windows' } }
+  return @{ state = 'READY'; text = 'Ready' }
+}
+function Get-PrinterState([string]$name) {
+  try { $p = Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -eq $name } | Select-Object -First 1 }
+  catch { return @{ state = 'READY'; text = '' } }  # Windows could not say: do not hold the job up
+  return (State-Of $p)
+}
+function Get-PrinterStates {
+  $names = @($cfg.printers | Where-Object { $_ } | ForEach-Object { [string]$_.name } | Select-Object -Unique)
+  if (-not $names.Count) { return @() }
+  try { $all = @(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop) } catch { return @() }
+  return @($names | ForEach-Object { $n = $_; $s = State-Of ($all | Where-Object { $_.Name -eq $n } | Select-Object -First 1); @{ name = $n; state = $s.state; text = $s.text } })
+}
+
+# Waits until the printer can print. Returns READY, MISSING, CANCELLED or GONE.
+function Wait-PrinterReady([string]$printer, $jobId) {
+  $lastNote = $null; $lastSaid = [DateTime]::MinValue
+  while ($true) {
+    $s = Get-PrinterState $printer
+    if ($s.state -eq 'NOT_FOUND') { return 'MISSING' }
+    if ($s.state -eq 'READY') { if ($lastNote) { Progress $jobId '' | Out-Null }; return 'READY' }
+    $note = $s.text + ' - waiting. It prints as soon as the printer is ready.'
+    if ($note -ne $lastNote -or ((Get-Date) - $lastSaid).TotalSeconds -gt 30) {
+      $st = Progress $jobId $note
+      if ($st -eq 'CANCELLED') { return 'CANCELLED' }
+      if ($st -eq 'GONE') { return 'GONE' }
+      if ($note -ne $lastNote) { Log ("Waiting: " + $printer + ": " + $s.text) }
+      $lastNote = $note; $lastSaid = Get-Date
+    }
+    Start-Sleep -Seconds 2
+  }
+}
+
+# After Windows took the job: waits until it has really gone to the printer.
+# Returns PRINTED or CANCELLED (then the job is taken out of the Windows queue too).
+function Wait-Spooled([string]$printer, [string]$docName, $jobId) {
+  $lastNote = $null; $lastSaid = Get-Date
+  while ($true) {
+    $sj = $null
+    try { $sj = Get-CimInstance -ClassName Win32_PrintJob -ErrorAction Stop | Where-Object { $_.Document -eq $docName -and $_.Name -like ($printer + ',*') } | Select-Object -First 1 } catch { return 'PRINTED' }
+    if (-not $sj) { return 'PRINTED' }
+    $jobStatus = [string]$sj.JobStatus
+    if ($jobStatus -match 'Printed|Deleting|Deleted') { return 'PRINTED' }
+    $note = ''
+    if ($jobStatus -match 'Error|Offline|Paper|Paused|Intervention|Blocked') {
+      $s = Get-PrinterState $printer
+      $why = if ($s.state -ne 'READY' -and $s.text) { $s.text } else { 'The printer is not printing' }
+      $note = $why + ' - waiting. It prints as soon as the printer is ready.'
+    } else {
+      $s = Get-PrinterState $printer
+      if ($s.state -ne 'READY' -and $s.state -ne 'NOT_FOUND') { $note = $s.text + ' - waiting. It prints as soon as the printer is ready.' }
+    }
+    if ($note -ne $lastNote -or ((Get-Date) - $lastSaid).TotalSeconds -gt 30) {
+      $st = Progress $jobId $note
+      if ($st -eq 'CANCELLED' -or $st -eq 'GONE') {
+        try { $sj | Remove-CimInstance -ErrorAction Stop } catch {}
+        return 'CANCELLED'
+      }
+      if ($note -and $note -ne $lastNote) { Log ("Waiting: " + $printer + ": " + $note) }
+      $lastNote = $note; $lastSaid = Get-Date
+    }
+    Start-Sleep -Milliseconds 700
+  }
+}
 
 # ---- Bills and receipts: the page is drawn by Microsoft Edge (hidden), then printed ----
 function Find-Edge {
@@ -37,8 +143,8 @@ function Find-Edge {
   return $null
 }
 
-# Returns the picture's path, or throws with the problem
-function Render-Page($doc, [string]$name) {
+# Returns the picture's path, or throws with the problem. profile: Edge's own folder for this printer.
+function Render-Page($doc, [string]$name, [string]$profile = 'edge') {
   $edge = Find-Edge
   if (-not $edge) { throw 'Microsoft Edge is not installed on this PC (it draws the bill / receipt).' }
   $html = Join-Path $work ($name + '.html')
@@ -50,7 +156,7 @@ function Render-Page($doc, [string]$name) {
   $scale = 3
   while ($scale -gt 1 -and ($h * $scale) -gt 16000) { $scale-- }
   $edgeArgs = @('--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    ('--user-data-dir="' + (Join-Path $dir 'edge') + '"'), "--force-device-scale-factor=$scale", "--window-size=$w,$h", '--virtual-time-budget=5000',
+    ('--user-data-dir="' + (Join-Path $dir $profile) + '"'), "--force-device-scale-factor=$scale", "--window-size=$w,$h", '--virtual-time-budget=3000',
     ('--screenshot="' + $png + '"'), ('"file:///' + ($html -replace '\\', '/') + '"'))
   $p = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru -WindowStyle Hidden
   if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; throw 'Drawing the page took too long.' }
@@ -136,17 +242,26 @@ function Printer-For($job, [string]$kind) {
   return [string]$cfg.receiptPrinter
 }
 
-# One job: returns null when printed, else the problem
-function Print-Job($job) {
+# One job, start to end: waits for the printer, prints, waits until Windows really printed it, reports.
+function Run-Job($job) {
   $kind = if ($job.kind) { [string]$job.kind } else { 'TAGS' }
   $copies = [Math]::Max(1, [int]$job.copies)
   $printer = Printer-For $job $kind
-  if (-not $printer) { return ('This PC has no ' + $(if ($kind -eq 'BILL') { 'bill' } elseif ($kind -eq 'RECEIPT') { 'receipt' } else { 'tag' }) + ' printer. Set it up again to choose one.') }
-  if ($kind -eq 'TAGS') {
-    $files = @()
-    try {
-      $doc = $null
-      try { $doc = [string]$job.commands | ConvertFrom-Json } catch {}
+  $label = [string]$job.label
+  if (-not $printer) {
+    $what = if ($kind -eq 'BILL') { 'bill' } elseif ($kind -eq 'RECEIPT') { 'receipt' } else { 'tag' }
+    Report $job.id $false ('This PC has no ' + $what + ' printer. Set it up again to choose one.'); return
+  }
+  $ready = Wait-PrinterReady $printer $job.id
+  if ($ready -eq 'MISSING') { Report $job.id $false ("The printer '" + $printer + "' is not installed on this PC."); Log ("FAILED " + $label + ": printer missing"); return }
+  if ($ready -eq 'CANCELLED' -or $ready -eq 'GONE') { Log ("Cancelled " + $label); return }
+
+  $files = @(); $png = $null
+  $profile = 'edge-' + (($printer -replace '[^A-Za-z0-9]', '_'))
+  try {
+    $doc = $null
+    try { $doc = [string]$job.commands | ConvertFrom-Json } catch {}
+    if ($kind -eq 'TAGS') {
       if ($doc -and $doc.images) {
         $i = 0
         foreach ($b64 in @($doc.images)) {
@@ -155,59 +270,109 @@ function Print-Job($job) {
           $files += $f
         }
       } elseif ($doc -and $doc.html) {
-        $files += (Render-Page $doc ('job-' + $job.id))
+        $files += (Render-Page $doc ('job-' + $job.id) $profile)
       } else {
-        return 'This tag job is from an older version of the website. Send the tags again.'
+        Report $job.id $false 'This tag job is from an older version of the website. Send the tags again.'; return
       }
-      for ($c = 0; $c -lt $copies; $c++) {
-        $problem = Send-Labels $printer $files ('SSR tags: ' + [string]$job.label)
-        if ($problem) { return $problem }
-      }
-      return $null
-    } catch {
-      return $_.Exception.Message
-    } finally {
-      foreach ($f in $files) { Remove-Item -Force -ErrorAction SilentlyContinue $f }
-      Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work ('job-' + $job.id + '.html'))
+    } else {
+      if (-not ($doc -and $doc.html)) { Report $job.id $false 'Nothing to print in this job.'; return }
+      $png = Render-Page $doc ('job-' + $job.id) $profile
     }
-  }
-  $png = $null
-  try {
-    $doc = [string]$job.commands | ConvertFrom-Json
-    $png = Render-Page $doc ('job-' + $job.id)
     for ($c = 0; $c -lt $copies; $c++) {
-      $problem = Send-ImagePages $printer $png ([double]$doc.pageWmm) ([double]$doc.pageHmm) ('SSR ' + $kind.ToLower() + ': ' + [string]$job.label)
-      if ($problem) { return $problem }
+      $docName = 'SSR ' + $kind.ToLower() + ': ' + $label + ' [' + ([string]$job.id).Substring(0, 8) + '-' + $c + ']'
+      if ($kind -eq 'TAGS') { $problem = Send-Labels $printer $files $docName }
+      else { $problem = Send-ImagePages $printer $png ([double]$doc.pageWmm) ([double]$doc.pageHmm) $docName }
+      if ($problem) { Report $job.id $false $problem; Log ("FAILED " + $label + ": " + $problem); return }
+      $done = Wait-Spooled $printer $docName $job.id
+      if ($done -eq 'CANCELLED') { Log ("Cancelled " + $label); return }
     }
-    return $null
+    Report $job.id $true $null
+    Log ("Printed " + $label + " on " + $printer)
   } catch {
-    return $_.Exception.Message
+    Report $job.id $false $_.Exception.Message
+    Log ("FAILED " + $label + ": " + $_.Exception.Message)
   } finally {
-    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work ('job-' + $job.id + '.html'))
+    foreach ($f in $files) { Remove-Item -Force -ErrorAction SilentlyContinue $f }
     if ($png) { Remove-Item -Force -ErrorAction SilentlyContinue $png }
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work ('job-' + $job.id + '.html'))
   }
 }
+'@
+. ([scriptblock]::Create($Lib))
 
-$headers = @{ apikey = $cfg.anonKey; Authorization = ('Bearer ' + $cfg.anonKey) }
-$base = $cfg.supabaseUrl.TrimEnd('/') + '/rest/v1/rpc/'
+if (-not $cfg.key -or -not $cfg.supabaseUrl) { Log 'Settings missing. Run the setup again.'; exit 1 }
 Log ("Started. Station: " + $cfg.stationName + " / printers: " + (@($cfg.printers | ForEach-Object { $_.kind + '=' + $_.name }) -join ', '))
 
-function Report($jobId, [bool]$ok, $problem) {
-  $body = @{ p_key = $cfg.key; p_job = $jobId; p_ok = $ok; p_error = $problem } | ConvertTo-Json
-  for ($try = 0; $try -lt 5; $try++) {
-    try { Invoke-RestMethod -Method Post -Uri ($base + 'ssr_print_station_report') -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 20 | Out-Null; return }
-    catch { Start-Sleep -Seconds 3 }
+# Each printer has its own worker, always ready (the print code is loaded once and the
+# printer driver is warm): a job starts at once, and one printer waiting (switched off)
+# never holds up another.
+$inProgress = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,string]'
+$workers = @{}
+function Get-Worker([string]$printer) {
+  if ($workers.ContainsKey($printer)) { return $workers[$printer] }
+  $queue = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
+  $rs = [runspacefactory]::CreateRunspace()
+  $rs.ApartmentState = 'STA'
+  $rs.Open()
+  foreach ($n in @('cfg', 'dir', 'work', 'logFile', 'inProgress')) { $rs.SessionStateProxy.SetVariable($n, (Get-Variable -Name $n -ValueOnly)) }
+  $rs.SessionStateProxy.SetVariable('queue', $queue)
+  $rs.SessionStateProxy.SetVariable('printerName', $printer)
+  $ps = [powershell]::Create()
+  $ps.Runspace = $rs
+  [void]$ps.AddScript("Add-Type -AssemblyName System.Drawing`n" + $Lib + @'
+
+# Warm up: the printer driver is loaded before the first job comes
+try { $warm = New-Object System.Drawing.Printing.PrintDocument; $warm.PrinterSettings.PrinterName = $printerName; [void]$warm.PrinterSettings.IsValid; [void](Get-PrinterState $printerName) } catch {}
+foreach ($j in $queue.GetConsumingEnumerable()) {
+  try { Run-Job $j } catch { Log ("Job error (" + [string]$j.label + "): " + $_.Exception.Message) }
+  $gone = $null; [void]$inProgress.TryRemove([string]$j.id, [ref]$gone)
+}
+'@)
+  $w = @{ ps = $ps; queue = $queue; handle = $ps.BeginInvoke() }
+  $workers[$printer] = $w
+  return $w
+}
+function Start-PrintJob($job) {
+  $kind = if ($job.kind) { [string]$job.kind } else { 'TAGS' }
+  $printer = Printer-For $job $kind
+  [void]$inProgress.TryAdd([string]$job.id, [string]$printer)
+  $w = Get-Worker ([string]$printer)
+  if ($w.handle.IsCompleted) {  # a worker that stopped is started again
+    try { $w.ps.Dispose() } catch {}
+    $workers.Remove([string]$printer)
+    $w = Get-Worker ([string]$printer)
   }
-  Log "Could not report job $jobId"
+  $w.queue.Add($job)
+}
+# The printers of this PC are ready from the start
+foreach ($pr in @($cfg.printers | Where-Object { $_ -and $_.name })) { [void](Get-Worker ([string]$pr.name)) }
+
+# A newer program on the website: take it and start again (only when nothing is printing)
+function Update-Self {
+  if (-not $cfg.site) { return }
+  try {
+    $resp = Invoke-WebRequest -UseBasicParsing -Uri ($cfg.site.TrimEnd('/') + '/print-station/station.ps1?t=' + [DateTime]::UtcNow.Ticks) -TimeoutSec 30
+    $new = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
+    if ($new -notmatch '# SSR Print Station' -or $new.Length -lt 3000) { return }
+    $self = Join-Path $dir 'station.ps1'
+    $old = [System.IO.File]::ReadAllText($self)
+    if ($new.Replace("`r`n", "`n").Trim() -eq $old.Replace("`r`n", "`n").Trim()) { return }
+    [System.IO.File]::WriteAllText($self, $new, (New-Object System.Text.UTF8Encoding($true)))
+    Log 'A newer version came from the website. Starting it.'
+    $mutex.ReleaseMutex(); $mutex.Dispose()
+    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $self + '"')) -WindowStyle Hidden
+    exit 0
+  } catch { }
 }
 
 $failures = 0
+$legacy = $false
+$nextUpdate = (Get-Date).AddMinutes(1)
 while ($true) {
-  $wait = 2
+  $wait = 0
   try {
-    # Read the answer as UTF-8 ourselves (₹, Hindi names...), whatever the server says
-    $resp = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($base + 'ssr_print_station_poll') -Headers $headers -ContentType 'application/json' -Body (@{ p_key = $cfg.key } | ConvertTo-Json) -TimeoutSec 60
-    $r = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()) | ConvertFrom-Json
+    if ($legacy) { $r = Rpc 'ssr_print_station_poll' @{ p_key = $cfg.key } 30 }
+    else { $r = Rpc 'ssr_print_station_poll' @{ p_key = $cfg.key; p_states = @(Get-PrinterStates) } 30 }
     $failures = 0
     if (-not $r.ok) {
       if ($r.code -eq 'REVOKED') {
@@ -215,19 +380,22 @@ while ($true) {
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Startup')) 'SSR Print Station.vbs')
         exit 0
       }
+      $wait = 2
     } else {
-      if (@($r.jobs | Where-Object { $_ }).Count) { $wait = 0 }  # more may be waiting: ask again at once
       foreach ($job in @($r.jobs)) {
-        if (-not $job) { continue }
-        $problem = Print-Job $job
-        if ($problem) { Log ("FAILED " + $job.label + ": " + $problem); Report $job.id $false $problem }
-        else { Log ("Printed " + $job.label); Report $job.id $true $null }
+        if (-not $job -or $inProgress.ContainsKey([string]$job.id)) { continue }
+        Start-PrintJob $job
       }
+      if ($legacy) { $wait = 2 }  # the database waits for work itself after its update (migration 11)
     }
   } catch {
+    $msg = $_.Exception.Message
+    # The database is not updated yet (migration 11): ask the old way
+    if (-not $legacy -and $msg -match '404|PGRST202|Could not find') { $legacy = $true; Log 'Database not updated yet: asking every 2 seconds.'; continue }
     $failures++
-    if ($failures -eq 1 -or $failures % 30 -eq 0) { Log ("No connection: " + $_.Exception.Message) }
+    if ($failures -eq 1 -or $failures % 30 -eq 0) { Log ("No connection: " + $msg) }
     $wait = [Math]::Min(30, 3 * $failures)
   }
-  Start-Sleep -Seconds $wait
+  if ($inProgress.Count -eq 0 -and (Get-Date) -gt $nextUpdate) { $nextUpdate = (Get-Date).AddMinutes(10); Update-Self }
+  if ($wait -gt 0) { Start-Sleep -Seconds $wait } else { Start-Sleep -Milliseconds 50 }
 }

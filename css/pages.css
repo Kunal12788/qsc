@@ -407,3 +407,7 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .ps-wait--busy { background: #fef3c7; color: #92400e; }
 .ps-choice--local .ps-choice__name b { color: #334155; }
 .ps-empty { font-size: .75rem; color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; border-radius: .625rem; padding: .5rem .625rem; }
+.ps-dot--bad { color: #be123c; }
+.ps-dot--bad::before { background: #e11d48; }
+.ps-pname .ps-dot { margin-top: .125rem; }
+.ps-qitem--stuck { border-color: #fda4af; background: #fff1f2; }

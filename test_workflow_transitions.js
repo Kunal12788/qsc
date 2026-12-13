@@ -777,6 +777,15 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.deepStrictEqual(pl.stations.map(p => [p.label, p.waiting + p.printing]), [['TSC TE244', 2], ['TSC TE244 (2)', 1]], 'Tag printers only, with their queue');
       assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'BILL' })).body.stations.length, 1, 'Bill (A4) printers for any page');
       assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'NOPE' })).statusCode, 400);
+      // Each printer's own state, as its PC said (switched off shows as off; old news is not shown)
+      const tscRow = db.ssr_station_printers.find(p => p.id === list[0].id);
+      Object.assign(tscRow, { state: 'OFF', state_text: 'Printer is off or not connected', state_at: new Date().toISOString() });
+      let stState = (await as(printApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'TAGS' })).body.stations[0];
+      assert.deepStrictEqual([stState.printerState, stState.printerStateText], ['OFF', 'Printer is off or not connected']);
+      tscRow.state_at = new Date(Date.now() - 5 * 60000).toISOString();
+      stState = (await as(printApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS', kind: 'TAGS' })).body.stations[0];
+      assert.strictEqual(stState.printerState, 'UNKNOWN', 'A state not heard of for a minute is not shown');
+      Object.assign(tscRow, { state: null, state_text: null, state_at: null });
       assert.strictEqual((await as(printApi, 'DELIVERY', 'POST', { action: 'SEND_TO_PRINT_STATION', kind: 'BILL', printerId: list[0].id, document: { html: '<p>x</p>', pageWmm: 210, pageHmm: 297, heightMm: 297 } })).body.code, 'NO_PRINTER', 'An A4 page cannot go to a tag printer');
       const tq = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[0].id })).body;
       assert.deepStrictEqual(tq.live.map(j => [j.label, j.position]), [['ASSAY-07 (2 tags)', 1], ['ASSAY-08 (1 tag)', 2]], 'Tags in the order they were sent, per printer');
@@ -793,6 +802,16 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: stationId, jobId: tagJob.id })).statusCode, 200, 'The super admin cancels any waiting job');
       assert.strictEqual(db.ssr_print_jobs.find(j => j.id === tagJob.id).status, 'CANCELLED');
       assert.strictEqual((await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'CANCEL', id: stationId, jobId: tagJob.id })).body.code, 'NOT_WAITING', 'Only waiting jobs can be cancelled');
+      // Taken by the PC: printing now cannot be cancelled; waiting for its printer (switched off) can
+      const moreRow = db.ssr_print_jobs.find(j => j.id === more.body.job.id);
+      moreRow.status = 'PRINTING';
+      assert.strictEqual((await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: more.body.job.id })).body.code, 'NOT_WAITING', 'Printing now cannot be cancelled');
+      moreRow.note = 'Printer is off or not connected - waiting. It prints as soon as the printer is ready.';
+      const offQ = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_QUEUE', printerId: list[0].id })).body;
+      const offItem = offQ.live.find(j => j.id === more.body.job.id);
+      assert.ok(offItem.note && /off/.test(offItem.note) && offItem.canCancel, 'The queue says why it waits, and it can be cancelled');
+      const followed = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: more.body.job.id })).body.job;
+      assert.ok(/off/.test(followed.note), 'The sender sees why it waits');
       const mineNow = (await as(tagApi, 'TAG GENERATION', 'POST', { action: 'CANCEL_PRINT_JOB', jobId: more.body.job.id }));
       assert.strictEqual(mineNow.statusCode, 200, 'Staff cancel their own: ' + JSON.stringify(mineNow.body));
       const aq = (await as(stAdmin, 'SUPER ADMIN', 'POST', { action: 'QUEUE', id: stationId })).body;

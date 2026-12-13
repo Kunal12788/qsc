@@ -41,7 +41,10 @@ function publicStation(row, now = Date.now(), printers = []) {
     name: row.name,
     profileId: row.profile_id || null,
     computerName: row.computer_name || '',
-    printers: printers.filter((p) => p.station_id === row.id).map(publicPrinter),
+    printers: printers.filter((p) => p.station_id === row.id).map((p) => {
+      const now2 = printerState(p, isOnline(row, now), now);
+      return Object.assign(publicPrinter(p), { printerState: now2.state, printerStateText: now2.text });
+    }),
     paired: Boolean(row.key_hash),
     pairingOpen: Boolean(row.pair_code_hash && row.pair_expires_at && Date.parse(row.pair_expires_at) > now),
     pairExpiresAt: row.pair_expires_at || null,
@@ -51,7 +54,13 @@ function publicStation(row, now = Date.now(), printers = []) {
   };
 }
 function publicPrinter(p) {
-  return { id: p.id, kind: p.kind, printerName: p.printer_name, label: p.label || p.printer_name, profileId: p.profile_id || null };
+  return { id: p.id, kind: p.kind, printerName: p.printer_name, label: p.label || p.printer_name, profileId: p.profile_id || null,
+    state: p.state || null, stateText: p.state_text || '', stateAt: p.state_at || null };
+}
+// How a printer is now, as its PC last said (UNKNOWN when the PC is off or has not said lately)
+function printerState(p, stationOnline, now = Date.now()) {
+  if (!stationOnline || !p.state || !p.state_at || now - Date.parse(p.state_at) > 60000) return { state: 'UNKNOWN', text: '' };
+  return { state: p.state, text: p.state_text || '' };
 }
 
 // What each page prints
@@ -132,6 +141,12 @@ function senderKey(auth) {
   return 'user:' + ((auth && auth.user && auth.user.id) || '');
 }
 const JOB_FIELDS = 'id, kind, label, status, error, copies, sent_by, sent_by_key, created_at, claimed_at, done_at, printer_id, station_id';
+// With the job's note ("Printer is off - waiting"); before migration 11 the column is not there yet
+async function selectJobs(build) {
+  const res = await build(JOB_FIELDS + ', note');
+  if (res && res.error && /note/i.test(String(res.error.message || ''))) return build(JOB_FIELDS);
+  return res;
+}
 
 // A print queue: waiting and printing jobs (oldest first, numbered per printer), then the
 // last finished ones. where: { stationId } or { printerId }; kinds: which kinds;
@@ -139,10 +154,10 @@ const JOB_FIELDS = 'id, kind, label, status, error, copies, sent_by, sent_by_key
 async function readQueue(db, where, kinds, me, admin, names) {
   const col = where.printerId ? 'printer_id' : 'station_id';
   const val = where.printerId || where.stationId;
-  const active = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq(col, val).in('status', ['QUEUED', 'PRINTING']).order('created_at', { ascending: true }).limit(500);
+  const active = await selectJobs((f) => db.from('ssr_print_jobs').select(f).eq(col, val).in('status', ['QUEUED', 'PRINTING']).order('created_at', { ascending: true }).limit(500));
   if (active.error) return { error: active.error };
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const recent = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq(col, val).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+  const recent = await selectJobs((f) => db.from('ssr_print_jobs').select(f).eq(col, val).gte('created_at', since).order('created_at', { ascending: false }).limit(200));
   if (recent.error) return { error: recent.error };
   const wanted = (j) => kinds.includes(j.kind || 'TAGS');
   const byTime = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
@@ -155,7 +170,8 @@ async function readQueue(db, where, kinds, me, admin, names) {
     const mine = Boolean(me) && j.sent_by_key === me;
     return { id: j.id, kind, printerId: j.printer_id || null, printer: (names && names[j.printer_id]) || '', label: j.label, status: j.status, error: j.error || null,
       copies: j.copies, sentBy: j.sent_by || '', sentAt: j.created_at, startedAt: j.claimed_at || null, doneAt: j.done_at || null, position, mine,
-      canCancel: j.status === 'QUEUED' && (admin || mine) };
+      note: j.status === 'PRINTING' ? (j.note || null) : null,
+      canCancel: canBeCancelled(j) && (admin || mine) };
   };
   const waiting = (active.data || []).filter(wanted).sort(byTime);
   const live = waiting.filter((j) => j.status === 'PRINTING').concat(waiting.filter((j) => j.status === 'QUEUED')).map(shape);
@@ -163,15 +179,19 @@ async function readQueue(db, where, kinds, me, admin, names) {
   return { live, done };
 }
 
+// Waiting in the line, or taken but waiting for its printer (switched off, out of paper)
+function canBeCancelled(j) {
+  return j.status === 'QUEUED' || (j.status === 'PRINTING' && Boolean(j.note));
+}
 // Cancel a waiting job: whoever sent it, or the super admin. kinds limits which printers.
 async function cancelJob(db, jobId, kinds, me, admin) {
-  const { data: job, error } = await db.from('ssr_print_jobs').select(JOB_FIELDS).eq('id', jobId).maybeSingle();
+  const { data: job, error } = await selectJobs((f) => db.from('ssr_print_jobs').select(f).eq('id', jobId).maybeSingle());
   if (error) return { status: 502, body: { error: error.message || 'Could not read the print job.' } };
   if (!job || !kinds.includes(job.kind || 'TAGS')) return { status: 404, body: { error: 'This print job is no longer there.' } };
   if (!admin && job.sent_by_key !== me) return { status: 403, body: { error: 'Only the person who sent it, or the super admin, can cancel this.', code: 'NOT_YOURS' } };
-  if (job.status !== 'QUEUED') return { status: 409, body: { error: job.status === 'PRINTING' ? 'It is already printing.' : 'It is not waiting any more.', code: 'NOT_WAITING' } };
+  if (!canBeCancelled(job)) return { status: 409, body: { error: job.status === 'PRINTING' ? 'It is already printing.' : 'It is not waiting any more.', code: 'NOT_WAITING' } };
   const { data: done, error: upErr } = await db.from('ssr_print_jobs').update({ status: 'CANCELLED', error: 'Cancelled', done_at: new Date().toISOString() })
-    .eq('id', jobId).eq('status', 'QUEUED').select('id, status').maybeSingle();
+    .eq('id', jobId).eq('status', job.status).select('id, status').maybeSingle();
   if (upErr) return { status: 502, body: { error: upErr.message || 'Could not cancel.' } };
   if (!done) return { status: 409, body: { error: 'It started printing just now.', code: 'NOT_WAITING' } };
   return { status: 200, body: { ok: true, job: done } };
@@ -215,7 +235,8 @@ async function handleStageAction(req, res, auth, kind) {
     (data || []).forEach((st) => {
       (printers.rows || []).filter((p) => p.station_id === st.id && p.kind === kind).forEach((p) => {
         out.push({ id: p.id, stationId: st.id, stationName: st.name, name: `${st.name} · ${p.label || p.printer_name}`, printerName: p.printer_name,
-          label: p.label || p.printer_name, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null, waiting: 0, printing: 0 });
+          label: p.label || p.printer_name, online: isOnline(st, now), lastSeenAt: st.last_seen_at || null, waiting: 0, printing: 0,
+          printerState: printerState(p, isOnline(st, now), now).state, printerStateText: printerState(p, isOnline(st, now), now).text });
       });
     });
     // How many jobs each printer has in its line right now
@@ -258,7 +279,7 @@ async function handleStageAction(req, res, auth, kind) {
   if (action === 'PRINT_JOB_STATUS') {
     const jobId = String(body.jobId || '').trim();
     if (!isValidUuid(jobId)) return res.status(400).json({ error: 'Unknown print job.' });
-    const { data: job, error } = await db.from('ssr_print_jobs').select('id, kind, status, error, created_at, claimed_at, done_at, station_id, printer_id').eq('id', jobId).maybeSingle();
+    const { data: job, error } = await selectJobs((f) => db.from('ssr_print_jobs').select(f).eq('id', jobId).maybeSingle());
     if (error) return res.status(502).json({ error: error.message || 'Could not read the print job.' });
     if (!job) return res.status(404).json({ error: 'This print job is no longer there.' });
     return res.status(200).json({ ok: true, job });
@@ -307,7 +328,7 @@ function testTagDocument(stationName) {
 
 module.exports = {
   NOT_SET_UP, ONLINE_MS, CODE_TTL_MS, sha256, newPairCode, cleanPairCode, newStationKey,
-  isOnline, publicStation, publicPrinter, testTagDocument, tablesMissing,
+  isOnline, publicStation, publicPrinter, printerState, testTagDocument, tablesMissing,
   KIND_LIST, hasPrinterFor, readPrinters, cleanPrinterChoices, syncStationPrinters,
   cleanDocument, cleanTagImages, handleStageAction, isStationAction, testDocument,
   senderKey, readQueue, cancelJob

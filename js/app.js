@@ -3365,7 +3365,7 @@
       const printer = st.paired
         ? `<ul class="ps-printers">${(st.printers || []).map(p => `<li>
             <span class="ps-kind ps-kind--${p.kind.toLowerCase()}">${escapeHtmlStr(KIND_NAMES[p.kind] || p.kind)}</span>
-            <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}</span>
+            <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}${st.online ? printerStateHtml(Object.assign({ online: true }, p)) : ''}</span>
             <span class="ps-pbtns"><button type="button" onclick="renameStationPrinter('${st.id}', '${p.id}')">Rename</button><button type="button" onclick="testPrintStation('${st.id}', '${p.id}')">Test</button></span>
           </li>`).join('') || '<li class="ps-sub">No printer chosen. Click “Set up again”.</li>'}</ul><span class="ps-sub">PC: ${escapeHtmlStr(st.computerName || '—')}</span>`
         : '—';
@@ -3469,7 +3469,7 @@
     const api = id => statusApi(id, kind);
     const report = say || pickerSay;
     const started = Date.now();
-    const names = { QUEUED: 'Waiting for the print station…', PRINTING: 'Printing…' };
+    const names = { QUEUED: 'Waiting in the queue…', PRINTING: 'Printing…' };
     const tick = async () => {
       const res = await api(jobId);
       const job = res && res.job;
@@ -3481,12 +3481,15 @@
         clearInterval(printJobWatch); printJobWatch = null;
         report(`✗ ${label}: not printed. ${job.error || ''}`, 'bad');
         showToast(`${String(label).toUpperCase()} NOT PRINTED: ${job.error || 'failed'}.`, 'error');
+      } else if (job && job.status === 'CANCELLED') {
+        clearInterval(printJobWatch); printJobWatch = null;
+        report(`${label}: cancelled.`);
       } else if (job) {
-        report(`${label}: ${names[job.status] || job.status}`);
+        report(job.status === 'PRINTING' && job.note ? `${label}: ${job.note}` : `${label}: ${names[job.status] || job.status}`, job.note ? 'bad' : undefined);
       }
       if (printJobWatch && Date.now() - started > 30 * 60 * 1000) { clearInterval(printJobWatch); printJobWatch = null; }
     };
-    printJobWatch = setInterval(tick, 1500);
+    printJobWatch = setInterval(tick, 1000);
     tick();
   }
   // ---- Print queue: each printer its own line, oldest first ----
@@ -3506,13 +3509,14 @@
       const who = `${escapeHtmlStr(j.sentBy || '—')} · ${clockTime(j.sentAt)}`;
       let state = '';
       if (j.status === 'QUEUED') state = `<span class="ps-qitem__state">Waiting</span>`;
+      else if (j.status === 'PRINTING' && j.note) state = `<span class="ps-qitem__state is-bad" title="${escapeHtmlStr(j.note)}">${escapeHtmlStr(j.note.split(' - ')[0])}</span>`;
       else if (j.status === 'PRINTING') state = `<span class="ps-qitem__state is-run">Printing now</span>`;
       else if (j.status === 'PRINTED') state = `<span class="ps-qitem__state is-ok">✓ Printed ${clockTime(j.doneAt)}</span>`;
       else if (j.status === 'CANCELLED') state = `<span class="ps-qitem__state">Cancelled</span>`;
       else state = `<span class="ps-qitem__state is-bad" title="${escapeHtmlStr(j.error || '')}">✗ Failed</span>`;
       const cancel = j.canCancel ? `<button type="button" class="ps-qcancel" data-cancel="${escapeHtmlStr(j.id)}">Cancel</button>` : '';
-      const pos = j.status === 'QUEUED' ? `#${j.position}` : (j.status === 'PRINTING' ? '▶' : '');
-      const cls = ['ps-qitem', j.status === 'PRINTING' ? 'ps-qitem--printing' : '', ['PRINTED', 'FAILED', 'CANCELLED'].includes(j.status) ? 'ps-qitem--done' : '', j.mine ? 'ps-qitem--mine' : ''].filter(Boolean).join(' ');
+      const pos = j.status === 'QUEUED' ? `#${j.position}` : (j.status === 'PRINTING' ? (j.note ? '⏸' : '▶') : '');
+      const cls = ['ps-qitem', j.status === 'PRINTING' ? (j.note ? 'ps-qitem--stuck' : 'ps-qitem--printing') : '', ['PRINTED', 'FAILED', 'CANCELLED'].includes(j.status) ? 'ps-qitem--done' : '', j.mine ? 'ps-qitem--mine' : ''].filter(Boolean).join(' ');
       const err = j.status === 'FAILED' && j.error ? `<span>${escapeHtmlStr(j.error)}</span>` : '';
       return `<li class="${cls}"><span class="ps-qitem__pos" aria-label="${pos ? 'Place ' + pos : ''}">${pos}</span>`
         + `<span class="ps-qitem__what"><b>${kind}${escapeHtmlStr(j.label || '')}${j.mine ? ' (you)' : ''}</b><span>${who}</span>${err}</span>`
@@ -3595,10 +3599,18 @@
     const r = document.querySelector('#ps-send-list input[name="ps-send-printer"]:checked');
     return r ? r.value : '';
   }
+  // Ready / Printer off / Out of paper … as the printer's PC last said (or Online / Offline for the PC)
+  const PRINTER_STATE_WORDS = { READY: 'Ready', OFF: 'Printer off', PAPER_OUT: 'Out of paper', ERROR: 'Printer problem', PAUSED: 'Paused', NOT_FOUND: 'Not found' };
+  function printerStateHtml(st) {
+    if (!st.online) return '<span class="ps-dot">PC offline</span>';
+    const state = st.printerState || 'UNKNOWN';
+    if (state === 'READY' || state === 'UNKNOWN') return '<span class="ps-dot ps-dot--on">' + (state === 'READY' ? 'Ready' : 'Online') + '</span>';
+    return `<span class="ps-dot ps-dot--bad" title="${escapeHtmlStr(st.printerStateText || '')}">${escapeHtmlStr(PRINTER_STATE_WORDS[state] || st.printerStateText || 'Problem')}</span>`;
+  }
   function printerLineHtml(st) {
     const inLine = (st.waiting || 0) + (st.printing || 0);
     const line = inLine ? `${inLine} in queue` : 'Queue empty';
-    return `<span class="ps-dot${st.online ? ' ps-dot--on' : ''}">${st.online ? 'Online' : 'Offline'}</span>`
+    return printerStateHtml(st)
       + `<span class="ps-wait${inLine ? ' ps-wait--busy' : ''}" title="${st.printing ? 'Printing now, ' : ''}${st.waiting || 0} waiting">${line}</span>`;
   }
   function renderPrinterChoices(note) {
@@ -3619,11 +3631,19 @@
         <span class="ps-choice__line"></span>
       </label>`;
     box.innerHTML = (note ? `<p class="ps-empty">${escapeHtmlStr(note)}</p>` : '') + cards + local;
-    const pick = pickerStations.find(st => st.id === current) || pickerStations.find(st => st.online) || pickerStations[0];
+    const usable = st => st.online && !['OFF', 'PAPER_OUT', 'ERROR', 'PAUSED', 'NOT_FOUND'].includes(st.printerState);
+    const pick = pickerStations.find(st => st.id === current) || pickerStations.find(usable) || pickerStations.find(st => st.online) || pickerStations[0];
     const value = current === 'local' ? 'local' : (pick ? pick.id : 'local');
     const radio = [...box.querySelectorAll('input[name="ps-send-printer"]')].find(r => r.value === value);
     if (radio) radio.checked = true;
-    box.querySelectorAll('input[name="ps-send-printer"]').forEach(r => r.addEventListener('change', () => { pickerSay(''); refreshPrintQueues(true); }));
+    const sayState = () => {
+      const st = pickerStations.find(x => x.id === chosenPrinterId());
+      if (st && st.online && ['OFF', 'PAPER_OUT', 'ERROR', 'PAUSED'].includes(st.printerState)) pickerSay(`${st.label || st.name}: ${st.printerStateText || PRINTER_STATE_WORDS[st.printerState]}. It waits in the queue and prints as soon as the printer is ready.`, 'bad');
+      else if (st && !st.online) pickerSay(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
+      else pickerSay('');
+    };
+    box.querySelectorAll('input[name="ps-send-printer"]').forEach(r => r.addEventListener('change', () => { sayState(); refreshPrintQueues(true); }));
+    sayState();
   }
   // Keeps the "in queue" numbers fresh while the window is open
   async function refreshPickerCounts() {
