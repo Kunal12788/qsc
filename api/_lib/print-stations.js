@@ -148,6 +148,8 @@ function cleanDocument(doc) {
   if (typeof doc.escpos === 'string' && doc.escpos.length > 10 && doc.escpos.length < 200000 && /^\x1B@/.test(doc.escpos)) {
     out.escpos = doc.escpos;
     if (typeof doc.logo === 'string' && doc.logo.length < 400000 && PNG_B64.test(doc.logo)) out.logo = doc.logo;
+    // The receipt as designed, as a black-and-white picture at the printer's dot size
+    if (typeof doc.raster === 'string' && doc.raster.length < 1500000 && PNG_B64.test(doc.raster)) out.raster = doc.raster;
   }
   return JSON.stringify(out);
 }

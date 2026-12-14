@@ -303,6 +303,16 @@ async function ssrQzPrint(printer, data, jobName, cert, keyPem) {
   await qz.print(cfg, [{ type: 'raw', format: 'command', flavor: 'plain', data: data }]);
   return 'ok';
 }
+async function ssrQzRaster(printer, png, jobName, cert, keyPem) {
+  await ssrSetup(cert, keyPem);
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 2, delay: 1 });
+  var cfg = qz.configs.create(printer, { jobName: jobName });
+  await qz.print(cfg, [
+    { type: 'raw', format: 'command', flavor: 'plain', data: '\x1B@\x1Ba\x00' },
+    { type: 'raw', format: 'image', flavor: 'base64', data: png, options: { language: 'ESCPOS', dotDensity: 'double' } },
+    { type: 'raw', format: 'command', flavor: 'plain', data: '\x1Bd\x04\x1DV\x42\x00' }]);
+  return 'ok';
+}
 async function ssrQzReceipt(printer, data, logo, jobName, cert, keyPem) {
   await ssrSetup(cert, keyPem);
   if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 2, delay: 1 });
@@ -338,7 +348,7 @@ function Ensure-QzFiles {
 }
 function Js([string]$text) { return ($text | ConvertTo-Json -Compress) }
 # Sends the TSC commands to the printer through QZ Tray. Returns null or throws with the problem.
-function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$profile, [string]$receiptLogo = $null, [switch]$Receipt) {
+function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$profile, [string]$receiptLogo = $null, [switch]$Receipt, [switch]$Raster) {
   $ErrorActionPreference = 'Stop'
   $f = Ensure-QzFiles
   if (-not $script:cdp -or $script:cdp.proc.HasExited -or $script:cdp.ws.State -ne 'Open') { Cdp-Start $profile }
@@ -348,7 +358,9 @@ function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$
     Cdp-WaitEvent 'Page.loadEventFired' 20000
     $script:cdp.qzLoaded = $true
   }
-  if ($Receipt) {
+  if ($Raster) {
+    $expr = 'ssrQzRaster(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
+  } elseif ($Receipt) {
     $expr = 'ssrQzReceipt(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js ([string]$receiptLogo)) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
   } else {
     $expr = 'ssrQzPrint(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
@@ -470,7 +482,9 @@ function Run-Job($job) {
         $lastNote = $null
         while ($true) {
           try {
-            if ($qzReceipt) { Send-ViaQz $printer ([string]$doc.escpos) $docName $profile ([string]$doc.logo) -Receipt }
+            # The receipt as designed (picture at the printer's dot size); older jobs: printer text
+            if ($qzReceipt -and $doc.raster) { Send-ViaQz $printer ([string]$doc.raster) $docName $profile -Raster }
+            elseif ($qzReceipt) { Send-ViaQz $printer ([string]$doc.escpos) $docName $profile ([string]$doc.logo) -Receipt }
             else { Send-ViaQz $printer ([string]$doc.tspl) $docName $profile }
             break
           }

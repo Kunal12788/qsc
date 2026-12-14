@@ -4199,6 +4199,8 @@
           const out = { html, pageWmm: paperMm, pageHmm: built.heightMm, heightMm: built.heightMm };
           // Printer text for QZ Tray on the print station (the picture above is used if QZ Tray is not set up there)
           if (typeof job.escpos === 'function') {
+            // The real design as a printer-size picture (QZ Tray prints it dot for dot and cuts)
+            out.raster = await receiptRasterPng(paperMm, job);
             out.escpos = job.escpos(paperMm);
             out.logo = await receiptLogoPng(paperMm);
           }
@@ -17195,6 +17197,78 @@
   }
 
   // The SSR logo as a small black-and-white picture for the top of a printed receipt (PNG, base64)
+  // The receipt exactly as designed, drawn as a black-and-white picture at the thermal printer's
+  // own dot size (203 dpi: 72 mm = 576 dots, 48 mm = 384 dots), for QZ Tray. Grey (the faint logo,
+  // soft letter edges) becomes a fine dot pattern. Answers the PNG (base64), or '' if it fails.
+  async function receiptRasterPng(paperMm, job) {
+    try {
+      const small = Number(paperMm) === 58;
+      const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
+      const dots = small ? 384 : 576;
+      // Lay it out once to know its height
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.tabIndex = -1;
+      frame.style.cssText = `position:fixed;left:-9999px;top:0;width:${widthMm}mm;height:600mm;border:0;`;
+      document.body.appendChild(frame);
+      let cssW, cssH, inner;
+      try {
+        const d = frame.contentWindow.document;
+        d.open();
+        d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}</style></head><body>${job.html(paperMm)}</body></html>`);
+        d.close();
+        const img = d.querySelector('img');
+        if (img && !img.complete) await new Promise(r => { img.onload = r; img.onerror = r; setTimeout(r, 2500); });
+        const root = d.body.firstElementChild;
+        root.style.margin = '0';
+        const box = root.getBoundingClientRect();
+        cssW = Math.ceil(box.width); cssH = Math.ceil(box.height);
+        inner = new XMLSerializer().serializeToString(root);
+      } finally { frame.remove(); }
+      if (!cssW || !cssH) return '';
+      const k = dots / cssW;
+      const outH = Math.ceil(cssH * k);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dots}" height="${outH}" viewBox="0 0 ${cssW} ${cssH}">`
+        + `<foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;background:#fff">${inner}</div></foreignObject></svg>`;
+      const pic = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('Receipt picture could not be drawn'));
+        im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      });
+      const c = document.createElement('canvas');
+      c.width = dots; c.height = outH;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, dots, outH);
+      x.drawImage(pic, 0, 0, dots, outH);
+      // Black and white (Floyd-Steinberg): letters solid black, grey as fine dots
+      const d = x.getImageData(0, 0, dots, outH);
+      const px = d.data;
+      const g = new Float32Array(dots * outH);
+      for (let i = 0; i < g.length; i++) g[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11;
+      for (let yy = 0; yy < outH; yy++) {
+        for (let xx = 0; xx < dots; xx++) {
+          const i = yy * dots + xx;
+          const v = g[i] < 128 ? 0 : 255;
+          const err = g[i] - v;
+          g[i] = v;
+          if (xx + 1 < dots) g[i + 1] += err * 7 / 16;
+          if (yy + 1 < outH) {
+            if (xx > 0) g[i + dots - 1] += err * 3 / 16;
+            g[i + dots] += err * 5 / 16;
+            if (xx + 1 < dots) g[i + dots + 1] += err / 16;
+          }
+        }
+      }
+      for (let i = 0; i < g.length; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g[i]; px[i * 4 + 3] = 255; }
+      x.putImageData(d, 0, 0);
+      return c.toDataURL('image/png').split(',')[1] || '';
+    } catch (e) {
+      console.warn('Receipt picture for QZ Tray failed:', e);
+      return '';
+    }
+  }
+
   let receiptLogoCache = {};
   function receiptLogoPng(paperMm) {
     const width = Number(paperMm) === 58 ? 150 : 200;
@@ -19515,6 +19589,7 @@
   window.assayReceiveReceiptEscpos = assayReceiveReceiptEscpos;
   window.intakeReceiptEscpos = intakeReceiptEscpos;
   window.receiptLogoPng = receiptLogoPng;
+  window.receiptRasterPng = receiptRasterPng;
   window.chooseReceiptSize = chooseReceiptSize;
   window.generateIntakeReceiptContent = generateIntakeReceiptContent;
   window.initTagGenerationView = initTagGenerationView;

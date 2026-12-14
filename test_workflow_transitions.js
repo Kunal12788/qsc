@@ -768,7 +768,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       {
         const { cleanDocument } = require('./api/_lib/print-stations');
         const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
-        const kept = JSON.parse(cleanDocument({ html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60, escpos: '\x1B@HELLO RECEIPT\n', logo: png }));
+        const kept = JSON.parse(cleanDocument({ html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60, escpos: '\x1B@HELLO RECEIPT\n', logo: png, raster: png }));
+        assert.strictEqual(kept.raster, png, 'The receipt picture for QZ Tray is kept');
         assert.strictEqual(kept.escpos, '\x1B@HELLO RECEIPT\n'); assert.strictEqual(kept.logo, png);
         const dropped = JSON.parse(cleanDocument({ html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60, escpos: 'not printer text', logo: 'x' }));
         assert.ok(!('escpos' in dropped) && !('logo' in dropped));
