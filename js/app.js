@@ -17204,7 +17204,11 @@
     try {
       const small = Number(paperMm) === 58;
       const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
-      const dots = small ? 384 : 576;
+      const paperDots = small ? 384 : 576;
+      // White margin around the receipt on the paper (8 dots = 1 mm): 3 mm left and right, 3 mm on
+      // top, 4 mm at the bottom before the cut
+      const side = 24, top = 24, bottom = 32;
+      const dots = paperDots - side * 2;
       // Lay it out once to know its height; keep the text and the logo as two separate pictures
       const frame = document.createElement('iframe');
       frame.setAttribute('aria-hidden', 'true');
@@ -17283,11 +17287,12 @@
       // Text and lines: a dot is black when at least about a third of it is ink (clean, bold edges)
       for (let i = 0; i < text.length; i++) if (text[i] < 170) ink[i] = 1;
       const out = document.createElement('canvas');
-      out.width = dots; out.height = outH;
+      out.width = paperDots; out.height = outH + top + bottom;
       const ox = out.getContext('2d');
+      ox.fillStyle = '#fff'; ox.fillRect(0, 0, out.width, out.height);
       const img = ox.createImageData(dots, outH);
       for (let i = 0; i < ink.length; i++) { const v = ink[i] ? 0 : 255; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
-      ox.putImageData(img, 0, 0);
+      ox.putImageData(img, side, top);
       return out.toDataURL('image/png').split(',')[1] || '';
     } catch (e) {
       console.warn('Receipt picture for QZ Tray failed:', e);
