@@ -17197,14 +17197,14 @@
   }
 
   // The receipt exactly as designed, drawn as a black-and-white picture dot for dot for the
-  // thermal printer through QZ Tray. The Epson TM-T82 prints 180 dots per inch: 72 mm = 512 dots,
-  // 48 mm = 340 dots. Letters and lines are pure black with clean edges; only the faint logo behind
+  // thermal printer through QZ Tray. The receipt printer fills 576 dots across on 80 mm paper
+  // (203 dpi, 72 mm) and 384 dots on 58 mm (48 mm). Letters and lines are pure black with clean edges; only the faint logo behind
   // them becomes a fine dot pattern. Answers the PNG (base64), or '' if it fails.
   async function receiptRasterPng(paperMm, job) {
     try {
       const small = Number(paperMm) === 58;
       const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
-      const dots = small ? 340 : 512;
+      const dots = small ? 384 : 576;
       // Lay it out once to know its height; keep the text and the logo as two separate pictures
       const frame = document.createElement('iframe');
       frame.setAttribute('aria-hidden', 'true');
