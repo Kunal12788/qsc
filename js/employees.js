@@ -6,6 +6,21 @@
   'use strict';
 
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  // Same rule as the server: 10 digits get India's 91; +, spaces and dashes are ignored
+  function normPhone(v) {
+    var d = String(v || '').replace(/[^\d+]/g, '');
+    if (d.charAt(0) === '+') d = d.slice(1);
+    else if (d.indexOf('00') === 0) d = d.slice(2);
+    else if (d.length === 11 && d.charAt(0) === '0') d = '91' + d.slice(1);
+    else if (d.length === 10) d = '91' + d;
+    d = d.replace(/\D/g, '');
+    return /^[1-9]\d{9,14}$/.test(d) ? d : '';
+  }
+  function showPhone(d) {
+    d = String(d || '');
+    if (!d) return '';
+    return d.length > 10 ? '+' + d.slice(0, d.length - 10) + ' ' + d.slice(-10, -5) + ' ' + d.slice(-5) : d;
+  }
   var editing = null;   // employee ID being edited, or null when adding
   var loading = false;
   var cache = [];
@@ -54,6 +69,7 @@
       return '<tr class="' + (on ? '' : 'is-off') + '">' +
         '<td>' + id + (self ? ' <span class="emp-you">You</span>' : '') + '</td>' +
         '<td>' + name + '</td>' +
+        '<td>' + (e.whatsapp_number ? esc(showPhone(e.whatsapp_number)) : '<span class="emp-none">Email only</span>') + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
         '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Suspended') + '</span></td>' +
         '<td><div class="emp-actions">' +
@@ -132,6 +148,7 @@
       if (!res || !res.success) { msg((res && res.error) || 'Could not load employees.', 'error'); return; }
       cache = res.employees || [];
       renderRows(cache);
+      if (res.whatsapp === false) msg('WhatsApp is not set up on the server yet, so codes still go by email. Numbers saved here are used once it is.', '');
       renderRecent(res.recent || []);
       if (!cache.length) msg('No employees yet. Add the first one above.', '');
     } finally {
@@ -144,10 +161,11 @@
     $('emp-new-id').value = '';
     $('emp-new-name').value = '';
     $('emp-new-email').value = '';
+    $('emp-new-whatsapp').value = '';
     $('emp-add').textContent = 'Add employee';
     var cancel = $('emp-cancel');
     if (cancel) cancel.remove();
-    ['emp-new-id', 'emp-new-name', 'emp-new-email'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
+    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
   }
 
   function startEdit(id) {
@@ -157,6 +175,7 @@
     $('emp-new-id').value = e.employee_id;
     $('emp-new-name').value = e.full_name;
     $('emp-new-email').value = e.personal_email;
+    $('emp-new-whatsapp').value = showPhone(e.whatsapp_number);
     $('emp-add').textContent = 'Save changes';
     if (!$('emp-cancel')) {
       var c = document.createElement('button');
@@ -166,7 +185,7 @@
     }
     msg(id === myId()
       ? 'Editing your own details. Your employee ID can’t be changed while you’re signed in with it.'
-      : 'Editing ' + e.employee_id + '. You can change the ID, name or personal email.', '');
+      : 'Editing ' + e.employee_id + '. You can change the ID, name, WhatsApp number or personal email.', '');
     $('emp-form').scrollIntoView({ block: 'nearest' });
     $('emp-new-id').focus();
   }
@@ -176,11 +195,14 @@
     var id = normId($('emp-new-id').value);
     var name = $('emp-new-name').value.trim();
     var email = $('emp-new-email').value.trim();
+    var phoneTyped = $('emp-new-whatsapp').value.trim();
+    var phone = normPhone(phoneTyped);
     var bad = [];
     if (!validId(id)) bad.push(['emp-new-id', 'Employee ID can be up to 32 letters or numbers, and - _ . /']);
     if (!name) bad.push(['emp-new-name', 'Enter the full name.']);
+    if (phoneTyped && !phone) bad.push(['emp-new-whatsapp', 'Enter a valid WhatsApp number, for example 98300 12345. For a number outside India, start with + and the country code.']);
     if (!EMAIL_RE.test(email)) bad.push(['emp-new-email', 'Enter a valid personal email.']);
-    ['emp-new-id', 'emp-new-name', 'emp-new-email'].forEach(function (f) { $(f).removeAttribute('aria-invalid'); });
+    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (f) { $(f).removeAttribute('aria-invalid'); });
     if (bad.length) {
       bad.forEach(function (b) { $(b[0]).setAttribute('aria-invalid', 'true'); });
       $(bad[0][0]).focus();
@@ -191,11 +213,11 @@
     btn.disabled = true;
     var res;
     if (editing) {
-      var change = { employeeId: editing, fullName: name, personalEmail: email };
+      var change = { employeeId: editing, fullName: name, personalEmail: email, whatsappNumber: phone || null };
       if (id !== editing) change.newEmployeeId = id;
       res = await lab().updateEmployee(change);
     } else {
-      res = await lab().addEmployee({ employeeId: id, fullName: name, personalEmail: email });
+      res = await lab().addEmployee({ employeeId: id, fullName: name, personalEmail: email, whatsappNumber: phone || null });
     }
     btn.disabled = false;
     if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }

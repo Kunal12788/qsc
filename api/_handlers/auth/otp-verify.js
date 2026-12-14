@@ -52,7 +52,7 @@ module.exports = async (req, res) => {
   }
   const entry = codeRes.data && codeRes.data[0];
   if (entry && entry.sent_to === 'MAIL_FAILED') {
-    return res.status(502).json({ error: 'The email with your code could not be sent. Ask for a new code.', code: 'MAIL_FAILED' });
+    return res.status(502).json({ error: 'Your code could not be sent. Ask for a new code.', code: 'MAIL_FAILED' });
   }
   if (!entry || Date.parse(entry.expires_at) <= Date.now()) {
     return res.status(400).json({ error: 'This code has expired. Ask for a new one.', code: 'CODE_EXPIRED' });

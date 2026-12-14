@@ -395,6 +395,49 @@ function lastCode() {
   assert.notStrictEqual(r.status, 403, 'FAIL: staff are let in again once open');
   console.log('  ✓ Working hours: closed refuses staff sign-in and requests, the super admin always gets in.');
 
+  // 10. WhatsApp: the super admin saves a number; codes go there, email is the backup
+  const whatsapp = require('./api/_lib/whatsapp');
+  assert.strictEqual(whatsapp.normalizeWhatsAppNumber('98300 12345'), '919830012345', 'FAIL: 10 digits get India’s 91');
+  assert.strictEqual(whatsapp.normalizeWhatsAppNumber('+1 (415) 555-0100'), '14155550100');
+  assert.strictEqual(whatsapp.normalizeWhatsAppNumber('12345'), '', 'FAIL: too short');
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0001', whatsappNumber: '123' } });
+  assert.strictEqual(r.status, 400, 'FAIL: a wrong WhatsApp number is refused');
+  r = await call(employees, { method: 'PATCH', token: 'tok-receive', pass, body: { employeeId: 'SSR-0001', whatsappNumber: '98300 12345' } });
+  assert.strictEqual(r.status, 403, 'FAIL: only the super admin sets WhatsApp numbers');
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0001', whatsappNumber: '+91 98300-12345' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.employee.whatsapp_number, '919830012345');
+  const sentWa = [];
+  whatsapp._setTestSender(async (m) => { sentWa.push(m); });
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  const mailBefore = sentMail.length;
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.channel, 'whatsapp', 'FAIL: the code goes on WhatsApp');
+  assert.strictEqual(r.body.sentTo, '+91 ••••• 12345', 'FAIL: masked WhatsApp number');
+  assert.strictEqual(sentWa[0].to, '919830012345');
+  await new Promise((done) => setTimeout(done, 20));
+  assert.strictEqual(sentMail.length, mailBefore, 'FAIL: no email when WhatsApp took the code');
+  r = await call(otpVerify, { token: 'tok-super', body: { employeeId: 'SSR-0001', code: sentWa[0].code } });
+  assert.strictEqual(r.status, 200, 'FAIL: the WhatsApp code signs in: ' + JSON.stringify(r.body));
+  // WhatsApp refuses: the same request falls back to email
+  whatsapp._setTestSender(async () => { throw new Error('WhatsApp refused (400, code 132001): template does not exist'); });
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.channel, 'email', 'FAIL: email is the backup');
+  assert.strictEqual(r.body.whatsappFailed, true);
+  await new Promise((done) => setTimeout(done, 20));
+  assert.strictEqual(sentMail[sentMail.length - 1].to, 'boss@gmail.com', 'FAIL: backup email goes to the personal email');
+  r = await call(otpVerify, { token: 'tok-super', body: { employeeId: 'SSR-0001', code: lastCode() } });
+  assert.strictEqual(r.status, 200, 'FAIL: the backup email code signs in: ' + JSON.stringify(r.body));
+  // Clearing the number: back to email only
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0001', whatsappNumber: '' } });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.employee.whatsapp_number, null);
+  whatsapp._setTestSender(null);
+  console.log('  ✓ WhatsApp: super admin saves numbers, codes go on WhatsApp, email takes over if WhatsApp refuses.');
+
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {
   console.error('TEST FAILED:', err);

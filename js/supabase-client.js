@@ -659,7 +659,7 @@
     signInTimings.sendCode = Date.now() - tSend;
     signInTimings.codeBox = Date.now() - tStart;
     signInTimings.codeBoxAt = Date.now();
-    return { sent: true, mode: 'cloud', sentTo: res.sentTo || '', expiresInSeconds: res.expiresInSeconds || 600 };
+    return { sent: true, mode: 'cloud', sentTo: res.sentTo || '', channel: res.channel || 'email', whatsappFailed: Boolean(res.whatsappFailed), expiresInSeconds: res.expiresInSeconds || 600 };
   }
 
   async function verifySignInCode(email, code, employeeId) {

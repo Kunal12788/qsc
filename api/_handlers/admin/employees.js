@@ -1,8 +1,9 @@
 // api/admin/employees.js
-// Super admin only: the employees who may sign in, and the personal email
-// each one's sign-in code is sent to.
+// Super admin only: the employees who may sign in, and where each one's sign-in code is
+// sent: their WhatsApp number (when WhatsApp is set up on the server), else their personal email.
 // GET    -> { employees: [...], recent: [...last 50 sign-ins] }
-// POST   { employeeId, fullName, personalEmail }                        -> add
+// POST   { employeeId, fullName, personalEmail, whatsappNumber? }       -> add
+//        (whatsappNumber: '' or null clears it; needs migration 17)
 // PATCH  { employeeId, newEmployeeId?, fullName?, personalEmail?, active? } -> change, rename,
 //                                                                           suspend (active:false) or allow again
 // DELETE { employeeId }                                                  -> remove for good
@@ -12,8 +13,20 @@
 
 const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
 const { normalizeEmployeeId, isValidEmployeeId, isValidEmail } = require('../../_lib/staff-session');
+const { normalizeWhatsAppNumber, isWhatsAppConfigured } = require('../../_lib/whatsapp');
 
-const FIELDS = 'employee_id, full_name, personal_email, active, created_at, updated_at';
+const OLD_FIELDS = 'employee_id, full_name, personal_email, active, created_at, updated_at';
+const FIELDS = OLD_FIELDS + ', whatsapp_number';
+const NEEDS_MIGRATION = 'To save WhatsApp numbers, run migration 17 (17_employee_whatsapp_main_supabase.sql) in the main Supabase SQL Editor first.';
+function missingColumn(error) {
+  return Boolean(error && /whatsapp_number/i.test(error.message || ''));
+}
+// undefined: not sent; null: clear; '': not a valid number
+function readWhatsApp(v) {
+  if (v === undefined) return undefined;
+  if (v === null || String(v).trim() === '') return null;
+  return normalizeWhatsAppNumber(v);
+}
 const ID_RULE = 'Employee ID can be up to 32 letters or numbers, and - _ . /';
 
 function cleanName(v) {
@@ -36,15 +49,19 @@ module.exports = async (req, res) => {
   const by = me || auth.user.email || 'super admin';
 
   if (req.method === 'GET') {
+    const list = async () => {
+      const r = await db.from('staff_employees').select(FIELDS).order('employee_id', { ascending: true });
+      return missingColumn(r.error) ? db.from('staff_employees').select(OLD_FIELDS).order('employee_id', { ascending: true }) : r;
+    };
     const [{ data: employees, error }, { data: recent }] = await Promise.all([
-      db.from('staff_employees').select(FIELDS).order('employee_id', { ascending: true }),
+      list(),
       db.from('staff_access_log')
         .select('employee_id, employee_name, account_email, role, signed_in_at')
         .order('signed_in_at', { ascending: false })
         .limit(50)
     ]);
     if (error) return res.status(500).json({ error: 'Could not load employees.', code: 'LOAD_FAILED' });
-    return res.status(200).json({ employees: employees || [], recent: recent || [] });
+    return res.status(200).json({ employees: employees || [], recent: recent || [], whatsapp: isWhatsAppConfigured() });
   }
 
   const body = req.body || {};
@@ -59,10 +76,15 @@ module.exports = async (req, res) => {
     const personalEmail = String(body.personalEmail || '').trim().toLowerCase();
     if (!fullName) return res.status(400).json({ error: 'Enter the employee’s name.', code: 'INVALID_NAME' });
     if (!isValidEmail(personalEmail)) return res.status(400).json({ error: 'Enter a valid personal email.', code: 'INVALID_EMAIL' });
+    const whatsapp = readWhatsApp(body.whatsappNumber);
+    if (whatsapp === '') return res.status(400).json({ error: 'Enter a valid WhatsApp number, for example 98300 12345.', code: 'INVALID_WHATSAPP' });
+    const row = { employee_id: employeeId, full_name: fullName, personal_email: personalEmail, created_by: by };
+    if (whatsapp) row.whatsapp_number = whatsapp;
     const { data, error } = await db.from('staff_employees')
-      .insert({ employee_id: employeeId, full_name: fullName, personal_email: personalEmail, created_by: by })
-      .select(FIELDS)
+      .insert(row)
+      .select(whatsapp ? FIELDS : OLD_FIELDS)
       .single();
+    if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
     if (error) {
       const dup = isDuplicate(error);
       return res.status(dup ? 409 : 500).json({
@@ -109,6 +131,9 @@ module.exports = async (req, res) => {
     if (!isValidEmail(personalEmail)) return res.status(400).json({ error: 'Enter a valid personal email.', code: 'INVALID_EMAIL' });
     changes.personal_email = personalEmail;
   }
+  const whatsapp = readWhatsApp(body.whatsappNumber);
+  if (whatsapp === '') return res.status(400).json({ error: 'Enter a valid WhatsApp number, for example 98300 12345.', code: 'INVALID_WHATSAPP' });
+  if (whatsapp !== undefined) changes.whatsapp_number = whatsapp;
   if (body.active !== undefined) {
     if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be true or false.', code: 'INVALID_ACTIVE' });
     if (!body.active && me && me === employeeId) {
@@ -116,11 +141,17 @@ module.exports = async (req, res) => {
     }
     changes.active = body.active;
   }
-  const { data, error } = await db.from('staff_employees')
-    .update(changes)
-    .eq('employee_id', employeeId)
-    .select(FIELDS)
-    .maybeSingle();
+  const save = async () => {
+    const r = await db.from('staff_employees').update(changes).eq('employee_id', employeeId).select(FIELDS).maybeSingle();
+    // Before migration 17: a change that clears the number, or doesn't touch it, still saves
+    if (missingColumn(r.error) && !changes.whatsapp_number) {
+      delete changes.whatsapp_number;
+      return db.from('staff_employees').update(changes).eq('employee_id', employeeId).select(OLD_FIELDS).maybeSingle();
+    }
+    return r;
+  };
+  const { data, error } = await save();
+  if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
   if (error) {
     const dup = isDuplicate(error);
     return res.status(dup ? 409 : 500).json({

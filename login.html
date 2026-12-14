@@ -647,7 +647,7 @@
       <div class="form-wrap">
         <h1 data-reveal id="si-title">Sign in</h1>
         <div class="alert" id="al" role="alert"></div>
-        <p class="sub" data-reveal id="si-sub">Enter your role's email and password and your own employee ID. We'll send a code to your personal email.</p>
+        <p class="sub" data-reveal id="si-sub">Enter your role's email and password and your own employee ID. We'll send a code to your WhatsApp or email.</p>
 
         <form id="f" novalidate autocomplete="off">
           <div class="acct" id="acct-summary" hidden>
@@ -685,7 +685,7 @@
           </div>
 
           <div class="field otp" id="g-otp" hidden>
-            <label for="otp">Code from your email <span class="hint" id="otp-to"></span></label>
+            <label for="otp"><span id="otp-label">Code from WhatsApp</span> <span class="hint" id="otp-to"></span></label>
             <div class="control">
               <input id="otp" name="ssr-one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-describedby="e-otp otp-help">
             </div>
@@ -709,7 +709,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=6.3"></script>
+<script src="js/supabase-client.js?v=6.4"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -790,7 +790,10 @@
     }).catch(function(){});
   }
 
-  function toCodeStep(sentTo){
+  var codeWhere='WhatsApp';
+  function toCodeStep(sentTo, channel, whatsappFailed){
+    codeWhere = channel==='email' ? 'email' : 'WhatsApp';
+    var lbl=document.getElementById('otp-label'); if(lbl) lbl.textContent='Code from '+(channel==='email'?'your email':'WhatsApp');
     step='code';
     prepareApp();
     [user,pass,emp].forEach(function(i){ i.readOnly=true; });
@@ -799,7 +802,7 @@
     acctEmail.textContent='Role account';
     empIn.type='password'; tgEmp.textContent='Show'; tgEmp.setAttribute('aria-pressed','false');
     siTitle.textContent='Enter your code';
-    siSub.textContent='We emailed a 6-digit code'+(sentTo?' to '+sentTo:'')+'. Enter it below to finish signing in.';
+    siSub.textContent=(channel==='email'?(whatsappFailed?'WhatsApp did not take the message, so we emailed a 6-digit code':'We emailed a 6-digit code'):'We sent a 6-digit code on WhatsApp')+(sentTo?' to '+sentTo:'')+'. Enter it below to finish signing in.';
     otpTo.textContent='';
     otpSent.textContent=sentTo?'Sent to '+sentTo:'';
     gOtp.hidden=false; otp.value='';
@@ -858,7 +861,7 @@
         signedIn(res);
         return;
       }
-      toCodeStep(r.sentTo);
+      toCodeStep(r.sentTo, r.channel, r.whatsappFailed);
     } catch(err) {
       busy(false,'Send code'); updateSendCode();
       if(bench()) bench().error();
@@ -891,9 +894,10 @@
   resend.addEventListener('click',async function(){
     al.className='alert'; resend.disabled=true;
     try {
-      await window.LabSupabase.requestSignInCode(user.value.trim(), pass.value, empValue());
+      var again = await window.LabSupabase.requestSignInCode(user.value.trim(), pass.value, empValue());
+      if (again && again.channel) codeWhere = again.channel==='email' ? 'email' : 'WhatsApp';
       startCooldown(); otp.value=''; otp.focus();
-      say('info','A new code is on its way. Use the latest email.');
+      say('info','A new code is on its way. Use the latest '+(codeWhere==='email'?'email':'WhatsApp message')+'.');
     } catch(err) {
       resend.disabled=false;
       say('error', err.message || 'Could not send a new code. Try again in a minute.');

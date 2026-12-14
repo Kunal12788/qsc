@@ -1,7 +1,9 @@
 // api/auth/otp-send (handler)
 // Step 1 of employee sign-in. The caller has already signed in to the shared role account
-// (Supabase token). This looks up the typed employee ID, creates a 6-digit code and emails it
-// through Gmail SMTP to that employee's personal email, set by the super admin.
+// (Supabase token). This looks up the typed employee ID, creates a 6-digit code and sends it
+// on WhatsApp (Meta Cloud API) to the employee's WhatsApp number when the server and the
+// employee have one; otherwise, or if WhatsApp refuses, it emails it through Gmail SMTP to the
+// employee's personal email. Both are set by the super admin.
 // Speed: the lookups run together, and the email is sent in the background after the browser
 // has its answer (Gmail takes 1-2 seconds). If the email fails, the code is voided and marked,
 // and the code check tells the user to ask for a new one.
@@ -13,6 +15,7 @@ const {
 } = require('../../_lib/staff-session');
 const { isMailConfigured, sendLoginCode, warmUp, preconnect } = require('../../_lib/mailer');
 const { runInBackground } = require('../../_lib/background');
+const { isWhatsAppConfigured, normalizeWhatsAppNumber, maskPhone, sendWhatsAppCode } = require('../../_lib/whatsapp');
 
 const MAIL_FAILED = 'MAIL_FAILED';
 
@@ -27,7 +30,9 @@ module.exports = async (req, res) => {
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  if (!getSecret() || !isMailConfigured()) {
+  const mailOn = isMailConfigured();
+  const whatsappOn = isWhatsAppConfigured();
+  if (!getSecret() || (!mailOn && !whatsappOn)) {
     return res.status(503).json({
       error: 'Sign-in codes are not set up on the server yet. Ask the super admin.',
       code: 'OTP_NOT_CONFIGURED'
@@ -37,7 +42,7 @@ module.exports = async (req, res) => {
   const t0 = Date.now();
   const steps = {};
   // Start connecting to Gmail now, while the checks below talk to the database.
-  runInBackground(preconnect());
+  if (mailOn) runInBackground(preconnect());
 
   const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 20, allowWithoutStaffSession: true });
   if (!auth.ok) return;
@@ -55,11 +60,20 @@ module.exports = async (req, res) => {
   }
 
   const db = auth.mainClient;
-  const [empRes, recentRes] = await Promise.all([
-    db.from('staff_employees')
+  // The WhatsApp number column comes with migration 17; before that, email only.
+  const findEmployee = async () => {
+    const r = await db.from('staff_employees')
+      .select('employee_id, full_name, personal_email, whatsapp_number, active')
+      .eq('employee_id', employeeId)
+      .maybeSingle();
+    if (!r.error || !/whatsapp_number|column/i.test(r.error.message || '')) return r;
+    return db.from('staff_employees')
       .select('employee_id, full_name, personal_email, active')
       .eq('employee_id', employeeId)
-      .maybeSingle(),
+      .maybeSingle();
+  };
+  const [empRes, recentRes] = await Promise.all([
+    findEmployee(),
     db.from('staff_login_codes')
       .select('created_at, sent_to')
       .eq('user_id', auth.user.id)
@@ -84,6 +98,15 @@ module.exports = async (req, res) => {
     return res.status(429).json({ error: 'A code was just sent. Wait a minute before asking for another.', code: 'RESEND_TOO_SOON' });
   }
 
+  const phone = whatsappOn ? normalizeWhatsAppNumber(employee.whatsapp_number) : '';
+  const email = mailOn ? employee.personal_email : '';
+  if (!phone && !email) {
+    return res.status(400).json({
+      error: 'This employee has no WhatsApp number for sign-in codes. Ask the super admin to add it.',
+      code: 'NO_CODE_DESTINATION'
+    });
+  }
+
   const code = generateCode();
   const { data: row, error: insErr } = await db
     .from('staff_login_codes')
@@ -91,7 +114,7 @@ module.exports = async (req, res) => {
       user_id: auth.user.id,
       employee_id: employeeId,
       code_hash: hashCode(code, auth.user.id, employeeId),
-      sent_to: employee.personal_email,
+      sent_to: phone ? `whatsapp:+${phone}` : email,
       expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString()
     })
     .select('id')
@@ -101,6 +124,37 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: 'Could not create a code. Try again.', code: 'CODE_CREATE_FAILED' });
   }
 
+  const minutes = Math.round(CODE_TTL_MS / 60000);
+  const voidCode = () => db.from('staff_login_codes')
+    .update({ sent_to: MAIL_FAILED, expires_at: new Date().toISOString() })
+    .eq('id', row.id);
+
+  // WhatsApp first: wait for Meta's answer (about a second), so the page can say where the code went
+  let whatsappError = '';
+  if (phone) {
+    try {
+      const sent = await sendWhatsAppCode({ to: phone, code, minutes });
+      steps.answer = Date.now() - t0;
+      console.log(`[sign-in timing] send-code: WhatsApp accepted after ${steps.answer} ms (checks ${steps.auth} ms, lookups ${steps.lookups} ms, WhatsApp ${sent && sent.ms} ms)`);
+      res.setHeader('Server-Timing', `auth;dur=${steps.auth}, lookups;dur=${steps.lookups}, total;dur=${steps.answer}`);
+      return res.status(200).json({
+        sent: true,
+        channel: 'whatsapp',
+        sentTo: maskPhone(phone),
+        expiresInSeconds: Math.round(CODE_TTL_MS / 1000)
+      });
+    } catch (waErr) {
+      // No numbers or codes are logged
+      whatsappError = (waErr && waErr.message) || 'failed';
+      console.error('otp-send WhatsApp failed:', whatsappError);
+      if (!email) {
+        await voidCode();
+        return res.status(502).json({ error: 'The code could not be sent on WhatsApp. Try again in a minute, or ask the super admin.', code: 'WHATSAPP_FAILED' });
+      }
+      await db.from('staff_login_codes').update({ sent_to: email }).eq('id', row.id);
+    }
+  }
+
   steps.answer = Date.now() - t0;
   runInBackground(
     sendLoginCode({
@@ -108,22 +162,22 @@ module.exports = async (req, res) => {
       employeeName: employee.full_name,
       code,
       role: auth.role,
-      minutes: Math.round(CODE_TTL_MS / 60000)
+      minutes
     }).then((sent) => {
       // One line per code sent; no codes or email addresses are logged.
       console.log(`[sign-in timing] send-code: answered in ${steps.answer} ms (checks ${steps.auth} ms, lookups ${steps.lookups} ms); email handed to Gmail after ${Date.now() - t0} ms via ${sent && sent.how} (${sent && sent.ms} ms)`);
     }).catch(async (mailErr) => {
       console.error('otp-send mail failed:', mailErr && mailErr.message);
       // Void the code and leave a mark so the code check can say what happened.
-      await db.from('staff_login_codes')
-        .update({ sent_to: MAIL_FAILED, expires_at: new Date().toISOString() })
-        .eq('id', row.id);
+      await voidCode();
     })
   );
 
   res.setHeader('Server-Timing', `auth;dur=${steps.auth}, lookups;dur=${steps.lookups}, total;dur=${steps.answer}`);
   return res.status(200).json({
     sent: true,
+    channel: 'email',
+    whatsappFailed: Boolean(whatsappError) || undefined,
     sentTo: maskEmail(employee.personal_email),
     expiresInSeconds: Math.round(CODE_TTL_MS / 1000)
   });

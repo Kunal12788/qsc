@@ -300,6 +300,7 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .emp-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .emp-table th { text-align: left; padding: .75rem 1rem; font-size: .75rem; font-weight: 600; color: rgb(var(--ink-2)); background: rgb(var(--card-2)); }
 .emp-table td { padding: .75rem 1rem; border-top: 1px solid rgb(var(--line)); color: rgb(var(--ink)); vertical-align: middle; }
+.emp-table .emp-none { color: rgb(var(--ink-2)); font-size: .8125rem; }
 .emp-table td:first-child { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .emp-table tr.is-off td { color: rgb(var(--ink-2)); }
 .emp-status { display: inline-flex; align-items: center; gap: .375rem; padding: .1875rem .625rem; border-radius: 999px; font-size: .75rem; font-weight: 600; }
