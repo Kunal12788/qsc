@@ -9152,7 +9152,13 @@
       return;
     }
     try {
-      const { frame } = await buildReceiptFrame(paperMm, job);
+      const { frame, doc } = await buildReceiptFrame(paperMm, job);
+      // Printing from this PC: the browser puts a page of a size the printer does not have in the
+      // middle of the printer's own paper, with the date and web address on top and bottom.
+      // So here the page takes the printer's paper and starts at its very top, with no margins
+      // (no margins also means no date / web address lines).
+      const pageStyle = [...doc.head.querySelectorAll('style')].pop();
+      if (pageStyle) pageStyle.textContent = '@page { margin: 0; } html, body { height: auto !important; }';
       frame.contentWindow.focus();
       frame.contentWindow.print();
     } catch (err) {
