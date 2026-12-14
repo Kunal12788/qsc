@@ -4945,6 +4945,11 @@
 
           <!-- Search: one box finds receive, request and job numbers, customers, dates and times -->
           <div class="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
+            <!-- Two lists: batches by Sheet entry lot, and batches with no sheet yet -->
+            <div class="flex flex-wrap gap-2 mb-1" role="tablist" aria-label="Records list">
+              <button type="button" id="records-tab-lots" role="tab" aria-selected="true" onclick="setRecordsView('LOTS')" class="records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer bg-primary-container text-white">By lot (Sheet entry) <span id="records-tab-lots-n" class="ml-1 opacity-80"></span></button>
+              <button type="button" id="records-tab-nosheet" role="tab" aria-selected="false" onclick="setRecordsView('NOSHEET')" class="records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer bg-surface border border-surface-container text-on-surface">Without sheet <span id="records-tab-nosheet-n" class="ml-1 opacity-80"></span></button>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-3 items-end">
               <div class="flex flex-col gap-1.5">
                 <label for="historySearch" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Search</label>
@@ -6364,7 +6369,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=9.8"></script>
+  <script src="js/app.js?v=9.9"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.3"></script>
   <script src="js/employees.js?v=1.3"></script>

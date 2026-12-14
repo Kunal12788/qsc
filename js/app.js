@@ -270,7 +270,8 @@
     }
     if (route === 'records-history') {
       renderRecordsHistory();
-      loadFireSheetJobs().catch(() => {});
+      // Lots come with the sheets: show the list again once they are in
+      loadFireSheetJobs().then(() => { if (state.currentRoute === 'records-history' || location.hash.includes('records-history')) renderRecordsHistory(); }).catch(() => {});
     }
     if (route === 'sheet-entry') {
       initSheetEntryView();
@@ -12314,9 +12315,17 @@
     if (!body) return;
     const query = (document.getElementById('historySearch') || {}).value || '';
     const status = (document.getElementById('historyStatus') || {}).value || 'ALL';
-    const all = (state.intakeBatches || []).filter(b => b && (b.customer || receiveNoOf(b)));
+    const every = (state.intakeBatches || []).filter(b => b && (b.customer || receiveNoOf(b)));
+    // Two lists: batches that have a Sheet entry lot (in lot order: newest day first, then
+    // Lot 1, 2 … and A, B, C), and batches without a sheet (newest first)
+    const withLot = every.filter(b => batchFirstLot(b));
+    const noSheet = every.filter(b => !batchFirstLot(b));
+    const setN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = `(${n})`; };
+    setN('records-tab-lots-n', withLot.length); setN('records-tab-nosheet-n', noSheet.length);
+    const byLots = recordsView !== 'NOSHEET';
+    const all = byLots ? withLot : noSheet;
     const list = all.filter(b => recordStatusOk(b, status) && recordMatches(b, query))
-      .sort((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true }));
+      .sort(byLots ? recordLotOrder : ((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true })));
     const count = document.getElementById('historyCount');
     if (count) count.textContent = query.trim() || status !== 'ALL' ? `${list.length} of ${all.length} batches` : `${all.length} batch${all.length === 1 ? '' : 'es'}`;
     // The figures above the list follow what is shown
@@ -12329,14 +12338,26 @@
     const passed = tested.reduce((n, b) => n + (Number(b.disposition.passed != null ? b.disposition.passed : b.pcs) || 0), 0);
     set('hist-stat-compliance', totalPcs ? `${(passed * 100 / totalPcs).toFixed(1)}%` : '—');
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No batch matches this search.' : 'No batches yet.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No batch matches this search.' : (byLots ? 'No lots yet. Batches come here once their sheet is saved in Sheet entry.' : 'Every batch has a sheet.')}</td></tr>`;
       return;
     }
     const cellNo = v => v ? `<span class="font-mono font-semibold">${escapeHtmlStr(v)}</span>` : '<span class="text-on-surface-variant">—</span>';
+    let lastHead = '';
     body.innerHTML = list.map(b => {
+      // A heading row above each day's lot: "14-12-2026 · Lot 1"
+      let head = '';
+      if (byLots) {
+        const l = batchFirstLot(b);
+        const key = lotKeyOf(l);
+        if (key !== lastHead) {
+          lastHead = key;
+          const n = list.filter(x => lotKeyOf(batchFirstLot(x)) === key).length;
+          head = `<tr class="bg-indigo-50/70"><th colspan="10" scope="colgroup" class="py-2 px-4 text-left text-xs font-bold text-indigo-900">${escapeHtmlStr(lotDateText(l.sheetDate))} · Lot ${escapeHtmlStr(String(l.lotNo))} <span class="font-semibold text-indigo-600">· ${n} batch${n === 1 ? '' : 'es'}</span></th></tr>`;
+        }
+      }
       const st = recordStage(b);
       const net = Number(b.netWt);
-      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
+      return head + `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
         <td class="py-3 px-4">${cellNo(receiveNoOf(b))}</td>
         <td class="py-3 px-4">${cellNo(realReqNo(b))}</td>
         <td class="py-3 px-4">${cellNo(recordJobNo(b))}${lotIdsText(b) ? `<span class="block text-[10px] font-mono font-bold text-indigo-700">${escapeHtmlStr(lotIdsText(b))}</span>` : ''}</td>
@@ -12349,6 +12370,22 @@
         <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></td>
       </tr>`;
     }).join('');
+  }
+  let recordsView = 'LOTS';
+  // Lot order for Records: newest day first; inside a day Lot 1, 2 …; inside a lot A, B, C
+  function recordLotOrder(a, b) {
+    const x = batchFirstLot(a); const y = batchFirstLot(b);
+    return String(y.sheetDate || '').localeCompare(String(x.sheetDate || '')) || x.lotNo - y.lotNo || (x.position || 0) - (y.position || 0);
+  }
+  function setRecordsView(v) {
+    recordsView = v === 'NOSHEET' ? 'NOSHEET' : 'LOTS';
+    [['records-tab-lots', 'LOTS'], ['records-tab-nosheet', 'NOSHEET']].forEach(([id, val]) => {
+      const el = document.getElementById(id); if (!el) return;
+      const on = recordsView === val;
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+      el.className = 'records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer ' + (on ? 'bg-primary-container text-white' : 'bg-surface border border-surface-container text-on-surface');
+    });
+    renderRecordsHistory();
   }
   // Older pages and links still call these
   function filterHistoryRecords() { renderRecordsHistory(); }
@@ -19281,6 +19318,7 @@
   window.seRecalc = seRecalc;
   window.seRenderTable = seRenderTable;
   window.seFillFromPaste = seFillFromPaste;
+  window.setRecordsView = setRecordsView;
   window.seSayPaste = seSayPaste;
   window.seClear = seClear;
   window.seSave = seSave;
