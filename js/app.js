@@ -8959,10 +8959,10 @@
     const watermarkSrc = (window && window.SSR_LOGO_WATERMARK_SRC) ? window.SSR_LOGO_WATERMARK_SRC : 'assets/ssr-logo-bw.png';
 
     return `
-      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; box-sizing: border-box; overflow: hidden;">
+      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-weight: 900; -webkit-text-stroke: 0.3px #000; box-sizing: border-box; overflow: hidden;">
         <!-- BLACK & WHITE WATERMARK LOGO (OPACITY 30%) -->
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
-          <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: ${small ? 40 : 58}mm; height: ${small ? 40 : 58}mm; object-fit: contain; opacity: 0.30; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: ${small ? 40 : 58}mm; height: ${small ? 40 : 58}mm; object-fit: contain; opacity: 0.10; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
         </div>
 
         <div style="position: relative; z-index: 1;">
@@ -8977,39 +8977,39 @@
 
           <!-- 1. FIRST IN BIG AND BOLD: CUSTOMER NAME -->
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0; margin-bottom: 4px;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">CUSTOMER NAME:</div>
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">CUSTOMER NAME:</div>
             <div style="font-size: ${small ? 12.8 : 16}px; font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">
               ${escapeHtmlStr(batch.customer || 'N/A')}
             </div>
           </div>
 
           <!-- 2. BIS LICENSE -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1px dashed #000;">
-            <span style="font-weight: bold; text-transform: uppercase;">BIS LICENSE:</span>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
+            <span style="font-weight: 900; text-transform: uppercase;">BIS LICENSE:</span>
             <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
           </div>
 
           <!-- 3. REQUEST NUMBER -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1px dashed #000;">
-            <span style="font-weight: bold; text-transform: uppercase;">REQUEST NUMBER:</span>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
+            <span style="font-weight: 900; text-transform: uppercase;">REQUEST NUMBER:</span>
             <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
           </div>
 
           <!-- 4. JOB NUMBER(S) -->
-          <div style="padding: 3px 0; border-bottom: 1px dashed #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">JOB NUMBER(S):</div>
+          <div style="padding: 3px 0; border-bottom: 1.5px dashed #000;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
             <div style="font-size: ${small ? 8.8 : 11}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
               ${escapeHtmlStr(batch.jobDocket || 'N/A')}
             </div>
           </div>
 
           <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
-          <div style="padding: 4px 0 6px 0; border-bottom: 1px dashed #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
-            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: bold; margin-top: 2px; line-height: 1.35;">
+          <div style="padding: 4px 0 6px 0; border-bottom: 1.5px dashed #000;">
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
+            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; margin-top: 2px; line-height: 1.35;">
               NET FINE WT: ${netG} G<br/>
               + SCRAPPING WT: ${safeScrap} G
-              <span style="display: block; border-top: 1px dashed #000; margin: 2px 0;"></span>
+              <span style="display: block; border-top: 1.5px dashed #000; margin: 2px 0;"></span>
               = GROSS WT: ${grossG} G
             </div>
             <div style="font-size: ${small ? 8.5 : 10.5}px; font-weight: 900; margin-top: 3px; padding: 3px 4px; border: 1.5px solid #000; text-align: center; text-transform: uppercase;">
@@ -9019,7 +9019,7 @@
 
           <!-- 6. VAULT TRAY ASSIGNED -->
           <div style="padding: 4px 0 6px 0; border-bottom: 2px solid #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: bold; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
+            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
             <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">
               ${escapeHtmlStr(batch.tray || '-')}
             </div>
@@ -9027,12 +9027,12 @@
 
           <!-- 7. AT THE BOTTOM IN BIG LETTERS: NO OF PIECES, GOLD OR SILVER, AND PURITY -->
           <div style="margin-top: 8px; padding: 7px 4px; border: 2.5px solid #000; text-align: center; background: #fff;">
-            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
+            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
             <div style="font-size: ${small ? 17.6 : 22}px; font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">
               ${batch.pcs} PIECES
             </div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
             <div style="font-size: ${small ? 13.6 : 17}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
               ${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}
             </div>
@@ -9041,11 +9041,11 @@
           <!-- 8. EVERY TYPE OF ARTICLE WITH ITS PIECES -->
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000; background: #fff;">
-            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.5 : 9}px; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000; break-inside: avoid;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1.5px dashed #000; break-inside: avoid;">
               <span style="word-break: break-word; min-width: 0;">${escapeHtmlStr(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
             </div>`).join('')}
             <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.8 : 11}px; font-weight: 900; padding-top: 3px;">
@@ -9054,7 +9054,7 @@
           </div>` : ''}
 
           <!-- FOOTER -->
-          <div style="text-align: center; font-size: ${small ? 8.5 : 8}px; margin-top: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
+          <div style="text-align: center; font-size: ${small ? 8.5 : 8}px; margin-top: 6px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
             *** PHYSICAL RECEIPT ***
           </div>
         </div>
@@ -9193,7 +9193,7 @@
         const c = document.createElement('canvas'); c.width = 480; c.height = 480;
         const x = c.getContext('2d');
         x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480);
-        x.globalAlpha = 0.3;
+        x.globalAlpha = 0.1;
         const k = Math.min(480 / img.naturalWidth, 480 / img.naturalHeight);
         x.drawImage(img, (480 - img.naturalWidth * k) / 2, (480 - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
         const r = img.getBoundingClientRect();
@@ -17027,17 +17027,17 @@
             <span style="font-weight: 900; ${fs(11)} text-align: right; word-break: break-word; min-width: 0;">${esc(value)}</span>
           </div>`;
     return `
-      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; text-transform: uppercase; box-sizing: border-box; overflow: hidden;">
+      <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-weight: 900; -webkit-text-stroke: 0.3px #000; text-transform: uppercase; box-sizing: border-box; overflow: hidden;">
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
-          <img src="${escapeHtmlStr(watermarkSrc)}" alt="" style="width: ${logo}mm; height: ${logo}mm; object-fit: contain; opacity: 0.30;" />
+          <img src="${escapeHtmlStr(watermarkSrc)}" alt="" style="width: ${logo}mm; height: ${logo}mm; object-fit: contain; opacity: 0.10;" />
         </div>
         <div style="position: relative; z-index: 1;">
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 4px;">
             <div style="${fs(15)} font-weight: 900; letter-spacing: 0.75px;">SSR HALLMARK CENTER</div>
-            <div style="${fs(9)} font-weight: bold; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
+            <div style="${fs(9)} font-weight: 900; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
           </div>
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0;">
-            <div style="${fs(8.5)} font-weight: bold;">CUSTOMER NAME:</div>
+            <div style="${fs(8.5)} font-weight: 900;">CUSTOMER NAME:</div>
             <div style="${fs(16)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.customer)}</div>
           </div>
           ${row('RECEIVE NUMBER', batch.receiveNo)}
@@ -17046,28 +17046,28 @@
           ${row('RECEIVED BY', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId))}
           ${row('PHOTOS TAKEN', String(photos))}
           <div style="margin-top: 8px; padding: 6px 4px; border: 2.5px solid #000; text-align: center;">
-            <div style="${fs(9)} font-weight: bold;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="${fs(9)} font-weight: 900;">ARTICLE METAL & DECLARED PURITY</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.metal)}</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.purity)}</div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="${fs(9)} font-weight: bold;">WEIGHT OF ARTICLES</div>
+            <div style="${fs(9)} font-weight: 900;">WEIGHT OF ARTICLES</div>
             <div style="${fs(24)} font-weight: 900; line-height: 1.15;">${Number(batch.grossWt || 0).toFixed(3)} G</div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="${fs(9)} font-weight: bold;">TOTAL PIECES</div>
+            <div style="${fs(9)} font-weight: 900;">TOTAL PIECES</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.1;">${esc(batch.pcs || 0)} PCS</div>
           </div>
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000;">
-            <div style="display: flex; justify-content: space-between; ${fs(9)} font-weight: bold; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; ${fs(9)} font-weight: 900; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; ${fs(12)} font-weight: 900; line-height: 1.2; padding: 3px 0; border-bottom: 1px dashed #000;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; ${fs(12)} font-weight: 900; line-height: 1.2; padding: 3px 0; border-bottom: 1.5px dashed #000;">
               <span style="word-break: break-word; min-width: 0;">${esc(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
             </div>`).join('')}
             <div style="display: flex; justify-content: space-between; ${fs(11)} font-weight: 900; padding-top: 3px;"><span>TOTAL</span><span>${esc(batch.pcs || 0)}</span></div>
           </div>` : ''}
-          <div style="text-align: center; ${fs(8)} margin-top: 6px; font-weight: bold;">*** INTAKE RECEIPT ***</div>
+          <div style="text-align: center; ${fs(8)} margin-top: 6px; font-weight: 900;">*** INTAKE RECEIPT ***</div>
         </div>
       </div>`;
   }
