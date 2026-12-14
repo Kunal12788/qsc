@@ -4236,23 +4236,24 @@
   function qzDirectConnect() {
     if (qzDirectReady) return qzDirectReady;
     qzDirectReady = (async () => {
-      const info = JSON.parse(await qzHelperFetch('/qz/info'));
-      const qz = await loadQzLibrary();
+      const step = (why, p) => p.catch(e => { console.warn('QZ Tray direct print:', why, e); throw new Error(why); });
+      const info = JSON.parse(await step('THE PRINT STATION PROGRAM IS NOT RUNNING ON THIS PC (OR IS AN OLD VERSION, OR CHROME BLOCKED LOCAL NETWORK ACCESS)', qzHelperFetch('/qz/info')));
+      const qz = await step('THE QZ TRAY LIBRARY DID NOT LOAD', loadQzLibrary());
       if (!qz.websocket.isActive()) {
-        const cert = await qzHelperFetch('/qz/cert');
+        const cert = await step('THE PRINT STATION DID NOT GIVE THE QZ CERTIFICATE', qzHelperFetch('/qz/cert'));
         qz.security.setCertificatePromise(resolve => resolve(cert));
         qz.security.setSignatureAlgorithm('SHA512');
         qz.security.setSignaturePromise(toSign => (resolve, reject) => {
           qzHelperFetch('/qz/sign', { method: 'POST', body: toSign, timeout: 8000 }).then(resolve, reject);
         });
-        await qz.websocket.connect({ retries: 0, delay: 0 });
+        await step('QZ TRAY IS NOT RUNNING ON THIS PC', qz.websocket.connect({ retries: 0, delay: 0 }));
       }
       let printer = info.receiptPrinter || '';
       if (!printer) {
         const list = await qz.printers.find();
         printer = (list || []).find(n => /tm-?t|receipt|thermal|pos/i.test(n)) || await qz.printers.getDefault();
       }
-      if (!printer) throw new Error('No receipt printer found');
+      if (!printer) throw new Error('NO RECEIPT PRINTER FOUND IN QZ TRAY');
       return printer;
     })();
     qzDirectReady.catch(() => { qzDirectReady = null; });
@@ -4261,7 +4262,12 @@
   async function printReceiptOnThisPc(paperMm, job) {
     if (typeof job.escpos === 'function') {
       let printer = null;
-      try { printer = await qzDirectConnect(); } catch (e) { printer = null; }
+      try { printer = await qzDirectConnect(); } catch (e) {
+        printer = null;
+        // Say why, so it can be fixed; then the normal Print window opens
+        showToast(`QZ TRAY NOT USED: ${e && e.message ? e.message : e}. OPENING THE NORMAL PRINT WINDOW.`, 'warning');
+        await new Promise(r => setTimeout(r, 2500));
+      }
       if (printer) {
         try {
           const qz = window.qz;
@@ -4283,7 +4289,8 @@
           return;
         } catch (err) {
           console.error('QZ Tray receipt print error:', err);
-          showToast('QZ TRAY COULD NOT PRINT. OPENING THE NORMAL PRINT WINDOW.', 'warning');
+          showToast(`QZ TRAY COULD NOT PRINT: ${String(err && err.message || err).slice(0, 160)}. OPENING THE NORMAL PRINT WINDOW.`, 'warning');
+          await new Promise(r => setTimeout(r, 2500));
         }
       }
     }
@@ -19596,6 +19603,7 @@
   window.assayReceiveReceiptEscpos = assayReceiveReceiptEscpos;
   window.intakeReceiptEscpos = intakeReceiptEscpos;
   window.receiptLogoPng = receiptLogoPng;
+  window.printReceiptOnThisPc = printReceiptOnThisPc;
   window.chooseReceiptSize = chooseReceiptSize;
   window.generateIntakeReceiptContent = generateIntakeReceiptContent;
   window.initTagGenerationView = initTagGenerationView;
