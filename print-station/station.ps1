@@ -303,6 +303,25 @@ async function ssrQzPrint(printer, data, jobName, cert, keyPem) {
   await qz.print(cfg, [{ type: 'raw', format: 'command', flavor: 'plain', data: data }]);
   return 'ok';
 }
+async function ssrQzReceipt(printer, data, logo, jobName, cert, keyPem) {
+  await ssrSetup(cert, keyPem);
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 2, delay: 1 });
+  var cfg = qz.configs.create(printer, { jobName: jobName });
+  var text = { type: 'raw', format: 'command', flavor: 'plain', data: data };
+  if (logo) {
+    try {
+      await qz.print(cfg, [
+        { type: 'raw', format: 'command', flavor: 'plain', data: '\x1B@\x1Ba\x01' },
+        { type: 'raw', format: 'image', flavor: 'base64', data: logo, options: { language: 'ESCPOS', dotDensity: 'double' } },
+        text]);
+      return 'ok';
+    } catch (e) {
+      if (/establish|connect|websocket/i.test(String(e && e.message || e))) throw e;
+    }
+  }
+  await qz.print(cfg, [text]);
+  return 'ok';
+}
 </script></head><body>SSR</body></html>
 "@
 function Ensure-QzFiles {
@@ -319,7 +338,7 @@ function Ensure-QzFiles {
 }
 function Js([string]$text) { return ($text | ConvertTo-Json -Compress) }
 # Sends the TSC commands to the printer through QZ Tray. Returns null or throws with the problem.
-function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$profile) {
+function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$profile, [string]$receiptLogo = $null, [switch]$Receipt) {
   $ErrorActionPreference = 'Stop'
   $f = Ensure-QzFiles
   if (-not $script:cdp -or $script:cdp.proc.HasExited -or $script:cdp.ws.State -ne 'Open') { Cdp-Start $profile }
@@ -329,7 +348,11 @@ function Send-ViaQz([string]$printer, [string]$tspl, [string]$docName, [string]$
     Cdp-WaitEvent 'Page.loadEventFired' 20000
     $script:cdp.qzLoaded = $true
   }
-  $expr = 'ssrQzPrint(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
+  if ($Receipt) {
+    $expr = 'ssrQzReceipt(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js ([string]$receiptLogo)) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
+  } else {
+    $expr = 'ssrQzPrint(' + (Js $printer) + ',' + (Js $tspl) + ',' + (Js $docName) + ',' + (Js $f.cert) + ',' + (Js $f.key) + ')'
+  }
   $r = Cdp-Call 'Runtime.evaluate' @{ expression = $expr; awaitPromise = $true; returnByValue = $true } 180000
   if ($r.exceptionDetails) {
     $why = if ($r.exceptionDetails.exception -and $r.exceptionDetails.exception.description) { [string]$r.exceptionDetails.exception.description } else { [string]$r.exceptionDetails.text }
@@ -434,12 +457,23 @@ function Run-Job($job) {
   try {
     $doc = $null
     try { $doc = [string]$job.commands | ConvertFrom-Json } catch {}
-    if ($kind -eq 'TAGS' -and $doc -and $doc.tspl) {
+    # Receipts with printer text go through QZ Tray too (dark, sharp, cut after the last line).
+    # If QZ Tray is not set up on this PC, the receipt prints as a picture like before.
+    $qzReceipt = ($kind -eq 'RECEIPT' -and $doc -and $doc.escpos)
+    if ($qzReceipt) {
+      try { [void](Ensure-QzFiles) } catch { Log ('Receipt prints as a picture: ' + $_.Exception.Message); $qzReceipt = $false }
+    }
+    if (($kind -eq 'TAGS' -and $doc -and $doc.tspl) -or $qzReceipt) {
+      $what = if ($qzReceipt) { 'receipt' } else { 'tags' }
       for ($c = 0; $c -lt $copies; $c++) {
-        $docName = 'SSR tags: ' + $label + ' [' + ([string]$job.id).Substring(0, 8) + '-' + $c + ']'
+        $docName = 'SSR ' + $what + ': ' + $label + ' [' + ([string]$job.id).Substring(0, 8) + '-' + $c + ']'
         $lastNote = $null
         while ($true) {
-          try { Send-ViaQz $printer ([string]$doc.tspl) $docName $profile; break }
+          try {
+            if ($qzReceipt) { Send-ViaQz $printer ([string]$doc.escpos) $docName $profile ([string]$doc.logo) -Receipt }
+            else { Send-ViaQz $printer ([string]$doc.tspl) $docName $profile }
+            break
+          }
           catch {
             $msg = $_.Exception.Message
             # QZ Tray closed or not started yet: wait for it (the sender sees why), like a printer that is off

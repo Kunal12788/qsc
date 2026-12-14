@@ -764,6 +764,15 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const billJob = db.ssr_print_jobs.find(j => j.kind === 'BILL');
       assert.deepStrictEqual(JSON.parse(billJob.commands), { html: '<html><body>BILL ₹</body></html>', pageWmm: 210, pageHmm: 297, heightMm: 594 });
       assert.strictEqual(db.ssr_print_jobs[0].kind, 'TAGS');
+      // Receipts: the printer text (ESC/POS) and small logo for QZ Tray are kept; anything else is dropped
+      {
+        const { cleanDocument } = require('./api/_lib/print-stations');
+        const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
+        const kept = JSON.parse(cleanDocument({ html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60, escpos: '\x1B@HELLO RECEIPT\n', logo: png }));
+        assert.strictEqual(kept.escpos, '\x1B@HELLO RECEIPT\n'); assert.strictEqual(kept.logo, png);
+        const dropped = JSON.parse(cleanDocument({ html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60, escpos: 'not printer text', logo: 'x' }));
+        assert.ok(!('escpos' in dropped) && !('logo' in dropped));
+      }
       // Receipts: this station has no receipt printer
       assert.deepStrictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
       assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');

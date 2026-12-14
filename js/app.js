@@ -4196,7 +4196,13 @@
         const built = await buildReceiptFrame(paperMm, job);
         try {
           const html = '<!DOCTYPE html>' + built.doc.documentElement.outerHTML;
-          return { html, pageWmm: paperMm, pageHmm: built.heightMm, heightMm: built.heightMm };
+          const out = { html, pageWmm: paperMm, pageHmm: built.heightMm, heightMm: built.heightMm };
+          // Printer text for QZ Tray on the print station (the picture above is used if QZ Tray is not set up there)
+          if (typeof job.escpos === 'function') {
+            out.escpos = job.escpos(paperMm);
+            out.logo = await receiptLogoPng(paperMm);
+          }
+          return out;
         } finally { built.frame.remove(); }
       },
       local: () => printIntakeReceipt(paperMm, job)
@@ -9072,8 +9078,37 @@
       mode,
       buttonId: mode === 'pdf' ? 'btn-pdf-intake-receipt' : 'btn-print-intake-receipt',
       name: batch.receiptNo || '',
-      html: mm => generateIntakeReceiptContent(batch, scrap, mm)
+      html: mm => generateIntakeReceiptContent(batch, scrap, mm),
+      escpos: mm => intakeReceiptEscpos(batch, scrap, mm)
     };
+  }
+
+  // The Receive batch receipt as printer text (ESC/POS), for printing through QZ Tray
+  function intakeReceiptEscpos(batch, scrapVal, paperMm = 80) {
+    if (!batch) return '';
+    const p = escposReceipt(paperMm);
+    const g = v => (typeof v === 'number' ? v : parseFloat(v || 0)).toFixed(3);
+    const scrap = scrapVal !== undefined ? scrapVal : '0.000';
+    const articles = getAssayRecvBatchArticles(batch);
+    if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
+    if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
+    p.head(`RECEIPT #: ${batch.receiptNo || '-'}`);
+    p.row('DATE', batch.date);
+    p.label('CUSTOMER NAME:'); p.big(batch.customer, 'left'); p.rule('-');
+    p.row('BIS LICENSE', batch.bis || 'N/A');
+    p.row('REQUEST NUMBER', batch.reqNo || 'N/A');
+    p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
+    p.rule('-');
+    p.row('NET FINE WT', `${g(batch.netWt)} G`);
+    p.row('+ SCRAPPING WT', `${scrap} G`);
+    p.row('= GROSS WT', `${g(batch.grossWt)} G`);
+    p.rule('-');
+    p.lines('VAULT TRAY ASSIGNED', batch.tray || '-');
+    p.rule('=');
+    p.label('TOTAL PIECES COUNT', 'center'); p.big(`${batch.pcs} PIECES`); p.rule('-');
+    p.label('ARTICLE METAL & DECLARED PURITY', 'center'); p.big(`${batch.metal || '-'} - ${batch.purity || '-'}`); p.rule('=');
+    p.articles(articles, batch.pcs);
+    return p.end('*** PHYSICAL RECEIPT ***');
   }
 
   function openReceiptSizeModal(mode) {
@@ -17072,6 +17107,123 @@
       </div>`;
   }
 
+  // The same receipt as printer text (ESC/POS) for a thermal receipt printer through QZ Tray:
+  // the printer's own bold font (dark and sharp), exactly as long as the text, cut at the end.
+  function assayReceiveReceiptEscpos(batch, paperMm = 80) {
+    if (!batch) return '';
+    const p = escposReceipt(paperMm);
+    const articles = getAssayRecvBatchArticles(batch);
+    const date = String(batch.date || '').trim();
+    const when = getAssayRecvBatchDateTime(batch);
+    const time = date && when.startsWith(date) ? when.slice(date.length).trim() : (date ? '' : when);
+    p.head('ASSAY CENTRE RECEIVE');
+    p.label('CUSTOMER NAME:'); p.big(batch.customer, 'left'); p.rule('-');
+    p.row('RECEIVE NUMBER', batch.receiveNo);
+    p.row('DATE', date);
+    p.row('TIME', time);
+    p.row('RECEIVED BY', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId));
+    p.row('PHOTOS TAKEN', String(getAssayRecvBatchPhotos(batch).length));
+    p.rule('=');
+    p.label('ARTICLE METAL & DECLARED PURITY', 'center'); p.big(batch.metal); p.big(batch.purity); p.rule('-');
+    p.label('WEIGHT OF ARTICLES', 'center'); p.big(`${Number(batch.grossWt || 0).toFixed(3)} G`); p.rule('-');
+    p.label('TOTAL PIECES', 'center'); p.big(`${batch.pcs || 0} PCS`); p.rule('=');
+    p.articles(articles, batch.pcs || 0);
+    return p.end('*** INTAKE RECEIPT ***');
+  }
+
+  // ESC/POS writer for one receipt. Plain letters only (the printer has no other letters).
+  function escposReceipt(paperMm) {
+    const small = Number(paperMm) === 58;
+    const cols = small ? 32 : 48;
+    const ESC = '\x1B', GS = '\x1D';
+    const ALIGN = { left: ESC + 'a\x00', center: ESC + 'a\x01', right: ESC + 'a\x02' };
+    const NORMAL = GS + '!\x00', TALL = GS + '!\x01', DOUBLE = GS + '!\x11';
+    const plain = v => String(v == null || v === '' ? '-' : v)
+      .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[•·]/g, '-').replace(/[^\x20-\x7E]/g, '?').toUpperCase().trim() || '-';
+    const wrap = (text, width) => {
+      const out = [];
+      let line = '';
+      plain(text).split(/\s+/).forEach(word => {
+        while (word.length > width) { if (line) { out.push(line); line = ''; } out.push(word.slice(0, width)); word = word.slice(width); }
+        if (!word) return;
+        if (!line) line = word;
+        else if (line.length + 1 + word.length <= width) line += ' ' + word;
+        else { out.push(line); line = word; }
+      });
+      if (line) out.push(line);
+      return out.length ? out : ['-'];
+    };
+    // Bold + double strike for the whole receipt: the darkest the printer can print
+    let s = ESC + '@' + ESC + 'M\x00' + ESC + 'E\x01' + ESC + 'G\x01' + ESC + '3\x1E';
+    const say = (text, align = 'left', size = NORMAL) => { s += ALIGN[align] + size + text + '\n' + NORMAL; };
+    const api = {
+      head(sub) {
+        // "SSR HALLMARK CENTER" in double size needs 38 columns: the small roll prints it tall only
+        say('SSR HALLMARK CENTER', 'center', small ? TALL : DOUBLE);
+        say(plain(sub), 'center');
+        api.rule('=');
+      },
+      label(text, align = 'left') { say(plain(text), align); },
+      big(text, align = 'center') { wrap(text, Math.floor(cols / 2)).forEach(l => say(l, align, DOUBLE)); },
+      rule(ch) { say(ch.repeat(cols)); },
+      row(label, value) {
+        const l = plain(label) + ':';
+        const v = plain(value);
+        if (l.length + 1 + v.length <= cols) say(l + ' '.repeat(cols - l.length - v.length) + v);
+        else { say(l); wrap(v, cols).forEach(x => say(x, 'right')); }
+      },
+      lines(label, value) { say(plain(label) + ':'); wrap(value, cols).forEach(x => say(x)); },
+      articles(list, total) {
+        if (!list.length) return;
+        say('TYPE OF ARTICLES' + ' '.repeat(cols - 22) + 'PIECES'); api.rule('-');
+        list.forEach(a => {
+          const n = String(a.pieces || '-');
+          const parts = wrap(a.type, cols - n.length - 1);
+          parts.forEach((t, i) => say(i === parts.length - 1 ? t + ' '.repeat(cols - t.length - n.length) + n : t));
+        });
+        api.rule('-');
+        api.row('TOTAL', String(total));
+        api.rule('=');
+      },
+      end(footer) {
+        say(plain(footer), 'center');
+        // Feed past the cutter, then cut
+        return s + ESC + 'd\x04' + GS + 'V\x42\x00';
+      }
+    };
+    return api;
+  }
+
+  // The SSR logo as a small black-and-white picture for the top of a printed receipt (PNG, base64)
+  let receiptLogoCache = {};
+  function receiptLogoPng(paperMm) {
+    const width = Number(paperMm) === 58 ? 150 : 200;
+    if (receiptLogoCache[width]) return receiptLogoCache[width];
+    receiptLogoCache[width] = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = width; c.height = Math.round(width * img.naturalHeight / img.naturalWidth) || width;
+          const x = c.getContext('2d');
+          x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+          x.drawImage(img, 0, 0, c.width, c.height);
+          const d = x.getImageData(0, 0, c.width, c.height);
+          for (let i = 0; i < d.data.length; i += 4) {
+            const v = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) < 150 ? 0 : 255;
+            d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+          }
+          x.putImageData(d, 0, 0);
+          resolve(c.toDataURL('image/png').split(',')[1] || '');
+        } catch (e) { resolve(''); }
+      };
+      img.onerror = () => resolve('');
+      setTimeout(() => resolve(''), 4000);
+      img.src = window.SSR_LOGO_WATERMARK_SRC || 'assets/ssr-logo-bw.png';
+    });
+    return receiptLogoCache[width];
+  }
+
   // Print buttons: on the confirmation page (after confirming) and in Intake History details.
   function openAssayReceiptPrint(from) {
     const history = from === 'history';
@@ -17085,7 +17237,8 @@
       mode: 'print',
       buttonId: history ? 'btn-assay-recv-detail-print' : 'btn-assay-recv-confirm-print',
       name: receiveNoOf(snapshot) || 'INTAKE',
-      html: mm => generateAssayReceiveReceiptContent(snapshot, mm)
+      html: mm => generateAssayReceiveReceiptContent(snapshot, mm),
+      escpos: mm => assayReceiveReceiptEscpos(snapshot, mm)
     });
   }
 
@@ -19359,6 +19512,9 @@
   window.closeReceiptSizeModal = closeReceiptSizeModal;
   window.openAssayReceiptPrint = openAssayReceiptPrint;
   window.generateAssayReceiveReceiptContent = generateAssayReceiveReceiptContent;
+  window.assayReceiveReceiptEscpos = assayReceiveReceiptEscpos;
+  window.intakeReceiptEscpos = intakeReceiptEscpos;
+  window.receiptLogoPng = receiptLogoPng;
   window.chooseReceiptSize = chooseReceiptSize;
   window.generateIntakeReceiptContent = generateIntakeReceiptContent;
   window.initTagGenerationView = initTagGenerationView;

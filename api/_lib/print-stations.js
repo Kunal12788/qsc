@@ -143,7 +143,13 @@ function cleanDocument(doc) {
   const pageHmm = num(doc.pageHmm, 20, 600);
   const heightMm = num(doc.heightMm, 10, 6000);
   if (!pageWmm || !pageHmm || !heightMm) return null;
-  return JSON.stringify({ html: doc.html, pageWmm, pageHmm, heightMm });
+  const out = { html: doc.html, pageWmm, pageHmm, heightMm };
+  // Receipts: the same receipt as printer text (ESC/POS) for QZ Tray, with a small logo picture
+  if (typeof doc.escpos === 'string' && doc.escpos.length > 10 && doc.escpos.length < 200000 && /^\x1B@/.test(doc.escpos)) {
+    out.escpos = doc.escpos;
+    if (typeof doc.logo === 'string' && doc.logo.length < 400000 && PNG_B64.test(doc.logo)) out.logo = doc.logo;
+  }
+  return JSON.stringify(out);
 }
 
 // Tags: one picture (PNG, base64) per tag. The printer PC prints each one on a label with
