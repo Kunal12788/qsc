@@ -17285,7 +17285,16 @@
         }
       }
       // Text and lines: a dot is black when at least about a third of it is ink (clean, bold edges)
-      for (let i = 0; i < text.length; i++) if (text[i] < 170) ink[i] = 1;
+      // Then every stroke is made one dot thicker to the right and down: thin one-dot lines print
+      // faint on thermal paper, two-dot lines print solid and dark
+      const t = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) if (text[i] < 185) t[i] = 1;
+      for (let yy = 0; yy < outH; yy++) {
+        for (let xx = 0; xx < dots; xx++) {
+          const i = yy * dots + xx;
+          if (t[i] || (xx > 0 && t[i - 1]) || (yy > 0 && t[i - dots])) ink[i] = 1;
+        }
+      }
       const out = document.createElement('canvas');
       out.width = paperDots; out.height = outH + top + bottom;
       const ox = out.getContext('2d');

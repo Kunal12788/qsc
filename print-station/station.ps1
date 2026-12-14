@@ -308,7 +308,8 @@ async function ssrQzRaster(printer, png, jobName, cert, keyPem) {
   if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 2, delay: 1 });
   var cfg = qz.configs.create(printer, { jobName: jobName });
   await qz.print(cfg, [
-    { type: 'raw', format: 'command', flavor: 'plain', data: '\x1B@\x1Ba\x00' },
+    // Start fresh, print density 130% (Epson GS ( K 49; printers without it ignore it), left aligned
+    { type: 'raw', format: 'command', flavor: 'plain', data: '\x1B@\x1D(K\x02\x00\x31\x06\x1Ba\x00' },
     { type: 'raw', format: 'image', flavor: 'base64', data: png, options: { language: 'ESCPOS', dotDensity: 'double' } },
     { type: 'raw', format: 'command', flavor: 'plain', data: '\x1Bd\x04\x1DV\x42\x00' }]);
   return 'ok';
