@@ -4205,8 +4205,89 @@
           return out;
         } finally { built.frame.remove(); }
       },
-      local: () => printIntakeReceipt(paperMm, job)
+      local: () => printReceiptOnThisPc(paperMm, job)
     });
+  }
+
+  // "This computer": straight to QZ Tray on this PC when the print station program is installed
+  // here (it signs for QZ Tray, so nothing asks "Allow"). Otherwise Chrome's Print window.
+  const QZ_HELPER = 'http://127.0.0.1:8187';
+  let qzDirectReady = null;
+  function loadQzLibrary() {
+    if (window.qz) return Promise.resolve(window.qz);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'js/qz-tray.js';
+      s.onload = () => (window.qz ? resolve(window.qz) : reject(new Error('QZ Tray library did not load')));
+      s.onerror = () => reject(new Error('QZ Tray library did not load'));
+      document.head.appendChild(s);
+    });
+  }
+  async function qzHelperFetch(path, opts = {}) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), opts.timeout || 2500);
+    try {
+      const r = await fetch(QZ_HELPER + path, { method: opts.method || 'GET', body: opts.body, signal: ctl.signal, cache: 'no-store', headers: opts.body ? { 'Content-Type': 'text/plain' } : undefined });
+      if (!r.ok) throw new Error('QZ helper ' + r.status);
+      return r.text();
+    } finally { clearTimeout(t); }
+  }
+  // Connects to QZ Tray once; answers the receipt printer's name, or throws
+  function qzDirectConnect() {
+    if (qzDirectReady) return qzDirectReady;
+    qzDirectReady = (async () => {
+      const info = JSON.parse(await qzHelperFetch('/qz/info'));
+      const qz = await loadQzLibrary();
+      if (!qz.websocket.isActive()) {
+        const cert = await qzHelperFetch('/qz/cert');
+        qz.security.setCertificatePromise(resolve => resolve(cert));
+        qz.security.setSignatureAlgorithm('SHA512');
+        qz.security.setSignaturePromise(toSign => (resolve, reject) => {
+          qzHelperFetch('/qz/sign', { method: 'POST', body: toSign, timeout: 8000 }).then(resolve, reject);
+        });
+        await qz.websocket.connect({ retries: 0, delay: 0 });
+      }
+      let printer = info.receiptPrinter || '';
+      if (!printer) {
+        const list = await qz.printers.find();
+        printer = (list || []).find(n => /tm-?t|receipt|thermal|pos/i.test(n)) || await qz.printers.getDefault();
+      }
+      if (!printer) throw new Error('No receipt printer found');
+      return printer;
+    })();
+    qzDirectReady.catch(() => { qzDirectReady = null; });
+    return qzDirectReady;
+  }
+  async function printReceiptOnThisPc(paperMm, job) {
+    if (typeof job.escpos === 'function') {
+      let printer = null;
+      try { printer = await qzDirectConnect(); } catch (e) { printer = null; }
+      if (printer) {
+        try {
+          const qz = window.qz;
+          const cfg = qz.configs.create(printer, { jobName: `SSR receipt: ${job.name || ''}` });
+          const text = { type: 'raw', format: 'command', flavor: 'plain', data: job.escpos(paperMm) };
+          const logo = await receiptLogoPng(paperMm);
+          let done = false;
+          if (logo) {
+            try {
+              await qz.print(cfg, [
+                { type: 'raw', format: 'command', flavor: 'plain', data: '\x1B@\x1Ba\x01' },
+                { type: 'raw', format: 'image', flavor: 'base64', data: logo, options: { language: 'ESCPOS', dotDensity: 'double' } },
+                text]);
+              done = true;
+            } catch (e) { console.warn('Receipt logo did not print; printing without it.', e); }
+          }
+          if (!done) await qz.print(cfg, [text]);
+          showToast(`RECEIPT PRINTED ON ${String(printer).toUpperCase()} (QZ TRAY).`, 'success');
+          return;
+        } catch (err) {
+          console.error('QZ Tray receipt print error:', err);
+          showToast('QZ TRAY COULD NOT PRINT. OPENING THE NORMAL PRINT WINDOW.', 'warning');
+        }
+      }
+    }
+    return printIntakeReceipt(paperMm, job);
   }
 
   // A full page (HTML) laid out at the paper's width; returns how tall it is in mm

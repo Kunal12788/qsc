@@ -100,9 +100,11 @@ $config | ConvertTo-Json | Set-Content -Path (Join-Path $dir 'config.json') -Enc
 
 # 3b. Tag printers print through QZ Tray on this PC. QZ Tray only prints without asking when
 # the request is signed with a certificate it trusts: make one for this PC and give it to QZ Tray.
-if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
+# Receipt printers too: receipts print through QZ Tray (from the print station, and straight
+# from the website on this PC).
+if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' -or $_.kind -eq 'RECEIPT' }).Count) {
   Write-Host ''
-  Say 'Tag printers print through QZ Tray. Setting up QZ Tray for this PC...' 'Cyan'
+  Say 'Tag and receipt printers print through QZ Tray. Setting up QZ Tray for this PC...' 'Cyan'
   $certFile = Join-Path $dir 'qz-cert.pem'
   $keyFile = Join-Path $dir 'qz-key.pem'
   try {
@@ -161,7 +163,7 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' }).Count) {
       Start-Process -FilePath (Join-Path $qzDir 'qz-tray.exe')
       Say '  QZ Tray started again' 'DarkGray'
     } catch {}
-    if (Test-Path (Join-Path $qzDir 'override.crt')) { Say 'QZ Tray is set up for the tag printers.' 'Green' }
+    if (Test-Path (Join-Path $qzDir 'override.crt')) { Say 'QZ Tray is set up for the tag and receipt printers.' 'Green' }
     Say 'On the first test tag, if QZ Tray still asks, tick "Remember this decision" and click Allow.' 'Yellow'
   }
 }
