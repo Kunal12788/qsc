@@ -8977,44 +8977,44 @@
           <!-- HEADER -->
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
             <div style="font-size: ${small ? 12 : 15}px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
-            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
+            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
               RECEIPT #: ${escapeHtmlStr(batch.receiptNo || '—')}
             </div>
-            <div style="font-size: ${small ? 8.5 : 8.5}px; margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}</div>
+            <div style="font-size: ${small ? 9.5 : 10.5}px; margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}</div>
           </div>
 
           <!-- 1. FIRST IN BIG AND BOLD: CUSTOMER NAME -->
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0; margin-bottom: 4px;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">CUSTOMER NAME:</div>
+            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">CUSTOMER NAME:</div>
             <div style="font-size: ${small ? 12.8 : 16}px; font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">
               ${escapeHtmlStr(batch.customer || 'N/A')}
             </div>
           </div>
 
           <!-- 2. BIS LICENSE -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 9.5 : 11}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
             <span style="font-weight: 900; text-transform: uppercase;">BIS LICENSE:</span>
-            <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
+            <span style="font-weight: 900; font-size: ${small ? 9.6 : 12}px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
           </div>
 
           <!-- 3. REQUEST NUMBER -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 8.5 : 10}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 9.5 : 11}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
             <span style="font-weight: 900; text-transform: uppercase;">REQUEST NUMBER:</span>
-            <span style="font-weight: 900; font-size: ${small ? 8.8 : 11}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
+            <span style="font-weight: 900; font-size: ${small ? 9.6 : 12}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
           </div>
 
           <!-- 4. JOB NUMBER(S) -->
           <div style="padding: 3px 0; border-bottom: 1.5px dashed #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
-            <div style="font-size: ${small ? 8.8 : 11}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
+            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
+            <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
               ${escapeHtmlStr(batch.jobDocket || 'N/A')}
             </div>
           </div>
 
           <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
           <div style="padding: 4px 0 6px 0; border-bottom: 1.5px dashed #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
-            <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; margin-top: 2px; line-height: 1.35;">
+            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
+            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; margin-top: 2px; line-height: 1.35;">
               NET FINE WT: ${netG} G<br/>
               + SCRAPPING WT: ${safeScrap} G
               <span style="display: block; border-top: 1.5px dashed #000; margin: 2px 0;"></span>
@@ -9027,7 +9027,7 @@
 
           <!-- 6. VAULT TRAY ASSIGNED -->
           <div style="padding: 4px 0 6px 0; border-bottom: 2px solid #000;">
-            <div style="font-size: ${small ? 8.5 : 8.5}px; font-weight: 900; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
+            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
             <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">
               ${escapeHtmlStr(batch.tray || '-')}
             </div>
@@ -9035,12 +9035,12 @@
 
           <!-- 7. AT THE BOTTOM IN BIG LETTERS: NO OF PIECES, GOLD OR SILVER, AND PURITY -->
           <div style="margin-top: 8px; padding: 7px 4px; border: 2.5px solid #000; text-align: center; background: #fff;">
-            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
+            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
             <div style="font-size: ${small ? 17.6 : 22}px; font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">
               ${batch.pcs} PIECES
             </div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
             <div style="font-size: ${small ? 13.6 : 17}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
               ${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}
             </div>
@@ -9049,20 +9049,20 @@
           <!-- 8. EVERY TYPE OF ARTICLE WITH ITS PIECES -->
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000; background: #fff;">
-            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.5 : 9}px; font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
             <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1.5px dashed #000; break-inside: avoid;">
               <span style="word-break: break-word; min-width: 0;">${escapeHtmlStr(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
             </div>`).join('')}
-            <div style="display: flex; justify-content: space-between; font-size: ${small ? 8.8 : 11}px; font-weight: 900; padding-top: 3px;">
+            <div style="display: flex; justify-content: space-between; font-size: ${small ? 9.6 : 12}px; font-weight: 900; padding-top: 3px;">
               <span>TOTAL</span><span>${batch.pcs}</span>
             </div>
           </div>` : ''}
 
           <!-- FOOTER -->
-          <div style="text-align: center; font-size: ${small ? 8.5 : 8}px; margin-top: 6px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
+          <div style="text-align: center; font-size: ${small ? 9 : 10}px; margin-top: 6px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
             *** PHYSICAL RECEIPT ***
           </div>
         </div>
@@ -17059,9 +17059,9 @@
     const time = date && when.startsWith(date) ? when.slice(date.length).trim() : (date ? '' : when);
     const watermarkSrc = window.SSR_LOGO_WATERMARK_SRC || 'assets/ssr-logo-bw.png';
     const row = (label, value) => `
-          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; ${fs(10)} padding: 3px 0; border-bottom: 1px dashed #000;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; ${fs(11)} padding: 3px 0; border-bottom: 1px dashed #000;">
             <span style="font-weight: bold; flex-shrink: 0;">${label}:</span>
-            <span style="font-weight: 900; ${fs(11)} text-align: right; word-break: break-word; min-width: 0;">${esc(value)}</span>
+            <span style="font-weight: 900; ${fs(12)} text-align: right; word-break: break-word; min-width: 0;">${esc(value)}</span>
           </div>`;
     return `
       <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-weight: 900; -webkit-text-stroke: 0.3px #000; text-transform: uppercase; box-sizing: border-box; overflow: hidden;">
@@ -17071,10 +17071,10 @@
         <div style="position: relative; z-index: 1;">
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 4px;">
             <div style="${fs(15)} font-weight: 900; letter-spacing: 0.75px;">SSR HALLMARK CENTER</div>
-            <div style="${fs(9)} font-weight: 900; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
+            <div style="${fs(11)} font-weight: 900; margin-top: 2px;">ASSAY CENTRE RECEIVE</div>
           </div>
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0;">
-            <div style="${fs(8.5)} font-weight: 900;">CUSTOMER NAME:</div>
+            <div style="${fs(10.5)} font-weight: 900;">CUSTOMER NAME:</div>
             <div style="${fs(16)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.customer)}</div>
           </div>
           ${row('RECEIVE NUMBER', batch.receiveNo)}
@@ -17083,19 +17083,19 @@
           ${row('RECEIVED BY', getAssayRecvEmployeeLabel(batch.employeeName, batch.employeeId))}
           ${row('PHOTOS TAKEN', String(photos))}
           <div style="margin-top: 8px; padding: 6px 4px; border: 2.5px solid #000; text-align: center;">
-            <div style="${fs(9)} font-weight: 900;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="${fs(11)} font-weight: 900;">ARTICLE METAL & DECLARED PURITY</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.metal)}</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.15; word-break: break-word;">${esc(batch.purity)}</div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="${fs(9)} font-weight: 900;">WEIGHT OF ARTICLES</div>
+            <div style="${fs(11)} font-weight: 900;">WEIGHT OF ARTICLES</div>
             <div style="${fs(24)} font-weight: 900; line-height: 1.15;">${Number(batch.grossWt || 0).toFixed(3)} G</div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="${fs(9)} font-weight: 900;">TOTAL PIECES</div>
+            <div style="${fs(11)} font-weight: 900;">TOTAL PIECES</div>
             <div style="${fs(22)} font-weight: 900; line-height: 1.1;">${esc(batch.pcs || 0)} PCS</div>
           </div>
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000;">
-            <div style="display: flex; justify-content: space-between; ${fs(9)} font-weight: 900; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; ${fs(11)} font-weight: 900; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
@@ -17104,7 +17104,7 @@
             </div>`).join('')}
             <div style="display: flex; justify-content: space-between; ${fs(11)} font-weight: 900; padding-top: 3px;"><span>TOTAL</span><span>${esc(batch.pcs || 0)}</span></div>
           </div>` : ''}
-          <div style="text-align: center; ${fs(8)} margin-top: 6px; font-weight: 900;">*** INTAKE RECEIPT ***</div>
+          <div style="text-align: center; ${fs(10)} margin-top: 6px; font-weight: 900;">*** INTAKE RECEIPT ***</div>
         </div>
       </div>`;
   }
@@ -17196,22 +17196,22 @@
     return api;
   }
 
-  // The SSR logo as a small black-and-white picture for the top of a printed receipt (PNG, base64)
-  // The receipt exactly as designed, drawn as a black-and-white picture at the thermal printer's
-  // own dot size (203 dpi: 72 mm = 576 dots, 48 mm = 384 dots), for QZ Tray. Grey (the faint logo,
-  // soft letter edges) becomes a fine dot pattern. Answers the PNG (base64), or '' if it fails.
+  // The receipt exactly as designed, drawn as a black-and-white picture dot for dot for the
+  // thermal printer through QZ Tray. The Epson TM-T82 prints 180 dots per inch: 72 mm = 512 dots,
+  // 48 mm = 340 dots. Letters and lines are pure black with clean edges; only the faint logo behind
+  // them becomes a fine dot pattern. Answers the PNG (base64), or '' if it fails.
   async function receiptRasterPng(paperMm, job) {
     try {
       const small = Number(paperMm) === 58;
       const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
-      const dots = small ? 384 : 576;
-      // Lay it out once to know its height
+      const dots = small ? 340 : 512;
+      // Lay it out once to know its height; keep the text and the logo as two separate pictures
       const frame = document.createElement('iframe');
       frame.setAttribute('aria-hidden', 'true');
       frame.tabIndex = -1;
       frame.style.cssText = `position:fixed;left:-9999px;top:0;width:${widthMm}mm;height:600mm;border:0;`;
       document.body.appendChild(frame);
-      let cssW, cssH, inner;
+      let cssW, cssH, textOnly, logoOnly;
       try {
         const d = frame.contentWindow.document;
         d.open();
@@ -17223,51 +17223,79 @@
         root.style.margin = '0';
         const box = root.getBoundingClientRect();
         cssW = Math.ceil(box.width); cssH = Math.ceil(box.height);
-        inner = new XMLSerializer().serializeToString(root);
+        const ser = new XMLSerializer();
+        const t = root.cloneNode(true);
+        const mark = t.querySelector('img') && t.querySelector('img').closest('div');
+        if (mark && mark !== t) mark.remove();
+        textOnly = ser.serializeToString(t);
+        const l = root.cloneNode(true);
+        [...l.children].forEach(ch => { if (!ch.querySelector('img')) ch.style.visibility = 'hidden'; });
+        logoOnly = img ? ser.serializeToString(l) : '';
       } finally { frame.remove(); }
       if (!cssW || !cssH) return '';
-      const k = dots / cssW;
-      const outH = Math.ceil(cssH * k);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dots}" height="${outH}" viewBox="0 0 ${cssW} ${cssH}">`
-        + `<foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;background:#fff">${inner}</div></foreignObject></svg>`;
-      const pic = await new Promise((resolve, reject) => {
-        const im = new Image();
-        im.onload = () => resolve(im);
-        im.onerror = () => reject(new Error('Receipt picture could not be drawn'));
-        im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      });
-      const c = document.createElement('canvas');
-      c.width = dots; c.height = outH;
-      const x = c.getContext('2d');
-      x.fillStyle = '#fff'; x.fillRect(0, 0, dots, outH);
-      x.drawImage(pic, 0, 0, dots, outH);
-      // Black and white (Floyd-Steinberg): letters solid black, grey as fine dots
-      const d = x.getImageData(0, 0, dots, outH);
-      const px = d.data;
-      const g = new Float32Array(dots * outH);
-      for (let i = 0; i < g.length; i++) g[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11;
-      for (let yy = 0; yy < outH; yy++) {
-        for (let xx = 0; xx < dots; xx++) {
-          const i = yy * dots + xx;
-          const v = g[i] < 128 ? 0 : 255;
-          const err = g[i] - v;
-          g[i] = v;
-          if (xx + 1 < dots) g[i + 1] += err * 7 / 16;
-          if (yy + 1 < outH) {
-            if (xx > 0) g[i + dots - 1] += err * 3 / 16;
-            g[i + dots] += err * 5 / 16;
-            if (xx + 1 < dots) g[i + dots + 1] += err / 16;
+      const outH = Math.ceil(cssH * dots / cssW);
+      // Drawn at 3x and shrunk: each printer dot gets the true share of ink that falls on it
+      const SS = 3;
+      const draw = async inner => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dots * SS}" height="${outH * SS}" viewBox="0 0 ${cssW} ${cssH}">`
+          + `<foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;background:#fff">${inner}</div></foreignObject></svg>`;
+        const pic = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = () => reject(new Error('Receipt picture could not be drawn'));
+          im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        });
+        const big = document.createElement('canvas');
+        big.width = dots * SS; big.height = outH * SS;
+        const bx = big.getContext('2d');
+        bx.fillStyle = '#fff'; bx.fillRect(0, 0, big.width, big.height);
+        bx.drawImage(pic, 0, 0, big.width, big.height);
+        const c = document.createElement('canvas');
+        c.width = dots; c.height = outH;
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+        cx.drawImage(big, 0, 0, dots, outH);
+        const px = cx.getImageData(0, 0, dots, outH).data;
+        const g = new Float32Array(dots * outH);
+        for (let i = 0; i < g.length; i++) g[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11;
+        return g;
+      };
+      const text = await draw(textOnly);
+      const logo = logoOnly ? await draw(logoOnly) : null;
+      // Logo: fine dots (Floyd-Steinberg) so it stays faint
+      const ink = new Uint8Array(dots * outH);
+      if (logo) {
+        for (let yy = 0; yy < outH; yy++) {
+          for (let xx = 0; xx < dots; xx++) {
+            const i = yy * dots + xx;
+            const v = logo[i] < 128 ? 0 : 255;
+            const err = logo[i] - v;
+            if (!v) ink[i] = 1;
+            if (xx + 1 < dots) logo[i + 1] += err * 7 / 16;
+            if (yy + 1 < outH) {
+              if (xx > 0) logo[i + dots - 1] += err * 3 / 16;
+              logo[i + dots] += err * 5 / 16;
+              if (xx + 1 < dots) logo[i + dots + 1] += err / 16;
+            }
           }
         }
       }
-      for (let i = 0; i < g.length; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g[i]; px[i * 4 + 3] = 255; }
-      x.putImageData(d, 0, 0);
-      return c.toDataURL('image/png').split(',')[1] || '';
+      // Text and lines: a dot is black when at least about a third of it is ink (clean, bold edges)
+      for (let i = 0; i < text.length; i++) if (text[i] < 170) ink[i] = 1;
+      const out = document.createElement('canvas');
+      out.width = dots; out.height = outH;
+      const ox = out.getContext('2d');
+      const img = ox.createImageData(dots, outH);
+      for (let i = 0; i < ink.length; i++) { const v = ink[i] ? 0 : 255; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+      ox.putImageData(img, 0, 0);
+      return out.toDataURL('image/png').split(',')[1] || '';
     } catch (e) {
       console.warn('Receipt picture for QZ Tray failed:', e);
       return '';
     }
   }
+
+  // The SSR logo as a small black-and-white picture for the top of a printed receipt (PNG, base64)
 
   let receiptLogoCache = {};
   function receiptLogoPng(paperMm) {
