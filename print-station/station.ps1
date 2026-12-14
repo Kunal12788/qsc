@@ -629,7 +629,7 @@ try {
   $cng = [System.Security.Cryptography.CngKey]::Import($der, [System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
   $rsa = New-Object System.Security.Cryptography.RSACng($cng)
   $site = ([string]$cfg.site).TrimEnd('/')
-  $receipt = @($cfg.printers | Where-Object { $_ -and $_.kind -eq 'RECEIPT' } | ForEach-Object { [string]$_.name }) | Select-Object -First 1
+  $receipt = [string](@($cfg.printers | Where-Object { $_ -and $_.kind -eq 'RECEIPT' } | ForEach-Object { [string]$_.name }) | Select-Object -First 1)
   $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $QzHelperPort)
   $listener.Start()
   Log ('QZ Tray helper for the website is ready on this PC (port ' + $QzHelperPort + ')')

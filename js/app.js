@@ -4248,7 +4248,7 @@
         });
         await step('QZ TRAY IS NOT RUNNING ON THIS PC', qz.websocket.connect({ retries: 0, delay: 0 }));
       }
-      let printer = info.receiptPrinter || '';
+      let printer = typeof info.receiptPrinter === 'string' ? info.receiptPrinter : '';
       if (!printer) {
         const list = await qz.printers.find();
         printer = (list || []).find(n => /tm-?t|receipt|thermal|pos/i.test(n)) || await qz.printers.getDefault();
