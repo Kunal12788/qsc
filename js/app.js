@@ -4237,7 +4237,11 @@
     if (qzDirectReady) return qzDirectReady;
     qzDirectReady = (async () => {
       const step = (why, p) => p.catch(e => { console.warn('QZ Tray direct print:', why, e); throw new Error(why); });
-      const info = JSON.parse(await step('THE PRINT STATION PROGRAM IS NOT RUNNING ON THIS PC (OR IS AN OLD VERSION, OR CHROME BLOCKED LOCAL NETWORK ACCESS)', qzHelperFetch('/qz/info')));
+      // Chrome asks once before a website may reach programs on this PC: say so if it was refused
+      let lna = '';
+      try { if (navigator.permissions) lna = (await navigator.permissions.query({ name: 'local-network-access' })).state; } catch (e) {}
+      if (lna === 'denied') throw new Error('CHROME IS BLOCKING LOCAL NETWORK ACCESS FOR THIS WEBSITE. CLICK THE ICON LEFT OF THE ADDRESS BAR -> SITE SETTINGS -> LOCAL NETWORK ACCESS -> ALLOW, THEN RELOAD');
+      const info = JSON.parse(await step('THE PRINT STATION PROGRAM IS NOT RUNNING ON THIS PC, OR IS NOT SET UP WITH QZ TRAY (TEST: OPEN 127.0.0.1:8187 IN CHROME ON THIS PC)', qzHelperFetch('/qz/info')));
       const qz = await step('THE QZ TRAY LIBRARY DID NOT LOAD', loadQzLibrary());
       if (!qz.websocket.isActive()) {
         const cert = await step('THE PRINT STATION DID NOT GIVE THE QZ CERTIFICATE', qzHelperFetch('/qz/cert'));
