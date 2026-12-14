@@ -51,7 +51,8 @@ begin
 
     -- Receive / request numbers start again from 1
     if to_regclass('public.ssr_number_counters') is not null then
-        update public.ssr_number_counters set last_value = 0;
+        -- (a WHERE part is needed: Supabase refuses an UPDATE without one)
+        update public.ssr_number_counters set last_value = 0 where last_value <> 0;
     end if;
 
     return jsonb_build_object('ok', true, 'erased', counts, 'at', timezone('utc'::text, now()));
