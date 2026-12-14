@@ -89,6 +89,8 @@
     st.className = 'lab-hours__state ' + (closed ? 'is-closed' : 'is-open');
   }
   async function loadLabHours() {
+    var erase = $('erase-all');
+    if (erase) erase.hidden = !canManage();
     var box = $('lab-hours');
     if (!box) return;
     box.hidden = !canManage();
@@ -237,6 +239,48 @@
     window.addEventListener('hashchange', maybeLoad);
     maybeLoad();
   }
+
+  // ── Erase all data (super admin) ─────────────────────────────────────────────
+  var ERASE_WORDS = 'ERASE ALL DATA';
+  var erasing = false;
+  function eraseSay(text) { var el = $('erase-status'); if (el) el.textContent = text || ''; }
+  function eraseAllCheck() {
+    var btn = $('btn-erase-all');
+    if (!btn) return;
+    var words = String(($('erase-confirm') || {}).value || '').trim() === ERASE_WORDS;
+    var id = String(($('erase-employee') || {}).value || '').trim();
+    btn.disabled = erasing || !(words && id);
+  }
+  async function eraseAllData() {
+    if (erasing || !canManage()) return;
+    var words = String(($('erase-confirm') || {}).value || '').trim();
+    var id = String(($('erase-employee') || {}).value || '').trim();
+    if (words !== ERASE_WORDS || !id) { eraseSay('Type ERASE ALL DATA and your employee ID.'); return; }
+    if (!window.confirm('Erase ALL data and ALL photos?\n\nEvery batch, sheet, tag, bill and delivery, and every photo in every Supabase project, will be deleted for good. This cannot be undone.')) return;
+    erasing = true; eraseAllCheck();
+    var removedPhotos = 0;
+    try {
+      for (var round = 1; round <= 30; round++) {
+        eraseSay(round === 1 ? 'Erasing… do not close this page.' : 'Erasing photos… (' + removedPhotos + ' removed so far)');
+        var res = await lab().eraseAllData(words, id);
+        if (!res || res.success === false) { eraseSay('Not erased: ' + ((res && res.error) || 'no answer')); return; }
+        var photos = (res.report && res.report.photos) || {};
+        Object.keys(photos).forEach(function (k) { removedPhotos += Number(photos[k].removed) || 0; });
+        if (res.problems && res.problems.length) { eraseSay('Partly erased. Problems: ' + res.problems.join('; ') + '. Press Erase again to retry.'); return; }
+        if (!res.more) break;
+      }
+      // This device's saved copy of the old batches goes too, then a clean start
+      try {
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ssr_live_cloud_cache_') === 0) localStorage.removeItem(k); });
+      } catch (e) {}
+      eraseSay('All data erased (' + removedPhotos + ' photos). Reloading…');
+      setTimeout(function () { location.reload(); }, 1500);
+    } finally {
+      erasing = false; eraseAllCheck();
+    }
+  }
+  window.eraseAllData = eraseAllData;
+  window.eraseAllCheck = eraseAllCheck;
 
   window.SSREmployees = { load: load };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
