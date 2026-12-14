@@ -1182,7 +1182,17 @@
       if (stateCode !== undefined && stateCode !== null) payload.state_code = stateCode;
       if (customer.activeJobs !== undefined) payload.active_jobs = parseInt(customer.activeJobs || 0, 10);
 
-      const { data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' });
+      // Business details added later (owner, PAN, email, note): saved once the cloud has those
+      // columns (migration 16); before that the rest is still saved
+      const extra = ['owner', 'pan', 'email', 'notes'].filter((k) => customer[k] !== undefined && customer[k] !== null);
+      extra.forEach((k) => { payload[k] = customer[k]; });
+      payload.updated_at = new Date().toISOString();
+      let { data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' });
+      if (error && extra.length && /column|schema cache|PGRST204/i.test(String(error.message || error.code || ''))) {
+        extra.forEach((k) => { delete payload[k]; });
+        ({ data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' }));
+        if (!error) console.warn('Customer saved without owner/PAN/email/note: run migration 16 in Supabase.');
+      }
       if (error) throw error;
       state.syncStats.syncedCustomers += 1;
       return { success: true, data };
@@ -1503,7 +1513,11 @@
         gst: c.gst,
         stateCode: c.state_code,
         activeJobs: c.active_jobs,
-        since: c.since
+        since: c.since,
+        owner: c.owner,
+        pan: c.pan,
+        email: c.email,
+        notes: c.notes
       }));
 
       const mappedBatches = (batches || []).map(b => {

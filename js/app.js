@@ -12365,6 +12365,8 @@
     const noSheet = every.filter(b => !batchFirstLot(b));
     const setN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = `(${n})`; };
     setN('records-tab-lots-n', withLot.length); setN('records-tab-nosheet-n', noSheet.length);
+    setN('records-tab-customers-n', recordsCustomerList().length);
+    if (recordsView === 'CUSTOMERS') { renderRecordsCustomers(); return; }
     const byLots = recordsView !== 'NOSHEET';
     const all = byLots ? withLot : noSheet;
     const list = all.filter(b => recordStatusOk(b, status) && recordMatches(b, query))
@@ -12421,8 +12423,12 @@
     return String(y.sheetDate || '').localeCompare(String(x.sheetDate || '')) || x.lotNo - y.lotNo || (x.position || 0) - (y.position || 0);
   }
   function setRecordsView(v) {
-    recordsView = v === 'NOSHEET' ? 'NOSHEET' : 'LOTS';
-    [['records-tab-lots', 'LOTS'], ['records-tab-nosheet', 'NOSHEET']].forEach(([id, val]) => {
+    recordsView = v === 'NOSHEET' || v === 'CUSTOMERS' ? v : 'LOTS';
+    const cust = recordsView === 'CUSTOMERS';
+    ['records-batch-search', 'historyCount', 'records-kpis', 'records-batch-table'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', cust); });
+    ['records-cust-bar', 'rcCount', 'records-cust-table'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !cust); });
+    if (!cust) closeRecordsCustomerForm();
+    [['records-tab-lots', 'LOTS'], ['records-tab-nosheet', 'NOSHEET'], ['records-tab-customers', 'CUSTOMERS']].forEach(([id, val]) => {
       const el = document.getElementById(id); if (!el) return;
       const on = recordsView === val;
       el.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -12430,6 +12436,222 @@
     });
     renderRecordsHistory();
   }
+  // --- RECORDS → CUSTOMERS: each jeweller's business details and every batch they have given.
+  // Only the super admin adds or changes a customer; everyone with Records can look.
+  // A batch belongs to a customer by the same BIS licence, or else by the same firm name.
+  function custKey(v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function custBatches(c) {
+    const bis = custKey(realCustomerDetail('bis', c.bis));
+    const name = custKey(c.name);
+    return (state.intakeBatches || []).filter(b => b && (b.customer || receiveNoOf(b)) &&
+      ((bis && custKey(realCustomerDetail('bis', b.bis)) === bis) || (name && custKey(b.customer) === name)));
+  }
+  function custTotals(list) {
+    const t = { batches: list.length, pcs: 0, net: 0, passed: 0, rejected: 0, first: '', last: '', firstBatch: null, lastBatch: null };
+    list.forEach(b => {
+      t.pcs += Number(b.pcs) || 0;
+      const n = Number(b.netWt); if (Number.isFinite(n)) t.net += n;
+      const d = b.disposition || {};
+      if (d.passed != null) t.passed += Number(d.passed) || 0;
+      const r = d.rejected != null ? d.rejected : d.failed;
+      if (r != null) t.rejected += Number(r) || 0;
+      const k = recordSortKey(b);
+      if (!t.lastBatch || k > t.last) { t.last = k; t.lastBatch = b; }
+      if (!t.firstBatch || k < t.first) { t.first = k; t.firstBatch = b; }
+    });
+    return t;
+  }
+  // Customers added here, then names seen on batches that nobody has added yet
+  function recordsCustomerList() {
+    const out = (state.customers || []).filter(c => c && c.name).map(c => ({ ...c, added: true }));
+    const seen = new Set(out.map(c => custKey(c.name)));
+    const bisSeen = new Set(out.map(c => custKey(realCustomerDetail('bis', c.bis))).filter(Boolean));
+    (state.intakeBatches || []).forEach(b => {
+      const name = String((b && b.customer) || '').trim();
+      const k = custKey(name);
+      const bk = custKey(realCustomerDetail('bis', b && b.bis));
+      if (!k || seen.has(k) || (bk && bisSeen.has(bk))) return;
+      seen.add(k); if (bk) bisSeen.add(bk);
+      out.push({ id: 'batch:' + k, name, bis: realCustomerDetail('bis', b.bis), gst: realCustomerDetail('gst', b.customerGst), address: realCustomerDetail('address', b.customerAddress), added: false });
+    });
+    return out;
+  }
+  function custDate(b) { return b ? (recordShownDateTime(b).split(' · ')[0] || '') : ''; }
+  function renderRecordsCustomers() {
+    const body = document.getElementById('rcTableBody');
+    if (!body) return;
+    const admin = isSuperAdmin();
+    document.querySelectorAll('[data-cust-admin]').forEach(el => el.classList.toggle('hidden', !admin));
+    const q = String((document.getElementById('rcSearch') || {}).value || '').toLowerCase().trim();
+    const all = recordsCustomerList().map(c => ({ c, t: custTotals(custBatches(c)) }));
+    const words = q.split(/\s+/).filter(Boolean);
+    const list = all.filter(({ c }) => {
+      if (!words.length) return true;
+      const hay = [c.name, c.owner, c.code, c.bis, c.gst, c.pan, c.mobile, c.email, c.area, c.address].filter(Boolean).join(' | ').toLowerCase();
+      return words.every(w => hay.includes(w));
+    }).sort((a, b) => (b.t.last || '').localeCompare(a.t.last || '') || String(a.c.name).localeCompare(String(b.c.name)));
+    const count = document.getElementById('rcCount');
+    if (count) count.textContent = q ? `${list.length} of ${all.length} customers` : `${all.length} customer${all.length === 1 ? '' : 's'}`;
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="7" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No customer matches this search.' : (admin ? 'No customers yet. Use Add customer to add the first one.' : 'No customers yet. The super admin adds them.')}</td></tr>`;
+      return;
+    }
+    body.innerHTML = list.map(({ c, t }) => {
+      const sub = [c.owner, c.code].filter(Boolean).join(' · ');
+      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openCustomerProfile(${jsArg(c.id)})" onkeydown="if (event.key === 'Enter') openCustomerProfile(${jsArg(c.id)})">
+        <td class="py-3 px-4"><span class="font-semibold">${escapeHtmlStr(c.name)}</span>${c.added ? '' : ' <span class="ml-1 inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Not added yet</span>'}${sub ? `<span class="block text-[11px] text-on-surface-variant">${escapeHtmlStr(sub)}</span>` : ''}</td>
+        <td class="py-3 px-4 font-mono text-xs">${escapeHtmlStr(realCustomerDetail('bis', c.bis) || '—')}</td>
+        <td class="py-3 px-4 font-mono text-xs whitespace-nowrap">${escapeHtmlStr(c.mobile || '—')}</td>
+        <td class="py-3 px-3 text-right tabular-nums">${t.batches}</td>
+        <td class="py-3 px-3 text-right tabular-nums font-semibold">${t.pcs}</td>
+        <td class="py-3 px-4 text-right tabular-nums">${t.net.toFixed(3)}</td>
+        <td class="py-3 px-4 whitespace-nowrap">${escapeHtmlStr(custDate(t.lastBatch) || '—')}</td>
+      </tr>`;
+    }).join('');
+  }
+  function findRecordsCustomer(id) { return recordsCustomerList().find(c => c.id === id) || null; }
+  function openCustomerProfile(id) {
+    const c = findRecordsCustomer(id);
+    const modal = document.getElementById('customerProfileModal');
+    const body = document.getElementById('cpBody');
+    if (!c || !modal || !body) return;
+    const batches = custBatches(c).sort((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true }));
+    const t = custTotals(batches);
+    const set = (elId, v) => { const el = document.getElementById(elId); if (el) el.textContent = v; };
+    set('cpName', c.name);
+    set('cpSub', c.added ? (c.since ? `Customer since ${c.since}` : 'Customer') : 'Seen on batches, not added as a customer yet');
+    const admin = isSuperAdmin();
+    const edit = document.getElementById('cpEditBtn');
+    if (edit) {
+      edit.classList.toggle('hidden', !admin);
+      edit.lastChild.textContent = c.added ? 'Edit' : 'Add as customer';
+      edit.onclick = () => { modal.classList.add('hidden'); openRecordsCustomerForm(c.id); };
+    }
+    const csv = document.getElementById('cpCsvBtn');
+    if (csv) csv.onclick = () => downloadCustomerHistory(c.id);
+    const field = (label, value) => `<div class="flex flex-col min-w-0"><span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">${escapeHtmlStr(label)}</span><span class="text-sm font-semibold text-on-surface break-words">${value ? escapeHtmlStr(String(value)) : '<span class="text-on-surface-variant font-normal">—</span>'}</span></div>`;
+    const tile = (label, value) => `<div class="rounded-xl border border-surface-container p-3"><span class="block text-[11px] text-on-surface-variant">${escapeHtmlStr(label)}</span><span class="block text-xl font-bold text-on-surface tabular-nums mt-0.5">${escapeHtmlStr(String(value))}</span></div>`;
+    const cellNo = v => v ? `<span class="font-mono font-semibold">${escapeHtmlStr(v)}</span>` : '<span class="text-on-surface-variant">—</span>';
+    const rows = batches.map(b => {
+      const st = recordStage(b); const net = Number(b.netWt); const d = b.disposition || {};
+      const rej = d.rejected != null ? d.rejected : d.failed;
+      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
+        <td class="py-2.5 px-3 whitespace-nowrap">${escapeHtmlStr(recordShownDateTime(b) || '—')}</td>
+        <td class="py-2.5 px-3">${cellNo(receiveNoOf(b))}</td>
+        <td class="py-2.5 px-3">${cellNo(recordJobNo(b))}</td>
+        <td class="py-2.5 px-3 text-right tabular-nums font-semibold">${Number(b.pcs) || 0}</td>
+        <td class="py-2.5 px-3 text-right tabular-nums">${d.passed != null ? Number(d.passed) || 0 : '—'}</td>
+        <td class="py-2.5 px-3 text-right tabular-nums">${rej != null ? Number(rej) || 0 : '—'}</td>
+        <td class="py-2.5 px-3 text-center">${escapeHtmlStr(b.purity || '—')}</td>
+        <td class="py-2.5 px-3 text-right tabular-nums">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
+        <td class="py-2.5 px-3">${cellNo(b.billNo)}</td>
+        <td class="py-2.5 px-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></td>
+      </tr>`;
+    }).join('');
+    body.innerHTML = [
+      `<section aria-label="Business details" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        ${field('Owner / contact person', c.owner)}${field('Short code', c.code)}${field('BIS licence no.', realCustomerDetail('bis', c.bis))}${field('GST no.', realCustomerDetail('gst', c.gst))}
+        ${field('PAN', c.pan)}${field('Mobile', c.mobile)}${field('Email', c.email)}${field('City & PIN', c.area)}
+        <div class="col-span-2 sm:col-span-3 lg:col-span-4">${field('Shop address', realCustomerDetail('address', c.address))}</div>
+        ${c.notes ? `<div class="col-span-2 sm:col-span-3 lg:col-span-4">${field('Note', c.notes)}</div>` : ''}
+      </section>`,
+      `<section aria-label="Totals" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        ${tile('Batches given', t.batches)}${tile('Pieces given', t.pcs)}${tile('Net weight', t.net.toFixed(3) + ' g')}
+        ${tile('Pieces passed', t.passed)}${tile('Pieces rejected', t.rejected)}${tile('First visit', custDate(t.firstBatch) || '—')}
+      </section>`,
+      `<section aria-labelledby="cpHistHead">
+        <h4 id="cpHistHead" class="text-sm font-bold text-on-surface mb-2">History <span class="font-normal text-on-surface-variant">· newest first · click a batch for all its details</span></h4>
+        <div class="overflow-x-auto rounded-xl border border-surface-container">
+          <table class="w-full text-left border-collapse min-w-[820px] text-sm">
+            <thead><tr class="bg-surface text-[11px] text-on-surface-variant uppercase tracking-wider">
+              <th class="py-2 px-3 font-semibold">Date &amp; time</th><th class="py-2 px-3 font-semibold">Receive no.</th><th class="py-2 px-3 font-semibold">Job no.</th>
+              <th class="py-2 px-3 font-semibold text-right">Pieces</th><th class="py-2 px-3 font-semibold text-right">Passed</th><th class="py-2 px-3 font-semibold text-right">Rejected</th>
+              <th class="py-2 px-3 font-semibold text-center">Purity</th><th class="py-2 px-3 font-semibold text-right">Net wt (g)</th><th class="py-2 px-3 font-semibold">Bill no.</th><th class="py-2 px-3 font-semibold">Stage</th>
+            </tr></thead>
+            <tbody class="divide-y divide-surface-container-low">${rows || '<tr><td colspan="10" class="py-8 px-3 text-center text-xs text-on-surface-variant">No batches from this customer yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </section>`
+    ].join('');
+    modal.classList.remove('hidden');
+  }
+  function downloadCustomerHistory(id) {
+    const c = findRecordsCustomer(id);
+    if (!c) return;
+    const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const batches = custBatches(c).sort((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)));
+    const lines = [['Date & time', 'Receive no.', 'Request no.', 'Job no.', 'Pieces', 'Passed', 'Rejected', 'Purity', 'Net wt (g)', 'Bill no.', 'Stage'].map(q).join(',')];
+    batches.forEach(b => {
+      const d = b.disposition || {}; const net = Number(b.netWt);
+      lines.push([recordShownDateTime(b), receiveNoOf(b), realReqNo(b), recordJobNo(b), Number(b.pcs) || 0, d.passed != null ? d.passed : '',
+        d.rejected != null ? d.rejected : (d.failed != null ? d.failed : ''), b.purity, Number.isFinite(net) ? net.toFixed(3) : '', b.billNo, recordStage(b).text].map(q).join(','));
+    });
+    const t = custTotals(batches);
+    lines.push('', [q('Total'), '', '', '', t.pcs, t.passed, t.rejected, '', t.net.toFixed(3)].join(','));
+    const head = [q(c.name), q('BIS ' + (realCustomerDetail('bis', c.bis) || '-'))].join(',');
+    downloadFile('﻿' + head + '\n' + lines.join('\n'), `Customer history - ${String(c.name).replace(/[\\/:*?"<>|]+/g, ' ').trim()}.csv`, 'text/csv');
+  }
+  let rcEditingId = null;
+  function openRecordsCustomerForm(id) {
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    const panel = document.getElementById('rcFormPanel');
+    if (!panel) return;
+    const c = id ? findRecordsCustomer(id) : null;
+    if (recordsView !== 'CUSTOMERS') setRecordsView('CUSTOMERS');
+    rcEditingId = c && c.added ? c.id : null;
+    const val = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v || ''; };
+    val('rcName', c && c.name); val('rcCode', c && c.code); val('rcOwner', c && c.owner); val('rcBis', c && realCustomerDetail('bis', c.bis));
+    val('rcGst', c && realCustomerDetail('gst', c.gst)); val('rcPan', c && c.pan); val('rcMobile', c && c.mobile); val('rcEmail', c && c.email);
+    val('rcArea', c && c.area); val('rcAddress', c && realCustomerDetail('address', c.address)); val('rcNotes', c && c.notes);
+    const title = document.getElementById('rcFormTitle'); if (title) title.textContent = rcEditingId ? `Edit ${c.name}` : 'Add customer';
+    const msg = document.getElementById('rcFormMsg'); if (msg) msg.textContent = '';
+    panel.classList.remove('hidden');
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const first = document.getElementById('rcName'); if (first) setTimeout(() => first.focus(), 50);
+  }
+  function closeRecordsCustomerForm() {
+    const panel = document.getElementById('rcFormPanel');
+    if (panel) panel.classList.add('hidden');
+    rcEditingId = null;
+  }
+  async function saveRecordsCustomer() {
+    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    const get = elId => String((document.getElementById(elId) || {}).value || '').trim();
+    const msg = document.getElementById('rcFormMsg');
+    const fail = (text, elId) => { if (msg) msg.textContent = text; const el = document.getElementById(elId); if (el) el.focus(); };
+    const d = {
+      name: get('rcName').replace(/\s+/g, ' '), code: get('rcCode').toUpperCase(), owner: get('rcOwner'), bis: get('rcBis').toUpperCase(),
+      gst: get('rcGst').replace(/\s+/g, '').toUpperCase(), pan: get('rcPan').replace(/\s+/g, '').toUpperCase(), mobile: get('rcMobile'),
+      email: get('rcEmail'), area: get('rcArea'), address: get('rcAddress'), notes: get('rcNotes')
+    };
+    if (!d.name) return fail('Enter the firm name.', 'rcName');
+    if (!d.bis) return fail('Enter the BIS licence number.', 'rcBis');
+    if (d.gst && !isValidGstin(d.gst)) return fail('This GST number is not correct. It has 15 characters, for example 19ABCDE1234F1Z5.', 'rcGst');
+    if (d.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(d.pan)) return fail('This PAN is not correct. It has 10 characters, for example ABCDE1234F.', 'rcPan');
+    if (d.mobile && !/^\+?[\d\s-]{10,16}$/.test(d.mobile)) return fail('Enter a 10-digit mobile number.', 'rcMobile');
+    if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return fail('This email address is not correct.', 'rcEmail');
+    const others = (state.customers || []).filter(x => x && x.id !== rcEditingId);
+    const same = others.find(x => custKey(x.name) === custKey(d.name));
+    if (same) return fail(`${same.name} is already a customer.`, 'rcName');
+    const sameBis = others.find(x => custKey(realCustomerDetail('bis', x.bis)) === custKey(d.bis));
+    if (sameBis) return fail(`BIS licence ${d.bis} already belongs to ${sameBis.name}.`, 'rcBis');
+    if (msg) msg.textContent = '';
+    if (!Array.isArray(state.customers)) state.customers = [];
+    let cust = rcEditingId ? state.customers.find(x => x.id === rcEditingId) : null;
+    if (cust) {
+      Object.assign(cust, d);
+    } else {
+      cust = { id: generateStableUuid(), ...d, activeJobs: 0, since: String(new Date().getFullYear()) };
+      state.customers.unshift(cust);
+    }
+    cust.region = (d.area.split(',')[0] || '').trim();
+    if (d.gst) cust.stateCode = d.gst.slice(0, 2);
+    closeRecordsCustomerForm();
+    renderRecordsHistory();
+    try { renderCustomerTable(); } catch (e) {}
+    await saveCustomerToCloud(cust);
+  }
+
   // Older pages and links still call these
   function filterHistoryRecords() { renderRecordsHistory(); }
   function switchHistoryTab() { renderRecordsHistory(); }
@@ -14551,12 +14773,12 @@
       const known = state.customers.find(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()));
       if (known) {
         if (!known.unsaved) {
-          ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst'].forEach(k => { if (c[k] != null) known[k] = c[k]; });
+          ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst', 'owner', 'pan', 'email', 'notes'].forEach(k => { if (c[k] != null) known[k] = c[k]; });
           if (c.state_code || c.stateCode) known.stateCode = c.state_code || c.stateCode;
           if (!known.id && c.id) known.id = c.id;
         }
       } else {
-        state.customers.push({ id: c.id, name, code: c.code || '', address: c.address || '', area: c.area || '', region: c.region || '', mobile: c.mobile || '', bis: c.bis || '', gst: c.gst || '', stateCode: c.state_code || c.stateCode || '' });
+        state.customers.push({ id: c.id, name, code: c.code || '', address: c.address || '', area: c.area || '', region: c.region || '', mobile: c.mobile || '', bis: c.bis || '', gst: c.gst || '', stateCode: c.state_code || c.stateCode || '', owner: c.owner || '', pan: c.pan || '', email: c.email || '', notes: c.notes || '' });
       }
     });
 
@@ -19585,6 +19807,11 @@
   window.seRenderTable = seRenderTable;
   window.seFillFromPaste = seFillFromPaste;
   window.setRecordsView = setRecordsView;
+  window.renderRecordsCustomers = renderRecordsCustomers;
+  window.openCustomerProfile = openCustomerProfile;
+  window.openRecordsCustomerForm = openRecordsCustomerForm;
+  window.closeRecordsCustomerForm = closeRecordsCustomerForm;
+  window.saveRecordsCustomer = saveRecordsCustomer;
   window.seSayPaste = seSayPaste;
   window.seClear = seClear;
   window.seSave = seSave;
