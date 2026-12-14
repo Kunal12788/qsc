@@ -17,6 +17,7 @@
 const { setCorsHeaders, authenticateAndAuthorize } = require('../../_lib/auth');
 const { getProjectConfig } = require('../../_lib/supabase-clients');
 const { findActiveEmployee, normalizeEmployeeId } = require('../../_lib/staff-session');
+const { MAINTENANCE_MINUTES } = require('../../_lib/lab-hours');
 
 const CONFIRM_WORDS = 'ERASE ALL DATA';
 const TIME_BUDGET_MS = 40 * 1000;
@@ -135,6 +136,20 @@ module.exports = async (req, res) => {
 
   const deadline = Date.now() + TIME_BUDGET_MS;
   const report = { main: null, stages: {}, photos: {} };
+
+  // 0. Maintenance window: everyone except the super admin is signed out and can't sign in
+  //    for 5 minutes (first press only; pressing again to finish photos keeps the same end)
+  if (!body.continuePhotos) {
+    const until = new Date(Date.now() + MAINTENANCE_MINUTES * 60 * 1000).toISOString();
+    const by = (auth.employee && auth.employee.id) || found.employee.id;
+    const mw = await auth.mainClient.from('lab_access_settings')
+      .upsert({ id: 1, maintenance_until: until, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+      .select('maintenance_until').maybeSingle();
+    if (mw && mw.error) {
+      return res.status(409).json({ error: 'Run database file 15 (maintenance window) in the main Supabase first. Nothing was erased.', code: 'NOT_SET_UP' });
+    }
+    report.maintenanceUntil = until;
+  }
 
   // 1. Main project first: if it is not ready, nothing else is touched
   const main = await auth.mainClient.rpc('ssr_erase_all_data', {});

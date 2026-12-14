@@ -781,7 +781,7 @@
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
   // Super admin: erase all work data and photos in every project (Settings)
-  function eraseAllData(confirm, employeeId) { return apiRequest('POST', '/api/admin/erase-all', { confirm, employeeId }); }
+  function eraseAllData(confirm, employeeId, continuePhotos) { return apiRequest('POST', '/api/admin/erase-all', { confirm, employeeId, continuePhotos: Boolean(continuePhotos) }); }
   // Public: is the lab open? Used by the sign-in page and to sign staff out when it closes.
   async function getLabStatus() {
     try {
@@ -1910,6 +1910,13 @@
       }
 
       if (!res.ok) {
+        // Scheduled maintenance (after "Erase all data"): staff are signed out at once
+        if (res.status === 403 && data && data.code === 'MAINTENANCE' &&
+            typeof window !== 'undefined' && typeof window.signOut === 'function' && !window.__ssrLabClosedOut) {
+          window.__ssrLabClosedOut = true;
+          try { sessionStorage.setItem('ssr_signout_reason', 'maintenance'); } catch (e) {}
+          window.signOut();
+        }
         if (res.status === 403 && data && data.code === 'LAB_CLOSED' &&
             typeof window !== 'undefined' && typeof window.signOut === 'function' && !window.__ssrLabClosedOut) {
           // Inside the app: working hours were closed by the super admin.

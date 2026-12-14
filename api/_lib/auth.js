@@ -3,7 +3,7 @@
 
 const { getProjectClient } = require('./supabase-clients');
 const { getSecret: getStaffSecret, verifyStaffSession } = require('./staff-session');
-const { LAB_CLOSED_MESSAGE, readLabState, isClosedResult } = require('./lab-hours');
+const { LAB_CLOSED_MESSAGE, MAINTENANCE_MESSAGE, readLabState, isClosedResult, maintenanceUntil } = require('./lab-hours');
 
 const ALL_ROLES = [
   'SUPER ADMIN',
@@ -257,6 +257,12 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   // (this also refuses sign-in codes, which go through here).
   if (resolvedRole !== 'SUPER ADMIN' && isClosedResult(labState)) {
     res.status(403).json({ error: LAB_CLOSED_MESSAGE, code: 'LAB_CLOSED' });
+    return { ok: false };
+  }
+  // Maintenance (after "Erase all data"): only the super admin gets in until it ends
+  const maintEnd = maintenanceUntil(labState);
+  if (resolvedRole !== 'SUPER ADMIN' && maintEnd) {
+    res.status(403).json({ error: MAINTENANCE_MESSAGE, code: 'MAINTENANCE', until: new Date(maintEnd).toISOString() });
     return { ok: false };
   }
 

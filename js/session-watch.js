@@ -102,22 +102,59 @@
 
   // Working hours: every minute, staff (not the super admin) check whether the lab was
   // closed; if so they are signed out with that reason.
+  // Maintenance (after "Erase all data"): staff are signed out within seconds; the super
+  // admin stays and sees a window with the time left.
   function checkLabHours() {
     var L = window.LabSupabase;
     if (!L || !L.getLabStatus || signingOut || document.hidden) return;
-    if (L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN') return;
     if (!(L.getStaffSession && L.getStaffSession())) return;
+    var boss = L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN';
     L.getLabStatus().then(function (s) {
-      if (s && s.closed && !signingOut) {
+      if (!s || signingOut) return;
+      if (boss) { if (s.maintenance && s.secondsLeft > 0) showMaintenance(s.until, s.secondsLeft); return; }
+      if (s.maintenance || s.closed) {
         signingOut = true;
-        try { sessionStorage.setItem('ssr_signout_reason', 'closed'); } catch (e) {}
+        try { sessionStorage.setItem('ssr_signout_reason', s.maintenance ? 'maintenance' : 'closed'); } catch (e) {}
         if (typeof window.signOut === 'function') window.signOut(); else window.location.replace('signin.html');
       }
     });
   }
 
+  var maintShownFor = '';
+  function showMaintenance(until, secondsLeft) {
+    if (!until || maintShownFor === until || document.getElementById('maint-dialog')) return;
+    maintShownFor = until;
+    var endAt = Date.now() + secondsLeft * 1000;
+    var box = el('div', { id: 'maint-dialog', 'class': 'idle-backdrop' },
+      '<div class="idle-card" role="alertdialog" aria-modal="true" aria-labelledby="maint-title" aria-describedby="maint-text">' +
+        '<div class="idle-ring" aria-hidden="true"><svg viewBox="0 0 64 64"><circle class="idle-ring-track" cx="32" cy="32" r="28"/>' +
+        '<circle class="idle-ring-bar" id="maint-ring" cx="32" cy="32" r="28"/></svg><span id="maint-min">5</span></div>' +
+        '<h2 id="maint-title">Scheduled maintenance</h2>' +
+        '<p id="maint-text">All data was erased. Staff are signed out and can sign in again in ' +
+          '<strong id="maint-time">5:00</strong>. You can keep working.</p>' +
+        '<div class="idle-actions"><button type="button" class="dash-btn dash-btn--primary" id="maint-ok">OK</button></div>' +
+      '</div>');
+    document.body.appendChild(box);
+    var total = 5 * 60;
+    var timer = null;
+    function close() { if (timer) clearInterval(timer); if (box.parentNode) box.parentNode.removeChild(box); }
+    function tick() {
+      var n = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      var t = document.getElementById('maint-time'), m = document.getElementById('maint-min'), r = document.getElementById('maint-ring');
+      if (t) t.textContent = Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+      if (m) m.textContent = String(Math.ceil(n / 60));
+      if (r) r.style.strokeDashoffset = String(RING * (1 - n / total));
+      if (!n) close();
+    }
+    timer = setInterval(tick, 1000);
+    tick();
+    document.getElementById('maint-ok').addEventListener('click', close);
+    try { document.getElementById('maint-ok').focus(); } catch (e) {}
+  }
+
   function start() {
-    setInterval(checkLabHours, 60000);
+    setInterval(checkLabHours, 10000);
+    setTimeout(checkLabHours, 1500);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkLabHours(); });
     document.body.appendChild(dlg);
     document.getElementById('idle-stay').addEventListener('click', closeWarning);

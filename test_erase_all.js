@@ -7,10 +7,12 @@ const cfgPath = require.resolve('./api/_lib/supabase-clients');
 const staffPath = require.resolve('./api/_lib/staff-session');
 
 let rpcResult = { data: { ok: true, erased: { intake_batches: 3 } }, error: null };
+let maintError = null; let maintSet = null;
+const fakeFrom = (table) => ({ upsert(row) { calls.push('upsert:' + table); maintSet = row; return { select() { return { maybeSingle: async () => ({ data: maintError ? null : row, error: maintError }) }; } }; } });
 const calls = [];
 require.cache[authPath] = { id: authPath, filename: authPath, loaded: true, exports: {
   setCorsHeaders() {},
-  async authenticateAndAuthorize() { return { ok: true, employee: { id: 'SA1', name: 'BOSS' }, mainClient: { rpc: async (fn) => { calls.push('rpc:' + fn); return rpcResult; } } }; }
+  async authenticateAndAuthorize() { return { ok: true, employee: { id: 'SA1', name: 'BOSS' }, mainClient: { from: fakeFrom, rpc: async (fn) => { calls.push('rpc:' + fn); return rpcResult; } } }; }
 } };
 require.cache[cfgPath] = { id: cfgPath, filename: cfgPath, loaded: true, exports: {
   getProjectConfig: (k) => ({ key: k, label: k, configured: true, url: `https://${k}.example`, secretKey: 'x' })
@@ -66,10 +68,17 @@ async function run(body) {
   assert.strictEqual(r.body.code, 'NOT_YOUR_ID');
   assert.ok(!calls.length, 'nothing touched before the checks pass');
 
+  // File 15 not run: no maintenance column -> nothing erased
+  maintError = { message: 'column "maintenance_until" does not exist' };
+  r = await run({ confirm: 'ERASE ALL DATA', employeeId: 'sa1' });
+  assert.strictEqual(r.status, 409); assert.strictEqual(r.body.code, 'NOT_SET_UP');
+  assert.deepStrictEqual(calls, ['upsert:lab_access_settings'], 'no maintenance window: nothing erased');
+  maintError = null; calls.length = 0;
+
   rpcResult = { data: null, error: { message: 'Could not find the function public.ssr_erase_all_data', code: 'PGRST202' } };
   r = await run({ confirm: 'ERASE ALL DATA', employeeId: 'sa1' });
   assert.strictEqual(r.status, 409); assert.strictEqual(r.body.code, 'NOT_SET_UP');
-  assert.deepStrictEqual(calls, ['rpc:ssr_erase_all_data'], 'main not ready: stage databases and photos untouched');
+  assert.deepStrictEqual(calls, ['upsert:lab_access_settings', 'rpc:ssr_erase_all_data'], 'main not ready: stage databases and photos untouched');
 
   rpcResult = { data: { ok: true, erased: { intake_batches: 3 } }, error: null };
   calls.length = 0;
@@ -80,5 +89,19 @@ async function run(body) {
     .forEach((t) => assert.ok(calls.some((c) => c.startsWith('DELETE') && c.endsWith('/rest/v1/' + t)), t));
   ['custody-photos', 'article-photos', 'dossiers', 'assay-receive-images', 'center-image-captures', 'delivery-images', 'delivery-assay-images']
     .forEach((b) => { assert.deepStrictEqual(store[b], [], b + ' emptied'); assert.strictEqual(r.body.report.photos[b].removed, 3); });
+  // The maintenance window: 5 minutes from now
+  const mins = (Date.parse(maintSet.maintenance_until) - Date.now()) / 60000;
+  assert.ok(mins > 4.9 && mins <= 5, 'maintenance lasts 5 minutes');
+  // Finishing photos does not move the window
+  calls.length = 0;
+  await run({ confirm: 'ERASE ALL DATA', employeeId: 'sa1', continuePhotos: true });
+  assert.ok(!calls.includes('upsert:lab_access_settings'), 'continuing keeps the same window');
+
+  // Maintenance: staff refused, the super admin let through; the sign-in page sees the time left
+  const { maintenanceUntil } = require('./api/_lib/lab-hours');
+  const soon = new Date(Date.now() + 120000).toISOString();
+  assert.ok(maintenanceUntil({ data: { maintenance_until: soon } }) > Date.now());
+  assert.strictEqual(maintenanceUntil({ data: { maintenance_until: new Date(Date.now() - 1000).toISOString() } }), 0);
+  assert.strictEqual(maintenanceUntil({ data: { closed: false } }), 0);
   console.log('Erase all data: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

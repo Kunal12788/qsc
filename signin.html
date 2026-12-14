@@ -709,7 +709,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=6.1"></script>
+<script src="js/supabase-client.js?v=6.2"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -964,14 +964,59 @@
   try {
     if (sessionStorage.getItem('ssr_signout_reason') === 'closed') { sessionStorage.removeItem('ssr_signout_reason'); closedReason = true; }
   } catch (e) {}
+  var maintReason = false;
+  try {
+    if (sessionStorage.getItem('ssr_signout_reason') === 'maintenance') { sessionStorage.removeItem('ssr_signout_reason'); maintReason = true; }
+  } catch (e) {}
   if (window.LabSupabase && window.LabSupabase.getLabStatus) {
     window.LabSupabase.getLabStatus().then(function (s) {
-      if (s && s.closed) {
+      if (s && s.maintenance && s.secondsLeft > 0) {
+        showMaintenance(Date.now() + s.secondsLeft * 1000, maintReason);
+      } else if (s && s.closed) {
         say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only the super admin can sign in right now.');
       } else if (closedReason) {
         say('info', 'You were signed out because working hours were closed.');
+      } else if (maintReason) {
+        say('info', 'You were signed out for scheduled maintenance. It has finished: you can sign in now.');
       }
     });
+  }
+
+  // Scheduled maintenance (after "Erase all data"): a window with the time left. Staff can
+  // sign in again when it reaches 0:00; the super admin can sign in now.
+  function showMaintenance(endAt, signedOut) {
+    var box = document.createElement('div');
+    box.id = 'maint';
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'maint-title');
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(15,18,24,.55);backdrop-filter:blur(3px)';
+    box.innerHTML = '<div style="width:min(420px,100%);background:#fff;border-radius:1.25rem;padding:1.75rem 1.5rem;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);font-family:inherit">' +
+      '<div style="font-size:.75rem;font-weight:700;letter-spacing:.06em;color:#9a5b00">SCHEDULED MAINTENANCE</div>' +
+      '<h2 id="maint-title" style="margin:.5rem 0 .25rem;font-size:1.35rem;color:#15181e">Maintenance is going on</h2>' +
+      '<p style="margin:0 0 1rem;color:#4a4f58;font-size:.9rem;line-height:1.45">' + (signedOut ? 'You were signed out. ' : '') + 'Staff can sign in again when the timer ends. The super admin can sign in now.</p>' +
+      '<div id="maint-time" aria-live="off" style="font-size:3rem;font-weight:800;font-variant-numeric:tabular-nums;color:#15181e;line-height:1">5:00</div>' +
+      '<div style="margin:.35rem 0 1.25rem;font-size:.8rem;color:#6b7280">minutes left</div>' +
+      '<button type="button" id="maint-ok" style="height:2.75rem;padding:0 1.5rem;border:0;border-radius:.75rem;background:#15181e;color:#fff;font-weight:700;cursor:pointer">OK</button>' +
+    '</div>';
+    document.body.appendChild(box);
+    var t = document.getElementById('maint-time');
+    function left() { return Math.max(0, Math.ceil((endAt - Date.now()) / 1000)); }
+    function fmt(n) { return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); }
+    function tick() {
+      var n = left();
+      if (t) t.textContent = fmt(n);
+      if (n > 0) say('warn', 'Scheduled maintenance: staff can sign in again in ' + fmt(n) + '. The super admin can sign in now.');
+      else {
+        clearInterval(timer);
+        if (box.parentNode) box.parentNode.removeChild(box);
+        say('ok', 'Maintenance has finished. You can sign in now.');
+      }
+    }
+    var timer = setInterval(tick, 1000);
+    tick();
+    document.getElementById('maint-ok').addEventListener('click', function () { if (box.parentNode) box.parentNode.removeChild(box); });
+    try { document.getElementById('maint-ok').focus(); } catch (e) {}
   }
 
 })();

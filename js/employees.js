@@ -262,7 +262,7 @@
     try {
       for (var round = 1; round <= 30; round++) {
         eraseSay(round === 1 ? 'Erasing… do not close this page.' : 'Erasing photos… (' + removedPhotos + ' removed so far)');
-        var res = await lab().eraseAllData(words, id);
+        var res = await lab().eraseAllData(words, id, round > 1);
         if (!res || res.success === false) { eraseSay('Not erased: ' + ((res && res.error) || 'no answer')); return; }
         var photos = (res.report && res.report.photos) || {};
         Object.keys(photos).forEach(function (k) { removedPhotos += Number(photos[k].removed) || 0; });
