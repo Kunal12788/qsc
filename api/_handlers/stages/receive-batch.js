@@ -29,7 +29,7 @@ function splitJobNumbers(text) {
   return String(text || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
 }
 
-// Each job from the form: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt, scrapName }].
+// Each job from the form: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt }].
 // Only jobs whose number is in the batch's job numbers are kept.
 function cleanJobWeights(list, jobDocket) {
   if (!Array.isArray(list)) return [];
@@ -42,8 +42,7 @@ function cleanJobWeights(list, jobDocket) {
     pcs: Math.max(0, Math.floor(Number(j && j.pcs) || 0)),
     netWt: num(j && j.netWt),
     scrapWt: num(j && j.scrapWt),
-    grossWt: num(j && j.grossWt),
-    scrapName: (sanitizeString(j && j.scrapName, 120) || '').toUpperCase()
+    grossWt: num(j && j.grossWt)
   })).filter((j) => j.jobNo && wanted.has(j.jobNo) && !seen.has(j.jobNo) && seen.add(j.jobNo));
 }
 

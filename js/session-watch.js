@@ -1,12 +1,12 @@
-/* Session watch: after 4 minutes without use, a dialog counts down the last minute;
-   at 5 minutes the user is signed out. (The connection popup lives in net-status.js.) */
+/* Session watch: after 19 minutes without use, a dialog counts down the last minute;
+   at 20 minutes the user is signed out. (The connection popup lives in net-status.js.) */
 (function () {
   'use strict';
   if (window.__ssrSessionWatch) return;
   window.__ssrSessionWatch = true;
 
-  var IDLE_LIMIT_MS = 5 * 60 * 1000;   // sign out after 5 minutes without use
-  var WARN_AT_MS = 4 * 60 * 1000;      // start the countdown at 4 minutes
+  var IDLE_LIMIT_MS = 20 * 60 * 1000;  // sign out after 20 minutes without use
+  var WARN_AT_MS = 19 * 60 * 1000;     // start the countdown at 19 minutes
 
   function el(tag, attrs, html) {
     var n = document.createElement(tag);
@@ -29,7 +29,7 @@
         '<span id="idle-count">60</span>' +
       '</div>' +
       '<h2 id="idle-title">Are you still there?</h2>' +
-      '<p id="idle-text">This page hasn\'t been used for 4 minutes. For security, you\'ll be signed out in ' +
+      '<p id="idle-text">This page hasn\'t been used for 19 minutes. For security, you\'ll be signed out in ' +
         '<strong id="idle-time">1:00</strong>. Anything you haven\'t saved will be lost.</p>' +
       '<div class="idle-actions">' +
         '<button type="button" class="dash-btn" id="idle-out">Sign out now</button>' +

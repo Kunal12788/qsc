@@ -12,8 +12,8 @@
     "hash": "a688a1dcacfb1c2a"
   },
   "css/pages.css": {
-    "v": "6.2",
-    "hash": "64a9b047f350936c"
+    "v": "6.3",
+    "hash": "55fa0f2d50de4585"
   },
   "css/palette.css": {
     "v": "4.0",
@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "13.7",
-    "hash": "32fbc1f93588a363"
+    "v": "13.8",
+    "hash": "e4eec57d1fd20d6b"
   },
   "js/dashboard.js": {
     "v": "4.1",
@@ -56,8 +56,8 @@
     "hash": "4c39fc77f762e69a"
   },
   "js/session-watch.js": {
-    "v": "1.5",
-    "hash": "5db2dd6d6a8d8339"
+    "v": "1.6",
+    "hash": "27776028b9edc647"
   },
   "js/shell.js": {
     "v": "4.0",

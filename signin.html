@@ -955,11 +955,11 @@
     try { fetch('/api/auth/otp-send', { method: 'OPTIONS' }).catch(function(){}); } catch (e) {}
   })();
 
-  // Why the user landed here: signed out after 5 minutes without use.
+  // Why the user landed here: signed out after 20 minutes without use.
   try {
     if (sessionStorage.getItem('ssr_signout_reason') === 'idle') {
       sessionStorage.removeItem('ssr_signout_reason');
-      say('info', 'You were signed out because the app was not used for 5 minutes. Sign in again to continue.');
+      say('info', 'You were signed out because the app was not used for 20 minutes. Sign in again to continue.');
     }
   } catch (e) {}
 

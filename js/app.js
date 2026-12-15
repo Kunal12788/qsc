@@ -633,7 +633,7 @@
   }
 
   // ── Job numbers with their weights ───────────────────────────────────────────
-  // One row per job: job number, type of article, pieces, net / scrap / gross weight, scrap name.
+  // One row per job: job number, type of article, pieces, net / scrap / gross weight.
   // The batch's types of articles, pieces and total weights (shown under the rows) come from them.
   const RJ_INPUT = 'rj-in h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none w-full min-w-0';
   function receiveJobRowHtml(n) {
@@ -646,7 +646,6 @@
       ${w('rj-net rj-cell-net', 'Net wt (g)', '0.000')}
       ${w('rj-scrap', 'Scrap wt (g)', '0.000')}
       ${w('rj-gross', 'Gross wt (g)', '0.000')}
-      <label class="rj-cell rj-cell-name"><span class="rj-cell-label">Scrap name</span><input class="${RJ_INPUT} rj-name" type="text" list="rj-scrap-names" autocomplete="off" placeholder="Type the scrap name" aria-label="Job ${n}: scrap name" onfocus="fillScrapNameList()" oninput="onReceiveJobInput(this)"/></label>
       <button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
       <span class="rj-check" aria-live="polite"></span>`;
   }
@@ -713,14 +712,13 @@
     const val = c => (q(c) && q(c).value || '').trim();
     return {
       row,
-      jobEl: q('.rj-job'), artEl: q('.rj-art'), pcsEl: q('.rj-pcs'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'), nameEl: q('.rj-name'),
+      jobEl: q('.rj-job'), artEl: q('.rj-art'), pcsEl: q('.rj-pcs'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'),
       jobText: val('.rj-job'),
       articleType: cleanReceiveArticleName(val('.rj-art')),
       pcs: Math.max(0, parseInt(val('.rj-pcs'), 10) || 0),
       jobNo: splitJobNumbers(val('.rj-job'))[0] || '',
       netWt: rjNum(val('.rj-net')), scrapWt: rjNum(val('.rj-scrap')), grossWt: rjNum(val('.rj-gross')),
-      typedScrap: val('.rj-scrap') !== '',
-      scrapName: val('.rj-name').toUpperCase()
+      typedScrap: val('.rj-scrap') !== ''
     };
   }
   function readReceiveJobs() { return receiveJobRows().map(readReceiveJobRow); }
@@ -762,24 +760,16 @@
     const box = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? rjG(v) : ''; };
     box('net-weight', sum('netWt')); box('scrapping-weight', sum('scrapWt')); box('gross-weight', sum('grossWt'));
   }
-  // Scrap name suggestions: this batch's article types and names used before
-  function fillScrapNameList() {
-    const dl = document.getElementById('rj-scrap-names');
-    if (!dl) return;
-    const names = new Set();
-    try { getReceiveArticleRows().forEach(r => { if (r.type) names.add(r.type.toUpperCase()); }); } catch (e) {}
-    (state.intakeBatches || []).forEach(b => (Array.isArray(b.jobs) ? b.jobs : []).forEach(j => { if (j && j.scrapName) names.add(String(j.scrapName).toUpperCase()); }));
-    dl.innerHTML = [...names].slice(0, 200).map(n => `<option value="${escapeHtmlStr(n)}"></option>`).join('');
-  }
+
   // Article type suggestions for the job rows
   function fillArticleTypeList() {
     const dl = document.getElementById('receive-article-datalist');
     if (dl && !dl.children.length) dl.innerHTML = ARTICLE_TYPE_OPTIONS.map(o => `<option value="${escapeHtmlStr(o)}"></option>`).join('');
   }
-  // The jobs to save: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt, scrapName }]
+  // The jobs to save: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt }]
   function receiveJobsForSave() {
     return readReceiveJobs().filter(j => j.jobNo).map(j => ({
-      jobNo: j.jobNo, articleType: j.articleType, pcs: j.pcs, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt), scrapName: j.scrapName
+      jobNo: j.jobNo, articleType: j.articleType, pcs: j.pcs, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt)
     }));
   }
   // A batch's jobs with weights (saved ones), else [] for older batches
@@ -8363,7 +8353,7 @@
       addError(articleRows[0] && articleRows[0].pcsEl, `THE JOBS' PIECES ADD UP TO ${articleSum}, BUT TOTAL PIECES COUNT IS ${rawPcs}`, 'SECTION A');
     }
 
-    // Job numbers: each row has a job number, its weights and its scrap name
+    // Job numbers: each row has a job number and its weights
     const sourceBatch = activeReceiveSourceDocket
       ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket)
       : null;
@@ -8386,7 +8376,6 @@
       if (!(j.grossWt > 0)) addError(j.grossEl, `${label}: GROSS WEIGHT (MORE THAN 0.000 G)`, 'SECTION A');
       else if (j.netWt > j.grossWt) addError(j.netEl, `${label}: NET WEIGHT CANNOT BE MORE THAN GROSS WEIGHT`, 'SECTION A');
       else if (receiveJobMismatch(j)) addError(j.grossEl, `${label}: NET + SCRAP MUST EQUAL GROSS (${receiveJobMismatch(j).toUpperCase()})`, 'SECTION A');
-      if (!j.scrapName) addError(j.nameEl, `${label}: SCRAP NAME`, 'SECTION A');
     });
 
     const pcs = (!isNaN(rawPcs) && rawPcs > 0) ? rawPcs : 0;
@@ -8538,7 +8527,7 @@
       ? document.getElementById('bis-badge').textContent.trim()
       : 'N/A';
     
-    // Job numbers, each with its own weights and scrap name; the batch weights are their totals
+    // Job numbers, each with its own weights; the batch weights are their totals
     updateReceiveJobTotals();
     const jobs = receiveJobsForSave();
     const finalJobDocket = jobs.map(j => j.jobNo).join(', ');
@@ -8766,8 +8755,8 @@
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs">
-              <thead><tr class="text-[10px] uppercase text-slate-500 text-left"><th class="py-1 pr-2">Job number</th><th class="py-1 pr-2">Article</th><th class="py-1 pr-2 text-right">Pcs</th><th class="py-1 pr-2 text-right">Net (g)</th><th class="py-1 pr-2 text-right">Scrap (g)</th><th class="py-1 pr-2 text-right">Gross (g)</th><th class="py-1">Scrap name</th></tr></thead>
-              <tbody>${jobWts.map(j => `<tr class="border-t border-surface-container"><td class="py-1 pr-2 font-mono font-bold text-slate-800">${escapeHtmlStr(j.jobNo)}</td><td class="py-1 pr-2 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.articleType || '-')}</td><td class="py-1 pr-2 text-right font-mono">${escapeHtmlStr(String(j.pcs || '-'))}</td><td class="py-1 pr-2 text-right font-mono">${(+j.netWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.scrapWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono font-bold">${(+j.grossWt).toFixed(3)}</td><td class="py-1 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.scrapName || '-')}</td></tr>`).join('')}</tbody>
+              <thead><tr class="text-[10px] uppercase text-slate-500 text-left"><th class="py-1 pr-2">Job number</th><th class="py-1 pr-2">Article</th><th class="py-1 pr-2 text-right">Pcs</th><th class="py-1 pr-2 text-right">Net (g)</th><th class="py-1 pr-2 text-right">Scrap (g)</th><th class="py-1 text-right">Gross (g)</th></tr></thead>
+              <tbody>${jobWts.map(j => `<tr class="border-t border-surface-container"><td class="py-1 pr-2 font-mono font-bold text-slate-800">${escapeHtmlStr(j.jobNo)}</td><td class="py-1 pr-2 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.articleType || '-')}</td><td class="py-1 pr-2 text-right font-mono">${escapeHtmlStr(String(j.pcs || '-'))}</td><td class="py-1 pr-2 text-right font-mono">${(+j.netWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.scrapWt).toFixed(3)}</td><td class="py-1 text-right font-mono font-bold">${(+j.grossWt).toFixed(3)}</td></tr>`).join('')}</tbody>
             </table>
           </div>
         </div>` : ''}
@@ -9044,17 +9033,33 @@
     if (!batch) return '';
     const small = Number(paperMm) === 58;
     const widthMm = RECEIPT_PRINT_WIDTH_MM[small ? 58 : 80];
+    const px = (a, b) => `font-size: ${small ? a : b}px;`;
     const safeScrap = scrapVal !== undefined ? scrapVal : '0.000';
-    const articles = getAssayRecvBatchArticles(batch);
-    if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
-    if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
+    const jobs = batchJobWeights(batch);
+    // Types of articles: from the jobs (each job has its type and pieces), else as received
+    let articles = [];
+    if (jobs.some(j => j.articleType)) {
+      const by = new Map();
+      jobs.forEach(j => { const t = String(j.articleType || '-').toUpperCase(); by.set(t, (by.get(t) || 0) + (Number(j.pcs) || 0)); });
+      articles = [...by].map(([type, pieces]) => ({ type, pieces }));
+    } else {
+      articles = getAssayRecvBatchArticles(batch);
+      if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
+      if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
+    }
     const netG = typeof batch.netWt === 'number' ? batch.netWt.toFixed(3) : parseFloat(batch.netWt || 0).toFixed(3);
     const grossG = typeof batch.grossWt === 'number' ? batch.grossWt.toFixed(3) : parseFloat(batch.grossWt || 0).toFixed(3);
     const watermarkSrc = (window && window.SSR_LOGO_WATERMARK_SRC) ? window.SSR_LOGO_WATERMARK_SRC : 'assets/ssr-logo-bw.png';
+    const time = String(batch.time || '').replace(/\s*IST$/i, '');
+    const label = `${px(9.5, 10.5)} font-weight: 900; text-transform: uppercase;`;
+    const row = (k, v) => `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; ${px(9.5, 11)} padding: 3px 0; border-bottom: 1.5px dashed #000;">
+        <span style="font-weight: 900; text-transform: uppercase; flex-shrink: 0;">${k}:</span>
+        <span style="font-weight: 900; ${px(9.6, 12)} text-transform: uppercase; text-align: right; word-break: break-word;">${escapeHtmlStr(v || 'N/A')}</span></div>`;
+    const jobPcsTotal = jobs.reduce((a, j) => a + (Number(j.pcs) || 0), 0);
 
     return `
       <div style="position: relative; width: ${widthMm}mm; margin: 0 auto; padding: 2mm 1mm; line-height: 1.3; color: #000000; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-weight: 900; -webkit-text-stroke: 0.3px #000; box-sizing: border-box; overflow: hidden;">
-        <!-- BLACK & WHITE WATERMARK LOGO (OPACITY 30%) -->
+        <!-- BLACK & WHITE WATERMARK LOGO -->
         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0;">
           <img src="${escapeHtmlStr(watermarkSrc)}" alt="SSR Watermark" style="width: ${small ? 40 : 58}mm; height: ${small ? 40 : 58}mm; object-fit: contain; opacity: 0.10; -webkit-print-color-adjust: exact; print-color-adjust: exact;" />
         </div>
@@ -9062,99 +9067,90 @@
         <div style="position: relative; z-index: 1;">
           <!-- HEADER -->
           <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px;">
-            <div style="font-size: ${small ? 12 : 15}px; font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
-            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
+            <div style="${px(12, 15)} font-weight: 900; letter-spacing: 0.75px; text-transform: uppercase;">SSR HALLMARK CENTER</div>
+            <div style="${px(9, 10)} font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase;">RECEIVE BATCH RECEIPT</div>
+            <div style="${px(9.5, 11)} font-weight: 900; margin-top: 3px; border: 1.5px solid #000; display: inline-block; padding: 1.5px 7px; text-transform: uppercase;">
               RECEIPT #: ${escapeHtmlStr(batch.receiptNo || '—')}
             </div>
-            <div style="font-size: ${small ? 9.5 : 10.5}px; margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}</div>
+            <div style="${px(9.5, 10.5)} margin-top: 2px; text-transform: uppercase;">DATE: ${escapeHtmlStr(batch.date || '-')}${time ? `${small ? '<br/>' : ' &nbsp;'}TIME: ${escapeHtmlStr(time)}` : ''}</div>
           </div>
 
-          <!-- 1. FIRST IN BIG AND BOLD: CUSTOMER NAME -->
+          <!-- CUSTOMER NAME, BIG -->
           <div style="border-bottom: 1.5px dashed #000; padding: 4px 0 6px 0; margin-bottom: 4px;">
-            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">CUSTOMER NAME:</div>
-            <div style="font-size: ${small ? 12.8 : 16}px; font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">
-              ${escapeHtmlStr(batch.customer || 'N/A')}
+            <div style="${label}">CUSTOMER NAME:</div>
+            <div style="${px(12.8, 16)} font-weight: 900; text-transform: uppercase; line-height: 1.15; word-break: break-word;">${escapeHtmlStr(batch.customer || 'N/A')}</div>
+          </div>
+          ${row('BIS LICENSE', batch.bis || 'N/A')}
+          ${row('REQUEST NUMBER', batch.reqNo || 'N/A')}
+
+          <!-- JOBS: each with its article, pieces and weights -->
+          <div style="padding: 5px 0 2px; border-bottom: 2px solid #000;">
+            <div style="display: flex; justify-content: space-between; ${label}">
+              <span>JOB NUMBERS${jobs.length ? ` (${jobs.length})` : ''}</span>${jobs.length ? `<span>${jobPcsTotal} PCS</span>` : ''}
             </div>
-          </div>
-
-          <!-- 2. BIS LICENSE -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 9.5 : 11}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
-            <span style="font-weight: 900; text-transform: uppercase;">BIS LICENSE:</span>
-            <span style="font-weight: 900; font-size: ${small ? 9.6 : 12}px; text-transform: uppercase;">${escapeHtmlStr(batch.bis || 'N/A')}</span>
-          </div>
-
-          <!-- 3. REQUEST NUMBER -->
-          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: ${small ? 9.5 : 11}px; padding: 3px 0; border-bottom: 1.5px dashed #000;">
-            <span style="font-weight: 900; text-transform: uppercase;">REQUEST NUMBER:</span>
-            <span style="font-weight: 900; font-size: ${small ? 9.6 : 12}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
-          </div>
-
-          <!-- 4. JOB NUMBER(S), each with its weights and scrap name when saved that way -->
-          <div style="padding: 3px 0; border-bottom: 1.5px dashed #000;">
-            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
-            ${batchJobWeights(batch).length ? batchJobWeights(batch).map(j => `
-            <div style="padding: 4px 0 5px; border-top: 1px dotted #000; break-inside: avoid;">
-              <div style="font-size: ${small ? 13 : 16.5}px; font-weight: 900; text-transform: uppercase; word-break: break-all; line-height: 1.15;">JOB ${escapeHtmlStr(j.jobNo)}</div>
-              ${j.articleType || j.pcs ? `<div style="font-size: ${small ? 10.5 : 12.5}px; font-weight: 900; text-transform: uppercase; word-break: break-word;">${escapeHtmlStr(j.articleType || '-')} • ${escapeHtmlStr(String(j.pcs || '-'))} PCS</div>` : ''}
+            ${jobs.length ? jobs.map((j, i) => `
+            <div style="margin-top: 4px; padding: 4px 5px 5px; border: 1.5px solid #000; break-inside: avoid;">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px;">
+                <span style="${px(12.5, 16)} font-weight: 900; word-break: break-all; line-height: 1.1;">${i + 1}. ${escapeHtmlStr(j.jobNo)}</span>
+                <span style="${px(11, 14)} font-weight: 900; flex-shrink: 0; white-space: nowrap;">${escapeHtmlStr(String(j.pcs || '-'))} PCS</span>
+              </div>
+              ${j.articleType ? `<div style="${px(10.5, 12.5)} font-weight: 900; text-transform: uppercase; word-break: break-word;">${escapeHtmlStr(j.articleType)}</div>` : ''}
+              <div style="border-top: 1px dotted #000; margin: 3px 0 0;"></div>
               ${receiptWeightEquation(j.netWt, j.scrapWt, j.grossWt, small, false)}
-              <div style="font-size: ${small ? 10 : 12}px; font-weight: 900; text-transform: uppercase; word-break: break-word; margin-top: 3px;">SCRAP: ${escapeHtmlStr(j.scrapName || '-')}</div>
             </div>`).join('') : `
-            <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
-              ${escapeHtmlStr(batch.jobDocket || 'N/A')}
-            </div>`}
+            <div style="${px(9.6, 12)} font-weight: 900; word-break: break-all; text-transform: uppercase; padding-bottom: 4px;">${escapeHtmlStr(batch.jobDocket || 'N/A')}</div>`}
           </div>
 
-          <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
-          <div style="padding: 4px 0 6px 0; border-bottom: 1.5px dashed #000;">
-            <div style="font-size: ${small ? 11 : 13}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY (TOTAL):</div>
+          <!-- TOTAL WEIGHTS: NET + SCRAP = GROSS -->
+          <div style="padding: 5px 0 6px 0; border-bottom: 1.5px dashed #000;">
+            <div style="${px(11, 13)} font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY (TOTAL):</div>
             ${receiptWeightEquation(netG, safeScrap, grossG, small, true)}
-            <div style="font-size: ${small ? 9 : 10.5}px; font-weight: 900; text-align: center; text-transform: uppercase; margin-top: 2px;">ALL WEIGHTS IN GRAMS</div>
+            <div style="${px(9, 10.5)} font-weight: 900; text-align: center; text-transform: uppercase; margin-top: 2px;">ALL WEIGHTS IN GRAMS</div>
           </div>
 
-          <!-- 6. VAULT TRAY ASSIGNED -->
-          <div style="padding: 4px 0 6px 0; border-bottom: 2px solid #000;">
-            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">VAULT TRAY ASSIGNED:</div>
-            <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">
-              ${escapeHtmlStr(batch.tray || '-')}
-            </div>
+          <!-- VAULT TRAY -->
+          <div style="padding: 4px 0 6px 0; border-bottom: 1.5px dashed #000;">
+            <div style="${label}">VAULT TRAY ASSIGNED:</div>
+            <div style="${px(9.6, 12)} font-weight: 900; word-break: break-word; line-height: 1.25; text-transform: uppercase;">${escapeHtmlStr(batch.tray || '-')}</div>
           </div>
 
-          <!-- 7. AT THE BOTTOM IN BIG LETTERS: NO OF PIECES, GOLD OR SILVER, AND PURITY -->
+          <!-- WHO DEPOSITED AND WHO RECEIVED -->
+          ${batch.depositor ? row('DEPOSITED BY', batch.depositor) : ''}
+          ${batch.receiver ? row('RECEIVED BY', batch.receiver) : ''}
+
+          <!-- TOTAL PIECES, METAL AND PURITY IN BIG LETTERS -->
           <div style="margin-top: 8px; padding: 7px 4px; border: 2.5px solid #000; text-align: center; background: #fff;">
-            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
-            <div style="font-size: ${small ? 17.6 : 22}px; font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">
-              ${batch.pcs} PIECES
-            </div>
+            <div style="${px(9.5, 11)} font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">TOTAL PIECES COUNT</div>
+            <div style="${px(17.6, 22)} font-weight: 900; letter-spacing: 1px; margin: 2px 0; line-height: 1;">${batch.pcs} PIECES</div>
             <div style="border-top: 1.5px solid #000; margin: 5px 0;"></div>
-            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
-            <div style="font-size: ${small ? 13.6 : 17}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">
-              ${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}
-            </div>
+            <div style="${px(9.5, 11)} font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">ARTICLE METAL & DECLARED PURITY</div>
+            <div style="${px(13.6, 17)} font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.15; margin-top: 2px;">${escapeHtmlStr(batch.metal)} • ${escapeHtmlStr(batch.purity)}</div>
           </div>
 
-          <!-- 8. EVERY TYPE OF ARTICLE WITH ITS PIECES -->
+          <!-- EVERY TYPE OF ARTICLE WITH ITS PIECES -->
           ${articles.length ? `
           <div style="margin-top: 6px; padding: 5px 6px; border: 1.5px solid #000; background: #fff;">
-            <div style="display: flex; justify-content: space-between; font-size: ${small ? 9.5 : 11}px; font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
+            <div style="display: flex; justify-content: space-between; ${px(9.5, 11)} font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid #000; padding-bottom: 3px;">
               <span>TYPE OF ARTICLES</span><span>PIECES</span>
             </div>
             ${articles.map(a => `
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1.5px dashed #000; break-inside: avoid;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; ${px(9.6, 12)} font-weight: 900; text-transform: uppercase; line-height: 1.2; padding: 3px 0; border-bottom: 1.5px dashed #000; break-inside: avoid;">
               <span style="word-break: break-word; min-width: 0;">${escapeHtmlStr(a.type)}</span><span style="flex-shrink: 0;">${a.pieces || '-'}</span>
             </div>`).join('')}
-            <div style="display: flex; justify-content: space-between; font-size: ${small ? 9.6 : 12}px; font-weight: 900; padding-top: 3px;">
+            <div style="display: flex; justify-content: space-between; ${px(9.6, 12)} font-weight: 900; padding-top: 3px;">
               <span>TOTAL</span><span>${batch.pcs}</span>
             </div>
           </div>` : ''}
 
           <!-- FOOTER -->
-          <div style="text-align: center; font-size: ${small ? 9 : 10}px; margin-top: 6px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
+          <div style="text-align: center; ${px(9, 10)} margin-top: 6px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
             *** PHYSICAL RECEIPT ***
           </div>
         </div>
       </div>
     `;
   }
+
 
   // --- Paper size question, asked before every print or PDF ---
   // The receipt being printed or saved: { mode: 'print'|'pdf', buttonId, name, html(paperMm) }
@@ -9177,37 +9173,50 @@
     const p = escposReceipt(paperMm);
     const g = v => (typeof v === 'number' ? v : parseFloat(v || 0)).toFixed(3);
     const scrap = scrapVal !== undefined ? scrapVal : '0.000';
-    const articles = getAssayRecvBatchArticles(batch);
-    if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
-    if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
-    p.head(`RECEIPT #: ${batch.receiptNo || '-'}`);
+    const jobWts = batchJobWeights(batch);
+    // Types of articles: from the jobs, else as received (same as the printed receipt)
+    let articles = [];
+    if (jobWts.some(j => j.articleType)) {
+      const by = new Map();
+      jobWts.forEach(j => { const t = String(j.articleType || '-').toUpperCase(); by.set(t, (by.get(t) || 0) + (Number(j.pcs) || 0)); });
+      articles = [...by].map(([type, pieces]) => ({ type, pieces }));
+    } else {
+      articles = getAssayRecvBatchArticles(batch);
+      if (articles.length === 1 && !articles[0].pieces) articles[0].pieces = batch.pcs;
+      if (!articles.length && batch.articleType) articles.push({ type: batch.articleType, pieces: batch.pcs });
+    }
+    p.head(`RECEIVE BATCH RECEIPT #: ${batch.receiptNo || '-'}`);
     p.row('DATE', batch.date);
+    const time = String(batch.time || '').replace(/\s*IST$/i, '');
+    if (time) p.row('TIME', time);
     p.label('CUSTOMER NAME:'); p.big(batch.customer, 'left'); p.rule('-');
     p.row('BIS LICENSE', batch.bis || 'N/A');
     p.row('REQUEST NUMBER', batch.reqNo || 'N/A');
-    const jobWts = batchJobWeights(batch);
+    p.rule('-');
     if (jobWts.length) {
-      p.label('JOB NUMBER(S):');
+      p.row(`JOB NUMBERS (${jobWts.length})`, `${jobWts.reduce((a, j) => a + (Number(j.pcs) || 0), 0)} PCS`);
       jobWts.forEach((j, i) => {
-        if (i) p.rule('.');
-        p.big(`JOB ${j.jobNo}`, 'left');
-        if (j.articleType || j.pcs) p.label(`${j.articleType || '-'} - ${j.pcs || '-'} PCS`);
+        p.rule(i ? '.' : '-');
+        p.row(`${i + 1}. ${j.jobNo}`, `${j.pcs || '-'} PCS`);
+        if (j.articleType) p.label(j.articleType);
         p.weights(g(j.netWt), g(j.scrapWt), g(j.grossWt));
-        p.label(`SCRAP: ${j.scrapName || '-'}`);
       });
     } else p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
-    p.rule('-');
+    p.rule('=');
     p.label('WEIGHT TELEMETRY (TOTAL):');
     p.weights(g(batch.netWt), scrap, g(batch.grossWt));
     p.label('ALL WEIGHTS IN GRAMS', 'center');
     p.rule('-');
     p.lines('VAULT TRAY ASSIGNED', batch.tray || '-');
+    if (batch.depositor) p.row('DEPOSITED BY', batch.depositor);
+    if (batch.receiver) p.row('RECEIVED BY', batch.receiver);
     p.rule('=');
     p.label('TOTAL PIECES COUNT', 'center'); p.big(`${batch.pcs} PIECES`); p.rule('-');
     p.label('ARTICLE METAL & DECLARED PURITY', 'center'); p.big(`${batch.metal || '-'} - ${batch.purity || '-'}`); p.rule('=');
     p.articles(articles, batch.pcs);
     return p.end('*** PHYSICAL RECEIPT ***');
   }
+
 
   function openReceiptSizeModal(mode) {
     if (!confirmedReceipt) {
@@ -12144,11 +12153,11 @@
       const why = otherPurity ? `This sheet is ${sePurity}` : (full && !on ? `At most ${SE_MAX_JOBS} jobs` : '');
       return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200 bg-white'} ${off ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-slate-400'}" ${why ? `title="${escapeHtmlStr(why)}"` : ''}>
         <input type="checkbox" class="mt-0.5 w-4 h-4 accent-slate-900" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="seToggleJob(${jsArg(j.key)}, this.checked)">
-        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)} <span class="font-sans font-semibold text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 ml-0.5">${escapeHtmlStr(j.purity || '—')}</span></b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span>${(jw => jw ? `<span class="block text-[11px] text-slate-700 truncate">Scrap <b class="font-mono">${(+jw.scrapWt).toFixed(3)} g</b>${jw.scrapName ? ' · ' + escapeHtmlStr(jw.scrapName) : ''}</span>` : '')(seJobWeights(j))}</span>
+        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)} <span class="font-sans font-semibold text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 ml-0.5">${escapeHtmlStr(j.purity || '—')}</span></b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span>${(jw => jw ? `<span class="block text-[11px] text-slate-700 truncate">Scrap <b class="font-mono">${(+jw.scrapWt).toFixed(3)} g</b></span>` : '')(seJobWeights(j))}</span>
       </label>`;
     }).join('');
   }
-  // The job's own weights from Receive batch (scrap weight, scrap name), or null for older batches
+  // The job's own weights from Receive batch (scrap weight), or null for older batches
   function seJobWeights(j) {
     return batchJobWeights(j && j.batch).find(x => String(x.jobNo).toUpperCase() === String(j.jobNo).toUpperCase()) || null;
   }
@@ -14326,7 +14335,7 @@
       if (inp.offsetParent !== null) sequence.push(inp);
     });
     pushIfVisible('tray-number');
-    // Job numbers: each row's job number, net, scrap, gross weight and scrap name
+    // Job numbers: each row's job number, article, pieces, net, scrap and gross weight
     document.querySelectorAll('#rj-list .rj-in').forEach(inp => {
       if (inp && !inp.disabled && inp.offsetParent !== null) sequence.push(inp);
     });
@@ -15372,7 +15381,7 @@
       if (rb.pcs != null) b.pcs = Number(rb.pcs) || b.pcs;
       if (rb.grossWt != null) b.grossWt = Number(rb.grossWt) || 0;
       if (rb.netWt != null) b.netWt = Number(rb.netWt) || 0;
-      // Each job's weights and scrap name (kept with the batch's workflow)
+      // Each job's article, pieces and weights (kept with the batch's workflow)
       if (m.batch && Array.isArray(m.batch.jobs) && m.batch.jobs.length) b.jobs = m.batch.jobs;
       if (m.batch && m.batch.scrapWt != null) b.scrapWt = Number(m.batch.scrapWt) || 0;
       if (rb.bis && rb.bis !== 'N/A') b.bis = rb.bis;
@@ -20642,7 +20651,6 @@
   window.loadRemovals = loadRemovals;
   window.onReceiveJobInput = onReceiveJobInput;
   window.tidyReceiveJobWeight = tidyReceiveJobWeight;
-  window.fillScrapNameList = fillScrapNameList;
   window.updateReceiveJobTotals = updateReceiveJobTotals;
   window.addReceiveArticleRow = addReceiveArticleRow;
   window.clearReceiveArticleRows = clearReceiveArticleRows;

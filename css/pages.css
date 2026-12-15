@@ -698,7 +698,7 @@ html[data-theme="dark"] .rec-btn--primary { background: rgb(var(--gold)); color:
 .rj-add:hover { background: rgb(var(--ink-2)); }
 .rj-add:focus-visible, .rj-del:focus-visible { outline: 2px solid rgb(var(--gold)); outline-offset: 2px; }
 html[data-theme="dark"] .rj-add { background: rgb(var(--gold)); color: #1a1205; }
-.rj-cols, .rj-row { display: grid; grid-template-columns: 1.75rem minmax(6.5rem, 1.1fr) minmax(7.5rem, 1.25fr) 4.25rem repeat(3, minmax(5.75rem, 1fr)) minmax(7.5rem, 1.25fr) 2.25rem; gap: .5rem; align-items: center; }
+.rj-cols, .rj-row { display: grid; grid-template-columns: 1.75rem minmax(6.5rem, 1.1fr) minmax(7.5rem, 1.25fr) 4.25rem repeat(3, minmax(5.75rem, 1fr)) 2.25rem; gap: .5rem; align-items: center; }
 .rj-cols { padding: 0 .25rem; font-size: .6875rem; font-weight: 600; color: rgb(var(--ink-3)); }
 .rj-list { display: flex; flex-direction: column; gap: .5rem; }
 .rj-row { padding: .375rem .25rem; border-radius: .625rem; }
@@ -709,7 +709,7 @@ html[data-theme="dark"] .rj-no { background: rgb(var(--gold)); color: #1a1205; }
 .rj-cell-label { display: none; }
 .rj-in { border: 1px solid transparent; }
 .rj-in[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
-.rj-name, .rj-art { text-transform: uppercase; }
+.rj-art { text-transform: uppercase; }
 .rj-in:focus { border-color: rgb(var(--gold)); background: rgb(var(--card)); }
 .rj-del { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: .5rem; border: 0; background: transparent; color: rgb(var(--ink-3)); cursor: pointer; }
 .rj-del:hover { color: #b91c1c; background: rgb(254 226 226 / .6); }
@@ -735,16 +735,16 @@ html[data-theme="dark"] .rj-sum-gross { background: rgb(var(--gold)); }
 html[data-theme="dark"] .rj-sum-gross .rj-sum-val input, html[data-theme="dark"] .rj-sum-gross .rj-sum-label, html[data-theme="dark"] .rj-sum-gross small { color: #1a1205; }
 @media (max-width: 1100px) {
   .rj-cols { display: none; }
-  .rj-row { grid-template-columns: 1.75rem repeat(3, minmax(0, 1fr)) 2.25rem; grid-template-areas: "n job job art del" ". pcs net scrap ." ". gross name name ."; padding: .625rem .25rem; }
+  .rj-row { grid-template-columns: 1.75rem repeat(3, minmax(0, 1fr)) 2.25rem; grid-template-areas: "n job job art del" ". pcs net scrap ." ". gross . . ."; padding: .625rem .25rem; }
   .rj-no { grid-area: n; } .rj-cell-job { grid-area: job; } .rj-cell-art { grid-area: art; } .rj-del { grid-area: del; }
   .rj-cell-pcs { grid-area: pcs; } .rj-cell-net { grid-area: net; } .rj-cell-scrap { grid-area: scrap; }
-  .rj-cell-gross { grid-area: gross; } .rj-cell-name { grid-area: name; }
+  .rj-cell-gross { grid-area: gross; }
   .rj-check { grid-column: 2 / 5; }
   .rj-cell-label { display: block; margin-bottom: .1875rem; font-size: .6875rem; font-weight: 600; color: rgb(var(--ink-3)); }
   .rj-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  .rj-row { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 2.25rem; grid-template-areas: "n job job del" ". art art ." ". pcs net ." ". scrap gross ." ". name name ."; }
+  .rj-row { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 2.25rem; grid-template-areas: "n job job del" ". art art ." ". pcs net ." ". scrap gross ."; }
   .rj-check { grid-column: 2 / 4; }
 }
 .emp-boss--admin { background: rgb(var(--ink) / .08); color: rgb(var(--ink)); }
