@@ -1521,7 +1521,7 @@
 
     // Nothing opens by itself: the employee picks a batch from the queue
     renderTagStatusQueue();
-    if (activeTagBatch) selectTagBatch(activeTagBatch.jobDocket);
+    if (activeTagBatch && readyForTags(activeTagBatch)) selectTagBatch(activeTagBatch.jobDocket);
     else showBatchWork('tag', false);
 
     // Tags are always 50 x 15 mm now (the size choice was removed)
@@ -1713,7 +1713,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
-    if (refuseLotOrder(batch, 'tag')) return;
+    if (refuseStageOrder(batch, 'tag') || refuseLotOrder(batch, 'tag')) return;
     activeTagBatch = batch;
     showBatchWork('tag', true);
 
@@ -4481,13 +4481,7 @@
     const transitEl = document.getElementById('deliv-stat-transit');
     const deliveredEl = document.getElementById('deliv-stat-delivered');
 
-    const batches = (state.intakeBatches || []).filter(b =>
-      b.billPrinted === true ||
-      b.workflowStatus === 'PENDING_DELIVERY' ||
-      b.workflowStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'COMPLETED' ||
-      b.status === 'Delivered'
-    );
+    const batches = (state.intakeBatches || []).filter(readyForDelivery);
     const readyBatches = batches.filter(b => b.status !== 'Delivered');
     const transitCount = (state.deliveryLedger || []).filter(d => d.status === 'OUT FOR TRANSIT').length;
     const deliveredCount = (state.deliveryLedger || []).filter(d => d.status === 'DELIVERED').length;
@@ -4515,13 +4509,7 @@
       }
     });
 
-    const batches = (state.intakeBatches || []).filter(b =>
-      b.billPrinted === true ||
-      b.workflowStatus === 'PENDING_DELIVERY' ||
-      b.workflowStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'COMPLETED' ||
-      b.status === 'Delivered'
-    );
+    const batches = (state.intakeBatches || []).filter(readyForDelivery);
     const q = (deliverySearchQuery || '').trim().toUpperCase();
 
     const filtered = batches.filter(b => {
@@ -4617,13 +4605,7 @@
       else clearBtn.classList.add('hidden');
     }
 
-    const batches = (state.intakeBatches || []).filter(b =>
-      b.billPrinted === true ||
-      b.workflowStatus === 'PENDING_DELIVERY' ||
-      b.workflowStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'COMPLETED' ||
-      b.status === 'Delivered'
-    );
+    const batches = (state.intakeBatches || []).filter(readyForDelivery);
     const matched = batches.filter(b => {
       if (!q) return true;
       return (
@@ -4659,9 +4641,9 @@
     const select = document.getElementById('delivery-batch-select');
     if (!select) return;
 
-    const list = batchList || state.intakeBatches || [];
+    const list = (batchList || state.intakeBatches || []).filter(readyForDelivery);
     if (!list.length) {
-      select.innerHTML = '<option value="">No batches matching search</option>';
+      select.innerHTML = '<option value="">No billed batches yet</option>';
       return;
     }
 
@@ -4680,7 +4662,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
-    if (refuseLotOrder(batch, 'delivery')) return;
+    if (refuseStageOrder(batch, 'delivery') || refuseLotOrder(batch, 'delivery')) return;
     activeDeliveryBatch = batch;
     showBatchWork('delivery', true);
 
@@ -5909,7 +5891,7 @@
     activeDeliveryPhoto = null;
     renderDeliveryGallery();
     updateAttachedPhotosSummary();
-    if (activeDeliveryBatch) onDeliveryBatchSelected(activeDeliveryBatch.jobDocket);
+    if (activeDeliveryBatch && readyForDelivery(activeDeliveryBatch)) onDeliveryBatchSelected(activeDeliveryBatch.jobDocket);
   }
 
   // The gate pass page, as printed here or on a print station's A4 printer
@@ -6471,7 +6453,7 @@
     // Nothing opens by itself: the employee picks a batch from the list
     updateDeliveryAssayStats();
     renderDeliveryAssayQueue();
-    if (activeDeliveryAssayBatch) selectDeliveryAssayBatch(activeDeliveryAssayBatch.jobDocket);
+    if (activeDeliveryAssayBatch && readyForDeliveryAssay(activeDeliveryAssayBatch)) selectDeliveryAssayBatch(activeDeliveryAssayBatch.jobDocket);
     else showBatchWork('delivery_assay', false);
     populateDeliveryAssayCameraDevices();
   }
@@ -6555,13 +6537,7 @@
     if (!container || !state.intakeBatches) return;
 
     // Strict Stage 7 gate: only DELIVERY_VERIFIED (or already COMPLETED / Delivered) batches
-    let list = state.intakeBatches.filter(b =>
-      b.deliveryStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'COMPLETED' ||
-      b.status === 'Delivered' ||
-      b.deliveryAssayStatus === 'COMPLETED'
-    );
+    let list = state.intakeBatches.filter(readyForDeliveryAssay);
 
     // Filter by tab: ALL, PENDING, COMPLETED
     if (deliveryAssayFilter === 'PENDING') {
@@ -6661,7 +6637,7 @@
     if (!docket || !state.intakeBatches) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
-    if (refuseLotOrder(batch, 'delivery_assay')) return;
+    if (refuseStageOrder(batch, 'delivery_assay') || refuseLotOrder(batch, 'delivery_assay')) return;
 
     activeDeliveryAssayBatch = batch;
     showBatchWork('delivery_assay', true);
@@ -11017,7 +10993,7 @@
 
     // Nothing opens by itself: the employee picks a batch from the list
     renderBillQueue();
-    if (activeBillingBatch) selectBillingBatch(activeBillingBatch.jobDocket);
+    if (activeBillingBatch && readyForBill(activeBillingBatch)) selectBillingBatch(activeBillingBatch.jobDocket);
     else showBatchWork('bill', false);
   }
 
@@ -11089,14 +11065,7 @@
     const missingBadge = document.getElementById('bill-missing-dt-count');
     if (!container) return;
 
-    const eligibleBatches = (state.intakeBatches || []).filter(b =>
-      b.tagStatus === 'DONE' ||
-      b.workflowStatus === 'TAG_GENERATED' ||
-      b.workflowStatus === 'BILL_GENERATED' ||
-      b.workflowStatus === 'PENDING_DELIVERY' ||
-      b.workflowStatus === 'DELIVERY_VERIFIED' ||
-      b.workflowStatus === 'COMPLETED'
-    );
+    const eligibleBatches = (state.intakeBatches || []).filter(readyForBill);
 
     if (eligibleBatches.length === 0) {
       container.innerHTML = `
@@ -11363,7 +11332,7 @@
     if (!docket) return;
     const batch = state.intakeBatches.find(b => b.jobDocket === docket);
     if (!batch) return;
-    if (refuseLotOrder(batch, 'bill')) return;
+    if (refuseStageOrder(batch, 'bill') || refuseLotOrder(batch, 'bill')) return;
 
     activeBillingBatch = batch;
     showBatchWork('bill', true);
@@ -11883,6 +11852,30 @@
     if (!nos.length) return false;
     const done = sheetedJobNos(batchSheetMetal(b));
     return nos.every(n => done.has(n));
+  }
+  // Each step takes a batch only when the step before it is done:
+  // Sheet entry -> Tag generation -> Bill generation -> Delivery -> Delivery (assay centre)
+  const LATER_THAN_TAGS = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'];
+  function readyForTags(b) { return Boolean(b) && (b.tagStatus === 'DONE' || batchSheetDone(b)); }
+  function readyForBill(b) { return Boolean(b) && (b.tagStatus === 'DONE' || LATER_THAN_TAGS.includes(b.workflowStatus)); }
+  function readyForDelivery(b) {
+    return Boolean(b) && (b.billPrinted === true || ['PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(b.workflowStatus) || b.status === 'Delivered');
+  }
+  function readyForDeliveryAssay(b) {
+    return Boolean(b) && (b.deliveryStatus === 'DELIVERY_VERIFIED' || ['DELIVERY_VERIFIED', 'COMPLETED'].includes(b.workflowStatus) || b.status === 'Delivered' || b.deliveryAssayStatus === 'COMPLETED');
+  }
+  const STAGE_GATES = {
+    tag: [readyForTags, 'SHEET ENTRY FIRST: SAVE THE FIRE SHEET FOR ALL JOB NUMBERS OF THIS BATCH.'],
+    bill: [readyForBill, 'TAG GENERATION FIRST: SAVE THE TAGS OF THIS BATCH.'],
+    delivery: [readyForDelivery, 'BILL GENERATION FIRST: GENERATE THE BILL OF THIS BATCH.'],
+    delivery_assay: [readyForDeliveryAssay, 'DELIVERY FIRST: SAVE THE DELIVERY OF THIS BATCH.']
+  };
+  // true (and says why) when the step before this one is not done for the batch
+  function refuseStageOrder(batch, stage) {
+    const gate = STAGE_GATES[stage];
+    if (!gate || gate[0](batch)) return false;
+    showToast(gate[1], 'warning');
+    return true;
   }
   // A job of this batch failed on its sheet (Mean below the purity)
   function batchSheetFailed(b) {
