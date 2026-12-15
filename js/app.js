@@ -12892,16 +12892,110 @@
       <p style="margin-top:6px;color:#555">Test and cornet weights in mg. Fineness = (cornet wt + mean delta) ÷ test sample wt × 1000.</p>
       <div class="sign"><div>Tested by</div><div>Checked by</div><div>Lab in-charge</div></div>`);
   }
+  // Official fire assay sheet: the lab's own printed layout (typewriter style, as on the
+  // HMS sheet): delta of each check sample, P1 before the jobs and P2 / P3 after them,
+  // two rows per job (both tests), mean on the first row
+  function lotSheetOfficialHtml(g) {
+    const n3 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '' : Number(v).toFixed(3);
+    const n1 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '' : Number(v).toFixed(1);
+    const checks = [0, 1, 2].map(i => (g.checks || [])[i] || null);
+    const deltas = checks.map((c, i) => `<tr><td>Delta ${i + 1} :</td><td class="r">${n3(c && c.delta != null ? c.delta : 0) || '0.000'}</td><td>${c && c.selected ? 'Accepted' : 'Not Accepted'}</td></tr>`).join('');
+    const pRow = (c, i) => (c && (c.before != null || c.after != null))
+      ? `<tr class="p"><td colspan="2" class="pn">P${i + 1}</td><td></td><td></td><td class="r">${n3(c.before)}</td><td class="r">${n3(c.after)}</td><td></td><td></td></tr>` : '';
+    let sl = 0;
+    const pv = g.jobs.length ? (g.jobs[0].purityValue || sePurityValue(g.purity) || '') : '';
+    const rows = g.jobs.map(j => {
+      const t = j.tests || [];
+      return [0, 1].map(k => {
+        sl += 1;
+        const x = t[k] || {};
+        const first = k === 0;
+        return `<tr class="${first ? 'j1' : 'j2'}"><td>${String(sl).padStart(2, '0')}</td><td class="r">${escapeHtmlStr(j.jobNo)}</td>
+          <td class="r">${first ? n3(j.sampleWt) : ''}</td><td class="r">${first ? escapeHtmlStr(String(j.purityValue || pv || '')) : ''}</td>
+          <td class="r">${n3(x.testWt)}</td><td class="r">${n3(x.cornetWt)}</td><td class="r">${n1(x.fineness)}</td><td class="r">${first ? n1(j.mean) : ''}</td></tr>`;
+      }).join('');
+    }).join('');
+    const css = `@page{size:A4 portrait;margin:14mm 16mm}
+      *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{margin:0;font-family:"Courier New",Courier,monospace;font-size:12.5px;color:#000;font-weight:600;line-height:1.25}
+      .title{text-align:center;font-size:14px;font-weight:700;margin:0 0 4px}
+      .lab div{margin:1px 0}
+      .deltas{margin:6px 0 4px auto;border-collapse:collapse}.deltas td{padding:0 0 0 8px;white-space:nowrap}
+      .md{text-align:right;margin-right:30px}
+      .rule{border-top:1.5px dashed #000;margin:6px 0}
+      table.s{width:100%;border-collapse:collapse}
+      table.s th{font-weight:600;text-align:right;vertical-align:top;padding:0 4px;white-space:pre-line;line-height:1.3}
+      table.s th:first-child,table.s td:first-child{text-align:left}
+      table.s td{padding:0 4px;white-space:nowrap;line-height:1.35}
+      .r{text-align:right}
+      tr.j1 td{padding-top:5px}
+      tr.p td{padding-top:8px;padding-bottom:8px}.pn{padding-left:28px !important}
+      .gap{height:150px}
+      .foot{margin-top:14px}.foot .mc{margin:10px 0 70px}
+      .sig{display:flex;justify-content:space-between;align-items:flex-end}.sig span:first-child{width:22%}.sig span:nth-child(2){width:30%}
+      .rec{margin-top:18px}
+      @media screen{body{max-width:178mm;margin:12mm auto}}`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fire assay sheet Lot ${escapeHtmlStr(String(g.lotNo))} ${escapeHtmlStr(lotDateText(g.sheetDate))}</title><style>${css}</style></head><body>
+      <div class="title">FIRE ASSAY SHEET</div>
+      <div class="lab"><div>SSR HALLMARKING CENTER</div><div>Date : ${escapeHtmlStr(lotDateText(g.sheetDate))}</div><div>Lot No : ${escapeHtmlStr(String(g.lotNo))}</div></div>
+      <table class="deltas"><tbody>${deltas}</tbody></table>
+      <div class="md">Mean Delta : ${n3(g.meanDelta) || '0.000'}</div>
+      <div class="rule"></div>
+      <table class="s"><thead><tr>
+        <th>Sl\nNo</th><th>Sample\nCode No</th><th>Wt. Of\nSample\n(in g.)</th><th>Prelimi\nnary As\nsay Val</th><th>Wt Of Test\nSample\n(in mg)</th><th>Wt Of Pure\nCornet\n(in mg)</th><th>Fineness\n(in ppt)</th><th>Mean</th>
+      </tr></thead>
+      <tbody><tr><td colspan="8"><div class="rule"></div></td></tr>
+        ${pRow(checks[0], 0)}${rows}${pRow(checks[1], 1)}${pRow(checks[2], 2)}
+      </tbody></table>
+      <div class="gap"></div>
+      <div class="rule"></div>
+      <div class="foot"><div class="mc">Material Consumed</div>
+        <div class="sig"><span>Wt By</span><span>Tested By</span><span>Assay In Charge/Deputy Assay-In-Charge</span></div>
+        <div class="rec">Record No : F-25</div></div>
+    </body></html>`;
+  }
+  // Two prints of a lot sheet: Official (the lab's printed layout) or Office use (the summary)
+  let sheetStyleNext = null;
+  function askSheetStyle(next) {
+    const modal = document.getElementById('sheetStyleModal');
+    if (!modal) { next('official'); return; }
+    sheetStyleNext = next;
+    sheetStyleReturn = document.activeElement;
+    modal.classList.remove('hidden');
+    let last = 'official';
+    try { last = localStorage.getItem('ssr_sheet_print_style') === 'office' ? 'office' : 'official'; } catch (e) {}
+    const btn = document.getElementById(`btn-sheet-style-${last}`);
+    if (btn) setTimeout(() => btn.focus(), 30);
+  }
+  let sheetStyleReturn = null;
+  function closeSheetStyle(refocus = true) {
+    const modal = document.getElementById('sheetStyleModal');
+    if (modal) modal.classList.add('hidden');
+    if (refocus && sheetStyleReturn && document.contains(sheetStyleReturn)) { try { sheetStyleReturn.focus(); } catch (e) {} }
+    sheetStyleReturn = null;
+  }
+  function chooseSheetStyle(style) {
+    const s = style === 'office' ? 'office' : 'official';
+    try { localStorage.setItem('ssr_sheet_print_style', s); } catch (e) {}
+    const next = sheetStyleNext;
+    sheetStyleNext = null;
+    closeSheetStyle(false);
+    if (next) next(s);
+  }
+  function lotSheetFor(g, style) { return style === 'office' ? lotSheetHtml(g) : lotSheetOfficialHtml(g); }
   // Sheet entry lot sheet: A4, to an A4 printer of a print station or this computer
   function printLotSheet(key) {
     const g = lotGroups().find(x => x.key === key);
     if (!g) return;
-    const html = lotSheetHtml(g);
-    openPrintStationPicker({
-      kind: 'BILL',
-      label: `Lot ${g.lotNo} (${lotDateText(g.sheetDate)})`,
-      build: async () => a4StationDocument(html),
-      local: () => openDocWindow(html, `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)
+    askSheetStyle(style => {
+      const html = lotSheetFor(g, style);
+      const name = `${style === 'office' ? 'Office use' : 'Official'} lot ${g.lotNo} (${lotDateText(g.sheetDate)})`;
+      openPrintStationPicker({
+        kind: 'BILL',
+        label: name,
+        build: async () => a4StationDocument(html),
+        local: () => openDocWindow(html, `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)
+      });
     });
   }
 
@@ -12974,7 +13068,9 @@
       const l = batchFirstLot(b);
       const g = l && lotGroups().find(x => x.key === lotKeyOfJob(l));
       if (!g) { showToast('THE LOT SHEET IS STILL LOADING. TRY AGAIN IN A MOMENT.', 'warning'); return; }
-      html = lotSheetHtml(g); title = `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`;
+      closeStageDocs();
+      askSheetStyle(style => openDocWindow(lotSheetFor(g, style), histFile(`Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)));
+      return;
     } else if (key === 'tags') {
       html = tagListHtml(snap); title = `Tags ${no}`;
     } else if (key === 'bill') {
@@ -20272,6 +20368,8 @@
   window.closeStageDocs = closeStageDocs;
   window.downloadStageDoc = downloadStageDoc;
   window.printLotSheet = printLotSheet;
+  window.chooseSheetStyle = chooseSheetStyle;
+  window.closeSheetStyle = closeSheetStyle;
   window.renderReceiveHistory = renderReceiveHistory;
   window.receiveHistoryMore = receiveHistoryMore;
   window.printReceiveHistoryReceipt = printReceiveHistoryReceipt;

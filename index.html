@@ -5607,6 +5607,20 @@
   <!-- MODAL: FORENSIC AUDIT RECORD DETAILS       -->
   <!-- ========================================== -->
   <!-- One customer: business details and every batch they have given -->
+  <!-- Lot sheet: which print (Official or Office use) -->
+  <div id="sheetStyleModal" onclick="if (event.target === this) closeSheetStyle()" onkeydown="if (event.key === 'Escape') closeSheetStyle()" class="hidden fixed inset-0 z-[65] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="sheetStyleTitle">
+    <div class="sd-sheet">
+      <div class="sd-head">
+        <div><h3 id="sheetStyleTitle">Which print?</h3><p>The lot sheet prints on A4.</p></div>
+        <button type="button" onclick="closeSheetStyle()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <ul class="sd-list">
+        <li><button type="button" id="btn-sheet-style-official" class="sd-item" onclick="chooseSheetStyle('official')"><span class="material-symbols-outlined" aria-hidden="true">verified</span><span class="sd-text"><b>Official</b><small>Fire assay sheet in the lab's own layout, for the record file</small></span></button></li>
+        <li><button type="button" id="btn-sheet-style-office" class="sd-item" onclick="chooseSheetStyle('office')"><span class="material-symbols-outlined" aria-hidden="true">description</span><span class="sd-text"><b>Office use</b><small>Summary with customer names and pass / fail</small></span></button></li>
+      </ul>
+    </div>
+  </div>
+
   <!-- Every stage's document of one batch -->
   <div id="stageDocsModal" onclick="if (event.target === this) closeStageDocs()" onkeydown="if (event.key === 'Escape') closeStageDocs()" class="hidden fixed inset-0 z-[60] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="stageDocsTitle">
     <div class="sd-sheet">
@@ -6530,7 +6544,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=11.7"></script>
+  <script src="js/app.js?v=11.8"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.5"></script>
   <script src="js/employees.js?v=1.7"></script>
