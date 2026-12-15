@@ -12051,9 +12051,13 @@
       const why = otherPurity ? `This sheet is ${sePurity}` : (full && !on ? `At most ${SE_MAX_JOBS} jobs` : '');
       return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200 bg-white'} ${off ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-slate-400'}" ${why ? `title="${escapeHtmlStr(why)}"` : ''}>
         <input type="checkbox" class="mt-0.5 w-4 h-4 accent-slate-900" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="seToggleJob(${jsArg(j.key)}, this.checked)">
-        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)} <span class="font-sans font-semibold text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 ml-0.5">${escapeHtmlStr(j.purity || '—')}</span></b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span></span>
+        <span class="min-w-0"><b class="block text-xs font-mono text-slate-900">${escapeHtmlStr(j.jobNo)} <span class="font-sans font-semibold text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1 ml-0.5">${escapeHtmlStr(j.purity || '—')}</span></b><span class="block text-[11px] text-slate-500 truncate">${escapeHtmlStr(j.batch.customer || '')} · ${escapeHtmlStr(receiveNoOf(j.batch) || '')}</span>${(jw => jw ? `<span class="block text-[11px] text-slate-700 truncate">Scrap <b class="font-mono">${(+jw.scrapWt).toFixed(3)} g</b>${jw.scrapName ? ' · ' + escapeHtmlStr(jw.scrapName) : ''}</span>` : '')(seJobWeights(j))}</span>
       </label>`;
     }).join('');
+  }
+  // The job's own weights from Receive batch (scrap weight, scrap name), or null for older batches
+  function seJobWeights(j) {
+    return batchJobWeights(j && j.batch).find(x => String(x.jobNo).toUpperCase() === String(j.jobNo).toUpperCase()) || null;
   }
   function seToggleJob(key, on) {
     if (on) {
@@ -12063,6 +12067,10 @@
       if (sePicked.length && j.purity !== sePurity) { showToast(`THIS SHEET IS ${sePurity}. ONE SHEET HOLDS ONE PURITY.`, 'warning'); seRenderJobs(); return; }
       if (!sePicked.some(p => p.key === key)) sePicked.push(j);
       sePurity = sePicked[0].purity;
+      // Sample wt comes by itself: the scrap weight typed for this job in Receive batch
+      const jw = seJobWeights(j);
+      const v = seVal(key);
+      if (jw && Number(jw.scrapWt) > 0 && !String(v.sampleWt || '').trim()) v.sampleWt = (+jw.scrapWt).toFixed(3);
     } else {
       sePicked = sePicked.filter(p => p.key !== key);
       delete seValues[key];
