@@ -5858,7 +5858,6 @@
         workflowId: deliveredBatch.workflowId,
         customerId: deliveredBatch.customerId || '',
         label: batchLabel(deliveredBatch),
-        printWhenDone: true,
         uploads: photos.map((src, i) => ({ action: 'UPLOAD_IMAGES', dataUrl: src, fileName: `delivery_${i + 1}.jpg` })),
         pathsField: 'imagePaths',
         localPatch: { status: 'Delivered', workflowStatus: 'DELIVERY_VERIFIED', deliveryStatus: 'DELIVERY_VERIFIED' },
@@ -5876,7 +5875,7 @@
           employeeName: delivEmp.name
         }
       }).then(out => {
-        if (out && out.queued) showToast('THE DELIVERY IS SAVED ON THIS DEVICE. THE GATE PASS NUMBER COMES WHEN THE INTERNET IS BACK; PRINT IT FROM THE LEDGER THEN.', 'warning');
+        if (out && out.queued) showToast('THE DELIVERY IS SAVED ON THIS DEVICE. THE GATE PASS NUMBER COMES WHEN THE INTERNET IS BACK.', 'warning');
       });
     }
 
@@ -5895,7 +5894,6 @@
     ssrStamp('Released from custody', 'Gate pass ' + newGp);
 
     setTimeout(() => {
-      printCurrentDeliveryGatePass(newGp);
       deliveryEmployee.reset();
     }, 300);
   }
@@ -6028,7 +6026,7 @@
 
     const list = recordsToRender || state.deliveryLedger || [];
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="11" class="p-8 text-center text-slate-400 font-bold uppercase text-xs">No dispatch records found in ledger.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="p-8 text-center text-slate-400 font-bold uppercase text-xs">No dispatch records found in ledger.</td></tr>';
       return;
     }
 
@@ -6082,12 +6080,6 @@
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono uppercase ${rec.status === 'DELIVERED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
               ${escapeHtmlStr(rec.status)}
             </span>
-          </td>
-          <td class="p-3 text-right">
-            <button onclick="printDeliveryGatePassDirect(${jsArg(rec.gatePassNo)})" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] transition-colors inline-flex items-center gap-1 cursor-pointer">
-              <span class="material-symbols-outlined text-[13px]">print</span>
-              <span>SLIP</span>
-            </button>
           </td>
         </tr>
       `;
@@ -16142,8 +16134,7 @@
       try { renderDeliveryLedgerTable(); } catch (e) {}
       showToast(`DELIVERY CONFIRMED FOR ${job.label} (GATE PASS ${gp}).`, 'success');
       ssrStamp('Released from custody', 'Gate pass ' + gp);
-      // Print now only if this person is still on that batch; otherwise it is in the ledger
-      if (gp && b && b === activeDeliveryBatch && !job.attempts) setTimeout(() => printDeliveryGatePassDirect(gp), 300); // from the saved record: the form may be cleared by now
+      // Delivery does not print anything: the gate pass is kept in the ledger and Records
     },
     rejected(job, res) {
       state.deliveryLedger = (state.deliveryLedger || []).filter(r => !(r.gatePassNo === 'WAITING' && r.label === job.label));

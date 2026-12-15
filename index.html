@@ -3631,7 +3631,7 @@
                 </div>
                 <div>
                   <h3 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Ready-for-delivery queue (pieces ready for dispatch)</h3>
-                  <span class="text-xs text-slate-500 font-medium">Dispatch pipeline • click any customer card to load handover & print gate pass</span>
+                  <span class="text-xs text-slate-500 font-medium">Dispatch pipeline • click any customer card to load the handover</span>
                 </div>
               </div>
               <div class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-50 text-xs font-bold flex-wrap">
@@ -3651,7 +3651,7 @@
           <div data-pick-batch="delivery" class="mb-5 p-6 rounded-2xl border border-dashed border-surface-container bg-surface-container-lowest text-center flex flex-col items-center gap-1.5">
             <span class="material-symbols-outlined text-[28px] text-slate-400" aria-hidden="true">touch_app</span>
             <span class="text-sm font-bold text-on-surface">Pick a batch</span>
-            <span class="text-xs text-on-surface-variant">Choose a batch from the delivery queue above to hand it over and print its gate pass.</span>
+            <span class="text-xs text-on-surface-variant">Choose a batch from the delivery queue above to hand it over.</span>
           </div>
           <!-- Dispatch Handover Section: Form (Left) & Live Gate Pass (Right) -->
           <div data-batch-work="delivery" class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
@@ -3844,16 +3844,6 @@
                       title="Toggle audio beep on photo capture"
                     >
                       <span class="material-symbols-outlined text-[18px]" id="deliv-sound-icon">volume_up</span>
-                    </button>
-                    <!-- Print Gate Pass Quick Button -->
-                    <button
-                      type="button"
-                      onclick="printCurrentDeliveryGatePass()"
-                      class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] rounded flex items-center gap-1 cursor-pointer"
-                      title="Print the gate pass"
-                    >
-                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">print</span>
-                      <span>Print</span>
                     </button>
                   </div>
                 </div>
@@ -4091,7 +4081,6 @@
                     <th class="p-3">Released by</th>
                     <th class="p-3">Dispatch time</th>
                     <th class="p-3">STATUS</th>
-                    <th class="p-3 text-right">ACTION</th>
                   </tr>
                 </thead>
                 <tbody id="delivery-ledger-body" class="divide-y divide-surface-container/60 font-medium">
@@ -4746,18 +4735,10 @@
                   <span class="material-symbols-outlined text-amber-400 text-[24px]">verified</span>
                   <div>
                     <h2 class="text-sm font-black uppercase tracking-wide">BIS assay centre handover dossier</h2>
-                    <span class="text-[11px] text-slate-300">Official verification certificate & release receipt</span>
+                    <span class="text-[11px] text-slate-300">Official verification certificate</span>
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onclick="printAssayDeliveryDossier()"
-                    class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs hover:bg-amber-300 flex items-center gap-1.5 cursor-pointer shadow-sm"
-                  >
-                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">print</span>
-                    <span>Print</span>
-                  </button>
                   <button
                     type="button"
                     onclick="closeDeliveryAssayDossierModal()"
@@ -6530,7 +6511,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=12.8"></script>
+  <script src="js/app.js?v=12.9"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.5"></script>
   <script src="js/employees.js?v=1.7"></script>
