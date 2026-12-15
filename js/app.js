@@ -633,17 +633,19 @@
   }
 
   // ── Job numbers with their weights ───────────────────────────────────────────
-  // One row per job: job number, net weight, scrap weight, gross weight, scrap name.
-  // The batch's total net / scrap / gross weight (Section C) is the sum of the rows.
+  // One row per job: job number, type of article, pieces, net / scrap / gross weight, scrap name.
+  // The batch's types of articles, pieces and total weights (shown under the rows) come from them.
   const RJ_INPUT = 'rj-in h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none w-full min-w-0';
   function receiveJobRowHtml(n) {
     const first = n === 1;
-    const w = (cls, label, ph) => `<label class="rj-cell"><span class="rj-cell-label">${label}</span><input class="${RJ_INPUT} ${cls}" type="number" inputmode="decimal" step="0.001" min="0" placeholder="${ph}" aria-label="Job ${n}: ${label}" oninput="onReceiveJobInput(this)" onblur="tidyReceiveJobWeight(this)"/></label>`;
+    const w = (cls, label, ph) => `<label class="rj-cell rj-cell-${cls.split(' ')[0].slice(3)}"><span class="rj-cell-label">${label}</span><input class="${RJ_INPUT} ${cls.split(' ')[0]}" type="number" inputmode="decimal" step="0.001" min="0" placeholder="${ph}" aria-label="Job ${n}: ${label}" oninput="onReceiveJobInput(this)" onblur="tidyReceiveJobWeight(this)"/></label>`;
     return `<span class="rj-no" aria-hidden="true">${n}</span>
-      <label class="rj-cell rj-cell-job"><span class="rj-cell-label">Job number</span><input ${first ? 'id="job-number" ' : ''}data-job-input class="${RJ_INPUT} rj-job" type="text" autocomplete="off" placeholder="Type the job number" aria-label="Job ${n}: job number" oninput="onReceiveJobInput(this)"/></label>
-      ${w('rj-net', 'Net weight (g)', '0.000')}
-      ${w('rj-scrap', 'Scrap weight (g)', '0.000')}
-      ${w('rj-gross', 'Gross weight (g)', '0.000')}
+      <label class="rj-cell rj-cell-job"><span class="rj-cell-label">Job number</span><input ${first ? 'id="job-number" ' : ''}data-job-input class="${RJ_INPUT} rj-job" type="text" autocomplete="off" placeholder="Job number" aria-label="Job ${n}: job number" oninput="onReceiveJobInput(this)"/></label>
+      <label class="rj-cell rj-cell-art"><span class="rj-cell-label">Type of article</span><input class="${RJ_INPUT} rj-art" type="text" list="receive-article-datalist" autocomplete="off" placeholder="e.g. Ring" aria-label="Job ${n}: type of article" onfocus="fillArticleTypeList()" oninput="onReceiveJobInput(this)"/></label>
+      <label class="rj-cell rj-cell-pcs"><span class="rj-cell-label">Pcs</span><input class="${RJ_INPUT} rj-pcs" type="number" inputmode="numeric" step="1" min="1" placeholder="0" aria-label="Job ${n}: number of pieces" oninput="onReceiveJobInput(this)"/></label>
+      ${w('rj-net rj-cell-net', 'Net wt (g)', '0.000')}
+      ${w('rj-scrap', 'Scrap wt (g)', '0.000')}
+      ${w('rj-gross', 'Gross wt (g)', '0.000')}
       <label class="rj-cell rj-cell-name"><span class="rj-cell-label">Scrap name</span><input class="${RJ_INPUT} rj-name" type="text" list="rj-scrap-names" autocomplete="off" placeholder="Type the scrap name" aria-label="Job ${n}: scrap name" onfocus="fillScrapNameList()" oninput="onReceiveJobInput(this)"/></label>
       <button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
       <span class="rj-check" aria-live="polite"></span>`;
@@ -711,8 +713,10 @@
     const val = c => (q(c) && q(c).value || '').trim();
     return {
       row,
-      jobEl: q('.rj-job'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'), nameEl: q('.rj-name'),
+      jobEl: q('.rj-job'), artEl: q('.rj-art'), pcsEl: q('.rj-pcs'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'), nameEl: q('.rj-name'),
       jobText: val('.rj-job'),
+      articleType: cleanReceiveArticleName(val('.rj-art')),
+      pcs: Math.max(0, parseInt(val('.rj-pcs'), 10) || 0),
       jobNo: splitJobNumbers(val('.rj-job'))[0] || '',
       netWt: rjNum(val('.rj-net')), scrapWt: rjNum(val('.rj-scrap')), grossWt: rjNum(val('.rj-gross')),
       typedScrap: val('.rj-scrap') !== '',
@@ -741,12 +745,20 @@
     const v = String(inp.value || '').trim();
     if (v !== '' && !isNaN(parseFloat(v))) inp.value = parseFloat(v).toFixed(3);
   }
-  // Section C shows the totals of all jobs
+  // Under the jobs: total pieces (against the batch's pieces count) and total weights
   function updateReceiveJobTotals() {
     const jobs = readReceiveJobs();
     const sum = k => jobs.reduce((a, j) => a + j[k], 0);
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = rjG(v); };
-    set('rj-sum-net', sum('netWt')); set('rj-sum-scrap', sum('scrapWt')); set('rj-sum-gross', sum('grossWt'));
+    const pcs = sum('pcs');
+    const pcsEl = document.getElementById('rj-sum-pcs');
+    if (pcsEl) pcsEl.textContent = String(pcs);
+    const tally = document.getElementById('receive-article-tally');
+    if (tally) {
+      const piecesInput = document.getElementById('pieces-count');
+      const total = Math.max(0, parseInt(piecesInput && piecesInput.value, 10) || 0);
+      tally.textContent = total ? `of ${total} pieces` : 'pieces';
+      tally.className = !total || !pcs ? '' : (pcs === total ? 'rj-ok' : 'rj-off');
+    }
     const box = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? rjG(v) : ''; };
     box('net-weight', sum('netWt')); box('scrapping-weight', sum('scrapWt')); box('gross-weight', sum('grossWt'));
   }
@@ -759,10 +771,15 @@
     (state.intakeBatches || []).forEach(b => (Array.isArray(b.jobs) ? b.jobs : []).forEach(j => { if (j && j.scrapName) names.add(String(j.scrapName).toUpperCase()); }));
     dl.innerHTML = [...names].slice(0, 200).map(n => `<option value="${escapeHtmlStr(n)}"></option>`).join('');
   }
-  // The jobs to save: [{ jobNo, netWt, scrapWt, grossWt, scrapName }]
+  // Article type suggestions for the job rows
+  function fillArticleTypeList() {
+    const dl = document.getElementById('receive-article-datalist');
+    if (dl && !dl.children.length) dl.innerHTML = ARTICLE_TYPE_OPTIONS.map(o => `<option value="${escapeHtmlStr(o)}"></option>`).join('');
+  }
+  // The jobs to save: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt, scrapName }]
   function receiveJobsForSave() {
     return readReceiveJobs().filter(j => j.jobNo).map(j => ({
-      jobNo: j.jobNo, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt), scrapName: j.scrapName
+      jobNo: j.jobNo, articleType: j.articleType, pcs: j.pcs, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt), scrapName: j.scrapName
     }));
   }
   // A batch's jobs with weights (saved ones), else [] for older batches
@@ -967,7 +984,7 @@
 
     // Immediately advance to next field line: Type of articles (Line 4)
     setTimeout(() => {
-      const nextInput = document.getElementById('article-type-input');
+      const nextInput = document.getElementById('job-number');
       if (nextInput) {
         focusAndHighlightField(nextInput);
       }
@@ -8310,16 +8327,17 @@
       addError(reqNumberInput, 'REQUEST NUMBER', 'SECTION A');
     }
 
+    // Each job's type of article and pieces; all jobs' pieces must make the total pieces count
     const articleRows = getReceiveArticleRows();
     let articlesFilled = true;
     articleRows.forEach((r, idx) => {
-      const no = articleRows.length > 1 ? ` #${idx + 1}` : '';
-      if (!r.type) { articlesFilled = false; addError(r.typeEl, `TYPE OF ARTICLES${no} (TYPE OR SELECT ARTICLE TYPE)`, 'SECTION A'); }
-      if (r.pieces < 1) { articlesFilled = false; addError(r.pcsEl, `TYPE OF ARTICLES${no}: NUMBER OF PIECES (AT LEAST 1)`, 'SECTION A'); }
+      const no = `JOB ${idx + 1}`;
+      if (!r.type) { articlesFilled = false; addError(r.typeEl, `${no}: TYPE OF ARTICLE`, 'SECTION A'); }
+      if (r.pieces < 1) { articlesFilled = false; addError(r.pcsEl, `${no}: NUMBER OF PIECES (AT LEAST 1)`, 'SECTION A'); }
     });
     const articleSum = articleRows.reduce((acc, r) => acc + r.pieces, 0);
     if (articlesFilled && rawPcs > 0 && articleSum !== rawPcs) {
-      addError(articleRows[0].pcsEl, `ARTICLE PIECES ADD UP TO ${articleSum}, BUT TOTAL PIECES COUNT IS ${rawPcs}`, 'SECTION A');
+      addError(articleRows[0] && articleRows[0].pcsEl, `THE JOBS' PIECES ADD UP TO ${articleSum}, BUT TOTAL PIECES COUNT IS ${rawPcs}`, 'SECTION A');
     }
 
     // Job numbers: each row has a job number, its weights and its scrap name
@@ -8505,7 +8523,7 @@
 
     const finalReqNo = reqNumberInput.value.trim();
     const metal = metalTypeInput && metalTypeInput.value === 'SILVER' ? 'SILVER' : 'GOLD';
-    const articleTypes = getReceiveArticleRows().map(r => ({ type: r.type, pieces: r.pieces }));
+    const articleTypes = receiveArticleTypesForSave();
     const articleType = articleTypes.map(a => a.type).join(', ') || 'MIX ITEM';
     const purity = puritySelect.value;
     const allocatedBoxes = getAllocatedBoxesList();
@@ -8725,8 +8743,8 @@
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs">
-              <thead><tr class="text-[10px] uppercase text-slate-500 text-left"><th class="py-1 pr-2">Job number</th><th class="py-1 pr-2 text-right">Net (g)</th><th class="py-1 pr-2 text-right">Scrap (g)</th><th class="py-1 pr-2 text-right">Gross (g)</th><th class="py-1">Scrap name</th></tr></thead>
-              <tbody>${jobWts.map(j => `<tr class="border-t border-surface-container"><td class="py-1 pr-2 font-mono font-bold text-slate-800">${escapeHtmlStr(j.jobNo)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.netWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.scrapWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono font-bold">${(+j.grossWt).toFixed(3)}</td><td class="py-1 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.scrapName || '-')}</td></tr>`).join('')}</tbody>
+              <thead><tr class="text-[10px] uppercase text-slate-500 text-left"><th class="py-1 pr-2">Job number</th><th class="py-1 pr-2">Article</th><th class="py-1 pr-2 text-right">Pcs</th><th class="py-1 pr-2 text-right">Net (g)</th><th class="py-1 pr-2 text-right">Scrap (g)</th><th class="py-1 pr-2 text-right">Gross (g)</th><th class="py-1">Scrap name</th></tr></thead>
+              <tbody>${jobWts.map(j => `<tr class="border-t border-surface-container"><td class="py-1 pr-2 font-mono font-bold text-slate-800">${escapeHtmlStr(j.jobNo)}</td><td class="py-1 pr-2 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.articleType || '-')}</td><td class="py-1 pr-2 text-right font-mono">${escapeHtmlStr(String(j.pcs || '-'))}</td><td class="py-1 pr-2 text-right font-mono">${(+j.netWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.scrapWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono font-bold">${(+j.grossWt).toFixed(3)}</td><td class="py-1 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.scrapName || '-')}</td></tr>`).join('')}</tbody>
             </table>
           </div>
         </div>` : ''}
@@ -9054,6 +9072,7 @@
             ${batchJobWeights(batch).length ? batchJobWeights(batch).map(j => `
             <div style="padding: 4px 0 5px; border-top: 1px dotted #000; break-inside: avoid;">
               <div style="font-size: ${small ? 13 : 16.5}px; font-weight: 900; text-transform: uppercase; word-break: break-all; line-height: 1.15;">JOB ${escapeHtmlStr(j.jobNo)}</div>
+              ${j.articleType || j.pcs ? `<div style="font-size: ${small ? 10.5 : 12.5}px; font-weight: 900; text-transform: uppercase; word-break: break-word;">${escapeHtmlStr(j.articleType || '-')} • ${escapeHtmlStr(String(j.pcs || '-'))} PCS</div>` : ''}
               ${receiptWeightEquation(j.netWt, j.scrapWt, j.grossWt, small, false)}
               <div style="font-size: ${small ? 10 : 12}px; font-weight: 900; text-transform: uppercase; word-break: break-word; margin-top: 3px;">SCRAP: ${escapeHtmlStr(j.scrapName || '-')}</div>
             </div>`).join('') : `
@@ -9149,6 +9168,7 @@
       jobWts.forEach((j, i) => {
         if (i) p.rule('.');
         p.big(`JOB ${j.jobNo}`, 'left');
+        if (j.articleType || j.pcs) p.label(`${j.articleType || '-'} - ${j.pcs || '-'} PCS`);
         p.weights(g(j.netWt), g(j.scrapWt), g(j.grossWt));
         p.label(`SCRAP: ${j.scrapName || '-'}`);
       });
@@ -14064,80 +14084,35 @@
     return String(v || '').replace(/[,-]+/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
   }
 
-  // Every row on the form, with its inputs (first box + added ones).
+  // The batch's types of articles: from the job rows (each job has its type and pieces)
   function getReceiveArticleRows() {
-    const rows = [{ typeEl: document.getElementById('article-type-input'), pcsEl: document.getElementById('article-pieces-input') }];
-    document.querySelectorAll('.additional-article-row').forEach(el => {
-      rows.push({ typeEl: el.querySelector('.additional-article-type'), pcsEl: el.querySelector('.additional-article-pieces') });
-    });
-    return rows.map(r => Object.assign(r, {
-      type: cleanReceiveArticleName(r.typeEl && r.typeEl.value),
-      pieces: Math.max(0, parseInt(r.pcsEl && r.pcsEl.value, 10) || 0)
-    }));
+    return readReceiveJobs().map(j => ({ typeEl: j.artEl, pcsEl: j.pcsEl, type: j.articleType, pieces: j.pcs }));
   }
-
-  function updateReceiveArticleTally() {
-    const extra = document.querySelectorAll('.additional-article-row');
-    const container = document.getElementById('additional-articles-container');
-    const count = document.getElementById('additional-articles-count');
-    if (container) container.classList.toggle('hidden', extra.length === 0);
-    if (count) count.textContent = extra.length ? `(${extra.length} added)` : '';
-    extra.forEach((el, i) => { const n = el.querySelector('.additional-article-no'); if (n) n.textContent = `#${i + 2}`; });
-
-    const tally = document.getElementById('receive-article-tally');
-    if (!tally) return;
-    const piecesInput = document.getElementById('pieces-count');
-    const total = Math.max(0, parseInt(piecesInput && piecesInput.value, 10) || 0);
-    const sum = getReceiveArticleRows().reduce((acc, r) => acc + r.pieces, 0);
-    tally.textContent = (total || sum) ? `${sum} of ${total} pieces entered` : '';
-    tally.className = 'text-[11px] font-semibold ' + (!sum ? 'text-on-surface-variant' : (sum === total ? 'text-emerald-700' : 'text-rose-700'));
+  // Same type in several jobs counts as one type with all its pieces
+  function receiveArticleTypesForSave() {
+    const by = new Map();
+    getReceiveArticleRows().forEach(r => { if (r.type) by.set(r.type, (by.get(r.type) || 0) + r.pieces); });
+    return [...by].map(([type, pieces]) => ({ type, pieces }));
   }
+  function updateReceiveArticleTally() { updateReceiveJobTotals(); }
+  function addReceiveArticleRow() { return addReceiveJobRow(true); }
+  function clearReceiveArticleRows() { clearAllAdditionalJobs(); }
 
-  function addReceiveArticleRow(type = '', pieces = '', focus = true) {
-    const grid = document.getElementById('additional-articles-grid');
-    if (!grid) return;
-    const list = document.getElementById('receive-article-datalist');
-    if (list && !list.children.length) {
-      list.innerHTML = ARTICLE_TYPE_OPTIONS.map(o => `<option value="${escapeHtmlStr(o)}"></option>`).join('');
-    }
-    const item = document.createElement('div');
-    item.className = 'additional-article-row flex items-center gap-1.5 bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-outline-variant/50 shadow-xs focus-within:border-primary-container transition-all';
-    item.innerHTML = `
-      <span class="additional-article-no text-[11px] font-bold text-on-surface-variant font-data-mono shrink-0"></span>
-      <input class="additional-article-type flex-1 min-w-0 h-8 px-1.5 bg-transparent text-on-surface font-semibold text-body-sm uppercase focus:outline-none" type="text" list="receive-article-datalist" autocomplete="off" placeholder="Article type" aria-label="Type of article" value="${escapeHtmlStr(type)}"/>
-      <input class="additional-article-pieces w-16 shrink-0 h-8 px-1.5 bg-transparent text-on-surface font-data-mono text-body-sm focus:outline-none" type="number" min="1" inputmode="numeric" placeholder="Pcs" aria-label="Number of pieces of this article" oninput="updateReceiveArticleTally()" value="${escapeHtmlStr(String(pieces))}"/>
-      <button onclick="removeReceiveArticleRow(this)" class="p-1 text-on-surface-variant hover:text-error hover:bg-error-container/20 rounded transition-colors cursor-pointer shrink-0" type="button" title="Remove this article" aria-label="Remove this article">
-        <span class="material-symbols-outlined text-[16px]">close</span>
-      </button>
-    `;
-    grid.appendChild(item);
-    updateReceiveArticleTally();
-    if (focus) { const input = item.querySelector('.additional-article-type'); if (input) input.focus(); }
-  }
-
-  function removeReceiveArticleRow(btn) {
-    const row = btn && btn.closest('.additional-article-row');
-    if (row) row.remove();
-    updateReceiveArticleTally();
-  }
-
-  function clearReceiveArticleRows() {
-    const grid = document.getElementById('additional-articles-grid');
-    if (grid) grid.innerHTML = '';
-    updateReceiveArticleTally();
-  }
-
-  // Fill the form from a batch (registered at Assay centre receive).
+  // Fill the job rows from a batch (types of articles registered at Assay centre receive):
+  // one job row per type, with its pieces; staff type the job numbers and weights
   function setReceiveArticleRows(list) {
     const rows = (list && list.length) ? list : [{ type: '', pieces: '' }];
-    const typeEl = document.getElementById('article-type-input');
-    const pcsEl = document.getElementById('article-pieces-input');
-    if (typeEl) typeEl.value = String(rows[0].type || '').toUpperCase();
-    if (pcsEl) pcsEl.value = rows[0].pieces || '';
-    const grid = document.getElementById('additional-articles-grid');
-    if (grid) grid.innerHTML = '';
-    rows.slice(1).forEach(r => addReceiveArticleRow(String(r.type || '').toUpperCase(), r.pieces || '', false));
-    updateReceiveArticleTally();
+    const box = document.getElementById('rj-list');
+    if (!box || typeof box.appendChild !== 'function') return;
+    box.innerHTML = '';
+    rows.forEach(r => {
+      const row = addReceiveJobRow(false);
+      if (!row || !row.querySelector) return;
+      const art = row.querySelector('.rj-art'), pcs = row.querySelector('.rj-pcs');
+      if (art) art.value = String(r.type || '').toUpperCase();
+      if (pcs) pcs.value = r.pieces || '';
+    });
+    updateReceiveJobTotals();
   }
 
   function closeArticleTypeDropdown() {
@@ -14260,8 +14235,7 @@
     pushIfVisible('purity-dropdown-btn');
 
     // LINE 4: Types of Articles + pieces (and added ones) -> Job Number (and extra jobs) -> Vault Tray Assigned
-    pushIfVisible('article-type-input');
-    pushIfVisible('article-pieces-input');
+    // (types of articles and pieces are in the job rows now)
     document.querySelectorAll('.additional-article-type, .additional-article-pieces').forEach(inp => {
       if (inp.offsetParent !== null) sequence.push(inp);
     });
@@ -20140,11 +20114,10 @@
     const loadedArticles = getAssayRecvBatchArticles(batch);
     if (!loadedArticles.length && batch.articleType) loadedArticles.push({ type: batch.articleType, pieces: 0 });
     if (loadedArticles.length === 1 && !loadedArticles[0].pieces) loadedArticles[0].pieces = batch.pcs || 1;
-    setReceiveArticleRows(loadedArticles);
-    // Staff type the real request number and job number
+    // Staff type the real request number and job numbers; each type of article starts its own job row
     if (reqEl) reqEl.value = '';
     if (jobEl) jobEl.value = '';
-    try { clearAllAdditionalJobs(true); } catch (e) {}
+    try { setReceiveArticleRows(loadedArticles); } catch (e) {}
     // Section C starts empty: staff weigh and type the weights, and type both employee IDs
     resetWeightInputs();
     resetReceiveEmployees();
@@ -20407,7 +20380,6 @@
   window.fillScrapNameList = fillScrapNameList;
   window.updateReceiveJobTotals = updateReceiveJobTotals;
   window.addReceiveArticleRow = addReceiveArticleRow;
-  window.removeReceiveArticleRow = removeReceiveArticleRow;
   window.clearReceiveArticleRows = clearReceiveArticleRows;
   window.updateReceiveArticleTally = updateReceiveArticleTally;
   window.removeJobRow = removeJobRow;
