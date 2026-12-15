@@ -232,6 +232,7 @@
         link.removeAttribute('aria-current');
       }
     });
+    if (route === 'records-history') syncRecordsNav();
 
     // Close mobile drawer if open
     closeMobileDrawer();
@@ -425,22 +426,14 @@
       { type: 'Nav', title: 'Delivery (Outward Gate Pass)', icon: 'local_shipping', action: () => navigateTo('delivery') },
       { type: 'Nav', title: 'Delivery (Assay Center)', icon: 'verified_user', action: () => navigateTo('delivery-assay') },
       { type: 'Nav', title: 'Audit Ledger & Historical Records', icon: 'history_edu', action: () => navigateTo('records-history') },
+      { type: 'Nav', title: 'Customers: details and history', icon: 'storefront', action: () => openCustomersPage() },
       { type: 'Nav', title: 'Laboratory Control & Settings', icon: 'settings', action: () => navigateTo('settings') },
-      ...state.customers.map(c => ({
+      ...(state.customers || []).filter(c => c && c.name).map(c => ({
         type: 'Client',
-        title: `${c.name} (${c.code})`,
-        subtitle: `${c.bis} • ${c.area}`,
+        title: c.code ? `${c.name} (${c.code})` : c.name,
+        subtitle: [c.bis, c.area].filter(Boolean).join(' • '),
         icon: 'storefront',
-        action: () => {
-          navigateTo('customer-information');
-          setTimeout(() => {
-            const filterInput = document.getElementById('tableFilterInput');
-            if (filterInput) {
-              filterInput.value = c.name;
-              filterClientTable();
-            }
-          }, 100);
-        }
+        action: () => { openCustomersPage(); setTimeout(() => openCustomerProfile(c.id), 60); }
       })),
       ...state.intakeBatches.map(b => ({
         type: 'Batch',
@@ -449,6 +442,7 @@
         icon: 'tag',
         action: () => {
           navigateTo('records-history');
+          if (b.jobDocket) setTimeout(() => openRecordModalForJob(b.jobDocket), 60);
         }
       }))
     ];
@@ -12353,6 +12347,46 @@
     if (status === 'PROGRESS') return !recordDelivered(b);
     return true;
   }
+  // Purity chip: 22K gold-coloured, 24K dark
+  function recordPurityCell(p) {
+    const t = String(p || '').trim();
+    if (!t) return '<span class="rec-none">—</span>';
+    const cls = /916|22\s*k/i.test(t) ? ' rec-purity--916' : (/999|24\s*k/i.test(t) ? ' rec-purity--999' : '');
+    return `<span class="rec-purity${cls}">${escapeHtmlStr(t)}</span>`;
+  }
+  function recordStagePill(b) {
+    const st = recordStage(b);
+    return `<span class="rec-stage${st.tone === 'done' ? ' rec-stage--done' : ''}">${escapeHtmlStr(st.text)}</span>`;
+  }
+  // "14-12-2026" on top, "2:15 PM" under it
+  function recordWhenCell(b) {
+    const parts = recordShownDateTime(b).split(' · ');
+    if (!parts[0]) return '<span class="rec-none">—</span>';
+    return `<span class="rec-when">${escapeHtmlStr(parts[0])}${parts[1] ? `<small>${escapeHtmlStr(parts[1])}</small>` : ''}</span>`;
+  }
+  function recordNoCell(v) { return v ? `<span class="rec-no">${escapeHtmlStr(v)}</span>` : '<span class="rec-none">—</span>'; }
+  // The customer's name opens their page (and does not open the batch)
+  function recordCustomerCell(b) {
+    const name = String(b.customer || '').trim();
+    if (!name) return '<span class="rec-none">—</span>';
+    return `<button type="button" class="rec-cust" title="Open ${escapeHtmlStr(name)}" onclick="event.stopPropagation(); openCustomerByName(${jsArg(name)}, ${jsArg(b.bis || '')})" onkeydown="event.stopPropagation()">${escapeHtmlStr(name)}</button>`;
+  }
+  function recordBatchRow(b) {
+    const net = Number(b.netWt);
+    const lots = lotIdsText(b);
+    return `<tr class="rec-row" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
+        <td data-label="Receive no.">${recordNoCell(receiveNoOf(b))}</td>
+        <td data-label="Request no."${realReqNo(b) ? '' : ' data-empty'}>${recordNoCell(realReqNo(b))}</td>
+        <td data-label="Job no.">${recordNoCell(recordJobNo(b))}${lots ? `<span class="rec-lot">${escapeHtmlStr(lots)}</span>` : ''}</td>
+        <td data-label="Date & time">${recordWhenCell(b)}</td>
+        <td data-label="Customer" data-wide>${recordCustomerCell(b)}</td>
+        <td data-label="Pieces" class="num">${Number(b.pcs) || 0}</td>
+        <td data-label="Purity" class="mid">${recordPurityCell(b.purity)}</td>
+        <td data-label="Net wt (g)" class="num">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
+        <td data-label="Bill no."${b.billNo ? '' : ' data-empty'}>${recordNoCell(b.billNo)}</td>
+        <td data-label="Stage" data-wide>${recordStagePill(b)}</td>
+      </tr>`;
+  }
   function renderRecordsHistory() {
     const body = document.getElementById('historyTableBody');
     if (!body) return;
@@ -12363,30 +12397,41 @@
     // Lot 1, 2 … and A, B, C), and batches without a sheet (newest first)
     const withLot = every.filter(b => batchFirstLot(b));
     const noSheet = every.filter(b => !batchFirstLot(b));
-    const setN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = `(${n})`; };
+    const setN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
     setN('records-tab-lots-n', withLot.length); setN('records-tab-nosheet-n', noSheet.length);
     setN('records-tab-customers-n', recordsCustomerList().length);
     if (recordsView === 'CUSTOMERS') { renderRecordsCustomers(); return; }
     const byLots = recordsView !== 'NOSHEET';
     const all = byLots ? withLot : noSheet;
-    const list = all.filter(b => recordStatusOk(b, status) && recordMatches(b, query))
+    // Counts on the filter chips follow the search box
+    const searched = all.filter(b => recordMatches(b, query));
+    ['ALL', 'PROGRESS', 'BILLED', 'DELIVERED'].forEach(s => setN('rec-st-' + s, searched.filter(b => recordStatusOk(b, s)).length));
+    const list = searched.filter(b => recordStatusOk(b, status))
       .sort(byLots ? recordLotOrder : ((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true })));
-    const count = document.getElementById('historyCount');
-    if (count) count.textContent = query.trim() || status !== 'ALL' ? `${list.length} of ${all.length} batches` : `${all.length} batch${all.length === 1 ? '' : 'es'}`;
     // The figures above the list follow what is shown
-    const pct = (n) => list.length ? `${(n * 100 / list.length).toFixed(1)}%` : '0.0%';
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('hist-stat-916', pct(list.filter(b => /916|22\s*k/i.test(String(b.purity || ''))).length));
-    set('hist-stat-999', pct(list.filter(b => /999|24\s*k/i.test(String(b.purity || ''))).length));
+    set('hist-stat-batches', String(list.length));
+    set('historyCount', query.trim() || status !== 'ALL' ? `Out of ${all.length} in this list` : (byLots ? 'With a saved sheet' : 'No sheet yet'));
+    set('hist-stat-pcs', String(list.reduce((n, b) => n + (Number(b.pcs) || 0), 0)));
+    set('hist-stat-net', `${list.reduce((n, b) => n + (Number.isFinite(Number(b.netWt)) ? Number(b.netWt) : 0), 0).toFixed(3)} g`);
+    const share = re => list.length ? list.filter(b => re.test(String(b.purity || ''))).length * 100 / list.length : 0;
+    const s916 = share(/916|22\s*k/i), s999 = share(/999|24\s*k/i);
+    set('hist-stat-916', `${Math.round(s916)}%`); set('hist-stat-999', `${Math.round(s999)}%`);
+    const w916 = document.getElementById('hist-mix-916'); if (w916) w916.style.width = `${s916}%`;
+    const w999 = document.getElementById('hist-mix-999'); if (w999) w999.style.width = `${s999}%`;
+    const mix = document.getElementById('hist-mix'); if (mix) mix.setAttribute('aria-label', `22K (916): ${Math.round(s916)}%, 24K (999): ${Math.round(s999)}%`);
     const tested = list.filter(b => b.disposition && Number(b.pcs) > 0);
     const totalPcs = tested.reduce((n, b) => n + (Number(b.pcs) || 0), 0);
     const passed = tested.reduce((n, b) => n + (Number(b.disposition.passed != null ? b.disposition.passed : b.pcs) || 0), 0);
     set('hist-stat-compliance', totalPcs ? `${(passed * 100 / totalPcs).toFixed(1)}%` : '—');
+    set('hist-stat-compliance-foot', totalPcs ? `${passed} of ${totalPcs} tested pieces` : 'No pieces tested yet');
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No batch matches this search.' : (byLots ? 'No lots yet. Batches come here once their sheet is saved in Sheet entry.' : 'Every batch has a sheet.')}</td></tr>`;
+      const msg = all.length
+        ? '<strong>No batch matches</strong>Try fewer words, or pick All above.'
+        : (byLots ? '<strong>No lots yet</strong>Batches come here once their sheet is saved in Sheet entry.' : '<strong>Nothing here</strong>Every batch has a sheet.');
+      body.innerHTML = `<tr><td colspan="10" class="rec-empty">${msg}</td></tr>`;
       return;
     }
-    const cellNo = v => v ? `<span class="font-mono font-semibold">${escapeHtmlStr(v)}</span>` : '<span class="text-on-surface-variant">—</span>';
     let lastHead = '';
     body.innerHTML = list.map(b => {
       // A heading row above each day's lot: "14-12-2026 · Lot 1"
@@ -12397,24 +12442,17 @@
         if (key !== lastHead) {
           lastHead = key;
           const n = list.filter(x => lotKeyOf(batchFirstLot(x)) === key).length;
-          head = `<tr class="bg-indigo-50/70"><th colspan="10" scope="colgroup" class="py-2 px-4 text-left text-xs font-bold text-indigo-900">${escapeHtmlStr(lotDateText(l.sheetDate))} · Lot ${escapeHtmlStr(String(l.lotNo))} <span class="font-semibold text-indigo-600">· ${n} batch${n === 1 ? '' : 'es'}</span></th></tr>`;
+          head = `<tr class="rec-group"><th colspan="10" scope="colgroup">Lot ${escapeHtmlStr(String(l.lotNo))} · ${escapeHtmlStr(lotDateText(l.sheetDate))} <span>· ${n} batch${n === 1 ? '' : 'es'}</span></th></tr>`;
         }
       }
-      const st = recordStage(b);
-      const net = Number(b.netWt);
-      return head + `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
-        <td class="py-3 px-4">${cellNo(receiveNoOf(b))}</td>
-        <td class="py-3 px-4">${cellNo(realReqNo(b))}</td>
-        <td class="py-3 px-4">${cellNo(recordJobNo(b))}${lotIdsText(b) ? `<span class="block text-[10px] font-mono font-bold text-indigo-700">${escapeHtmlStr(lotIdsText(b))}</span>` : ''}</td>
-        <td class="py-3 px-4 whitespace-nowrap">${escapeHtmlStr(recordShownDateTime(b) || '—')}</td>
-        <td class="py-3 px-4"><span class="font-semibold">${escapeHtmlStr(b.customer || '—')}</span></td>
-        <td class="py-3 px-3 text-right tabular-nums">${Number(b.pcs) || 0}</td>
-        <td class="py-3 px-4 text-center">${escapeHtmlStr(b.purity || '—')}</td>
-        <td class="py-3 px-4 text-right tabular-nums">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
-        <td class="py-3 px-4">${cellNo(b.billNo)}</td>
-        <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></td>
-      </tr>`;
+      return head + recordBatchRow(b);
     }).join('');
+  }
+  function setRecordsStatus(s) {
+    const input = document.getElementById('historyStatus');
+    if (input) input.value = s;
+    document.querySelectorAll('#records-batch-search [data-status]').forEach(el => el.setAttribute('aria-pressed', el.dataset.status === s ? 'true' : 'false'));
+    renderRecordsHistory();
   }
   let recordsView = 'LOTS';
   // Lot order for Records: newest day first; inside a day Lot 1, 2 …; inside a lot A, B, C
@@ -12425,16 +12463,52 @@
   function setRecordsView(v) {
     recordsView = v === 'NOSHEET' || v === 'CUSTOMERS' ? v : 'LOTS';
     const cust = recordsView === 'CUSTOMERS';
-    ['records-batch-search', 'historyCount', 'records-kpis', 'records-batch-table'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', cust); });
+    ['records-batch-search', 'records-kpis', 'records-batch-table'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', cust); });
     ['records-cust-bar', 'rcCount', 'records-cust-table'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !cust); });
     if (!cust) closeRecordsCustomerForm();
     [['records-tab-lots', 'LOTS'], ['records-tab-nosheet', 'NOSHEET'], ['records-tab-customers', 'CUSTOMERS']].forEach(([id, val]) => {
       const el = document.getElementById(id); if (!el) return;
-      const on = recordsView === val;
-      el.setAttribute('aria-selected', on ? 'true' : 'false');
-      el.className = 'records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer ' + (on ? 'bg-primary-container text-white' : 'bg-surface border border-surface-container text-on-surface');
+      el.setAttribute('aria-selected', recordsView === val ? 'true' : 'false');
     });
+    syncRecordsNav();
     renderRecordsHistory();
+  }
+  // The menu has Records and Customers; both open this page, so only one of them is marked
+  function syncRecordsNav() {
+    const onPage = state.currentRoute === 'records-history';
+    document.querySelectorAll('[data-path="records-history"]').forEach(link => {
+      const mine = link.dataset.view === 'customers' ? recordsView === 'CUSTOMERS' : recordsView !== 'CUSTOMERS';
+      if (onPage && mine) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    });
+  }
+  function openCustomersPage() {
+    if (state.currentRoute !== 'records-history') navigateTo('records-history');
+    setRecordsView('CUSTOMERS');
+  }
+  // From a batch row or search: open that customer's page
+  function openCustomerByName(name, bis) {
+    const list = recordsCustomerList();
+    const bk = custKey(realCustomerDetail('bis', bis));
+    const c = (bk && list.find(x => custKey(realCustomerDetail('bis', x.bis)) === bk)) || list.find(x => custKey(x.name) === custKey(name));
+    if (c) openCustomerProfile(c.id);
+  }
+  function custInitials(name) {
+    const words = String(name || '').replace(/[^A-Za-z0-9\s&]/g, ' ').split(/\s+/).filter(w => w && !/^(and|&|the|m\/s|ms)$/i.test(w));
+    if (!words.length) return '?';
+    return (words[0][0] + (words.length > 1 ? words[1][0] : (words[0][1] || ''))).toUpperCase();
+  }
+  // tel: and wa.me links from a mobile number (India if 10 digits)
+  function custPhoneLinks(mobile) {
+    const digits = String(mobile || '').replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    const intl = digits.length === 10 ? '91' + digits : (digits.length === 11 && digits[0] === '0' ? '91' + digits.slice(1) : digits);
+    return { tel: 'tel:+' + intl, wa: 'https://wa.me/' + intl };
+  }
+  let rcFilter = 'ALL';
+  function setCustomerFilter(f) {
+    rcFilter = f === 'ADDED' || f === 'NEW' ? f : 'ALL';
+    document.querySelectorAll('#records-cust-bar [data-cfilter]').forEach(el => el.setAttribute('aria-pressed', el.dataset.cfilter === rcFilter ? 'true' : 'false'));
+    renderRecordsCustomers();
   }
   // --- RECORDS → CUSTOMERS: each jeweller's business details and every batch they have given.
   // Only the super admin adds or changes a customer; everyone with Records can look.
@@ -12478,38 +12552,75 @@
   }
   function custDate(b) { return b ? (recordShownDateTime(b).split(' · ')[0] || '') : ''; }
   function renderRecordsCustomers() {
-    const body = document.getElementById('rcTableBody');
-    if (!body) return;
+    const grid = document.getElementById('rcGrid');
+    if (!grid) return;
     const admin = isSuperAdmin();
     document.querySelectorAll('[data-cust-admin]').forEach(el => el.classList.toggle('hidden', !admin));
     const q = String((document.getElementById('rcSearch') || {}).value || '').toLowerCase().trim();
+    const sort = (document.getElementById('rcSort') || {}).value || 'RECENT';
     const all = recordsCustomerList().map(c => ({ c, t: custTotals(custBatches(c)) }));
     const words = q.split(/\s+/).filter(Boolean);
-    const list = all.filter(({ c }) => {
+    const searched = all.filter(({ c }) => {
       if (!words.length) return true;
       const hay = [c.name, c.owner, c.code, c.bis, c.gst, c.pan, c.mobile, c.email, c.area, c.address].filter(Boolean).join(' | ').toLowerCase();
       return words.every(w => hay.includes(w));
-    }).sort((a, b) => (b.t.last || '').localeCompare(a.t.last || '') || String(a.c.name).localeCompare(String(b.c.name)));
+    });
+    const setN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+    setN('rc-f-ALL', searched.length); setN('rc-f-ADDED', searched.filter(x => x.c.added).length); setN('rc-f-NEW', searched.filter(x => !x.c.added).length);
+    const byName = (a, b) => String(a.c.name).localeCompare(String(b.c.name));
+    const list = searched.filter(({ c }) => rcFilter === 'ALL' || (rcFilter === 'ADDED' ? c.added : !c.added))
+      .sort(sort === 'NAME' ? byName : sort === 'PCS' ? ((a, b) => b.t.pcs - a.t.pcs || byName(a, b)) : ((a, b) => (b.t.last || '').localeCompare(a.t.last || '') || byName(a, b)));
     const count = document.getElementById('rcCount');
-    if (count) count.textContent = q ? `${list.length} of ${all.length} customers` : `${all.length} customer${all.length === 1 ? '' : 's'}`;
+    if (count) count.textContent = list.length === all.length ? `${all.length} customer${all.length === 1 ? '' : 's'}` : `Showing ${list.length} of ${all.length} customers`;
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="7" class="py-10 px-4 text-center text-on-surface-variant text-xs">${all.length ? 'No customer matches this search.' : (admin ? 'No customers yet. Use Add customer to add the first one.' : 'No customers yet. The super admin adds them.')}</td></tr>`;
+      grid.innerHTML = `<li class="rc-empty">${all.length
+        ? '<strong>No customer matches</strong>Try the firm name, owner, BIS licence or mobile number.'
+        : (admin ? '<strong>No customers yet</strong>Add your first customer to keep their details and history in one place.<br><button type="button" class="ui-btn ui-btn--primary" onclick="openRecordsCustomerForm()"><span class="material-symbols-outlined" aria-hidden="true">person_add</span><span>Add customer</span></button>'
+          : '<strong>No customers yet</strong>Customers appear here once batches come in.')}</li>`;
       return;
     }
-    body.innerHTML = list.map(({ c, t }) => {
-      const sub = [c.owner, c.code].filter(Boolean).join(' · ');
-      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openCustomerProfile(${jsArg(c.id)})" onkeydown="if (event.key === 'Enter') openCustomerProfile(${jsArg(c.id)})">
-        <td class="py-3 px-4"><span class="font-semibold">${escapeHtmlStr(c.name)}</span>${c.added ? '' : ' <span class="ml-1 inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Not added yet</span>'}${sub ? `<span class="block text-[11px] text-on-surface-variant">${escapeHtmlStr(sub)}</span>` : ''}</td>
-        <td class="py-3 px-4 font-mono text-xs">${escapeHtmlStr(realCustomerDetail('bis', c.bis) || '—')}</td>
-        <td class="py-3 px-4 font-mono text-xs whitespace-nowrap">${escapeHtmlStr(c.mobile || '—')}</td>
-        <td class="py-3 px-3 text-right tabular-nums">${t.batches}</td>
-        <td class="py-3 px-3 text-right tabular-nums font-semibold">${t.pcs}</td>
-        <td class="py-3 px-4 text-right tabular-nums">${t.net.toFixed(3)}</td>
-        <td class="py-3 px-4 whitespace-nowrap">${escapeHtmlStr(custDate(t.lastBatch) || '—')}</td>
-      </tr>`;
+    grid.innerHTML = list.map(({ c, t }) => {
+      const sub = [c.owner, c.area].filter(Boolean).join(' · ');
+      const ph = custPhoneLinks(c.mobile);
+      const bis = realCustomerDetail('bis', c.bis);
+      const acts = [
+        ph ? `<a class="rc-act" href="${ph.tel}" aria-label="Call ${escapeHtmlStr(c.name)}" title="Call"><span class="material-symbols-outlined" aria-hidden="true">call</span></a>` : '',
+        ph ? `<a class="rc-act rc-act--wa" href="${ph.wa}" target="_blank" rel="noopener" aria-label="WhatsApp ${escapeHtmlStr(c.name)}" title="WhatsApp"><span class="material-symbols-outlined" aria-hidden="true">chat</span></a>` : '',
+        !c.added && admin ? `<button type="button" class="rc-act rc-act--add" onclick="openRecordsCustomerForm(${jsArg(c.id)})"><span class="material-symbols-outlined" aria-hidden="true">person_add</span>Add</button>` : ''
+      ].join('');
+      return `<li class="rc-card">
+        <div class="rc-card-top">
+          <span class="rc-mark${c.added ? '' : ' rc-mark--new'}" aria-hidden="true">${escapeHtmlStr(custInitials(c.name))}</span>
+          <div class="rc-card-name">
+            <button type="button" class="rc-open" onclick="openCustomerProfile(${jsArg(c.id)})">${escapeHtmlStr(c.name)}</button>
+            ${sub ? `<p class="rc-sub">${escapeHtmlStr(sub)}</p>` : ''}
+            ${c.added ? '' : '<span class="rc-badge">Not added yet · seen on batches</span>'}
+          </div>
+        </div>
+        <dl class="rc-facts">
+          <div><dt>BIS licence</dt><dd>${bis ? `<span class="rec-no">${escapeHtmlStr(bis)}</span>` : '<span class="rec-none">—</span>'}</dd></div>
+          <div><dt>Mobile</dt><dd>${c.mobile ? escapeHtmlStr(c.mobile) : '<span class="rec-none">—</span>'}</dd></div>
+        </dl>
+        <div class="rc-nums">
+          <div><b>${t.batches}</b><span>Batches</span></div>
+          <div><b>${t.pcs}</b><span>Pieces</span></div>
+          <div><b>${t.net.toFixed(1)}</b><span>Net g</span></div>
+        </div>
+        <div class="rc-foot">
+          <span class="rc-last">${t.lastBatch ? `Last batch <b>${escapeHtmlStr(custDate(t.lastBatch))}</b>` : 'No batches yet'}</span>
+          ${acts ? `<span class="rc-acts">${acts}</span>` : ''}
+        </div>
+      </li>`;
     }).join('');
   }
   function findRecordsCustomer(id) { return recordsCustomerList().find(c => c.id === id) || null; }
+  let cpReturnFocus = null;
+  function closeCustomerProfile() {
+    const modal = document.getElementById('customerProfileModal');
+    if (modal) modal.classList.add('hidden');
+    if (cpReturnFocus && document.contains(cpReturnFocus)) { try { cpReturnFocus.focus(); } catch (e) {} }
+    cpReturnFocus = null;
+  }
   function openCustomerProfile(id) {
     const c = findRecordsCustomer(id);
     const modal = document.getElementById('customerProfileModal');
@@ -12519,7 +12630,16 @@
     const t = custTotals(batches);
     const set = (elId, v) => { const el = document.getElementById(elId); if (el) el.textContent = v; };
     set('cpName', c.name);
-    set('cpSub', c.added ? (c.since ? `Customer since ${c.since}` : 'Customer') : 'Seen on batches, not added as a customer yet');
+    set('cpSub', c.added ? [c.owner, c.since ? `Customer since ${c.since}` : ''].filter(Boolean).join(' · ') || 'Customer' : 'Seen on batches, not added as a customer yet');
+    const mark = document.getElementById('cpMark');
+    if (mark) { mark.textContent = custInitials(c.name); mark.className = 'rc-mark rc-mark--lg' + (c.added ? '' : ' rc-mark--new'); }
+    const ph = custPhoneLinks(c.mobile);
+    const contact = document.getElementById('cpContact');
+    if (contact) contact.innerHTML = [
+      ph ? `<a class="rc-act" href="${ph.tel}"><span class="material-symbols-outlined" aria-hidden="true">call</span>${escapeHtmlStr(c.mobile)}</a>` : '',
+      ph ? `<a class="rc-act rc-act--wa" href="${ph.wa}" target="_blank" rel="noopener"><span class="material-symbols-outlined" aria-hidden="true">chat</span>WhatsApp</a>` : '',
+      c.email ? `<a class="rc-act" href="mailto:${escapeHtmlStr(c.email)}"><span class="material-symbols-outlined" aria-hidden="true">mail</span>${escapeHtmlStr(c.email)}</a>` : ''
+    ].join('');
     const admin = isSuperAdmin();
     const edit = document.getElementById('cpEditBtn');
     if (edit) {
@@ -12528,52 +12648,63 @@
       edit.onclick = () => { modal.classList.add('hidden'); openRecordsCustomerForm(c.id); };
     }
     const csv = document.getElementById('cpCsvBtn');
-    if (csv) csv.onclick = () => downloadCustomerHistory(c.id);
-    const field = (label, value) => `<div class="flex flex-col min-w-0"><span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">${escapeHtmlStr(label)}</span><span class="text-sm font-semibold text-on-surface break-words">${value ? escapeHtmlStr(String(value)) : '<span class="text-on-surface-variant font-normal">—</span>'}</span></div>`;
-    const tile = (label, value) => `<div class="rounded-xl border border-surface-container p-3"><span class="block text-[11px] text-on-surface-variant">${escapeHtmlStr(label)}</span><span class="block text-xl font-bold text-on-surface tabular-nums mt-0.5">${escapeHtmlStr(String(value))}</span></div>`;
-    const cellNo = v => v ? `<span class="font-mono font-semibold">${escapeHtmlStr(v)}</span>` : '<span class="text-on-surface-variant">—</span>';
+    if (csv) { csv.onclick = () => downloadCustomerHistory(c.id); csv.disabled = !batches.length; }
+    const field = (label, value, wide) => `<div${wide ? ' class="cp-wide"' : ''}><dt>${escapeHtmlStr(label)}</dt><dd>${value ? escapeHtmlStr(String(value)) : '<span class="rec-none">—</span>'}</dd></div>`;
+    const tile = (label, value, extra) => `<div class="cp-tile"><span>${escapeHtmlStr(label)}</span><b>${escapeHtmlStr(String(value))}</b>${extra || ''}</div>`;
+    const tested = t.passed + t.rejected;
+    const passBar = tested ? `<div class="cp-pass" role="img" aria-label="${t.passed} passed, ${t.rejected} rejected"><i style="width:${t.passed * 100 / tested}%"></i><i style="width:${t.rejected * 100 / tested}%"></i></div>` : '<small>None tested yet</small>';
     const rows = batches.map(b => {
-      const st = recordStage(b); const net = Number(b.netWt); const d = b.disposition || {};
+      const d = b.disposition || {};
       const rej = d.rejected != null ? d.rejected : d.failed;
-      return `<tr class="hover:bg-surface-container-low cursor-pointer" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
-        <td class="py-2.5 px-3 whitespace-nowrap">${escapeHtmlStr(recordShownDateTime(b) || '—')}</td>
-        <td class="py-2.5 px-3">${cellNo(receiveNoOf(b))}</td>
-        <td class="py-2.5 px-3">${cellNo(recordJobNo(b))}</td>
-        <td class="py-2.5 px-3 text-right tabular-nums font-semibold">${Number(b.pcs) || 0}</td>
-        <td class="py-2.5 px-3 text-right tabular-nums">${d.passed != null ? Number(d.passed) || 0 : '—'}</td>
-        <td class="py-2.5 px-3 text-right tabular-nums">${rej != null ? Number(rej) || 0 : '—'}</td>
-        <td class="py-2.5 px-3 text-center">${escapeHtmlStr(b.purity || '—')}</td>
-        <td class="py-2.5 px-3 text-right tabular-nums">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
-        <td class="py-2.5 px-3">${cellNo(b.billNo)}</td>
-        <td class="py-2.5 px-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${st.tone === 'done' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${escapeHtmlStr(st.text)}</span></td>
+      const net = Number(b.netWt);
+      return `<tr class="rec-row" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter') openRecordModalForJob(${jsArg(b.jobDocket)})">
+        <td data-label="Date & time">${recordWhenCell(b)}</td>
+        <td data-label="Receive no.">${recordNoCell(receiveNoOf(b))}</td>
+        <td data-label="Job no.">${recordNoCell(recordJobNo(b))}</td>
+        <td data-label="Pieces" class="num"><b>${Number(b.pcs) || 0}</b></td>
+        <td data-label="Passed" class="num"${d.passed != null ? '' : ' data-empty'}>${d.passed != null ? Number(d.passed) || 0 : '—'}</td>
+        <td data-label="Rejected" class="num"${rej != null ? '' : ' data-empty'}>${rej != null ? Number(rej) || 0 : '—'}</td>
+        <td data-label="Purity" class="mid">${recordPurityCell(b.purity)}</td>
+        <td data-label="Net wt (g)" class="num">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
+        <td data-label="Bill no."${b.billNo ? '' : ' data-empty'}>${recordNoCell(b.billNo)}</td>
+        <td data-label="Stage" data-wide>${recordStagePill(b)}</td>
       </tr>`;
     }).join('');
     body.innerHTML = [
-      `<section aria-label="Business details" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        ${field('Owner / contact person', c.owner)}${field('Short code', c.code)}${field('BIS licence no.', realCustomerDetail('bis', c.bis))}${field('GST no.', realCustomerDetail('gst', c.gst))}
-        ${field('PAN', c.pan)}${field('Mobile', c.mobile)}${field('Email', c.email)}${field('City & PIN', c.area)}
-        <div class="col-span-2 sm:col-span-3 lg:col-span-4">${field('Shop address', realCustomerDetail('address', c.address))}</div>
-        ${c.notes ? `<div class="col-span-2 sm:col-span-3 lg:col-span-4">${field('Note', c.notes)}</div>` : ''}
+      `<section class="cp-tiles" aria-label="Totals">
+        ${tile('Batches given', t.batches, `<small>${t.firstBatch ? 'Since ' + escapeHtmlStr(custDate(t.firstBatch)) : 'None yet'}</small>`)}
+        ${tile('Pieces given', t.pcs)}
+        ${tile('Net weight', t.net.toFixed(3) + ' g')}
+        ${tile('Passed / rejected', `${t.passed} / ${t.rejected}`, passBar)}
+        ${tile('Last batch', custDate(t.lastBatch) || '—')}
       </section>`,
-      `<section aria-label="Totals" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        ${tile('Batches given', t.batches)}${tile('Pieces given', t.pcs)}${tile('Net weight', t.net.toFixed(3) + ' g')}
-        ${tile('Pieces passed', t.passed)}${tile('Pieces rejected', t.rejected)}${tile('First visit', custDate(t.firstBatch) || '—')}
+      `<section class="cp-panel" aria-labelledby="cpDetHead">
+        <h4 id="cpDetHead">Business details</h4>
+        <dl class="cp-details">
+          ${field('BIS licence no.', realCustomerDetail('bis', c.bis))}${field('GST no.', realCustomerDetail('gst', c.gst))}${field('PAN', c.pan)}${field('Short code', c.code)}
+          ${field('Owner / contact person', c.owner)}${field('Mobile', c.mobile)}${field('Email', c.email)}${field('City & PIN', c.area)}
+          ${field('Shop address', realCustomerDetail('address', c.address), true)}
+          ${c.notes ? field('Note', c.notes, true) : ''}
+        </dl>
       </section>`,
-      `<section aria-labelledby="cpHistHead">
-        <h4 id="cpHistHead" class="text-sm font-bold text-on-surface mb-2">History <span class="font-normal text-on-surface-variant">· newest first · click a batch for all its details</span></h4>
-        <div class="overflow-x-auto rounded-xl border border-surface-container">
-          <table class="w-full text-left border-collapse min-w-[820px] text-sm">
-            <thead><tr class="bg-surface text-[11px] text-on-surface-variant uppercase tracking-wider">
-              <th class="py-2 px-3 font-semibold">Date &amp; time</th><th class="py-2 px-3 font-semibold">Receive no.</th><th class="py-2 px-3 font-semibold">Job no.</th>
-              <th class="py-2 px-3 font-semibold text-right">Pieces</th><th class="py-2 px-3 font-semibold text-right">Passed</th><th class="py-2 px-3 font-semibold text-right">Rejected</th>
-              <th class="py-2 px-3 font-semibold text-center">Purity</th><th class="py-2 px-3 font-semibold text-right">Net wt (g)</th><th class="py-2 px-3 font-semibold">Bill no.</th><th class="py-2 px-3 font-semibold">Stage</th>
+      `<section class="cp-panel" aria-labelledby="cpHistHead">
+        <h4 id="cpHistHead">Every batch <span>· newest first · click one for all its details</span></h4>
+        <div class="cp-hist rec-table-scroll">
+          <table class="rec-table">
+            <thead><tr>
+              <th scope="col">Date &amp; time</th><th scope="col">Receive no.</th><th scope="col">Job no.</th>
+              <th scope="col" class="num">Pieces</th><th scope="col" class="num">Passed</th><th scope="col" class="num">Rejected</th>
+              <th scope="col" class="mid">Purity</th><th scope="col" class="num">Net wt (g)</th><th scope="col">Bill no.</th><th scope="col">Stage</th>
             </tr></thead>
-            <tbody class="divide-y divide-surface-container-low">${rows || '<tr><td colspan="10" class="py-8 px-3 text-center text-xs text-on-surface-variant">No batches from this customer yet.</td></tr>'}</tbody>
+            <tbody>${rows || '<tr><td colspan="10" class="rec-empty"><strong>No batches yet</strong>Batches from this customer will show here.</td></tr>'}</tbody>
           </table>
         </div>
       </section>`
     ].join('');
+    if (modal.classList.contains('hidden')) cpReturnFocus = document.activeElement;
     modal.classList.remove('hidden');
+    const close = modal.querySelector('.cp-head-actions .rec-icon-btn');
+    if (close) setTimeout(() => close.focus(), 30);
   }
   function downloadCustomerHistory(id) {
     const c = findRecordsCustomer(id);
@@ -12605,6 +12736,7 @@
     val('rcArea', c && c.area); val('rcAddress', c && realCustomerDetail('address', c.address)); val('rcNotes', c && c.notes);
     const title = document.getElementById('rcFormTitle'); if (title) title.textContent = rcEditingId ? `Edit ${c.name}` : 'Add customer';
     const msg = document.getElementById('rcFormMsg'); if (msg) msg.textContent = '';
+    document.querySelectorAll('#rcForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
     panel.classList.remove('hidden');
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const first = document.getElementById('rcName'); if (first) setTimeout(() => first.focus(), 50);
@@ -12618,7 +12750,8 @@
     if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
     const get = elId => String((document.getElementById(elId) || {}).value || '').trim();
     const msg = document.getElementById('rcFormMsg');
-    const fail = (text, elId) => { if (msg) msg.textContent = text; const el = document.getElementById(elId); if (el) el.focus(); };
+    document.querySelectorAll('#rcForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    const fail = (text, elId) => { if (msg) msg.textContent = text; const el = document.getElementById(elId); if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } };
     const d = {
       name: get('rcName').replace(/\s+/g, ' '), code: get('rcCode').toUpperCase(), owner: get('rcOwner'), bis: get('rcBis').toUpperCase(),
       gst: get('rcGst').replace(/\s+/g, '').toUpperCase(), pan: get('rcPan').replace(/\s+/g, '').toUpperCase(), mobile: get('rcMobile'),
@@ -13892,6 +14025,8 @@
         e.preventDefault();
         const path = link.getAttribute('data-path');
         navigateTo(path);
+        // Records and Customers share one page
+        if (path === 'records-history') setRecordsView(link.dataset.view === 'customers' ? 'CUSTOMERS' : (recordsView === 'CUSTOMERS' ? 'LOTS' : recordsView));
       });
     });
 
@@ -19809,6 +19944,11 @@
   window.setRecordsView = setRecordsView;
   window.renderRecordsCustomers = renderRecordsCustomers;
   window.openCustomerProfile = openCustomerProfile;
+  window.closeCustomerProfile = closeCustomerProfile;
+  window.openCustomerByName = openCustomerByName;
+  window.openCustomersPage = openCustomersPage;
+  window.setRecordsStatus = setRecordsStatus;
+  window.setCustomerFilter = setCustomerFilter;
   window.openRecordsCustomerForm = openRecordsCustomerForm;
   window.closeRecordsCustomerForm = closeRecordsCustomerForm;
   window.saveRecordsCustomer = saveRecordsCustomer;

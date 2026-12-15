@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=5.5"/>
+  <link rel="stylesheet" href="css/pages.css?v=5.6"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -125,6 +125,7 @@
       <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay"><span class="material-symbols-outlined">verified_user</span><span class="nav-label">Delivery (assay centre)</span></a>
       <p class="shell-nav-group">Ledger</p>
       <a class="nav-link" data-path="records-history" href="#/records-history"><span class="material-symbols-outlined">history_edu</span><span class="nav-label">Records</span></a>
+      <a class="nav-link" data-path="records-history" data-view="customers" href="#/records-history"><span class="material-symbols-outlined">storefront</span><span class="nav-label">Customers</span></a>
       <a class="nav-link" data-path="settings" href="#/settings"><span class="material-symbols-outlined">tune</span><span class="nav-label">Settings</span></a>
     </nav>
 
@@ -169,6 +170,7 @@
       <a class="nav-link" data-path="delivery-assay" href="#/delivery-assay" title="Delivery (assay centre)"><span class="material-symbols-outlined">verified_user</span><span class="nav-label sidebar-text">Delivery (assay centre)</span></a>
       <p class="shell-nav-group sidebar-text">Ledger</p>
       <a class="nav-link" data-path="records-history" href="#/records-history" title="Records"><span class="material-symbols-outlined">history_edu</span><span class="nav-label sidebar-text">Records</span></a>
+      <a class="nav-link" data-path="records-history" data-view="customers" href="#/records-history" title="Customers"><span class="material-symbols-outlined">storefront</span><span class="nav-label sidebar-text">Customers</span></a>
       <a class="nav-link" data-path="settings" href="#/settings" title="Settings"><span class="material-symbols-outlined">tune</span><span class="nav-label sidebar-text">Settings</span></a>
     </nav>
 
@@ -434,7 +436,7 @@
                 <span id="dash-kpi-dispatch-bar" class="dash-meter-fill" style="width:0%"></span>
               </div>
               <button type="button" onclick="navigateTo('delivery')" class="dash-btn dash-btn--block">Open delivery</button>
-              <button type="button" onclick="navigateTo('customer-information')" class="dash-link">Open customer directory</button>
+              <button type="button" onclick="openCustomersPage()" class="dash-link">Open customers</button>
             </aside>
           </div>
         </section>
@@ -4935,7 +4937,7 @@
           <header class="stage-head page-head">
             <div class="stage-head-main">
               <h1 class="stage-head-title">Records</h1>
-              <p class="stage-head-desc">Every batch on file, newest first. Click a batch to see all its details.</p>
+              <p class="stage-head-desc">Every batch on file and every customer. Click a batch or a customer to see all the details.</p>
             </div>
             <div class="stage-head-actions">
               <button type="button" class="ui-btn" onclick="exportBatchesToExcel()"><span class="material-symbols-outlined" aria-hidden="true">table_view</span><span>Export to Excel</span></button>
@@ -4943,159 +4945,131 @@
             </div>
           </header>
 
-          <!-- Search: one box finds receive, request and job numbers, customers, dates and times -->
-          <div class="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
-            <!-- Two lists: batches by Sheet entry lot, and batches with no sheet yet -->
-            <div class="flex flex-wrap gap-2 mb-1" role="tablist" aria-label="Records list">
-              <button type="button" id="records-tab-lots" role="tab" aria-selected="true" onclick="setRecordsView('LOTS')" class="records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer bg-primary-container text-white">By lot (Sheet entry) <span id="records-tab-lots-n" class="ml-1 opacity-80"></span></button>
-              <button type="button" id="records-tab-nosheet" role="tab" aria-selected="false" onclick="setRecordsView('NOSHEET')" class="records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer bg-surface border border-surface-container text-on-surface">Without sheet <span id="records-tab-nosheet-n" class="ml-1 opacity-80"></span></button>
-              <button type="button" id="records-tab-customers" role="tab" aria-selected="false" onclick="setRecordsView('CUSTOMERS')" class="records-tab h-9 px-4 rounded-full text-xs font-bold cursor-pointer bg-surface border border-surface-container text-on-surface">Customers <span id="records-tab-customers-n" class="ml-1 opacity-80"></span></button>
-            </div>
-            <div id="records-batch-search" class="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-3 items-end">
-              <div class="flex flex-col gap-1.5">
-                <label for="historySearch" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Search</label>
-                <div class="relative flex items-center">
-                  <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]" aria-hidden="true">search</span>
-                  <input id="historySearch" type="search" oninput="renderRecordsHistory()" autocomplete="off" class="w-full h-11 pl-9 pr-3 rounded-xl bg-surface border border-surface-container text-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" placeholder="Receive no., request no., job no., customer, date (13-12-2026) or time (4:15 PM)"/>
-                </div>
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="historyStatus" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Status</label>
-                <select id="historyStatus" onchange="renderRecordsHistory()" class="w-full h-11 px-3 rounded-xl bg-surface border border-surface-container text-sm text-on-surface focus:outline-none cursor-pointer">
-                  <option value="ALL">All batches</option>
-                  <option value="PROGRESS">In progress</option>
-                  <option value="BILLED">Billed (not delivered)</option>
-                  <option value="DELIVERED">Delivered</option>
-                </select>
-              </div>
-            </div>
-            <p id="historyCount" class="text-[11px] text-on-surface-variant" aria-live="polite"></p>
-
-            <!-- Customers: search, and (super admin) add a customer -->
-            <div id="records-cust-bar" class="hidden flex flex-col sm:flex-row gap-3 sm:items-end">
-              <div class="flex flex-col gap-1.5 flex-1">
-                <label for="rcSearch" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Find a customer</label>
-                <div class="relative flex items-center">
-                  <span class="material-symbols-outlined absolute left-3 text-outline text-[18px]" aria-hidden="true">search</span>
-                  <input id="rcSearch" type="search" oninput="renderRecordsCustomers()" autocomplete="off" class="w-full h-11 pl-9 pr-3 rounded-xl bg-surface border border-surface-container text-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" placeholder="Firm name, owner, BIS licence, GST, PAN or mobile"/>
-                </div>
-              </div>
-              <button type="button" id="rcAddBtn" data-cust-admin onclick="openRecordsCustomerForm()" class="hidden ui-btn ui-btn--primary h-11"><span class="material-symbols-outlined" aria-hidden="true">person_add</span><span>Add customer</span></button>
-            </div>
-            <p id="rcCount" class="hidden text-[11px] text-on-surface-variant" aria-live="polite"></p>
+          <!-- Three lists: batches by Sheet entry lot, batches with no sheet yet, and customers -->
+          <div class="rec-views" role="tablist" aria-label="Records list">
+            <button type="button" id="records-tab-lots" role="tab" aria-selected="true" onclick="setRecordsView('LOTS')" class="rec-view"><span class="material-symbols-outlined" aria-hidden="true">science</span><span class="rec-view-text"><span class="rec-view-name">By lot</span><span class="rec-view-hint">Sheet saved</span></span><span id="records-tab-lots-n" class="rec-view-n"></span></button>
+            <button type="button" id="records-tab-nosheet" role="tab" aria-selected="false" onclick="setRecordsView('NOSHEET')" class="rec-view"><span class="material-symbols-outlined" aria-hidden="true">pending_actions</span><span class="rec-view-text"><span class="rec-view-name">Without sheet</span><span class="rec-view-hint">Not tested yet</span></span><span id="records-tab-nosheet-n" class="rec-view-n"></span></button>
+            <button type="button" id="records-tab-customers" role="tab" aria-selected="false" onclick="setRecordsView('CUSTOMERS')" class="rec-view"><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span class="rec-view-text"><span class="rec-view-name">Customers</span><span class="rec-view-hint">Details &amp; history</span></span><span id="records-tab-customers-n" class="rec-view-n"></span></button>
           </div>
 
-          <!-- Customers: add / edit form (super admin only) -->
-          <section id="rcFormPanel" class="hidden mt-5 bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container" aria-labelledby="rcFormTitle">
-            <div class="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h2 id="rcFormTitle" class="text-base font-bold text-on-surface">Add customer</h2>
-                <p class="text-xs text-on-surface-variant mt-0.5">Business details of the jeweller. The address, BIS licence and GST number are printed on the bill.</p>
-              </div>
-              <button type="button" onclick="closeRecordsCustomerForm()" aria-label="Close" class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
+          <!-- Batches: one search box finds receive, request and job numbers, customers, dates and times -->
+          <div id="records-batch-search" class="rec-toolbar">
+            <label for="historySearch" class="sr-only">Search batches</label>
+            <div class="rec-search">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <input id="historySearch" type="search" oninput="renderRecordsHistory()" autocomplete="off" placeholder="Search receive no., job no., customer or date"/>
             </div>
-            <form id="rcForm" onsubmit="event.preventDefault(); saveRecordsCustomer();" class="grid grid-cols-1 md:grid-cols-6 gap-3" novalidate>
-              <div class="md:col-span-4 flex flex-col gap-1"><label for="rcName" class="text-xs font-semibold text-on-surface">Firm name <span class="text-error">*</span></label><input id="rcName" required maxlength="120" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary" placeholder="As on the BIS certificate"/></div>
-              <div class="md:col-span-2 flex flex-col gap-1"><label for="rcCode" class="text-xs font-semibold text-on-surface">Short code</label><input id="rcCode" maxlength="20" class="h-10 px-3 uppercase rounded-lg bg-surface border border-surface-container text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-3 flex flex-col gap-1"><label for="rcOwner" class="text-xs font-semibold text-on-surface">Owner / contact person</label><input id="rcOwner" maxlength="80" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-3 flex flex-col gap-1"><label for="rcBis" class="text-xs font-semibold text-on-surface">BIS licence no. <span class="text-error">*</span></label><input id="rcBis" required maxlength="40" class="h-10 px-3 uppercase rounded-lg bg-surface border border-surface-container text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-2 flex flex-col gap-1"><label for="rcGst" class="text-xs font-semibold text-on-surface">GST no.</label><input id="rcGst" maxlength="20" class="h-10 px-3 uppercase rounded-lg bg-surface border border-surface-container text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary" placeholder="15 characters"/></div>
-              <div class="md:col-span-2 flex flex-col gap-1"><label for="rcPan" class="text-xs font-semibold text-on-surface">PAN</label><input id="rcPan" maxlength="10" class="h-10 px-3 uppercase rounded-lg bg-surface border border-surface-container text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary" placeholder="10 characters"/></div>
-              <div class="md:col-span-2 flex flex-col gap-1"><label for="rcMobile" class="text-xs font-semibold text-on-surface">Mobile</label><input id="rcMobile" type="tel" maxlength="20" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-3 flex flex-col gap-1"><label for="rcEmail" class="text-xs font-semibold text-on-surface">Email</label><input id="rcEmail" type="email" maxlength="120" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-3 flex flex-col gap-1"><label for="rcArea" class="text-xs font-semibold text-on-surface">City &amp; PIN</label><input id="rcArea" maxlength="80" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-6 flex flex-col gap-1"><label for="rcAddress" class="text-xs font-semibold text-on-surface">Shop address</label><input id="rcAddress" maxlength="200" class="h-10 px-3 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary"/></div>
-              <div class="md:col-span-6 flex flex-col gap-1"><label for="rcNotes" class="text-xs font-semibold text-on-surface">Note</label><textarea id="rcNotes" rows="2" maxlength="500" class="px-3 py-2 rounded-lg bg-surface border border-surface-container text-sm focus:outline-none focus:ring-1 focus:ring-primary"></textarea></div>
-              <p id="rcFormMsg" class="md:col-span-6 text-xs font-semibold text-error min-h-[1rem]" role="alert"></p>
-              <div class="md:col-span-6 flex justify-end gap-2">
+            <input type="hidden" id="historyStatus" value="ALL"/>
+            <div class="rec-chips" role="group" aria-label="Show">
+              <button type="button" class="rec-chip" data-status="ALL" aria-pressed="true" onclick="setRecordsStatus('ALL')">All <span class="rec-chip-n" id="rec-st-ALL"></span></button>
+              <button type="button" class="rec-chip" data-status="PROGRESS" aria-pressed="false" onclick="setRecordsStatus('PROGRESS')"><span class="rec-dot rec-dot--run" aria-hidden="true"></span>In progress <span class="rec-chip-n" id="rec-st-PROGRESS"></span></button>
+              <button type="button" class="rec-chip" data-status="BILLED" aria-pressed="false" onclick="setRecordsStatus('BILLED')"><span class="rec-dot rec-dot--bill" aria-hidden="true"></span>Billed <span class="rec-chip-n" id="rec-st-BILLED"></span></button>
+              <button type="button" class="rec-chip" data-status="DELIVERED" aria-pressed="false" onclick="setRecordsStatus('DELIVERED')"><span class="rec-dot rec-dot--done" aria-hidden="true"></span>Delivered <span class="rec-chip-n" id="rec-st-DELIVERED"></span></button>
+            </div>
+          </div>
+
+          <!-- Totals of what is shown -->
+          <div id="records-kpis" class="rec-stats">
+            <div class="rec-stat"><span class="rec-stat-label">Batches</span><span id="hist-stat-batches" class="rec-stat-num">0</span><span id="historyCount" class="rec-stat-foot" aria-live="polite"></span></div>
+            <div class="rec-stat"><span class="rec-stat-label">Pieces</span><span id="hist-stat-pcs" class="rec-stat-num">0</span><span class="rec-stat-foot">Net weight <b id="hist-stat-net">0.000 g</b></span></div>
+            <div class="rec-stat"><span class="rec-stat-label">Pieces passed</span><span id="hist-stat-compliance" class="rec-stat-num">—</span><span id="hist-stat-compliance-foot" class="rec-stat-foot">Of the pieces tested</span></div>
+            <div class="rec-stat rec-stat--mix"><span class="rec-stat-label">Purity mix</span>
+              <div class="rec-mix" role="img" id="hist-mix" aria-label="Purity mix"><span id="hist-mix-916" class="rec-mix-916" style="width:0%"></span><span id="hist-mix-999" class="rec-mix-999" style="width:0%"></span></div>
+              <span class="rec-mix-key"><span><i class="rec-mix-916" aria-hidden="true"></i>22K (916) <b id="hist-stat-916">0%</b></span><span><i class="rec-mix-999" aria-hidden="true"></i>24K (999) <b id="hist-stat-999">0%</b></span></span>
+            </div>
+          </div>
+
+          <!-- Batches list -->
+          <div id="records-batch-table" class="rec-table-card">
+            <div class="rec-table-scroll">
+              <table class="rec-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Receive no.</th>
+                    <th scope="col">Request no.</th>
+                    <th scope="col">Job no.</th>
+                    <th scope="col">Date &amp; time</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col" class="num">Pcs</th>
+                    <th scope="col" class="mid">Purity</th>
+                    <th scope="col" class="num">Net wt (g)</th>
+                    <th scope="col">Bill no.</th>
+                    <th scope="col">Stage</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                  <tr><td colspan="10" class="rec-empty">No batches yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Customers: search, show, sort and (super admin) add -->
+          <div id="records-cust-bar" class="hidden rec-toolbar">
+            <label for="rcSearch" class="sr-only">Find a customer</label>
+            <div class="rec-search">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <input id="rcSearch" type="search" oninput="renderRecordsCustomers()" autocomplete="off" placeholder="Find by firm name, owner, BIS licence, GST, PAN or mobile"/>
+            </div>
+            <div class="rec-chips" role="group" aria-label="Show">
+              <button type="button" class="rec-chip" data-cfilter="ALL" aria-pressed="true" onclick="setCustomerFilter('ALL')">All <span class="rec-chip-n" id="rc-f-ALL"></span></button>
+              <button type="button" class="rec-chip" data-cfilter="ADDED" aria-pressed="false" onclick="setCustomerFilter('ADDED')">Added <span class="rec-chip-n" id="rc-f-ADDED"></span></button>
+              <button type="button" class="rec-chip" data-cfilter="NEW" aria-pressed="false" onclick="setCustomerFilter('NEW')"><span class="rec-dot rec-dot--run" aria-hidden="true"></span>Not added yet <span class="rec-chip-n" id="rc-f-NEW"></span></button>
+            </div>
+            <div class="rec-toolbar-end">
+              <label for="rcSort" class="rec-sort"><span class="material-symbols-outlined" aria-hidden="true">sort</span><span class="sr-only">Sort customers</span>
+                <select id="rcSort" onchange="renderRecordsCustomers()">
+                  <option value="RECENT">Latest visit first</option>
+                  <option value="NAME">Name A to Z</option>
+                  <option value="PCS">Most pieces first</option>
+                </select>
+              </label>
+              <button type="button" id="rcAddBtn" data-cust-admin onclick="openRecordsCustomerForm()" class="hidden ui-btn ui-btn--primary"><span class="material-symbols-outlined" aria-hidden="true">person_add</span><span>Add customer</span></button>
+            </div>
+          </div>
+          <p id="rcCount" class="hidden rec-count" aria-live="polite"></p>
+
+          <!-- Customers: add / edit form (super admin only) -->
+          <section id="rcFormPanel" class="hidden rec-form" aria-labelledby="rcFormTitle">
+            <div class="rec-form-head">
+              <div>
+                <h2 id="rcFormTitle">Add customer</h2>
+                <p>The address, BIS licence and GST number are printed on the bill. Only the firm name and BIS licence are needed.</p>
+              </div>
+              <button type="button" onclick="closeRecordsCustomerForm()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+            </div>
+            <form id="rcForm" onsubmit="event.preventDefault(); saveRecordsCustomer();" novalidate>
+              <fieldset class="rec-fieldset">
+                <legend>Business</legend>
+                <div class="rec-field rec-span-4"><label for="rcName">Firm name <span class="rec-req">required</span></label><input id="rcName" required maxlength="120" autocomplete="organization" placeholder="As on the BIS certificate"/></div>
+                <div class="rec-field rec-span-2"><label for="rcCode">Short code</label><input id="rcCode" maxlength="20" class="rec-mono rec-upper" placeholder="SGJ"/></div>
+                <div class="rec-field rec-span-2"><label for="rcBis">BIS licence no. <span class="rec-req">required</span></label><input id="rcBis" required maxlength="40" class="rec-mono rec-upper" placeholder="HM/C-5190012345"/></div>
+                <div class="rec-field rec-span-2"><label for="rcGst">GST no.</label><input id="rcGst" maxlength="20" class="rec-mono rec-upper" placeholder="15 characters"/></div>
+                <div class="rec-field rec-span-2"><label for="rcPan">PAN</label><input id="rcPan" maxlength="10" class="rec-mono rec-upper" placeholder="10 characters"/></div>
+              </fieldset>
+              <fieldset class="rec-fieldset">
+                <legend>Contact</legend>
+                <div class="rec-field rec-span-2"><label for="rcOwner">Owner / contact person</label><input id="rcOwner" maxlength="80" autocomplete="name"/></div>
+                <div class="rec-field rec-span-2"><label for="rcMobile">Mobile</label><input id="rcMobile" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" class="rec-mono" placeholder="10 digits"/></div>
+                <div class="rec-field rec-span-2"><label for="rcEmail">Email</label><input id="rcEmail" type="email" maxlength="120" autocomplete="email"/></div>
+              </fieldset>
+              <fieldset class="rec-fieldset">
+                <legend>Address</legend>
+                <div class="rec-field rec-span-4"><label for="rcAddress">Shop address</label><input id="rcAddress" maxlength="200" autocomplete="street-address"/></div>
+                <div class="rec-field rec-span-2"><label for="rcArea">City &amp; PIN</label><input id="rcArea" maxlength="80" placeholder="Kolkata 700012"/></div>
+                <div class="rec-field rec-span-6"><label for="rcNotes">Note</label><textarea id="rcNotes" rows="2" maxlength="500" placeholder="Anything staff should know about this customer"></textarea></div>
+              </fieldset>
+              <p id="rcFormMsg" class="rec-form-msg" role="alert"></p>
+              <div class="rec-form-actions">
                 <button type="button" onclick="closeRecordsCustomerForm()" class="ui-btn">Cancel</button>
-                <button type="submit" id="rcSaveBtn" class="ui-btn ui-btn--primary">Save customer</button>
+                <button type="submit" id="rcSaveBtn" class="ui-btn ui-btn--primary"><span class="material-symbols-outlined" aria-hidden="true">check</span><span>Save customer</span></button>
               </div>
             </form>
           </section>
 
-          <!-- Customers: list with their totals -->
-          <div id="records-cust-table" class="hidden mt-5 bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
-            <div class="overflow-x-auto w-full">
-              <table class="w-full text-left border-collapse min-w-[850px]">
-                <thead>
-                  <tr class="bg-surface font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                    <th class="py-3 px-4 font-semibold">Customer</th>
-                    <th class="py-3 px-4 font-semibold">BIS licence</th>
-                    <th class="py-3 px-4 font-semibold">Mobile</th>
-                    <th class="py-3 px-3 font-semibold text-right">Batches</th>
-                    <th class="py-3 px-3 font-semibold text-right">Pieces</th>
-                    <th class="py-3 px-4 font-semibold text-right">Net wt (g)</th>
-                    <th class="py-3 px-4 font-semibold">Last visit</th>
-                  </tr>
-                </thead>
-                <tbody id="rcTableBody" class="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Macro Bento Bar -->
-          <div id="records-kpis" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
-            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #c5a059, #fed488);">
-              <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">916 (22K) Standard Share</span>
-                <div class="flex items-baseline gap-1.5 mt-1">
-                  <span id="hist-stat-916" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.0%</span>
-                </div>
-              </div>
-              <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-secondary">
-                <span class="material-symbols-outlined text-[22px]">verified</span>
-              </div>
-            </div>
-            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #1e3a5f, #6366f1);">
-              <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">999 (24K) Fine Cast</span>
-                <div class="flex items-baseline gap-1.5 mt-1">
-                  <span id="hist-stat-999" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">0.0%</span>
-                </div>
-              </div>
-              <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
-                <span class="material-symbols-outlined text-[22px]">workspace_premium</span>
-              </div>
-            </div>
-            <div class="ssr-kpi-card p-4 sm:p-5 bg-surface-container-lowest rounded-2xl flex items-center justify-between" style="--kpi-accent: linear-gradient(90deg, #059669, #34d399);">
-              <div class="flex flex-col">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">BIS Compliance Index</span>
-                <div class="flex items-baseline gap-1.5 mt-1">
-                  <span id="hist-stat-compliance" class="font-headline-lg text-2xl font-bold text-on-surface tabular-nums">—</span>
-                </div>
-              </div>
-              <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-                <span class="material-symbols-outlined text-[22px]">military_tech</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- History Records Table -->
-          <div id="records-batch-table" class="mt-space-lg bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
-            <div class="overflow-x-auto w-full">
-              <table class="w-full text-left border-collapse min-w-[850px]">
-                <thead>
-                  <tr class="bg-surface font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                    <th class="py-3 px-4 font-semibold">Receive no.</th>
-                    <th class="py-3 px-4 font-semibold">Request no.</th>
-                    <th class="py-3 px-4 font-semibold">Job no.</th>
-                    <th class="py-3 px-4 font-semibold">Date &amp; time</th>
-                    <th class="py-3 px-4 font-semibold">Customer</th>
-                    <th class="py-3 px-3 font-semibold text-right">Pcs</th>
-                    <th class="py-3 px-4 font-semibold text-center">Purity</th>
-                    <th class="py-3 px-4 font-semibold text-right">Net wt (g)</th>
-                    <th class="py-3 px-4 font-semibold">Bill no.</th>
-                    <th class="py-3 px-4 font-semibold">Stage</th>
-                  </tr>
-                </thead>
-                <tbody id="historyTableBody" class="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface">
-                  <tr>
-                    <td colspan="10" class="py-10 px-4 text-center text-on-surface-variant text-xs">No batches yet.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+          <!-- Customers: one card each, with their totals -->
+          <div id="records-cust-table" class="hidden">
+            <ul id="rcGrid" class="rc-grid" aria-label="Customers"></ul>
           </div>
         </section>
 
@@ -5566,20 +5540,22 @@
   <!-- MODAL: FORENSIC AUDIT RECORD DETAILS       -->
   <!-- ========================================== -->
   <!-- One customer: business details and every batch they have given -->
-  <div id="customerProfileModal" onclick="if (event.target === this) this.classList.add('hidden')" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="cpName">
-    <div class="w-full max-w-5xl bg-surface-container-lowest rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-      <div class="p-4 sm:p-5 bg-primary-container text-white flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 id="cpName" class="text-lg font-bold break-words">Customer</h3>
-          <p id="cpSub" class="text-xs text-on-primary-container mt-0.5"></p>
+  <div id="customerProfileModal" onclick="if (event.target === this) closeCustomerProfile()" onkeydown="if (event.key === 'Escape') closeCustomerProfile()" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="cpName">
+    <div class="cp-sheet">
+      <div class="cp-head">
+        <span id="cpMark" class="rc-mark rc-mark--lg" aria-hidden="true"></span>
+        <div class="cp-head-text">
+          <h3 id="cpName">Customer</h3>
+          <p id="cpSub"></p>
+          <div id="cpContact" class="cp-contact"></div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" id="cpEditBtn" data-cust-admin class="hidden px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>Edit</button>
-          <button type="button" id="cpCsvBtn" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">table_view</span>Download history</button>
-          <button type="button" onclick="document.getElementById('customerProfileModal').classList.add('hidden')" aria-label="Close" class="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
+        <div class="cp-head-actions">
+          <button type="button" id="cpEditBtn" data-cust-admin class="hidden ui-btn"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Edit</span></button>
+          <button type="button" id="cpCsvBtn" class="ui-btn"><span class="material-symbols-outlined" aria-hidden="true">download</span><span>Download history</span></button>
+          <button type="button" onclick="closeCustomerProfile()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
       </div>
-      <div id="cpBody" class="p-4 sm:p-5 overflow-y-auto flex flex-col gap-4"></div>
+      <div id="cpBody" class="cp-body"></div>
     </div>
   </div>
 
@@ -6475,7 +6451,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=11.5"></script>
+  <script src="js/app.js?v=11.6"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.4"></script>
   <script src="js/employees.js?v=1.6"></script>
