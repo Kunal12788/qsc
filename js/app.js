@@ -9016,6 +9016,21 @@
   // Thermal rolls: paper width -> width the print head can actually reach (mm)
   const RECEIPT_PRINT_WIDTH_MM = { 80: 72, 58: 48 };
 
+  // Receipt: "NET WT + SCRAP WT = GROSS WT" with each value under its name.
+  // big = the batch totals (a bit larger than one job's line)
+  function receiptWeightEquation(net, scrap, gross, small, big) {
+    const f = v => (typeof v === 'number' ? v : parseFloat(v || 0)).toFixed(3);
+    const lab = small ? 9 : 10.5;
+    const val = big ? (small ? 12.5 : 17) : (small ? 12 : 15.5);
+    const op = `font-size: ${val}px; font-weight: 900; text-align: center; padding: 0 ${small ? 2 : 4}px;`;
+    const cellL = `font-size: ${lab}px; font-weight: 900; text-transform: uppercase; text-align: center; white-space: nowrap;`;
+    const cellV = `font-size: ${val}px; font-weight: 900; text-align: center; white-space: nowrap; letter-spacing: -0.2px;`;
+    return `<div style="display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: end; row-gap: 1px; margin-top: 2px;">
+      <span style="${cellL}">${small ? 'NET' : 'NET WT'}</span><span></span><span style="${cellL}">${small ? 'SCRAP' : 'SCRAP WT'}</span><span></span><span style="${cellL}">${small ? 'GROSS' : 'GROSS WT'}</span>
+      <span style="${cellV}">${f(net)}</span><span style="${op}">+</span><span style="${cellV}">${f(scrap)}</span><span style="${op}">=</span><span style="${cellV}">${f(gross)}</span>
+    </div>`;
+  }
+
   function generateIntakeReceiptContent(batch, scrapVal, paperMm = 80) {
     if (!batch) return '';
     const small = Number(paperMm) === 58;
@@ -9069,12 +9084,10 @@
           <div style="padding: 3px 0; border-bottom: 1.5px dashed #000;">
             <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
             ${batchJobWeights(batch).length ? batchJobWeights(batch).map(j => `
-            <div style="padding: 3px 0; border-top: 1px dotted #000; break-inside: avoid;">
-              <div style="display: flex; justify-content: space-between; gap: 6px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase;">
-                <span style="word-break: break-all;">${escapeHtmlStr(j.jobNo)}</span><span style="flex-shrink: 0;">${(+j.grossWt).toFixed(3)} G</span>
-              </div>
-              <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; text-transform: uppercase;">NET ${(+j.netWt).toFixed(3)} + SCRAP ${(+j.scrapWt).toFixed(3)}</div>
-              <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; text-transform: uppercase; word-break: break-word;">SCRAP: ${escapeHtmlStr(j.scrapName || '-')}</div>
+            <div style="padding: 4px 0 5px; border-top: 1px dotted #000; break-inside: avoid;">
+              <div style="font-size: ${small ? 13 : 16.5}px; font-weight: 900; text-transform: uppercase; word-break: break-all; line-height: 1.15;">JOB ${escapeHtmlStr(j.jobNo)}</div>
+              ${receiptWeightEquation(j.netWt, j.scrapWt, j.grossWt, small, false)}
+              <div style="font-size: ${small ? 10 : 12}px; font-weight: 900; text-transform: uppercase; word-break: break-word; margin-top: 3px;">SCRAP: ${escapeHtmlStr(j.scrapName || '-')}</div>
             </div>`).join('') : `
             <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
               ${escapeHtmlStr(batch.jobDocket || 'N/A')}
@@ -9083,16 +9096,9 @@
 
           <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
           <div style="padding: 4px 0 6px 0; border-bottom: 1.5px dashed #000;">
-            <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY:</div>
-            <div style="font-size: ${small ? 9.5 : 11}px; font-weight: 900; margin-top: 2px; line-height: 1.35;">
-              NET FINE WT: ${netG} G<br/>
-              + SCRAPPING WT: ${safeScrap} G
-              <span style="display: block; border-top: 1.5px dashed #000; margin: 2px 0;"></span>
-              = GROSS WT: ${grossG} G
-            </div>
-            <div style="font-size: ${small ? 8.5 : 10.5}px; font-weight: 900; margin-top: 3px; padding: 3px 4px; border: 1.5px solid #000; text-align: center; text-transform: uppercase;">
-              ${netG} G + ${safeScrap} G = ${grossG} G
-            </div>
+            <div style="font-size: ${small ? 11 : 13}px; font-weight: 900; text-transform: uppercase;">WEIGHT TELEMETRY (TOTAL):</div>
+            ${receiptWeightEquation(netG, safeScrap, grossG, small, true)}
+            <div style="font-size: ${small ? 9 : 10.5}px; font-weight: 900; text-align: center; text-transform: uppercase; margin-top: 2px;">ALL WEIGHTS IN GRAMS</div>
           </div>
 
           <!-- 6. VAULT TRAY ASSIGNED -->
@@ -9172,16 +9178,17 @@
     const jobWts = batchJobWeights(batch);
     if (jobWts.length) {
       p.label('JOB NUMBER(S):');
-      jobWts.forEach(j => {
-        p.row(j.jobNo, `${g(j.grossWt)} G`);
-        p.label(`  NET ${g(j.netWt)} + SCRAP ${g(j.scrapWt)}`);
-        p.label(`  SCRAP: ${j.scrapName || '-'}`);
+      jobWts.forEach((j, i) => {
+        if (i) p.rule('.');
+        p.big(`JOB ${j.jobNo}`, 'left');
+        p.weights(g(j.netWt), g(j.scrapWt), g(j.grossWt));
+        p.label(`SCRAP: ${j.scrapName || '-'}`);
       });
     } else p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
     p.rule('-');
-    p.row('NET FINE WT', `${g(batch.netWt)} G`);
-    p.row('+ SCRAPPING WT', `${scrap} G`);
-    p.row('= GROSS WT', `${g(batch.grossWt)} G`);
+    p.label('WEIGHT TELEMETRY (TOTAL):');
+    p.weights(g(batch.netWt), scrap, g(batch.grossWt));
+    p.label('ALL WEIGHTS IN GRAMS', 'center');
     p.rule('-');
     p.lines('VAULT TRAY ASSIGNED', batch.tray || '-');
     p.rule('=');
@@ -18122,6 +18129,13 @@
         else { say(l); wrap(v, cols).forEach(x => say(x, 'right')); }
       },
       lines(label, value) { say(plain(label) + ':'); wrap(value, cols).forEach(x => say(x)); },
+      // NET WT + SCRAP WT = GROSS WT, each value (tall) under its name
+      weights(net, scrap, gross) {
+        const w = Math.floor((cols - 6) / 3);
+        const c = t => { t = plain(t).slice(0, w); const l = Math.floor((w - t.length) / 2); return ' '.repeat(l) + t + ' '.repeat(w - t.length - l); };
+        say(c(small ? 'NET' : 'NET WT') + '   ' + c(small ? 'SCRAP' : 'SCRAP WT') + '   ' + c(small ? 'GROSS' : 'GROSS WT'));
+        say(c(net) + ' + ' + c(scrap) + ' = ' + c(gross), 'left', TALL);
+      },
       articles(list, total) {
         if (!list.length) return;
         say('TYPE OF ARTICLES' + ' '.repeat(cols - 22) + 'PIECES'); api.rule('-');
