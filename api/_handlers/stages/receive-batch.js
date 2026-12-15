@@ -29,9 +29,25 @@ function splitJobNumbers(text) {
   return String(text || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
 }
 
+// Each job's weights from the form: [{ jobNo, netWt, scrapWt, grossWt, scrapName }].
+// Only jobs whose number is in the batch's job numbers are kept.
+function cleanJobWeights(list, jobDocket) {
+  if (!Array.isArray(list)) return [];
+  const wanted = new Set(splitJobNumbers(jobDocket));
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n * 1000) / 1000 : 0; };
+  const seen = new Set();
+  return list.slice(0, 500).map((j) => ({
+    jobNo: splitJobNumbers(sanitizeString(j && j.jobNo, 100))[0] || '',
+    netWt: num(j && j.netWt),
+    scrapWt: num(j && j.scrapWt),
+    grossWt: num(j && j.grossWt),
+    scrapName: (sanitizeString(j && j.scrapName, 120) || '').toUpperCase()
+  })).filter((j) => j.jobNo && wanted.has(j.jobNo) && !seen.has(j.jobNo) && seen.add(j.jobNo));
+}
+
 // Another batch that already has one of these job numbers -> { jobNumber, customer }, else null.
-// Sub job numbers (7658-1, 7658-2 …) are looked up once per main number, so a job with many
-// sub jobs is still one question to the database.
+// Numbers like 7658-1, 7658-2 (from older batches) are looked up once per main number,
+// so many of them are still one question to the database.
 async function findUsedJobNumber(mainClient, jobDocket, workflowId) {
   const wanted = splitJobNumbers(jobDocket);
   const groups = new Map();
@@ -211,6 +227,10 @@ module.exports = async (req, res) => {
     return res.status(trays.code ? 409 : 502).json({ error: trays.error, code: trays.code || 'SPACES_FAILED', taken: trays.taken || [] });
   }
 
+  const jobWeights = cleanJobWeights(body.jobs, jobDocket);
+  const sum = (k) => Math.round(jobWeights.reduce((a, j) => a + j[k], 0) * 1000) / 1000;
+  const scrapWt = jobWeights.length ? sum('scrapWt') : parseNonNegativeNumber(body.scrapWt, 0);
+
   const now = new Date().toISOString();
   const batchRow = {
     job_docket: jobDocket,
@@ -229,8 +249,8 @@ module.exports = async (req, res) => {
     rate: parseNonNegativeNumber(body.rate, 75),
     stream: sanitizeString(body.stream, 50) || null,
     tray: sanitizeString(body.tray, 50) || null,
-    net_wt: parseNonNegativeNumber(body.netWt, 0),
-    gross_wt: parseNonNegativeNumber(body.grossWt, 0),
+    net_wt: jobWeights.length ? sum('netWt') : parseNonNegativeNumber(body.netWt, 0),
+    gross_wt: jobWeights.length ? sum('grossWt') : parseNonNegativeNumber(body.grossWt, 0),
     depositor: (people.depositor && people.depositor.name) || sanitizeString(body.depositor, 150) || null,
     receiver: (people.receiver && people.receiver.name) || auth.profile.full_name || auth.profile.email || auth.user.id,
     date: sanitizeString(body.date, 30) || now.slice(0, 10),
@@ -275,6 +295,8 @@ module.exports = async (req, res) => {
         pcs: savedBatch.pcs,
         grossWt: savedBatch.gross_wt,
         netWt: savedBatch.net_wt,
+        scrapWt,
+        jobs: jobWeights,
         date: savedBatch.date,
         time: savedBatch.time,
         employeeName: (auth.employee && auth.employee.name) || null

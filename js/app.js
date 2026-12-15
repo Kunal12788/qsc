@@ -632,72 +632,148 @@
     showToast(`Live Scale Telemetry Captured: ${simulatedGross} g (Tare Stable ±0.0001g)`);
   }
 
-  function addAdditionalJobRow() {
-    const container = document.getElementById('additional-jobs-container');
-    const grid = document.getElementById('additional-jobs-grid');
-    if (!container || !grid) return;
-
-    container.classList.remove('hidden');
-    const count = grid.children.length + 2;
-    const item = document.createElement('div');
-    item.className = 'job-row flex flex-col gap-1.5 bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-outline-variant/50 shadow-xs focus-within:border-primary-container transition-all';
-    item.setAttribute('data-job-wrap', '');
-    item.innerHTML = `
-      <div class="flex items-center gap-1.5">
-        <span class="text-[11px] font-bold text-on-surface-variant font-data-mono shrink-0">#${count}</span>
-        <input data-job-input data-subs="0" oninput="renderSubJobs(this)" placeholder="Job number" class="flex-1 min-w-0 w-full h-8 px-1.5 bg-transparent text-on-surface font-data-mono text-body-sm focus:outline-none additional-job-number" type="text" value=""/>
-        <button onclick="removeJobRow(this)" class="p-1 text-on-surface-variant hover:text-error hover:bg-error-container/20 rounded transition-colors cursor-pointer shrink-0" type="button" title="Remove Job #${count}">
-          <span class="material-symbols-outlined text-[16px]">close</span>
-        </button>
-      </div>
-      <div class="job-subs flex flex-wrap gap-1.5" aria-live="polite"></div>
-    `;
-    grid.appendChild(item);
-    renderSubJobs(item.querySelector('[data-job-input]'));
-    updateAdditionalJobsCountBadge();
-    const input = item.querySelector('input');
-    if (input) input.focus();
+  // ── Job numbers with their weights ───────────────────────────────────────────
+  // One row per job: job number, net weight, scrap weight, gross weight, scrap name.
+  // The batch's total net / scrap / gross weight (Section C) is the sum of the rows.
+  const RJ_INPUT = 'rj-in h-10 px-3 bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg focus:outline-none w-full min-w-0';
+  function receiveJobRowHtml(n) {
+    const first = n === 1;
+    const w = (cls, label, ph) => `<label class="rj-cell"><span class="rj-cell-label">${label}</span><input class="${RJ_INPUT} ${cls}" type="number" inputmode="decimal" step="0.001" min="0" placeholder="${ph}" aria-label="Job ${n}: ${label}" oninput="onReceiveJobInput(this)" onblur="tidyReceiveJobWeight(this)"/></label>`;
+    return `<span class="rj-no" aria-hidden="true">${n}</span>
+      <label class="rj-cell rj-cell-job"><span class="rj-cell-label">Job number</span><input ${first ? 'id="job-number" ' : ''}data-job-input class="${RJ_INPUT} rj-job" type="text" autocomplete="off" placeholder="Type the job number" aria-label="Job ${n}: job number" oninput="onReceiveJobInput(this)"/></label>
+      ${w('rj-net', 'Net weight (g)', '0.000')}
+      ${w('rj-scrap', 'Scrap weight (g)', '0.000')}
+      ${w('rj-gross', 'Gross weight (g)', '0.000')}
+      <label class="rj-cell rj-cell-name"><span class="rj-cell-label">Scrap name</span><input class="${RJ_INPUT} rj-name" type="text" list="rj-scrap-names" autocomplete="off" placeholder="Type the scrap name" aria-label="Job ${n}: scrap name" onfocus="fillScrapNameList()" oninput="onReceiveJobInput(this)"/></label>
+      <button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+      <span class="rj-check" aria-live="polite"></span>`;
   }
-
-  // ── Sub job numbers ──────────────────────────────────────────────────────────
-  // A job number can have any number of sub job numbers: 7658-1, 7658-2, 7658-3 …
-  // Then the sub job numbers are the jobs (each gets its own fire assay); the main
-  // number on its own is not saved as a job.
-  function jobBoxOf(el) { const w = el && typeof el.closest === 'function' && el.closest('[data-job-wrap]'); return w ? w.querySelector('[data-job-input]') : null; }
-  function subJobCount(inp) { return Math.max(0, parseInt((inp && inp.dataset && inp.dataset.subs) || '0', 10) || 0); }
-  function jobNumbersOfInput(inp) {
-    const nos = splitJobNumbers(inp && inp.value);
-    const n = subJobCount(inp);
-    if (!n) return nos;
-    return nos.flatMap(no => Array.from({ length: n }, (_, i) => `${no}-${i + 1}`));
+  function receiveJobRows() {
+    const list = document.getElementById('rj-list');
+    return list && list.querySelectorAll ? Array.from(list.querySelectorAll('.rj-row')) : [];
   }
-  function renderSubJobs(inp) {
-    if (!inp || typeof inp.closest !== 'function') return;
-    const wrap = inp.closest('[data-job-wrap]');
-    const box = wrap && wrap.querySelector('.job-subs');
-    if (!box) return;
-    const n = subJobCount(inp);
-    if (!n) { box.innerHTML = '<button type="button" onclick="addSubJob(this)" class="self-start inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary-container hover:underline cursor-pointer"><span class="material-symbols-outlined text-[13px]">add</span>Sub job numbers</button>'; return; }
-    const base = splitJobNumbers(inp.value)[0] || '…';
-    box.innerHTML = Array.from({ length: n }, (_, i) => `<span class="inline-flex items-center gap-0.5 pl-2 pr-0.5 h-7 rounded-md bg-surface-container-low border border-outline-variant/50 text-xs font-data-mono font-semibold text-on-surface">${escapeHtmlStr(base)}-${i + 1}<button type="button" onclick="removeSubJob(this)" class="p-0.5 text-on-surface-variant hover:text-error rounded cursor-pointer" title="Remove a sub job number" aria-label="Remove sub job ${escapeHtmlStr(base)}-${i + 1}"><span class="material-symbols-outlined text-[14px]">close</span></button></span>`).join('')
-      + `<button type="button" onclick="addSubJob(this)" class="inline-flex items-center gap-0.5 px-2 h-7 rounded-md border border-dashed border-primary-container/60 text-xs font-semibold text-primary-container cursor-pointer"><span class="material-symbols-outlined text-[14px]">add</span>${escapeHtmlStr(base)}-${n + 1}</button>`
-      + `<span class="self-center text-[11px] text-on-surface-variant">${n} sub job${n === 1 ? '' : 's'}</span>`;
+  function addReceiveJobRow(focus = true) {
+    const list = document.getElementById('rj-list');
+    if (!list || typeof list.appendChild !== 'function') return null;
+    const row = document.createElement('div');
+    row.className = 'rj-row';
+    row.setAttribute('data-job-wrap', '');
+    row.innerHTML = receiveJobRowHtml(receiveJobRows().length + 1);
+    list.appendChild(row);
+    renumberReceiveJobs();
+    updateReceiveJobTotals();
+    const inp = row.querySelector && row.querySelector('.rj-job');
+    if (focus && inp && typeof inp.focus === 'function') inp.focus();
+    return row;
   }
-  function addSubJob(btn) {
-    const inp = jobBoxOf(btn);
-    if (!inp) return;
-    if (!inp.value.trim()) { showToast('TYPE THE JOB NUMBER FIRST, THEN ADD SUB JOB NUMBERS.', 'warning'); inp.focus(); return; }
-    inp.dataset.subs = String(subJobCount(inp) + 1);
-    renderSubJobs(inp);
+  function renumberReceiveJobs() {
+    const rows = receiveJobRows();
+    rows.forEach((row, i) => {
+      const n = i + 1;
+      const no = row.querySelector('.rj-no'); if (no) no.textContent = String(n);
+      row.querySelectorAll('input').forEach(inp => {
+        const label = inp.closest('.rj-cell') && inp.closest('.rj-cell').querySelector('.rj-cell-label');
+        if (label) inp.setAttribute('aria-label', `Job ${n}: ${label.textContent.toLowerCase()}`);
+      });
+      const job = row.querySelector('.rj-job');
+      if (job) { if (n === 1) job.id = 'job-number'; else if (job.id === 'job-number') job.removeAttribute('id'); }
+      const del = row.querySelector('.rj-del');
+      if (del) { del.hidden = rows.length === 1; del.title = `Remove job ${n}`; del.setAttribute('aria-label', `Remove job ${n}`); }
+    });
+    const count = document.getElementById('rj-count');
+    if (count) count.textContent = `${rows.length} job${rows.length === 1 ? '' : 's'}`;
   }
-  // Removing one moves the later ones down, so they stay 1, 2, 3 … with no gaps
-  function removeSubJob(btn) {
-    const inp = jobBoxOf(btn);
-    if (!inp) return;
-    inp.dataset.subs = String(Math.max(0, subJobCount(inp) - 1));
-    renderSubJobs(inp);
+  // Kept by name: the "+" button and older code call these
+  function addAdditionalJobRow() { return addReceiveJobRow(true); }
+  function removeJobRow(btn) {
+    const row = btn && btn.closest && btn.closest('.rj-row');
+    if (!row || receiveJobRows().length <= 1) return;
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    renumberReceiveJobs();
+    updateReceiveJobTotals();
+    const f = next && next.querySelector && next.querySelector('.rj-job');
+    if (f && typeof f.focus === 'function') f.focus();
   }
-  function clearSubJobs(inp) { if (inp && inp.dataset) { inp.dataset.subs = '0'; renderSubJobs(inp); } }
+  function updateAdditionalJobsCountBadge() { renumberReceiveJobs(); }
+  // Back to one empty job row
+  function clearAllAdditionalJobs() {
+    const list = document.getElementById('rj-list');
+    if (!list || typeof list.appendChild !== 'function') return;
+    list.innerHTML = '';
+    addReceiveJobRow(false);
+  }
+  const rjNum = v => { const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const rjG = v => (Math.round(v * 1000) / 1000).toFixed(3);
+  // What one row holds
+  function readReceiveJobRow(row) {
+    const q = c => row.querySelector(c);
+    const val = c => (q(c) && q(c).value || '').trim();
+    return {
+      row,
+      jobEl: q('.rj-job'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'), nameEl: q('.rj-name'),
+      jobText: val('.rj-job'),
+      jobNo: splitJobNumbers(val('.rj-job'))[0] || '',
+      netWt: rjNum(val('.rj-net')), scrapWt: rjNum(val('.rj-scrap')), grossWt: rjNum(val('.rj-gross')),
+      typedScrap: val('.rj-scrap') !== '',
+      scrapName: val('.rj-name').toUpperCase()
+    };
+  }
+  function readReceiveJobs() { return receiveJobRows().map(readReceiveJobRow); }
+  // Net + scrap should make the gross weight
+  function receiveJobMismatch(j) {
+    if (!(j.netWt > 0 && j.grossWt > 0 && j.typedScrap)) return '';
+    const sum = j.netWt + j.scrapWt;
+    return Math.abs(sum - j.grossWt) > 0.0015 ? `Net + scrap is ${rjG(sum)} g, gross is ${rjG(j.grossWt)} g` : '';
+  }
+  function onReceiveJobInput(inp) {
+    const row = inp && inp.closest && inp.closest('.rj-row');
+    if (row) {
+      const j = readReceiveJobRow(row);
+      const check = row.querySelector('.rj-check');
+      const bad = receiveJobMismatch(j);
+      row.classList.toggle('rj-bad', Boolean(bad));
+      if (check) check.textContent = bad;
+    }
+    updateReceiveJobTotals();
+  }
+  function tidyReceiveJobWeight(inp) {
+    const v = String(inp.value || '').trim();
+    if (v !== '' && !isNaN(parseFloat(v))) inp.value = parseFloat(v).toFixed(3);
+  }
+  // Section C shows the totals of all jobs
+  function updateReceiveJobTotals() {
+    const jobs = readReceiveJobs();
+    const sum = k => jobs.reduce((a, j) => a + j[k], 0);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = rjG(v); };
+    set('rj-sum-net', sum('netWt')); set('rj-sum-scrap', sum('scrapWt')); set('rj-sum-gross', sum('grossWt'));
+    const box = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? rjG(v) : ''; };
+    box('net-weight', sum('netWt')); box('scrapping-weight', sum('scrapWt')); box('gross-weight', sum('grossWt'));
+  }
+  // Scrap name suggestions: this batch's article types and names used before
+  function fillScrapNameList() {
+    const dl = document.getElementById('rj-scrap-names');
+    if (!dl) return;
+    const names = new Set();
+    try { getReceiveArticleRows().forEach(r => { if (r.type) names.add(r.type.toUpperCase()); }); } catch (e) {}
+    (state.intakeBatches || []).forEach(b => (Array.isArray(b.jobs) ? b.jobs : []).forEach(j => { if (j && j.scrapName) names.add(String(j.scrapName).toUpperCase()); }));
+    dl.innerHTML = [...names].slice(0, 200).map(n => `<option value="${escapeHtmlStr(n)}"></option>`).join('');
+  }
+  // The jobs to save: [{ jobNo, netWt, scrapWt, grossWt, scrapName }]
+  function receiveJobsForSave() {
+    return readReceiveJobs().filter(j => j.jobNo).map(j => ({
+      jobNo: j.jobNo, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt), scrapName: j.scrapName
+    }));
+  }
+  // A batch's jobs with weights (saved ones), else [] for older batches
+  function batchJobWeights(b) { return b && Array.isArray(b.jobs) ? b.jobs.filter(j => j && j.jobNo) : []; }
+  function batchScrapWt(b) {
+    const jobs = batchJobWeights(b);
+    if (jobs.length) return jobs.reduce((a, j) => a + (Number(j.scrapWt) || 0), 0).toFixed(3);
+    if (b && b.scrapWt != null && b.scrapWt !== '') return (Number(b.scrapWt) || 0).toFixed(3);
+    const g = Number(b && b.grossWt) || 0, n = Number(b && b.netWt) || 0;
+    return Math.max(0, g - n).toFixed(3);
+  }
 
   // Job numbers typed in Receive batch: one, or several separated by commas.
   function splitJobNumbers(text) {
@@ -708,42 +784,6 @@
   function findJobNumberOwner(jobNo, except) {
     return (state.intakeBatches || []).find(b =>
       b && b !== except && isBatchReceiveDone(b) && splitJobNumbers(b.jobDocket).includes(jobNo)) || null;
-  }
-
-  function removeJobRow(btn) {
-    const item = btn.closest('.job-row') || btn.closest('.flex');
-    if (!item) return;
-    const grid = document.getElementById('additional-jobs-grid');
-    const container = document.getElementById('additional-jobs-container');
-    item.remove();
-    if (grid) {
-      Array.from(grid.children).forEach((child, idx) => {
-        const numSpan = child.querySelector('span.font-data-mono');
-        if (numSpan) numSpan.textContent = `#${idx + 2}`;
-      });
-      if (grid.children.length === 0 && container) {
-        container.classList.add('hidden');
-      }
-    }
-    updateAdditionalJobsCountBadge();
-  }
-
-  function updateAdditionalJobsCountBadge() {
-    const grid = document.getElementById('additional-jobs-grid');
-    const badge = document.getElementById('additional-jobs-count-badge');
-    if (grid && badge) {
-      const count = grid.children.length;
-      badge.textContent = count > 0 ? `(${count} added)` : '';
-    }
-  }
-
-  function clearAllAdditionalJobs(silent = false) {
-    const grid = document.getElementById('additional-jobs-grid');
-    const container = document.getElementById('additional-jobs-container');
-    if (grid) grid.innerHTML = '';
-    if (container) container.classList.add('hidden');
-    updateAdditionalJobsCountBadge();
-    if (silent !== true) showToast('All additional job numbers cleared.', 'info');
   }
 
   function setIntakeAmPm(val) {
@@ -8314,30 +8354,30 @@
       addError(articleRows[0].pcsEl, `ARTICLE PIECES ADD UP TO ${articleSum}, BUT TOTAL PIECES COUNT IS ${rawPcs}`, 'SECTION A');
     }
 
-    const jobNumberInput = document.getElementById('job-number');
-    if (!jobNumberInput || !jobNumberInput.value.trim()) {
-      addError(jobNumberInput, 'JOB NUMBER', 'SECTION A');
-    }
-
-    const extraJobs = Array.from(document.querySelectorAll('.additional-job-number'));
-    extraJobs.forEach((inp, idx) => {
-      if (!inp.value.trim()) {
-        addError(inp, `ADDITIONAL JOB NUMBER #${idx + 2}`, 'SECTION A');
-      }
-    });
-
-    // One job number belongs to one batch only
+    // Job numbers: each row has a job number, its weights and its scrap name
     const sourceBatch = activeReceiveSourceDocket
       ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket)
       : null;
     const typedJobs = new Set();
-    [jobNumberInput, ...extraJobs].forEach(inp => {
-      jobNumbersOfInput(inp).forEach(jobNo => {
-        const owner = findJobNumberOwner(jobNo, sourceBatch);
-        if (owner) addError(inp, `JOB NUMBER ${jobNo} IS ALREADY USED (${[owner.customer, receiveNoOf(owner)].filter(Boolean).join(', ')})`, 'SECTION A');
-        else if (typedJobs.has(jobNo)) addError(inp, `JOB NUMBER ${jobNo} IS TYPED TWICE`, 'SECTION A');
-        typedJobs.add(jobNo);
-      });
+    const jobRows = readReceiveJobs();
+    if (!jobRows.length) addError(document.getElementById('receive-jobs'), 'JOB NUMBER', 'SECTION A');
+    jobRows.forEach((j, idx) => {
+      const no = `JOB ${idx + 1}`;
+      if (!j.jobText) { addError(j.jobEl, `${no}: JOB NUMBER`, 'SECTION A'); }
+      else if (splitJobNumbers(j.jobText).length > 1) { addError(j.jobEl, `${no}: ONE JOB NUMBER ONLY (USE ADD JOB FOR THE NEXT ONE)`, 'SECTION A'); }
+      else {
+        const owner = findJobNumberOwner(j.jobNo, sourceBatch);
+        if (owner) addError(j.jobEl, `JOB NUMBER ${j.jobNo} IS ALREADY USED (${[owner.customer, receiveNoOf(owner)].filter(Boolean).join(', ')})`, 'SECTION A');
+        else if (typedJobs.has(j.jobNo)) addError(j.jobEl, `JOB NUMBER ${j.jobNo} IS TYPED TWICE`, 'SECTION A');
+        typedJobs.add(j.jobNo);
+      }
+      const label = j.jobNo || no;
+      if (!(j.netWt > 0)) addError(j.netEl, `${label}: NET WEIGHT (MORE THAN 0.000 G)`, 'SECTION A');
+      if (!j.typedScrap) addError(j.scrapEl, `${label}: SCRAP WEIGHT (TYPE 0 IF THERE IS NONE)`, 'SECTION A');
+      if (!(j.grossWt > 0)) addError(j.grossEl, `${label}: GROSS WEIGHT (MORE THAN 0.000 G)`, 'SECTION A');
+      else if (j.netWt > j.grossWt) addError(j.netEl, `${label}: NET WEIGHT CANNOT BE MORE THAN GROSS WEIGHT`, 'SECTION A');
+      else if (receiveJobMismatch(j)) addError(j.grossEl, `${label}: NET + SCRAP MUST EQUAL GROSS (${receiveJobMismatch(j).toUpperCase()})`, 'SECTION A');
+      if (!j.scrapName) addError(j.nameEl, `${label}: SCRAP NAME`, 'SECTION A');
     });
 
     const pcs = (!isNaN(rawPcs) && rawPcs > 0) ? rawPcs : 0;
@@ -8355,15 +8395,15 @@
     const netInput = document.getElementById('net-weight');
     const netVal = netInput && netInput.value.trim() !== '' ? parseFloat(netInput.value) : 0;
     if (!netInput || isNaN(netVal) || netVal <= 0) {
-      addError(netInput, 'NET FINE WEIGHT (MUST BE GREATER THAN 0.000 GRAMS)', 'SECTION C');
+      if (!errors.some(e => / NET WEIGHT /.test(' ' + e.field))) addError(netInput, 'TOTAL NET WEIGHT (TYPE EACH JOB\'S NET WEIGHT)', 'SECTION C');
     }
 
     const grossInput = document.getElementById('gross-weight');
     const grossVal = grossInput && grossInput.value.trim() !== '' ? parseFloat(grossInput.value) : 0;
     if (!grossInput || isNaN(grossVal) || grossVal <= 0) {
-      addError(grossInput, 'GROSS WEIGHT (MUST BE GREATER THAN 0.000 GRAMS)', 'SECTION C');
+      if (!errors.some(e => / GROSS WEIGHT /.test(' ' + e.field))) addError(grossInput, 'TOTAL GROSS WEIGHT (TYPE EACH JOB\'S GROSS WEIGHT)', 'SECTION C');
     } else if (!isNaN(netVal) && netVal > 0 && netVal > grossVal) {
-      addError(netInput, 'NET FINE WEIGHT CANNOT EXCEED GROSS WEIGHT', 'SECTION C');
+      if (!errors.length) addError(netInput, 'TOTAL NET WEIGHT CANNOT BE MORE THAN TOTAL GROSS WEIGHT', 'SECTION C');
     }
 
     // LINE 2: Name of Depositor, Received By (Assay Master / Custodian)
@@ -8489,9 +8529,11 @@
       ? document.getElementById('bis-badge').textContent.trim()
       : 'N/A';
     
-    // Manual Job Number (infinite support) & Single Request Number
-    // Sub job numbers (7658-1, 7658-2 …) stand in for their main job number
-    const finalJobDocket = [jobNumberInput, ...document.querySelectorAll('.additional-job-number')].flatMap(jobNumbersOfInput).join(', ');
+    // Job numbers, each with its own weights and scrap name; the batch weights are their totals
+    updateReceiveJobTotals();
+    const jobs = receiveJobsForSave();
+    const finalJobDocket = jobs.map(j => j.jobNo).join(', ');
+    const scrapWt = +jobs.reduce((a, j) => a + j.scrapWt, 0).toFixed(3);
 
     const finalReqNo = reqNumberInput.value.trim();
     const metal = metalTypeInput && metalTypeInput.value === 'SILVER' ? 'SILVER' : 'GOLD';
@@ -8541,8 +8583,10 @@
       purity: purity,
       stream: stream,
       tray: tray,
-      netWt: net,
-      grossWt: gross,
+      netWt: +jobs.reduce((a, j) => a + j.netWt, 0).toFixed(3) || net,
+      grossWt: +jobs.reduce((a, j) => a + j.grossWt, 0).toFixed(3) || gross,
+      scrapWt: scrapWt,
+      jobs: jobs,
       depositor: depositor,
       receiver: receiver,
       depositorKind: depositorKind,
@@ -8583,8 +8627,8 @@
     const content = document.getElementById('intake-confirmation-content');
     if (!modal || !content) return;
 
-    const scrapInput = document.getElementById('scrapping-weight');
-    const scrapVal = scrapInput && scrapInput.value ? parseFloat(scrapInput.value).toFixed(3) : '0.000';
+    const scrapVal = batchScrapWt(batch);
+    const jobWts = batchJobWeights(batch);
 
     content.innerHTML = `
       <!-- Top Summary Banner -->
@@ -8703,6 +8747,21 @@
             </div>
           </div>
         </div>
+
+        ${jobWts.length ? `
+        <!-- Each job's weights -->
+        <div class="md:col-span-2 p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase pb-1.5 border-b border-surface-container/60">
+            <span class="material-symbols-outlined text-primary-container text-[16px]">format_list_numbered</span>
+            <span>Job numbers and weights (${jobWts.length})</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead><tr class="text-[10px] uppercase text-slate-500 text-left"><th class="py-1 pr-2">Job number</th><th class="py-1 pr-2 text-right">Net (g)</th><th class="py-1 pr-2 text-right">Scrap (g)</th><th class="py-1 pr-2 text-right">Gross (g)</th><th class="py-1">Scrap name</th></tr></thead>
+              <tbody>${jobWts.map(j => `<tr class="border-t border-surface-container"><td class="py-1 pr-2 font-mono font-bold text-slate-800">${escapeHtmlStr(j.jobNo)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.netWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono">${(+j.scrapWt).toFixed(3)}</td><td class="py-1 pr-2 text-right font-mono font-bold">${(+j.grossWt).toFixed(3)}</td><td class="py-1 font-bold text-slate-800 uppercase">${escapeHtmlStr(j.scrapName || '-')}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+        </div>` : ''}
 
         <!-- Card 4: Custody & Authorization -->
         <div class="p-3.5 bg-surface-container-low rounded-xl border border-surface-container flex flex-col gap-2">
@@ -8890,6 +8949,8 @@
           pcs: targetBatch.pcs,
           grossWt: targetBatch.grossWt,
           netWt: targetBatch.netWt,
+          scrapWt: targetBatch.scrapWt,
+          jobs: batchJobWeights(targetBatch),
           tray: targetBatch.tray,
           traySpaces: targetBatch.traySpaces || [],
           stream: targetBatch.stream,
@@ -8937,10 +8998,9 @@
     }
 
     // Keep the window open: the receipt can be printed or saved now that the batch is registered
-    const scrapInput = document.getElementById('scrapping-weight');
     confirmedReceipt = {
       batch: Object.assign({}, targetBatch),
-      scrap: scrapInput && scrapInput.value ? (parseFloat(scrapInput.value) || 0).toFixed(3) : '0.000'
+      scrap: batchScrapWt(targetBatch)
     };
     activeDraftBatch = null;
     setIntakeConfirmState(true);
@@ -9005,12 +9065,20 @@
             <span style="font-weight: 900; font-size: ${small ? 9.6 : 12}px; text-transform: uppercase;">${escapeHtmlStr(batch.reqNo || 'N/A')}</span>
           </div>
 
-          <!-- 4. JOB NUMBER(S) -->
+          <!-- 4. JOB NUMBER(S), each with its weights and scrap name when saved that way -->
           <div style="padding: 3px 0; border-bottom: 1.5px dashed #000;">
             <div style="font-size: ${small ? 9.5 : 10.5}px; font-weight: 900; text-transform: uppercase;">JOB NUMBER(S):</div>
+            ${batchJobWeights(batch).length ? batchJobWeights(batch).map(j => `
+            <div style="padding: 3px 0; border-top: 1px dotted #000; break-inside: avoid;">
+              <div style="display: flex; justify-content: space-between; gap: 6px; font-size: ${small ? 9.6 : 12}px; font-weight: 900; text-transform: uppercase;">
+                <span style="word-break: break-all;">${escapeHtmlStr(j.jobNo)}</span><span style="flex-shrink: 0;">${(+j.grossWt).toFixed(3)} G</span>
+              </div>
+              <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; text-transform: uppercase;">NET ${(+j.netWt).toFixed(3)} + SCRAP ${(+j.scrapWt).toFixed(3)}</div>
+              <div style="font-size: ${small ? 8.5 : 10}px; font-weight: 900; text-transform: uppercase; word-break: break-word;">SCRAP: ${escapeHtmlStr(j.scrapName || '-')}</div>
+            </div>`).join('') : `
             <div style="font-size: ${small ? 9.6 : 12}px; font-weight: 900; word-break: break-all; text-transform: uppercase;">
               ${escapeHtmlStr(batch.jobDocket || 'N/A')}
-            </div>
+            </div>`}
           </div>
 
           <!-- 5. NET FINE WEIGHT + SCRAPPING WEIGHT = GROSS WEIGHT -->
@@ -9101,7 +9169,15 @@
     p.label('CUSTOMER NAME:'); p.big(batch.customer, 'left'); p.rule('-');
     p.row('BIS LICENSE', batch.bis || 'N/A');
     p.row('REQUEST NUMBER', batch.reqNo || 'N/A');
-    p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
+    const jobWts = batchJobWeights(batch);
+    if (jobWts.length) {
+      p.label('JOB NUMBER(S):');
+      jobWts.forEach(j => {
+        p.row(j.jobNo, `${g(j.grossWt)} G`);
+        p.label(`  NET ${g(j.netWt)} + SCRAP ${g(j.scrapWt)}`);
+        p.label(`  SCRAP: ${j.scrapName || '-'}`);
+      });
+    } else p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
     p.rule('-');
     p.row('NET FINE WT', `${g(batch.netWt)} G`);
     p.row('+ SCRAPPING WT', `${scrap} G`);
@@ -9322,7 +9398,7 @@
     }
     setReceiveArticleRows([]);
     clearAllAdditionalJobs(true);
-    clearSubJobs(document.getElementById('job-number'));
+    updateReceiveJobTotals();
     closeArticleTypeDropdown();
     const puritySelect = document.getElementById('purity-select');
     const purityDisplay = document.getElementById('purity-display-text');
@@ -13087,7 +13163,7 @@
   }
 
   // --- Every stage's document of one batch ---
-  function receiveScrap(b) { const g = Number(b.grossWt) || 0, n = Number(b.netWt) || 0; return Math.max(0, g - n).toFixed(3); }
+  function receiveScrap(b) { return batchScrapWt(b); }
   function stageDocList(b) {
     const di = b.deliveryInfo || {};
     return [
@@ -14188,20 +14264,14 @@
     document.querySelectorAll('.additional-article-type, .additional-article-pieces').forEach(inp => {
       if (inp.offsetParent !== null) sequence.push(inp);
     });
-    pushIfVisible('job-number');
-    const extraJobs = document.querySelectorAll('.additional-job-number');
-    extraJobs.forEach(inp => {
-      if (inp && !inp.disabled && inp.offsetParent !== null) {
-        sequence.push(inp);
-      }
-    });
     pushIfVisible('tray-number');
+    // Job numbers: each row's job number, net, scrap, gross weight and scrap name
+    document.querySelectorAll('#rj-list .rj-in').forEach(inp => {
+      if (inp && !inp.disabled && inp.offsetParent !== null) sequence.push(inp);
+    });
 
     // --- SECTION C ---
-    // LINE 1: Net Fine Weight -> Scrapping Weight -> Gross Weight
-    pushIfVisible('net-weight');
-    pushIfVisible('scrapping-weight');
-    pushIfVisible('gross-weight');
+    // LINE 1: totals of the jobs (filled by themselves, skipped)
 
     // LINE 2: Handover & Authorization (Interactive Dropdowns with ↑↓ & Enter)
     pushIfVisible('recv-depositor-select');
@@ -14621,6 +14691,8 @@
     state.allocatedMap = {};
     updateCustodyTracker();
     setupWeightInputs();
+    // Receive batch: the first job row
+    try { if (!receiveJobRows().length) clearAllAdditionalJobs(); } catch (e) {}
     try { bindDepositorSelect(); recvReceiverEmployee.bind(); } catch (e) {}
   });
 
@@ -15237,6 +15309,9 @@
       if (rb.pcs != null) b.pcs = Number(rb.pcs) || b.pcs;
       if (rb.grossWt != null) b.grossWt = Number(rb.grossWt) || 0;
       if (rb.netWt != null) b.netWt = Number(rb.netWt) || 0;
+      // Each job's weights and scrap name (kept with the batch's workflow)
+      if (m.batch && Array.isArray(m.batch.jobs) && m.batch.jobs.length) b.jobs = m.batch.jobs;
+      if (m.batch && m.batch.scrapWt != null) b.scrapWt = Number(m.batch.scrapWt) || 0;
       if (rb.bis && rb.bis !== 'N/A') b.bis = rb.bis;
       if (rb.rate != null) b.rate = Number(rb.rate) || b.rate;
       set(b, 'purity', rb.purity || undefined);
@@ -20062,8 +20137,7 @@
     // Staff type the real request number and job number
     if (reqEl) reqEl.value = '';
     if (jobEl) jobEl.value = '';
-    clearSubJobs(jobEl);
-    clearAllAdditionalJobs(true);
+    try { clearAllAdditionalJobs(true); } catch (e) {}
     // Section C starts empty: staff weigh and type the weights, and type both employee IDs
     resetWeightInputs();
     resetReceiveEmployees();
@@ -20320,9 +20394,11 @@
   window.renderEditCustomerList = renderEditCustomerList;
   window.selectCustomerToEdit = selectCustomerToEdit;
   window.addAdditionalJobRow = addAdditionalJobRow;
-  window.addSubJob = addSubJob;
-  window.removeSubJob = removeSubJob;
-  window.renderSubJobs = renderSubJobs;
+  window.addReceiveJobRow = addReceiveJobRow;
+  window.onReceiveJobInput = onReceiveJobInput;
+  window.tidyReceiveJobWeight = tidyReceiveJobWeight;
+  window.fillScrapNameList = fillScrapNameList;
+  window.updateReceiveJobTotals = updateReceiveJobTotals;
   window.addReceiveArticleRow = addReceiveArticleRow;
   window.removeReceiveArticleRow = removeReceiveArticleRow;
   window.clearReceiveArticleRows = clearReceiveArticleRows;
