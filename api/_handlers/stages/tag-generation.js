@@ -82,7 +82,9 @@ module.exports = async (req, res) => {
   if (!isValidUuid(body.workflowId)) {
     return res.status(400).json({ error: 'Invalid workflowId UUID.' });
   }
-  if (!Array.isArray(body.tagCodes) || body.tagCodes.length === 0) {
+  // No tags only when every job of the batch failed at Sheet entry (checked below)
+  const allRejected = body.allRejected === true;
+  if (!Array.isArray(body.tagCodes) || (body.tagCodes.length === 0 && !allRejected)) {
     return res.status(400).json({ error: 'tagCodes must be a non-empty array.' });
   }
 
@@ -138,11 +140,17 @@ module.exports = async (req, res) => {
     const m = wf.metadata || {};
     const jobNos = String((m.batch && m.batch.jobDocket) || wf.receive_batch_id || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
     const metal = /silver/i.test(String(m.metal || '')) ? 'SILVER' : 'GOLD';
-    const sh = await auth.mainClient.from('ssr_fire_sheet_jobs').select('job_no').eq('metal', metal).in('job_no', jobNos);
+    const sh = await auth.mainClient.from('ssr_fire_sheet_jobs').select('job_no, passed').eq('metal', metal).in('job_no', jobNos);
     if (sh.error) return res.status(503).json({ error: 'Could not check the sheets (Sheet entry). Try again.', code: 'SHEET_CHECK_FAILED' });
     const have = new Set((sh.data || []).map((r) => String(r.job_no).toUpperCase()));
     const missing = jobNos.filter((n) => !have.has(n));
     if (missing.length) return res.status(409).json({ error: `Sheet entry first: job ${missing.join(', ')} has no saved ${metal === 'SILVER' ? 'silver' : 'gold'} sheet.`, code: 'SHEET_MISSING' });
+    if (allRejected && body.tagCodes.length === 0) {
+      const failed = new Set((sh.data || []).filter((r) => r.passed === false).map((r) => String(r.job_no).toUpperCase()));
+      if (!jobNos.length || !jobNos.every((n) => failed.has(n))) {
+        return res.status(409).json({ error: 'Tags are needed: not every job of this batch failed at Sheet entry.', code: 'TAGS_NEEDED' });
+      }
+    }
   }
 
   const tagId = crypto.randomUUID();
@@ -151,7 +159,7 @@ module.exports = async (req, res) => {
     workflow_id: wf.id,
     job_docket: sanitizeString(body.jobDocket || wf.receive_batch_id, 2000),
     tag_codes: body.tagCodes,
-    tag_count: Math.floor(parseNonNegativeNumber(body.tagCount, body.tagCodes.length)) || body.tagCodes.length,
+    tag_count: body.tagCodes.length ? (Math.floor(parseNonNegativeNumber(body.tagCount, body.tagCodes.length)) || body.tagCodes.length) : 0,
     printer_config: body.printerConfig && typeof body.printerConfig === 'object' ? body.printerConfig : {},
     generated_by: auth.profile.email || auth.user.id,
     generated_at: new Date().toISOString(),

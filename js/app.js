@@ -1646,7 +1646,7 @@
           </div>
 
           <div class="flex items-center justify-between text-[10px] text-slate-600 mb-2 font-mono">
-            <span>${b.pcs} PCS • ${escapeHtmlStr(b.purity)}</span>
+            <span>${b.pcs} PCS${(rj => rj.pcs || rj.allFailed ? ` <b class="text-rose-700">• ${rj.allFailed ? 'ALL' : rj.pcs} REJECTED</b>` : '')(batchRejectedPieces(b))} • ${escapeHtmlStr(b.purity)}</span>
             <span class="text-slate-400">TRAY: ${escapeHtmlStr(b.tray || '-')}</span>
           </div>
 
@@ -2368,7 +2368,14 @@
     if (elJob) elJob.textContent = batch.jobDocket || '-';
     if (elReq) elReq.textContent = realReqNo(batch) || '—';
     if (elPurity) elPurity.textContent = `${batch.metal || 'GOLD'} • ${batch.purity}`;
-    if (elPcs) elPcs.textContent = `${batch.pcs} PIECES`;
+    if (elPcs) {
+      // Failed jobs at Sheet entry: their pieces get no tags
+      const rej = batchRejectedPieces(batch);
+      const tagPcs = batchTagPieces(batch);
+      elPcs.textContent = rej.allFailed ? `ALL ${batch.pcs} PIECES REJECTED: NO TAGS (SAVE TO SEND TO BILL)`
+        : rej.jobs.length ? `${tagPcs == null ? '?' : tagPcs} PIECES FOR TAGS (${batch.pcs} − ${rej.known ? rej.pcs : '?'} REJECTED, JOB ${rej.jobs.map(j => j.jobNo).join(', ')})`
+        : `${batch.pcs} PIECES`;
+    }
     if (elGross) elGross.textContent = `${Number(batch.grossWt || 0).toFixed(3)} g`;
     if (elNet) elNet.textContent = `${Number(batch.netWt || 0).toFixed(3)} g`;
     if (elTray) elTray.textContent = batch.tray || '-';
@@ -2908,6 +2915,15 @@
       showToast('SHEET ENTRY FIRST: SAVE THE FIRE SHEET FOR ALL JOB NUMBERS OF THIS BATCH.', 'warning');
       return;
     }
+    // The tag count first (before the employee ID is asked)
+    {
+      const pre = tagCountProblem(activeTagBatch, convertExcelSheetToRows(excelSheetData));
+      if (pre && pre.message) { showToast(pre.message, 'warning'); return; }
+      if (pre && pre.all && saveTagData.allRejectedOk !== (activeTagBatch.workflowId || activeTagBatch.jobDocket)) {
+        if (!window.confirm(`Every job of this batch failed at Sheet entry.\n\nAll ${activeTagBatch.pcs || 0} pieces are rejected, so no tags are given. Send it to Bill generation with 0 tags?`)) return;
+        saveTagData.allRejectedOk = activeTagBatch.workflowId || activeTagBatch.jobDocket;
+      }
+    }
     const tagEmp = requireStageEmployee(tagEmployee, 'tag-', saveTagData);
     if (!tagEmp) return;
     const waitForLock = lockBeforeSave('tag', activeTagBatch, saveTagData);
@@ -2919,9 +2935,14 @@
       excelSheetData = sortedSheet.sheet;
       if (typeof renderExcelGrid === 'function') { try { renderExcelGrid(); } catch (e) {} }
     }
-    const rows = convertExcelSheetToRows(excelSheetData);
+    let rows = convertExcelSheetToRows(excelSheetData);
+    // Failed jobs at Sheet entry: their pieces get no tags
+    const countProblem = tagCountProblem(activeTagBatch, rows);
+    if (countProblem && countProblem.message) { showToast(countProblem.message, 'warning'); return; }
+    const allRejected = Boolean(countProblem && countProblem.all);
+    if (allRejected) rows = [];
 
-    if (!rows || rows.length === 0) {
+    if (!allRejected && (!rows || rows.length === 0)) {
       showToast('EXCEL SPREADSHEET IS EMPTY. PLEASE PASTE OR ENTER TAG DATA BEFORE SAVING.', 'warning');
       if (activeTagBatch) {
         activeTagBatch.tagStatus = 'PENDING';
@@ -2953,6 +2974,7 @@
           jobDocket: tagBatch.jobDocket,
           tagCodes: rows,
           tagCount: rows.length,
+          allRejected,
           printerConfig: tagBatch.tagDimensions || { width: 84, height: 12, unit: 'mm' },
           employeeId: tagEmp.id,
           employeeName: tagEmp.name
@@ -2963,6 +2985,7 @@
     }
 
     tagEmployee.reset();
+    saveTagData.allRejectedOk = null;
     // The batch is done here: it closes and leaves the queue (it is now in Bill generation and
     // Records). To print its tags again, search for it in the queue.
     activeTagBatch = null;
@@ -11006,6 +11029,7 @@
             passed: b.pcs || 0
           };
         }
+        applySheetRejections(b);
       });
 
       if (activeBillingBatch && !state.intakeBatches.includes(activeBillingBatch)) activeBillingBatch = null;
@@ -11372,6 +11396,8 @@
         passed: batch.pcs || 0
       };
     }
+    // Failed jobs at Sheet entry: their pieces are rejected (filled in by themselves)
+    applySheetRejections(batch);
 
     // 1. Populate Toolbar Controls
     const inputRate = document.getElementById('bill-input-rate');
@@ -11554,7 +11580,7 @@
     if (docPcsHal) docPcsHal.textContent = hallmarked;
     if (docPcsDes) docPcsDes.textContent = destroyed;
     if (docPcsIrr) docPcsIrr.textContent = irrucd;
-    if (docPcsCharge) docPcsCharge.textContent = hallmarked;
+    if (docPcsCharge) docPcsCharge.textContent = billChargedPieces(activeBillingBatch);
 
     updateExactBillCalculations();
   }
@@ -11566,9 +11592,8 @@
     const rate = parseFloat(rateInput ? rateInput.value : 75.00) || 75.00;
     activeBillingBatch.rate = rate;
 
-    const hallmarked = activeBillingBatch.disposition?.passed !== undefined 
-      ? activeBillingBatch.disposition.passed 
-      : (activeBillingBatch.pcs || 0);
+    // Charged: hallmarked pieces and the rejected ones
+    const hallmarked = billChargedPieces(activeBillingBatch);
 
     const gross = hallmarked * rate;
     const cgst = Math.round(gross * 9) / 100;
@@ -11897,6 +11922,61 @@
     if (!gate || gate[0](batch)) return false;
     showToast(gate[1], 'warning');
     return true;
+  }
+  // Pieces rejected at Sheet entry: every piece of a failed job (pieces from the job's row in
+  // Receive batch). { jobs: [{ jobNo, pcs }], pcs, known (all failed jobs have pieces), allFailed }
+  function batchRejectedPieces(b) {
+    const nos = splitJobNumbers(b && b.jobDocket).filter(n => !isMadeUpJobNo(n));
+    const failed = new Set(fireJobsOf().filter(j => j.metal === batchSheetMetal(b) && j.passed === false).map(j => String(j.jobNo).toUpperCase()));
+    const weights = batchJobWeights(b);
+    const jobs = nos.filter(n => failed.has(n)).map(n => {
+      const w = weights.find(x => String(x.jobNo).toUpperCase() === n);
+      const pcs = w && Number(w.pcs) > 0 ? Number(w.pcs) : null;
+      return { jobNo: n, pcs };
+    });
+    const known = jobs.every(j => j.pcs != null);
+    const pcs = jobs.reduce((a, j) => a + (j.pcs || 0), 0);
+    return { jobs, pcs, known, hasJobs: nos.length > 0, allFailed: nos.length > 0 && jobs.length === nos.length };
+  }
+  // Pieces that get tags: all pieces less the rejected ones (null when not known)
+  function batchTagPieces(b) {
+    const rej = batchRejectedPieces(b);
+    if (rej.allFailed) return 0;
+    if (!rej.hasJobs) return null; // older batches without real job numbers: not checked
+    return rej.known ? Math.max(0, (Number(b && b.pcs) || 0) - rej.pcs) : null;
+  }
+  // Tag generation: what is wrong with the pasted tags of this batch (null when fine).
+  // { all: true } when every job failed (no tags), else { message } when the count is wrong.
+  function tagCountProblem(b, rows) {
+    const rejected = batchRejectedPieces(b);
+    if (rejected.allFailed) {
+      return rows && rows.length ? { message: 'EVERY JOB OF THIS BATCH FAILED AT SHEET ENTRY: NO TAGS ARE GIVEN. CLEAR THE PASTED TAGS AND SAVE AGAIN.' } : { all: true };
+    }
+    const tagPieces = batchTagPieces(b);
+    if (!rows || !rows.length || tagPieces == null) return null;
+    const units = rows.reduce((a, row) => a + (parseInt(row.pcs, 10) || 1), 0);
+    if (units === tagPieces) return null;
+    return { message: rejected.pcs
+      ? `THE TAGS ARE FOR ${units} PIECES, BUT ${b.pcs} PCS − ${rejected.pcs} REJECTED (JOB ${rejected.jobs.map(j => j.jobNo).join(', ')}) = ${tagPieces}. PASTE THE TAGS OF THE PASSED JOBS ONLY.`
+      : `THE TAGS ARE FOR ${units} PIECES, BUT THE BATCH HAS ${tagPieces}. CHECK THE PASTED TAGS.` };
+  }
+  // The bill: the rejected pieces of failed jobs are filled in by themselves (until the bill is confirmed)
+  function applySheetRejections(b) {
+    if (!b || b.billConfirmed) return;
+    const rej = batchRejectedPieces(b);
+    const pcs = rej.allFailed && !rej.known ? (Number(b.pcs) || 0) : rej.pcs;
+    if (!pcs) return;
+    const d = b.disposition || (b.disposition = { rejected: 0, destroyed: 0, nonFeasible: 0, irrucd: 0, passed: Number(b.pcs) || 0 });
+    if ((Number(d.rejected) || 0) >= pcs) return;
+    d.rejected = pcs;
+    d.passed = Math.max(0, (Number(b.pcs) || 0) - d.rejected - (Number(d.destroyed) || 0) - (Number(d.nonFeasible) || 0) - (Number(d.irrucd) || 0));
+    d.rejectedJobs = rej.jobs.map(j => j.jobNo);
+  }
+  // Pieces charged on the bill: hallmarked pieces and the rejected ones
+  function billChargedPieces(b) {
+    const d = b && b.disposition;
+    if (!d || d.passed === undefined) return Number(b && b.pcs) || 0;
+    return (Number(d.passed) || 0) + (Number(d.rejected) || 0);
   }
   // A job of this batch failed on its sheet (Mean below the purity)
   function batchSheetFailed(b) {
@@ -12366,7 +12446,13 @@
       seClear(true);
       const ids = (res.jobs || []).map((j, i) => `${j.jobNo} = Lot ${lot}-${lotLetter(i + 1)}`).join(', ');
       try { renderLotHistory(true); } catch (e) {}
-      seSay(`Sheet saved: Lot ${lot}. ${ids}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
+      // Failed jobs: all their pieces are rejected (fewer tags, shown on the bill)
+      const failedJobs = (res.jobs || []).filter(j => !j.passed).map(j => {
+        const b = (state.intakeBatches || []).find(x => x.workflowId === j.workflowId);
+        const w = batchJobWeights(b).find(x => String(x.jobNo).toUpperCase() === String(j.jobNo).toUpperCase());
+        return `${j.jobNo}${w && Number(w.pcs) > 0 ? ` (${w.pcs} pcs)` : ''}`;
+      });
+      seSay(`Sheet saved: Lot ${lot}. ${ids}. ${passed} of ${(res.jobs || []).length} jobs passed.${failedJobs.length ? ` FAILED: job ${failedJobs.join(', ')}. Their pieces are rejected: no tags, and shown as rejected on the bill.` : ''} The results are in Records.`, failedJobs.length ? 'bad' : 'ok');
       showToast(`SHEET SAVED: LOT ${lot}.`, 'success');
       try { renderRecordsHistory(); } catch (e) {}
     } finally { seSaving = false; if (btn) btn.disabled = false; }
@@ -16013,7 +16099,8 @@
       if (d && typeof d.focus === 'function') d.focus();
       return null;
     }
-    const passed = batch.disposition && batch.disposition.passed !== undefined ? batch.disposition.passed : (batch.pcs || 0);
+    // Charged pieces: hallmarked + rejected (rejected pieces are charged too)
+    const passed = billChargedPieces(batch);
     const rate = parseFloat(batch.rate) || 75.00;
 
     // A copy of the app without the cloud numbers its own bills

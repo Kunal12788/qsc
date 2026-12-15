@@ -596,7 +596,14 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       await tagHandler(noSheet.req, noSheet.res);
       assert.strictEqual(noSheet.res.body.code, 'SHEET_MISSING', 'Tags wait for Sheet entry');
       const jobNoOf = String((authMockClient._db.ssr_workflows.find(w => w.id === wfs[2]).metadata.batch || {}).jobDocket || '').toUpperCase();
+      // No tags (all pieces rejected) only when every job failed at Sheet entry
       authMockClient._db.ssr_fire_sheet_jobs.push({ id: crypto.randomUUID(), metal: 'GOLD', job_no: jobNoOf, workflow_id: wfs[2], mean: 917.1, passed: true, purity_value: 916 });
+      const noTags = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [], allRejected: true, idempotencyKey: 'tg-none', employeeId: 'EMP-USER-3' } });
+      await tagHandler(noTags.req, noTags.res);
+      assert.strictEqual(noTags.res.body.code, 'TAGS_NEEDED', 'A passed job needs its tags');
+      const empty = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [], idempotencyKey: 'tg-empty', employeeId: 'EMP-USER-3' } });
+      await tagHandler(empty.req, empty.res);
+      assert.strictEqual(empty.res.statusCode, 400, 'No tags without allRejected is refused');
       const again = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-ok', employeeId: 'EMP-USER-3' } });
       await tagHandler(again.req, again.res);
       assert.strictEqual(again.res.statusCode, 201, JSON.stringify(again.res.body));
