@@ -4010,7 +4010,7 @@
       if (picker !== stationPicker) return;
       pickerStations = res && res.success !== false && Array.isArray(res.stations) ? res.stations : [];
       if (res && res.success === false) note = `Could not load the print stations (${res.error || 'no answer'}). You can print on this computer.`;
-      else if (!pickerStations.length) note = `No print station has ${KIND_PRINTER[picker.kind] || 'this printer'} yet. The super admin adds them in Settings → Print stations.`;
+      else if (!pickerStations.length) note = `No print station has ${KIND_PRINTER[picker.kind] || 'this printer'} yet. The Hallmark Center account adds them in Settings → Print stations.`;
     }
     if (!api && picker.noLocal) note = 'Tags print through a print station (QZ Tray on the PC with the TSC). This works on the live website.';
     else if (picker.noLocal && note) note = note.replace(' You can print on this computer.', '');
@@ -10279,7 +10279,7 @@
       showToast(`Tray "${id}" already exists. Please choose a unique code.`, 'error');
       return;
     }
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD TRAYS.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD TRAYS.', 'warning'); return; }
     if (traysInCloud()) {
       saveTrayToCloud({ id, capacity: cap, type, slotStart: 1 }).then(ok => {
         if (!ok) return;
@@ -10313,7 +10313,7 @@
   }
 
   function removeCurrentVaultTray() {
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN DELETE TRAYS.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN DELETE TRAYS.', 'warning'); return; }
     if (state.vaultBoxes.length <= 1) {
       showToast('Cannot delete the last remaining vault tray.', 'error');
       return;
@@ -10363,7 +10363,7 @@
   function addSpaceToCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
     if (traysInCloud()) {
       saveTrayToCloud({ id: box.id, name: box.name, type: box.type, slotStart: box.slotStart || 1, capacity: box.capacity + 1 })
         .then(ok => { if (ok) { redrawTrays(); showToast(`Tray ${box.id} now has ${box.capacity} spaces on every device.`, 'success'); } });
@@ -10383,7 +10383,7 @@
   function removeSpaceFromCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
     if (traysInCloud() && box.capacity > 1) {
       const last = (box.slotStart || 1) + box.capacity - 1;
       if (box.occupiedSlots && box.occupiedSlots.includes(last)) { showToast(`Cannot remove space #${last}: a batch is in it.`, 'error'); return; }
@@ -12827,7 +12827,7 @@
   }
   let rcEditingId = null;
   function openRecordsCustomerForm(id) {
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
     const panel = document.getElementById('rcFormPanel');
     if (!panel) return;
     const c = id ? findRecordsCustomer(id) : null;
@@ -12850,7 +12850,7 @@
     rcEditingId = null;
   }
   async function saveRecordsCustomer() {
-    if (!isSuperAdmin()) { showToast('ONLY THE SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
     const get = elId => String((document.getElementById(elId) || {}).value || '').trim();
     const msg = document.getElementById('rcFormMsg');
     document.querySelectorAll('#rcForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
@@ -20923,7 +20923,7 @@
         avatarEl.textContent = n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'LO';
       }
       if (badgeEl) {
-        badgeEl.textContent = role.toUpperCase();
+        badgeEl.textContent = (window.LabSupabase && window.LabSupabase.roleDisplayName ? window.LabSupabase.roleDisplayName(role) : role);
         const cfg = window.LabSupabase.ROLE_CONFIGS[role];
         if (cfg) badgeEl.className = `px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${cfg.badgeClass}`;
       }
@@ -21502,7 +21502,7 @@
     // 3. Update Modal Badge & Role Switcher Active Indicator
     const modalBadge = document.getElementById('auth-modal-role-badge');
     if (modalBadge) {
-      modalBadge.textContent = role;
+      modalBadge.textContent = (window.LabSupabase && window.LabSupabase.roleDisplayName ? window.LabSupabase.roleDisplayName(role) : role);
       if (roleConfig.badgeClass) {
         modalBadge.className = `px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${roleConfig.badgeClass}`;
       }
@@ -21515,14 +21515,14 @@
       roleDot.className = `w-2.5 h-2.5 rounded-full ${roleConfig.bg} ring-2 ring-surface-container-lowest`;
     }
     if (roleText) {
-      roleText.textContent = role;
+      roleText.textContent = (window.LabSupabase && window.LabSupabase.roleDisplayName ? window.LabSupabase.roleDisplayName(role) : role);
     }
 
     // 5. Update Sidebar & Mobile Drawer Profile Labels
     const sideRoleEl = document.getElementById('sidebar-user-role');
     const mobRoleEl = document.getElementById('mobile-drawer-user-role');
     const roleTitles = {
-      'SUPER ADMIN': 'SUPER ADMIN • Lab Superintendent',
+      'SUPER ADMIN': 'HALLMARK CENTER • Lab Superintendent',
       'ADMIN': 'ADMIN • Operations Manager',
       'ASSAY CENTER RECEIVE': 'ASSAY CENTER RECEIVE • Intake Operator',
       'PAYMENT': 'PAYMENT • Cashier & Accounts'

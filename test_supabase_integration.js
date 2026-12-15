@@ -694,7 +694,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(indexHtml.includes('id="view-access-restricted"'), true, 'FAIL: #view-access-restricted missing in index.html');
   assert.strictEqual(indexHtml.includes('id="sidebar-user-role"'), true, 'FAIL: #sidebar-user-role element missing in index.html');
   assert.strictEqual(indexHtml.includes('id="mobile-drawer-user-role"'), true, 'FAIL: #mobile-drawer-user-role element missing in index.html');
-  assert.strictEqual(indexHtml.includes('id="auth-modal-role-badge" class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-100 text-amber-900 border border-amber-300">SUPER ADMIN</span>'), true, 'FAIL: auth-modal-role-badge default text should be SUPER ADMIN');
+  assert.strictEqual(indexHtml.includes('id="auth-modal-role-badge" class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-100 text-amber-900 border border-amber-300">HALLMARK CENTER</span>'), true, 'FAIL: auth-modal-role-badge default text should be HALLMARK CENTER (the SUPER ADMIN role as people see it)');
   assert.strictEqual(indexHtml.includes('js/supabase-client.js'), true, 'FAIL: js/supabase-client.js script tag missing in index.html');
   assert.strictEqual(indexHtml.includes('@supabase/supabase-js'), true, 'FAIL: @supabase/supabase-js script tag missing in index.html');
   console.log('  ✓ Supabase JavaScript SDK bundled, Staff Auth Modal & Workstation Banners preserved.');

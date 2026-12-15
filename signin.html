@@ -709,7 +709,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=6.5"></script>
+<script src="js/supabase-client.js?v=6.6"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -977,7 +977,7 @@
       if (s && s.maintenance && s.secondsLeft > 0) {
         showMaintenance(Date.now() + s.secondsLeft * 1000, maintReason);
       } else if (s && s.closed) {
-        say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only the super admin can sign in right now.');
+        say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only the Hallmark Center account can sign in right now.');
       } else if (closedReason) {
         say('info', 'You were signed out because working hours were closed.');
       } else if (maintReason) {

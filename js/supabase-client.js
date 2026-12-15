@@ -26,14 +26,22 @@
   ];
 
   // Role Color Badges & Workstation Specifications for UI
+  // The name people see for a sign-in role. The stored role stays 'SUPER ADMIN' (security
+  // rules and the server check that); people see HALLMARK CENTER so it is not mixed up with
+  // the employee Super admin (decided by employee ID).
+  function roleDisplayName(role) {
+    const r = String(role || '').toUpperCase();
+    return r === 'SUPER ADMIN' ? 'HALLMARK CENTER' : r;
+  }
+
   const ROLE_CONFIGS = {
     'SUPER ADMIN': {
       bg: 'bg-amber-500',
       text: 'text-amber-400',
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
       accentColor: '#fed488',
-      label: 'SUPER ADMIN',
-      workstationTitle: 'MASTER LABORATORY CONTROL TERMINAL • SUPER ADMIN MODE',
+      label: 'HALLMARK CENTER',
+      workstationTitle: 'MASTER LABORATORY CONTROL TERMINAL • HALLMARK CENTER MODE',
       workstationSubtitle: 'Unrestricted master control across all 7 operational steps, dashboard analytics, records, and system settings.',
       allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
       visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
@@ -1686,19 +1694,19 @@
     const roleCfg = ROLE_CONFIGS[role] || ROLE_CONFIGS['SUPER ADMIN'];
 
     if (roleDot) roleDot.className = `w-2.5 h-2.5 rounded-full ${roleCfg.bg}`;
-    if (roleText) roleText.textContent = role.toUpperCase();
+    if (roleText) roleText.textContent = roleDisplayName(role);
     if (userEmailText) {
       userEmailText.textContent = state.currentUser ? (state.currentUser.fullName || state.currentUser.email) : 'Lab operator';
     }
     if (roleIndicator) {
-      roleIndicator.title = `Active Role: ${role} • Click to switch profile / sign out`;
+      roleIndicator.title = `Active Role: ${roleDisplayName(role)} • Click to switch profile / sign out`;
     }
 
     // Active Profile labels in Sidebar and Mobile Drawer
     const sideRoleEl = document.getElementById('sidebar-user-role');
     const mobRoleEl = document.getElementById('mobile-drawer-user-role');
     const roleTitles = {
-      'SUPER ADMIN': 'SUPER ADMIN • Lab Superintendent',
+      'SUPER ADMIN': 'HALLMARK CENTER • Lab Superintendent',
       'ADMIN': 'ADMIN • Operations Manager',
       'ASSAY CENTER RECEIVE': 'ASSAY CENTER RECEIVE • Intake Operator',
       'CENTER IMAGE': 'CENTER IMAGE • Image Verification Operator',
@@ -2316,6 +2324,7 @@
     handOffSession,
     getPhotoUrl,
     resolvePhotosIn,
+    roleDisplayName,
     isStoredPhoto,
     parsePhotoSource,
     requestSignInCode,

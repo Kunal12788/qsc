@@ -5,7 +5,7 @@
 // in which, again, only the super admin may sign in or use the API.
 // If the table doesn't exist yet (SQL not run), the lab counts as open, so nobody is locked out.
 
-const LAB_CLOSED_MESSAGE = 'Working hours are closed. You can sign in when the super admin opens the lab.';
+const LAB_CLOSED_MESSAGE = 'Working hours are closed. You can sign in when the Hallmark Center account opens the lab.';
 const MAINTENANCE_MESSAGE = 'Scheduled maintenance is going on. You can sign in again when it ends.';
 const MAINTENANCE_MINUTES = 5;
 

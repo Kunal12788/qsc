@@ -119,7 +119,7 @@
   async function toggleLabHours() {
     var sw = $('lab-hours-switch');
     var closeNow = sw.getAttribute('aria-checked') === 'true';
-    if (closeNow && !window.confirm('Close working hours?\n\nEveryone except the super admin will be refused at sign-in, and staff who are signed in will be signed out within a minute.')) return;
+    if (closeNow && !window.confirm('Close working hours?\n\nEveryone except the Hallmark Center account will be refused at sign-in, and staff who are signed in will be signed out within a minute.')) return;
     sw.disabled = true;
     var res = await lab().setLabHours(closeNow);
     sw.disabled = false;
@@ -137,7 +137,7 @@
     if (!allowed) {
       $('emp-locked').textContent = isSuperAdmin()
         ? 'Employees can be managed once the app is connected to the cloud and you have signed in with your employee ID.'
-        : 'Only the super admin can add or change employees.';
+        : 'Only the Hallmark Center account can add or change employees.';
       $('emp-table-wrap').hidden = true;
       $('emp-recent-wrap').hidden = true;
       $('emp-count').textContent = '';
