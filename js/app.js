@@ -269,6 +269,7 @@
         }, 150);
       }
     }
+    if (route === 'receive') { try { renderReceiveHistory(true); } catch (e) {} }
     if (route === 'records-history') {
       renderRecordsHistory();
       // Lots come with the sheets: show the list again once they are in
@@ -4185,7 +4186,7 @@
     openPrintStationPicker({
       kind: 'RECEIPT',
       label: job.name ? `Receipt ${job.name}` : 'Receipt',
-      workflowId: (confirmedReceipt && confirmedReceipt.batch && confirmedReceipt.batch.workflowId) || null,
+      workflowId: job.workflowId || (confirmedReceipt && confirmedReceipt.batch && confirmedReceipt.batch.workflowId) || null,
       build: async () => {
         const built = await buildReceiptFrame(paperMm, job);
         try {
@@ -5951,8 +5952,13 @@
   }
 
   function printDeliveryGatePassDirect(gpNo) {
-    const rec = state.deliveryLedger.find(d => d.gatePassNo === gpNo);
-    if (!rec) return;
+    const gp = gatePassSlipFromLedger(gpNo);
+    if (!gp) return;
+    return routeGatePass(gp.slipHtml, gp.gpNo, gp.workflowId);
+  }
+  function gatePassSlipFromLedger(gpNo) {
+    const rec = (state.deliveryLedger || []).find(d => d.gatePassNo === gpNo);
+    if (!rec) return null;
 
     const mockBatch = {
       customer: rec.customer,
@@ -5971,8 +5977,7 @@
     };
 
     const slipHtml = generateGatePassHtml(mockBatch, rec.collector, rec.collectorId, rec.releasedBy, rec.sealNo || '—', rec.gatePassNo, rec.dispatchTime);
-
-    return routeGatePass(slipHtml, rec.gatePassNo, (ledgerBatch(rec) || {}).workflowId);
+    return { slipHtml, gpNo: rec.gatePassNo, workflowId: (ledgerBatch(rec) || {}).workflowId || null };
   }
 
   function renderDeliveryLedgerTable(recordsToRender) {
@@ -7847,12 +7852,14 @@
     const modal = document.getElementById('deliv-assay-dossier-modal');
     const container = document.getElementById('deliv-assay-printable-dossier');
     if (!modal || !container || !activeDeliveryAssayBatch) return;
-
-    const b = activeDeliveryAssayBatch;
+    container.innerHTML = deliveryAssayDossierHtml(activeDeliveryAssayBatch);
+    modal.classList.remove('hidden');
+  }
+  function deliveryAssayDossierHtml(b) {
     const verified = b.assayVerifiedPieces || [];
     const nowStr = new Date().toLocaleString();
 
-    container.innerHTML = `
+    return `
       <div class="flex flex-col gap-5 border border-slate-300 rounded-xl p-6 bg-white shadow-xs">
         <!-- Official BIS Header -->
         <div class="flex items-center justify-between border-b-2 border-slate-900 pb-4">
@@ -7941,8 +7948,6 @@
         </div>
       </div>
     `;
-
-    modal.classList.remove('hidden');
   }
 
   function closeDeliveryAssayDossierModal() {
@@ -8937,6 +8942,7 @@
     };
     activeDraftBatch = null;
     setIntakeConfirmState(true);
+    try { renderReceiveHistory(true); } catch (e) {}
 
     // Reset Form and Allocator for the next batch; the spaces just used now show as taken
     resetReceiveBatchForm();
@@ -11284,7 +11290,12 @@
 
     activeBillingBatch = batch;
     showBatchWork('bill', true);
-
+    fillBillSheet(batch);
+    renderBillQueue();
+    applyBillConfirmState(batch);
+  }
+  // Puts a batch's bill on the Bill sheet (the batch must be activeBillingBatch)
+  function fillBillSheet(batch) {
     if (batch.rate === undefined) batch.rate = 75.00;
     if (!batch.disposition) {
       batch.disposition = {
@@ -11351,8 +11362,6 @@
     updateExactBillDisposition();
     updateExactBillDateTime();
     updateExactBillPreview();
-    renderBillQueue();
-    applyBillConfirmState(batch);
   }
 
   function updateExactBillDateTime() {
@@ -11921,7 +11930,9 @@
     seRenderJobs();
     seRenderTable();
     seRecalc();
+    try { renderLotHistory(true); } catch (e) {}
     await loadFireSheetJobs();
+    try { renderLotHistory(true); } catch (e) {}
     if (state.fireSheetsNotSetUp) seSay('Sheet Entry is not set up yet: the super admin must run migration 13 in Supabase.', 'bad');
     seRenderPurities();
     seRenderJobs();
@@ -12255,6 +12266,7 @@
       try { renderTagStatusQueue(); } catch (e) {}
       seClear(true);
       const ids = (res.jobs || []).map((j, i) => `${j.jobNo} = Lot ${lot}-${lotLetter(i + 1)}`).join(', ');
+      try { renderLotHistory(true); } catch (e) {}
       seSay(`Sheet saved: Lot ${lot}. ${ids}. ${passed} of ${(res.jobs || []).length} jobs passed. The results are in Records.`, 'ok');
       showToast(`SHEET SAVED: LOT ${lot}.`, 'success');
       try { renderRecordsHistory(); } catch (e) {}
@@ -12432,6 +12444,7 @@
       body.innerHTML = `<tr><td colspan="10" class="rec-empty">${msg}</td></tr>`;
       return;
     }
+    setRecordsHead(byLots);
     let lastHead = '';
     body.innerHTML = list.map(b => {
       // A heading row above each day's lot: "14-12-2026 · Lot 1"
@@ -12442,11 +12455,22 @@
         if (key !== lastHead) {
           lastHead = key;
           const n = list.filter(x => lotKeyOf(batchFirstLot(x)) === key).length;
-          head = `<tr class="rec-group"><th colspan="10" scope="colgroup">Lot ${escapeHtmlStr(String(l.lotNo))} · ${escapeHtmlStr(lotDateText(l.sheetDate))} <span>· ${n} batch${n === 1 ? '' : 'es'}</span></th></tr>`;
+          head = `<tr class="rec-group"><th colspan="9" scope="colgroup"><span class="lh-head"><span>Lot ${escapeHtmlStr(String(l.lotNo))} · ${escapeHtmlStr(lotDateText(l.sheetDate))} <span>· ${n} batch${n === 1 ? '' : 'es'}</span></span><button type="button" class="rec-btn" onclick="printLotSheet(${jsArg(lotKeyOfJob(l))})"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print lot (A4)</button></span></th></tr>`;
         }
+        return head + `<tr class="rec-row" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter' && event.target === this) openRecordModalForJob(${jsArg(b.jobDocket)})">${lotRowCells(b, recordJobNo(b), lotIdsText(b))}</tr>`;
       }
       return head + recordBatchRow(b);
     }).join('');
+  }
+  // By lot has its own columns (with every stage's documents)
+  function setRecordsHead(byLots) {
+    const head = document.getElementById('historyTableHead');
+    if (!head || head.dataset.mode === (byLots ? 'lots' : 'all')) return;
+    head.dataset.mode = byLots ? 'lots' : 'all';
+    const cols = byLots
+      ? ['Date & time', 'Assay no.', 'Request no.', 'Job no.', 'Customer', ['Pcs', 'num'], ['Purity', 'mid'], ['Weight (g)', 'num'], 'Documents']
+      : ['Receive no.', 'Request no.', 'Job no.', 'Date & time', 'Customer', ['Pcs', 'num'], ['Purity', 'mid'], ['Net wt (g)', 'num'], 'Bill no.', 'Stage'];
+    head.innerHTML = '<tr>' + cols.map(c => Array.isArray(c) ? `<th scope="col" class="${c[1]}">${escapeHtmlStr(c[0])}</th>` : `<th scope="col">${escapeHtmlStr(c)}</th>`).join('') + '</tr>';
   }
   function setRecordsStatus(s) {
     const input = document.getElementById('historyStatus');
@@ -12458,7 +12482,7 @@
   // Lot order for Records: newest day first; inside a day Lot 1, 2 …; inside a lot A, B, C
   function recordLotOrder(a, b) {
     const x = batchFirstLot(a); const y = batchFirstLot(b);
-    return String(y.sheetDate || '').localeCompare(String(x.sheetDate || '')) || x.lotNo - y.lotNo || (x.position || 0) - (y.position || 0);
+    return String(y.sheetDate || '').localeCompare(String(x.sheetDate || '')) || y.lotNo - x.lotNo || (x.position || 0) - (y.position || 0);
   }
   function setRecordsView(v) {
     recordsView = v === 'NOSHEET' || v === 'CUSTOMERS' ? v : 'LOTS';
@@ -12788,6 +12812,317 @@
   // Older pages and links still call these
   function filterHistoryRecords() { renderRecordsHistory(); }
   function switchHistoryTab() { renderRecordsHistory(); }
+
+  // ===================================================================================
+  // HISTORY: Receive batch history (receipts on the receipt printer), Sheet entry lot
+  // history (A4 lot sheet) and every stage's document for a batch (Documents window).
+  // ===================================================================================
+  // A document opened in a new tab; its Print window also offers "Save as PDF"
+  function openDocWindow(html, title) {
+    const w = window.open('', '_blank');
+    if (!w) { showToast('ALLOW POP-UPS FOR THIS WEBSITE, THEN TRY AGAIN.', 'warning'); return false; }
+    w.document.open(); w.document.write(withSiteBase(html)); w.document.close();
+    try { if (title) w.document.title = title; } catch (e) {}
+    const resolving = (window.LabSupabase && window.LabSupabase.resolvePhotosIn) ? window.LabSupabase.resolvePhotosIn(w.document) : null;
+    Promise.resolve(resolving).catch(() => {}).then(() => setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 500));
+    return true;
+  }
+  function histFile(v) { return String(v || '').replace(/[\\/:*?"<>|]+/g, ' ').trim(); }
+  const DOC_PAGE_CSS = `@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11px}
+    h1{margin:0;font-size:18px;letter-spacing:.02em}h2{margin:14px 0 6px;font-size:12.5px}
+    .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}
+    .top small{display:block;color:#555;font-size:10.5px;margin-top:2px}
+    .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;margin:8px 0 4px}
+    .facts div span{display:block;color:#666;font-size:9.5px}.facts div b{font-size:11.5px}
+    table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #999;padding:4px 5px;text-align:left;vertical-align:top}
+    th{background:#eee;font-size:9.5px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+    .pass{color:#0b6b45;font-weight:700}.fail{color:#b91c1c;font-weight:700}
+    .sign{display:flex;justify-content:space-between;margin-top:36px}.sign div{width:30%;border-top:1px solid #111;padding-top:4px;text-align:center;font-size:10px}
+    .foot{margin-top:14px;color:#666;font-size:9px;text-align:center}`;
+  function docPage(title, body) {
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtmlStr(title)}</title><style>${DOC_PAGE_CSS}</style></head><body>${body}
+      <p class="foot">SSR Hallmark Center · printed ${escapeHtmlStr(new Date().toLocaleString('en-IN'))}</p></body></html>`;
+  }
+  const mgFmt = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(3);
+
+  // --- One lot of Sheet entry (all its jobs), newest lots first ---
+  function lotKeyOfJob(j) { return `${j.metal}|${j.sheetDate}|${j.lotNo}`; }
+  function lotGroups() {
+    const map = new Map();
+    fireJobsOf().filter(j => j && j.lotNo).forEach(j => {
+      const k = lotKeyOfJob(j);
+      if (!map.has(k)) map.set(k, { key: k, metal: j.metal, sheetDate: j.sheetDate, lotNo: Number(j.lotNo), jobs: [] });
+      map.get(k).jobs.push(j);
+    });
+    const list = [...map.values()];
+    list.forEach(g => {
+      g.jobs.sort((a, b) => (a.position || 0) - (b.position || 0));
+      const f = g.jobs[0] || {};
+      Object.assign(g, { purity: f.purity || '', testedBy: f.testedBy || '', employeeName: f.employeeName || '', meanDelta: f.meanDelta, checks: f.checks || [], savedAt: f.sheetSavedAt || f.savedAt || '' });
+    });
+    // Newest day first; inside a day the highest lot number first
+    return list.sort((a, b) => String(b.sheetDate || '').localeCompare(String(a.sheetDate || '')) || b.lotNo - a.lotNo);
+  }
+  function batchOfJob(j) {
+    const jobNo = String(j.jobNo || '').toUpperCase();
+    return (state.intakeBatches || []).find(b => b && ((j.workflowId && b.workflowId === j.workflowId) || splitJobNumbers(b.jobDocket).includes(jobNo))) || null;
+  }
+  function lotSheetHtml(g) {
+    const checks = (g.checks || []).map((c, i) => `<tr><td>Sample ${i + 1}</td><td class="n">${mgFmt(c.before)}</td><td class="n">${mgFmt(c.after)}</td><td class="n">${mgFmt(c.silver)}</td><td class="n">${mgFmt(c.copper)}</td><td class="n">${mgFmt(c.lead)}</td><td class="n">${mgFmt(c.delta)}</td><td>${c.selected ? 'Used' : '—'}</td></tr>`).join('');
+    const rows = g.jobs.map(j => {
+      const b = batchOfJob(j) || {};
+      const t = j.tests || [];
+      const tc = x => x ? `<td class="n">${mgFmt(x.testWt)}</td><td class="n">${mgFmt(x.cornetWt)}</td><td class="n"><b>${x.fineness != null ? Number(x.fineness).toFixed(1) : '—'}</b></td>` : '<td></td><td></td><td></td>';
+      return `<tr><td><b>${escapeHtmlStr(jobLotId(j))}</b></td><td>${escapeHtmlStr(j.jobNo)}</td><td>${escapeHtmlStr(b.customer || '—')}</td><td class="n">${Number(b.pcs) || '—'}</td>
+        <td class="n">${j.sampleWt != null ? Number(j.sampleWt).toFixed(3) : '—'}</td>${tc(t[0])}${tc(t[1])}
+        <td class="n"><b>${Number.isFinite(Number(j.mean)) ? Number(j.mean).toFixed(1) : '—'}</b></td><td class="${j.passed ? 'pass' : 'fail'}">${j.passed ? 'Pass' : 'Fail'}</td></tr>`;
+    }).join('');
+    const passed = g.jobs.filter(j => j.passed).length;
+    return docPage(`Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`, `
+      <div class="top"><div><h1>Fire assay sheet · Lot ${escapeHtmlStr(String(g.lotNo))}</h1><small>SSR Hallmark Center · ${escapeHtmlStr(g.metal === 'SILVER' ? 'Silver' : 'Gold')}</small></div>
+        <div style="text-align:right"><b style="font-size:14px">${escapeHtmlStr(lotDateText(g.sheetDate))}</b><small>${g.jobs.length} job${g.jobs.length === 1 ? '' : 's'} · ${passed} passed</small></div></div>
+      <div class="facts"><div><span>Purity</span><b>${escapeHtmlStr(g.purity || '—')}</b></div><div><span>Tested by</span><b>${escapeHtmlStr(g.testedBy || '—')}</b></div>
+        <div><span>Saved by</span><b>${escapeHtmlStr(g.employeeName || '—')}</b></div><div><span>Mean delta (mg)</span><b>${mgFmt(g.meanDelta)}</b></div></div>
+      ${checks ? `<h2>Check samples (mg)</h2><table><thead><tr><th></th><th class="n">Before melting</th><th class="n">Cornet wt</th><th class="n">Silver</th><th class="n">Copper</th><th class="n">Lead</th><th class="n">Delta</th><th>Select</th></tr></thead><tbody>${checks}</tbody></table>` : ''}
+      <h2>Jobs</h2>
+      <table><thead><tr><th>Lot ID</th><th>Job no.</th><th>Customer</th><th class="n">Pcs</th><th class="n">Sample wt (g)</th>
+        <th class="n">Test 1 wt</th><th class="n">Cornet 1</th><th class="n">Fineness 1</th><th class="n">Test 2 wt</th><th class="n">Cornet 2</th><th class="n">Fineness 2</th><th class="n">Mean</th><th>Result</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+      <p style="margin-top:6px;color:#555">Test and cornet weights in mg. Fineness = (cornet wt + mean delta) ÷ test sample wt × 1000.</p>
+      <div class="sign"><div>Tested by</div><div>Checked by</div><div>Lab in-charge</div></div>`);
+  }
+  // Sheet entry lot sheet: A4, to an A4 printer of a print station or this computer
+  function printLotSheet(key) {
+    const g = lotGroups().find(x => x.key === key);
+    if (!g) return;
+    const html = lotSheetHtml(g);
+    openPrintStationPicker({
+      kind: 'BILL',
+      label: `Lot ${g.lotNo} (${lotDateText(g.sheetDate)})`,
+      build: async () => a4StationDocument(html),
+      local: () => openDocWindow(html, `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)
+    });
+  }
+
+  // --- Tag list of a batch (A4) ---
+  function tagListHtml(b) {
+    const rows = (b.tagData || []).map((r, i) => `<tr><td class="n">${escapeHtmlStr(String(r.slNo || i + 1))}</td><td>${escapeHtmlStr(r.huid || '—')}</td><td>${escapeHtmlStr(r.itemDesc || '—')}</td>
+      <td class="n">${escapeHtmlStr(String(r.pcs || 1))}</td><td class="n">${escapeHtmlStr(String(r.grossWt || '—'))}</td><td class="n">${escapeHtmlStr(String(r.netWt || '—'))}</td><td>${escapeHtmlStr(r.purity || b.purity || '—')}</td></tr>`).join('');
+    return docPage(`Tags ${receiveNoOf(b) || ''}`, `
+      <div class="top"><div><h1>Tag generation · tag list</h1><small>SSR Hallmark Center</small></div><div style="text-align:right"><b style="font-size:14px">${escapeHtmlStr(b.customer || '')}</b><small>${escapeHtmlStr(recordShownDateTime(b))}</small></div></div>
+      <div class="facts"><div><span>Assay no.</span><b>${escapeHtmlStr(receiveNoOf(b) || '—')}</b></div><div><span>Request no.</span><b>${escapeHtmlStr(realReqNo(b) || '—')}</b></div>
+        <div><span>Job no.</span><b>${escapeHtmlStr(recordJobNo(b) || '—')}</b></div><div><span>Tags</span><b>${(b.tagData || []).length}</b></div></div>
+      <table><thead><tr><th class="n">Sl.</th><th>HUID / tag</th><th>Item</th><th class="n">Pcs</th><th class="n">Gross wt</th><th class="n">Net wt</th><th>Purity</th></tr></thead><tbody>${rows}</tbody></table>`);
+  }
+
+  // --- Every stage's document of one batch ---
+  function receiveScrap(b) { const g = Number(b.grossWt) || 0, n = Number(b.netWt) || 0; return Math.max(0, g - n).toFixed(3); }
+  function stageDocList(b) {
+    const di = b.deliveryInfo || {};
+    return [
+      { key: 'assay', label: 'Assay centre receipt', hint: 'Receipt, PDF in 80 or 58 mm', ready: Boolean(receiveNoOf(b)) },
+      { key: 'receive', label: 'Receive batch receipt', hint: 'Receipt, PDF in 80 or 58 mm', ready: Boolean(b.receiveBatchDone || (isBatchReceiveDone(b) && b.grossWt)) },
+      { key: 'sheet', label: 'Sheet entry', hint: 'Lot sheet, A4', ready: Boolean(batchFirstLot(b)) },
+      { key: 'tags', label: 'Tag generation', hint: 'Tag list, A4', ready: Array.isArray(b.tagData) && b.tagData.length > 0 },
+      { key: 'bill', label: 'Bill generation', hint: 'Tax invoice, A4', ready: Boolean(b.billConfirmed && b.billNo) },
+      { key: 'delivery', label: 'Delivery', hint: 'Gate pass', ready: Boolean(b.gatePassNo) },
+      { key: 'deliveryAssay', label: 'Delivery (assay centre)', hint: 'Handover dossier, A4', ready: Boolean(b.workflowStatus === 'COMPLETED' || b.deliveryCompletedAt || (Array.isArray(b.assayVerifiedPieces) && b.assayVerifiedPieces.length)) }
+    ];
+  }
+  function openStageDocs(jobDocket) {
+    const b = (state.intakeBatches || []).find(x => x.jobDocket === jobDocket);
+    const modal = document.getElementById('stageDocsModal');
+    const list = document.getElementById('stageDocsList');
+    if (!b || !modal || !list) return;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('stageDocsTitle', `Documents · ${receiveNoOf(b) || batchLabel(b)}`);
+    set('stageDocsSub', [b.customer, recordShownDateTime(b)].filter(Boolean).join(' · '));
+    list.innerHTML = stageDocList(b).map((d, i) => `<li><button type="button" class="sd-item" ${d.ready ? '' : 'disabled'} onclick="downloadStageDoc(${jsArg(b.jobDocket)}, ${jsArg(d.key)})">
+        <span class="sd-step">${i + 1}</span><span class="sd-text"><b>${escapeHtmlStr(d.label)}</b><small>${d.ready ? escapeHtmlStr(d.hint) : 'Not done yet'}</small></span>
+        <span class="material-symbols-outlined" aria-hidden="true">${d.ready ? 'download' : 'block'}</span></button></li>`).join('');
+    stageDocsReturn = document.activeElement;
+    modal.classList.remove('hidden');
+    const first = list.querySelector('button:not([disabled])');
+    if (first) setTimeout(() => first.focus(), 30);
+  }
+  let stageDocsReturn = null;
+  function closeStageDocs() {
+    const modal = document.getElementById('stageDocsModal');
+    if (modal) modal.classList.add('hidden');
+    if (stageDocsReturn && document.contains(stageDocsReturn)) { try { stageDocsReturn.focus(); } catch (e) {} }
+    stageDocsReturn = null;
+  }
+  function downloadStageDoc(jobDocket, key) {
+    const b = (state.intakeBatches || []).find(x => x.jobDocket === jobDocket);
+    if (!b) return;
+    const snap = JSON.parse(JSON.stringify(b));
+    const no = receiveNoOf(snap) || batchLabel(snap);
+    if (key === 'assay' || key === 'receive') {
+      closeStageDocs();
+      const recv = key === 'receive';
+      askReceiptSize({
+        mode: 'pdf', buttonId: null, workflowId: snap.workflowId || null,
+        name: recv ? (snap.receiptNo || no) : no,
+        html: mm => recv ? generateIntakeReceiptContent(snap, receiveScrap(snap), mm) : generateAssayReceiveReceiptContent(snap, mm),
+        escpos: mm => recv ? intakeReceiptEscpos(snap, receiveScrap(snap), mm) : assayReceiveReceiptEscpos(snap, mm)
+      });
+      return;
+    }
+    let html = '', title = no;
+    if (key === 'sheet') {
+      const l = batchFirstLot(b);
+      const g = l && lotGroups().find(x => x.key === lotKeyOfJob(l));
+      if (!g) { showToast('THE LOT SHEET IS STILL LOADING. TRY AGAIN IN A MOMENT.', 'warning'); return; }
+      html = lotSheetHtml(g); title = `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`;
+    } else if (key === 'tags') {
+      html = tagListHtml(snap); title = `Tags ${no}`;
+    } else if (key === 'bill') {
+      html = billDocumentFor(b); title = `Bill ${b.billNo || no}`;
+    } else if (key === 'delivery') {
+      const gp = gatePassSlipFor(b);
+      if (gp) { html = gatePassPage(gp.slipHtml, gp.gpNo); title = `Gate pass ${gp.gpNo}`; }
+    } else if (key === 'deliveryAssay') {
+      const holder = document.createElement('div');
+      holder.innerHTML = deliveryAssayDossierHtml(snap);
+      html = pagePartHtml(holder.firstElementChild, `Delivery dossier ${no}`); title = `Delivery dossier ${no}`;
+    }
+    if (!html) { showToast('THIS DOCUMENT IS NOT READY FOR THIS BATCH.', 'warning'); return; }
+    closeStageDocs();
+    openDocWindow(html, histFile(title));
+  }
+  // The bill of any confirmed batch, made on a copy (the Bill page is put back as it was)
+  function billDocumentFor(b, withLetterhead = true) {
+    if (!b || !b.billConfirmed) return '';
+    const saved = activeBillingBatch;
+    const copy = JSON.parse(JSON.stringify(b));
+    try {
+      activeBillingBatch = copy;
+      fillBillSheet(copy);
+      return generateTaxInvoicePrintContent(withLetterhead);
+    } catch (e) {
+      console.error('Bill for history:', e);
+      return '';
+    } finally {
+      activeBillingBatch = saved;
+      if (saved) { try { fillBillSheet(saved); applyBillConfirmState(saved); } catch (e) {} }
+    }
+  }
+  // The gate pass of a delivered batch: from the delivery ledger, else from the batch itself
+  function gatePassSlipFor(b) {
+    const fromLedger = b.gatePassNo ? gatePassSlipFromLedger(b.gatePassNo) : null;
+    if (fromLedger) return fromLedger;
+    if (!b.gatePassNo) return null;
+    const di = b.deliveryInfo || {};
+    const slipHtml = generateGatePassHtml(Object.assign({}, b, { tray: 'RELEASED' }), b.collector || di.collector || '—', di.collectorId || '—',
+      di.releasedBy || '—', di.sealNo || '—', b.gatePassNo, b.deliveryTime || '');
+    return { slipHtml, gpNo: b.gatePassNo, workflowId: b.workflowId || null };
+  }
+
+  // --- Receive batch: history of finished receive batches, newest first ---
+  function receiveHistoryList() {
+    return (state.intakeBatches || []).filter(b => b && b.receiveBatchDone === true && (b.customer || receiveNoOf(b)))
+      .sort((x, y) => recordSortKey(y).localeCompare(recordSortKey(x)) || receiveNoOf(y).localeCompare(receiveNoOf(x), undefined, { numeric: true }));
+  }
+  let rhShown = 25;
+  function renderReceiveHistory(reset) {
+    const body = document.getElementById('rhBody');
+    if (!body) return;
+    if (reset) rhShown = 25;
+    const all = receiveHistoryList();
+    const sel = document.getElementById('rhCustomer');
+    if (sel) {
+      const cur = sel.value;
+      const names = [...new Set(all.map(b => String(b.customer || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const opts = '<option value="">All customers</option>' + names.map(n => `<option value="${escapeHtmlStr(n)}">${escapeHtmlStr(n)}</option>`).join('');
+      if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; sel.value = names.includes(cur) ? cur : ''; }
+    }
+    const who = sel ? sel.value : '';
+    const q = (document.getElementById('rhSearch') || {}).value || '';
+    const list = all.filter(b => (!who || String(b.customer || '').trim() === who) && recordMatches(b, q));
+    const count = document.getElementById('rhCount');
+    if (count) count.textContent = list.length === all.length ? `${all.length} batch${all.length === 1 ? '' : 'es'}` : `${list.length} of ${all.length} batches`;
+    const totals = document.getElementById('rhTotals');
+    if (totals) totals.textContent = list.length ? `${list.reduce((n, b) => n + (Number(b.pcs) || 0), 0)} pcs · ${list.reduce((n, b) => n + (Number(b.netWt) || 0), 0).toFixed(3)} g net` : '';
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="10" class="rec-empty">${all.length ? '<strong>No batch matches</strong>Try another customer or fewer words.' : '<strong>No receive batches yet</strong>Batches show here once they are saved.'}</td></tr>`;
+    } else {
+      body.innerHTML = list.slice(0, rhShown).map(b => {
+        const net = Number(b.netWt), gross = Number(b.grossWt);
+        return `<tr class="rec-row" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter' && event.target === this) openRecordModalForJob(${jsArg(b.jobDocket)})">
+          <td data-label="Date & time">${recordWhenCell(b)}</td>
+          <td data-label="Receipt no.">${recordNoCell(realReceiptNo(b) || b.receiptNo)}</td>
+          <td data-label="Assay no.">${recordNoCell(receiveNoOf(b))}</td>
+          <td data-label="Job no.">${recordNoCell(recordJobNo(b))}</td>
+          <td data-label="Customer" data-wide><span class="rec-cust-name">${escapeHtmlStr(b.customer || '—')}</span></td>
+          <td data-label="Pieces" class="num">${Number(b.pcs) || 0}</td>
+          <td data-label="Purity" class="mid">${recordPurityCell(b.purity)}</td>
+          <td data-label="Gross / net (g)" class="num">${Number.isFinite(gross) ? gross.toFixed(3) : '—'}<small class="rec-sub">${Number.isFinite(net) ? net.toFixed(3) : '—'}</small></td>
+          <td data-label="Tray">${escapeHtmlStr(b.tray || '—')}</td>
+          <td data-label="Receipt" data-wide class="rec-act-cell"><button type="button" class="rec-btn rec-btn--primary" onclick="event.stopPropagation(); printReceiveHistoryReceipt(${jsArg(b.jobDocket)}, 'print')"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button><button type="button" class="rec-btn" title="Save the receipt as a PDF" onclick="event.stopPropagation(); printReceiveHistoryReceipt(${jsArg(b.jobDocket)}, 'pdf')"><span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>PDF</button></td>
+        </tr>`;
+      }).join('');
+    }
+    const more = document.getElementById('rhMore');
+    if (more) { more.hidden = list.length <= rhShown; more.textContent = `Show more (${list.length - rhShown} left)`; }
+  }
+  function receiveHistoryMore() { rhShown += 25; renderReceiveHistory(); }
+  // Receipt from history: paper size first (80 or 58 mm), then the receipt printer
+  function printReceiveHistoryReceipt(jobDocket, mode) {
+    const b = (state.intakeBatches || []).find(x => x.jobDocket === jobDocket);
+    if (!b) return;
+    const snap = JSON.parse(JSON.stringify(b));
+    const scrap = receiveScrap(snap);
+    askReceiptSize({
+      mode: mode === 'pdf' ? 'pdf' : 'print', buttonId: null, workflowId: snap.workflowId || null,
+      name: snap.receiptNo || receiveNoOf(snap) || '',
+      html: mm => generateIntakeReceiptContent(snap, scrap, mm),
+      escpos: mm => intakeReceiptEscpos(snap, scrap, mm)
+    });
+  }
+
+  // --- Lot history: Sheet entry (one row per job) and Records → By lot (one row per batch) ---
+  function lotRowCells(b, jobText, lotText) {
+    const net = Number(b.netWt);
+    return `<td data-label="Date & time">${recordWhenCell(b)}</td>
+      <td data-label="Assay no.">${recordNoCell(receiveNoOf(b))}</td>
+      <td data-label="Request no."${realReqNo(b) ? '' : ' data-empty'}>${recordNoCell(realReqNo(b))}</td>
+      <td data-label="Job no.">${recordNoCell(jobText)}${lotText ? `<span class="rec-lot">${escapeHtmlStr(lotText)}</span>` : ''}</td>
+      <td data-label="Customer" data-wide>${recordCustomerCell(b)}</td>
+      <td data-label="Pieces" class="num">${Number(b.pcs) || 0}</td>
+      <td data-label="Purity" class="mid">${recordPurityCell(b.purity)}</td>
+      <td data-label="Weight (g)" class="num">${Number.isFinite(net) ? net.toFixed(3) : '—'}</td>
+      <td data-label="Documents" data-wide class="rec-act-cell"><button type="button" class="rec-btn" onclick="event.stopPropagation(); openStageDocs(${jsArg(b.jobDocket)})" onkeydown="event.stopPropagation()"><span class="material-symbols-outlined" aria-hidden="true">folder_open</span>Documents</button></td>`;
+  }
+  let lhShown = 15;
+  function renderLotHistory(reset) {
+    const body = document.getElementById('lhBody');
+    if (!body) return;
+    if (reset) lhShown = 15;
+    const q = String((document.getElementById('lhSearch') || {}).value || '').toLowerCase().trim();
+    const words = q.split(/\s+/).filter(Boolean);
+    const groups = lotGroups().filter(g => !words.length || words.every(w => [`lot ${g.lotNo}`, lotDateText(g.sheetDate), g.purity, g.testedBy,
+      ...g.jobs.map(j => { const b = batchOfJob(j) || {}; return [j.jobNo, jobLotId(j), b.customer, receiveNoOf(b), realReqNo(b)].join(' '); })].join(' | ').toLowerCase().includes(w)));
+    const count = document.getElementById('lhCount');
+    if (count) count.textContent = `${groups.length} lot${groups.length === 1 ? '' : 's'}`;
+    if (!groups.length) {
+      body.innerHTML = `<tr><td colspan="9" class="rec-empty">${fireJobsOf().some(j => j.lotNo) ? '<strong>No lot matches</strong>Try a lot no., job no. or customer.' : '<strong>No lots yet</strong>Saved sheets show here, newest lot first.'}</td></tr>`;
+    } else {
+      body.innerHTML = groups.slice(0, lhShown).map(g => {
+        const passed = g.jobs.filter(j => j.passed).length;
+        const head = `<tr class="rec-group"><th colspan="9" scope="colgroup"><span class="lh-head"><span>Lot ${escapeHtmlStr(String(g.lotNo))} · ${escapeHtmlStr(lotDateText(g.sheetDate))} <span>· ${escapeHtmlStr(g.purity || '')} · ${g.jobs.length} job${g.jobs.length === 1 ? '' : 's'} · ${passed} passed${g.testedBy ? ' · tested by ' + escapeHtmlStr(g.testedBy) : ''}</span></span>
+          <button type="button" class="rec-btn rec-btn--primary" onclick="printLotSheet(${jsArg(g.key)})"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print lot (A4)</button></span></th></tr>`;
+        return head + g.jobs.map(j => {
+          const b = batchOfJob(j);
+          if (!b) return `<tr><td colspan="9" class="rec-none" style="padding:.75rem 1rem">${escapeHtmlStr(jobLotId(j))} · job ${escapeHtmlStr(j.jobNo)}: batch not loaded</td></tr>`;
+          return `<tr class="rec-row" tabindex="0" onclick="openRecordModalForJob(${jsArg(b.jobDocket)})" onkeydown="if (event.key === 'Enter' && event.target === this) openRecordModalForJob(${jsArg(b.jobDocket)})">${lotRowCells(b, j.jobNo, `${jobLotId(j)} · ${j.passed ? 'Pass' : 'Fail'} ${Number.isFinite(Number(j.mean)) ? Number(j.mean).toFixed(1) : ''}`)}</tr>`;
+        }).join('');
+      }).join('');
+    }
+    const more = document.getElementById('lhMore');
+    if (more) { more.hidden = groups.length <= lhShown; more.textContent = `Show more lots (${groups.length - lhShown} left)`; }
+  }
+  function lotHistoryMore() { lhShown += 15; renderLotHistory(); }
 
   // One batch: all its details, stage by stage (the window can be printed)
   function openRecordModalForJob(jobId) {
@@ -19933,6 +20268,15 @@
   window.setJobClassification = setJobClassification;
   window.switchHistoryTab = switchHistoryTab;
   window.openRecordModalForJob = openRecordModalForJob;
+  window.openStageDocs = openStageDocs;
+  window.closeStageDocs = closeStageDocs;
+  window.downloadStageDoc = downloadStageDoc;
+  window.printLotSheet = printLotSheet;
+  window.renderReceiveHistory = renderReceiveHistory;
+  window.receiveHistoryMore = receiveHistoryMore;
+  window.printReceiveHistoryReceipt = printReceiveHistoryReceipt;
+  window.renderLotHistory = renderLotHistory;
+  window.lotHistoryMore = lotHistoryMore;
   window.renderRecordsHistory = renderRecordsHistory;
   window.seChoosePurity = seChoosePurity;
   window.seRenderJobs = seRenderJobs;

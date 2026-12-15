@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=5.7"/>
+  <link rel="stylesheet" href="css/pages.css?v=5.8"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -1538,6 +1538,39 @@
               </form>
             </div>
           </div>
+
+          <!-- History: every saved receive batch, newest first; reprint its receipt -->
+          <section class="hist-card" aria-labelledby="rhTitle">
+            <div class="hist-head">
+              <div>
+                <h2 id="rhTitle">History</h2>
+                <p>Every saved receive batch, newest first. Print sends the receipt to the receipt printer (80 or 58 mm).</p>
+              </div>
+              <p class="hist-meta"><span id="rhCount" aria-live="polite"></span> <span id="rhTotals"></span></p>
+            </div>
+            <div class="rec-toolbar">
+              <label for="rhSearch" class="sr-only">Search receive history</label>
+              <div class="rec-search">
+                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                <input id="rhSearch" type="search" oninput="renderReceiveHistory(true)" autocomplete="off" placeholder="Search receipt no., assay no., job no. or date"/>
+              </div>
+              <label class="rec-sort" for="rhCustomer"><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span class="sr-only">Customer</span>
+                <select id="rhCustomer" onchange="renderReceiveHistory(true)"><option value="">All customers</option></select>
+              </label>
+            </div>
+            <div class="rec-table-card">
+              <div class="rec-table-scroll">
+                <table class="rec-table">
+                  <thead><tr>
+                    <th scope="col">Date &amp; time</th><th scope="col">Receipt no.</th><th scope="col">Assay no.</th><th scope="col">Job no.</th><th scope="col">Customer</th>
+                    <th scope="col" class="num">Pcs</th><th scope="col" class="mid">Purity</th><th scope="col" class="num">Gross / net (g)</th><th scope="col">Tray</th><th scope="col">Receipt</th>
+                  </tr></thead>
+                  <tbody id="rhBody"><tr><td colspan="10" class="rec-empty">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <button type="button" id="rhMore" class="ui-btn hist-more" onclick="receiveHistoryMore()" hidden>Show more</button>
+          </section>
         </section>
 
 
@@ -4930,6 +4963,36 @@
               </div>
             </div>
           </div>
+
+          <!-- Lot history: every saved sheet, highest lot number first; print a lot on A4 -->
+          <section class="hist-card" aria-labelledby="lhTitle">
+            <div class="hist-head">
+              <div>
+                <h2 id="lhTitle">Lot history</h2>
+                <p>Every saved sheet, newest lot first. Print lot sends the A4 sheet to an A4 printer. Documents has every stage's paper for a batch.</p>
+              </div>
+              <p class="hist-meta"><span id="lhCount" aria-live="polite"></span></p>
+            </div>
+            <div class="rec-toolbar">
+              <label for="lhSearch" class="sr-only">Search lots</label>
+              <div class="rec-search">
+                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                <input id="lhSearch" type="search" oninput="renderLotHistory(true)" autocomplete="off" placeholder="Search lot 3, job no., customer, assay no. or date"/>
+              </div>
+            </div>
+            <div class="rec-table-card">
+              <div class="rec-table-scroll">
+                <table class="rec-table">
+                  <thead><tr>
+                    <th scope="col">Date &amp; time</th><th scope="col">Assay no.</th><th scope="col">Request no.</th><th scope="col">Job no.</th><th scope="col">Customer</th>
+                    <th scope="col" class="num">Pcs</th><th scope="col" class="mid">Purity</th><th scope="col" class="num">Weight (g)</th><th scope="col">Documents</th>
+                  </tr></thead>
+                  <tbody id="lhBody"><tr><td colspan="9" class="rec-empty">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <button type="button" id="lhMore" class="ui-btn hist-more" onclick="lotHistoryMore()" hidden>Show more lots</button>
+          </section>
         </section>
 
         <section id="view-records-history" class="page-view hidden flex flex-col w-full pt-space-md">
@@ -4983,7 +5046,7 @@
           <div id="records-batch-table" class="rec-table-card">
             <div class="rec-table-scroll">
               <table class="rec-table">
-                <thead>
+                <thead id="historyTableHead">
                   <tr>
                     <th scope="col">Receive no.</th>
                     <th scope="col">Request no.</th>
@@ -5544,6 +5607,18 @@
   <!-- MODAL: FORENSIC AUDIT RECORD DETAILS       -->
   <!-- ========================================== -->
   <!-- One customer: business details and every batch they have given -->
+  <!-- Every stage's document of one batch -->
+  <div id="stageDocsModal" onclick="if (event.target === this) closeStageDocs()" onkeydown="if (event.key === 'Escape') closeStageDocs()" class="hidden fixed inset-0 z-[60] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="stageDocsTitle">
+    <div class="sd-sheet">
+      <div class="sd-head">
+        <div><h3 id="stageDocsTitle">Documents</h3><p id="stageDocsSub"></p></div>
+        <button type="button" onclick="closeStageDocs()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <ol id="stageDocsList" class="sd-list"></ol>
+      <p class="sd-note">Receipts are saved as PDF in the paper size you choose. Other papers open in a new tab: choose <b>Save as PDF</b> or a printer.</p>
+    </div>
+  </div>
+
   <div id="customerProfileModal" onclick="if (event.target === this) closeCustomerProfile()" onkeydown="if (event.key === 'Escape') closeCustomerProfile()" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="cpName">
     <div class="cp-sheet">
       <div class="cp-head">
@@ -6455,7 +6530,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=11.6"></script>
+  <script src="js/app.js?v=11.7"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.5"></script>
   <script src="js/employees.js?v=1.7"></script>

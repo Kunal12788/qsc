@@ -55,7 +55,8 @@ module.exports = async (req, res) => {
       const s = byId.get(j.sheet_id) || {};
       return { id: j.id, metal: j.metal, workflowId: j.workflow_id, jobNo: j.job_no, sampleWt: j.sample_wt, purityValue: Number(j.purity_value),
         tests: j.tests || [], mean: Number(j.mean), passed: Boolean(j.passed), lotNo: s.lot_no, sheetDate: s.sheet_date, position: j.position != null ? Number(j.position) : null, purity: s.purity,
-        testedBy: s.tested_by || '', employeeName: s.employee_name || '', meanDelta: s.mean_delta != null ? Number(s.mean_delta) : null, savedAt: j.created_at };
+        testedBy: s.tested_by || '', employeeName: s.employee_name || '', meanDelta: s.mean_delta != null ? Number(s.mean_delta) : null, savedAt: j.created_at,
+        sheetId: j.sheet_id, checks: Array.isArray(s.checks) ? s.checks : [], sheetSavedAt: s.created_at || null };
     });
     return res.status(200).json({ ok: true, jobs });
   }
