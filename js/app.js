@@ -11856,7 +11856,8 @@
   // Each step takes a batch only when the step before it is done:
   // Sheet entry -> Tag generation -> Bill generation -> Delivery -> Delivery (assay centre)
   const LATER_THAN_TAGS = ['TAG_GENERATED', 'BILL_GENERATED', 'PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'];
-  function readyForTags(b) { return Boolean(b) && (b.tagStatus === 'DONE' || batchSheetDone(b)); }
+  // (a batch kept only on this device, with no cloud workflow, has no sheets to wait for: as when saving tags)
+  function readyForTags(b) { return Boolean(b) && (b.tagStatus === 'DONE' || !b.workflowId || batchSheetDone(b)); }
   function readyForBill(b) { return Boolean(b) && (b.tagStatus === 'DONE' || LATER_THAN_TAGS.includes(b.workflowStatus)); }
   function readyForDelivery(b) {
     return Boolean(b) && (b.billPrinted === true || ['PENDING_DELIVERY', 'DELIVERY_VERIFIED', 'COMPLETED'].includes(b.workflowStatus) || b.status === 'Delivered');
