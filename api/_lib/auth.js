@@ -30,6 +30,8 @@ const STAGE_PERMISSIONS = {
   'signed-url': ALL_ROLES,
   'staff-otp': ALL_ROLES,
   'manage-employees': ['SUPER ADMIN'],
+  // Removing an entry: decided by the employee (admin / super admin), whatever role email
+  'entry-removals': ALL_ROLES,
   'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
   'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']
 };

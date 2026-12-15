@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.1"/>
+  <link rel="stylesheet" href="css/pages.css?v=6.2"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -219,6 +219,10 @@
           </span>
         </time>
 
+        <button type="button" id="removals-btn" hidden aria-label="Removal requests" title="Removal requests" onclick="openRemovals()" class="shell-icon-btn rm-head-btn">
+          <span class="material-symbols-outlined">delete_sweep</span>
+          <span id="removals-badge" class="rm-badge" hidden>0</span>
+        </button>
         <button type="button" aria-label="Notifications" onclick="showToast('No audit alerts for this shift.')" class="shell-icon-btn shell-bell">
           <span class="material-symbols-outlined">notifications</span>
         </button>
@@ -890,7 +894,8 @@
                   <!-- Which batch this is: picked from Center Image Receive Status (above) -->
                   <div id="receive-source-banner" class="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-900" role="status" aria-live="polite">
                     <span class="material-symbols-outlined text-[18px] text-amber-600" aria-hidden="true">touch_app</span>
-                    <span id="receive-source-text">First pick a batch from <b>Center Image Receive Status</b> above. Receipt number, receive date, customer, pieces, metal and purity come from that batch.</span>
+                    <span id="receive-source-text" class="flex-1">First pick a batch from <b>Center Image Receive Status</b> above. Receipt number, receive date, customer, pieces, metal and purity come from that batch.</span>
+                    <button type="button" id="rb-remove-btn" hidden onclick="openRemoveEntry('receive')" class="rm-entry-btn"><span class="material-symbols-outlined" aria-hidden="true">delete</span>Remove entry</button>
                   </div>
 
                   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-space-md">
@@ -2220,6 +2225,7 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-2">
+                    <button type="button" id="ci-remove-btn" hidden onclick="openRemoveEntry('centre')" class="rm-entry-btn"><span class="material-symbols-outlined" aria-hidden="true">delete</span>Remove entry</button>
                     <span id="center-img-detail-status" class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
                       Stage 2: waiting
                     </span>
@@ -5291,6 +5297,10 @@
                       <input id="emp-new-boss" type="checkbox">
                       <span><b>Super admin</b> Only super admins can sign in during maintenance (after Erase all data), whichever role email they use.</span>
                     </label>
+                    <label class="emp-check emp-field--wide" for="emp-new-admin">
+                      <input id="emp-new-admin" type="checkbox">
+                      <span><b>Admin</b> Can ask to remove an entry at Centre image or Receive batch. A super admin approves before anything is deleted.</span>
+                    </label>
                     <button type="submit" class="dash-btn dash-btn--primary emp-form__add" id="emp-add">Add employee</button>
                     <p class="emp-msg" id="emp-msg" role="status" aria-live="polite"></p>
                   </form>
@@ -5496,6 +5506,39 @@
   </div>
 
   <!-- Every stage's document of one batch -->
+  <!-- Remove an entry (admins ask with a reason; a super admin approves) -->
+  <div id="removeEntryModal" onclick="if (event.target === this) closeRemoveEntry()" onkeydown="if (event.key === 'Escape') closeRemoveEntry()" class="hidden fixed inset-0 z-[60] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+    <div class="rm-sheet">
+      <div class="sd-head">
+        <div><h3 id="rmTitle">Remove this entry</h3><p id="rmSub">Everything of this entry is deleted from the database, with its photos.</p></div>
+        <button type="button" onclick="closeRemoveEntry()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <dl id="rmEntry" class="rm-entry"></dl>
+      <label class="rm-label" for="rmReason">Reason <span class="text-error">*</span></label>
+      <textarea id="rmReason" rows="3" maxlength="500" class="rm-reason" placeholder="Why this entry should be removed (for example: entered twice by mistake)"></textarea>
+      <p id="rmMsg" class="rm-msg" role="status" aria-live="polite"></p>
+      <div class="rm-actions">
+        <button type="button" onclick="closeRemoveEntry()" class="rec-btn">Cancel</button>
+        <button type="button" id="rmSend" onclick="submitRemoveEntry()" class="rec-btn rm-danger">Send for approval</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Removal requests: waiting ones (a super admin approves or rejects) and the record -->
+  <div id="removalsModal" onclick="if (event.target === this) closeRemovals()" onkeydown="if (event.key === 'Escape') closeRemovals()" class="hidden fixed inset-0 z-[60] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="rmsTitle">
+    <div class="rm-sheet rm-sheet--wide">
+      <div class="sd-head">
+        <div><h3 id="rmsTitle">Removal requests</h3><p id="rmsSub"></p></div>
+        <button type="button" onclick="closeRemovals()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <div class="rm-tabs" role="tablist" aria-label="Removal requests">
+        <button type="button" role="tab" id="rmsTabWait" aria-selected="true" onclick="setRemovalsTab('wait')">Waiting <span id="rmsWaitCount"></span></button>
+        <button type="button" role="tab" id="rmsTabLog" aria-selected="false" onclick="setRemovalsTab('log')">Removal record</button>
+      </div>
+      <div id="rmsList" class="rm-list"></div>
+    </div>
+  </div>
+
   <div id="stageDocsModal" onclick="if (event.target === this) closeStageDocs()" onkeydown="if (event.key === 'Escape') closeStageDocs()" class="hidden fixed inset-0 z-[60] flex items-center justify-center modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="stageDocsTitle">
     <div class="sd-sheet">
       <div class="sd-head">
@@ -6406,7 +6449,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=6.6"></script>
+  <script src="js/supabase-client.js?v=6.7"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6418,10 +6461,10 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=13.4"></script>
+  <script src="js/app.js?v=13.5"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.5"></script>
-  <script src="js/employees.js?v=1.8"></script>
+  <script src="js/employees.js?v=1.9"></script>
 </body>
 </html>
 

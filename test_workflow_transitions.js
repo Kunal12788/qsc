@@ -45,6 +45,7 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
   function matchFilters(row, filters) {
     return filters.every((f) => {
       if (f.type === 'eq') return row[f.col] === f.val;
+      if (f.type === 'neq') return row[f.col] !== f.val;
       if (f.type === 'gte') return String(row[f.col] || '') >= String(f.val);
       if (f.type === 'ilike') return String(row[f.col] || '').toUpperCase().includes(f.text);
       if (f.type === 'in') return Array.isArray(f.vals) && f.vals.includes(row[f.col]);
@@ -120,6 +121,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
         },
         gte(col, val) {
           state.filters.push({ type: 'gte', col, val });
+          return builder;
+        },
+        neq(col, val) {
+          state.filters.push({ type: 'neq', col, val });
           return builder;
         },
         ilike(col, pattern) {
@@ -366,16 +371,16 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   assert.strictEqual(authLib.ALL_ROLES.length, 10, 'ALL_ROLES must contain 10 roles');
 
   const expectedMatrix = {
-    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'manage-employees'],
-    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp'],
-    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url', 'staff-otp'],
-    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url', 'staff-otp'],
-    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url', 'staff-otp'],
-    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url', 'staff-otp'],
-    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp'],
-    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp'],
-    'DELIVERY': ['delivery', 'bootstrap', 'signed-url', 'staff-otp'],
-    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url', 'staff-otp']
+    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'manage-employees', 'entry-removals'],
+    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'entry-removals'],
+    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'DELIVERY': ['delivery', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
+    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals']
   };
 
   const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);
@@ -688,6 +693,74 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete db._keys;
     }
     console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
+
+    // ---- Removing an entry: admins ask with a reason, only a super admin approves ----
+    {
+      const db = authMockClient._db;
+      const idx = role => authLib.ALL_ROLES.indexOf(role);
+      const empOf = role => 'EMP-USER-' + idx(role);
+      db.staff_employees.forEach(e => { e.is_admin = false; e.is_super_admin = false; });
+      db.staff_employees.find(e => e.employee_id === empOf('CENTER IMAGE')).is_admin = true;      // an admin
+      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;  // the super admin
+      db.ssr_removal_requests = [];
+      const wOpen = crypto.randomUUID(), wFar = crypto.randomUUID(), wKeep = crypto.randomUUID();
+      db.ssr_workflows.push(
+        { id: wOpen, customer_name: 'REMOVE ME', workflow_status: 'PENDING_CENTER_IMAGE', metadata: { totalPcs: 5, purity: '22K 916', metal: 'GOLD', receiveNo: 'ASSAY-77' } },
+        { id: wFar, customer_name: 'TOO FAR', workflow_status: 'BATCH_CREATED', metadata: {} },
+        { id: wKeep, customer_name: 'KEEP ME', workflow_status: 'IMAGE_VERIFIED', metadata: { totalPcs: 2 } });
+      delete require.cache[require.resolve('./api/_handlers/admin/removals')];
+      const removalsApi = require('./api/_handlers/admin/removals');
+      const as = async (role, method, body) => {
+        const { req, res } = createMockReqRes({ method, headers: authHeaders('token-' + idx(role)), body });
+        await removalsApi(req, res);
+        return res;
+      };
+      const plain = await as('RECEIVE BATCH', 'GET');
+      assert.strictEqual(plain.body.canRequest, false, 'Staff who are not admins cannot ask');
+      assert.strictEqual((await as('RECEIVE BATCH', 'POST', { action: 'REQUEST', workflowId: wOpen, reason: 'Entered twice' })).statusCode, 403);
+      assert.strictEqual((await as('CENTER IMAGE', 'POST', { action: 'REQUEST', workflowId: wOpen, reason: 'no' })).body.code, 'REASON_REQUIRED', 'A reason is needed');
+      assert.strictEqual((await as('CENTER IMAGE', 'POST', { action: 'REQUEST', workflowId: wFar, reason: 'Entered twice' })).body.code, 'TOO_FAR', 'Only entries at Centre image or Receive batch');
+      const asked = await as('CENTER IMAGE', 'POST', { action: 'REQUEST', workflowId: wOpen, reason: 'Entered twice by mistake' });
+      assert.strictEqual(asked.statusCode, 201, JSON.stringify(asked.body));
+      const rq = db.ssr_removal_requests[0];
+      assert.strictEqual(rq.status, 'PENDING');
+      assert.strictEqual(rq.pcs, 5); assert.strictEqual(rq.purity, '22K 916'); assert.strictEqual(rq.customer_name, 'REMOVE ME');
+      assert.strictEqual(rq.requested_by, empOf('CENTER IMAGE'));
+      assert.ok(db.ssr_workflows.some(w => w.id === wOpen), 'Nothing is deleted before approval');
+      const adminView = await as('CENTER IMAGE', 'GET');
+      assert.strictEqual(adminView.body.canRequest, true); assert.strictEqual(adminView.body.canApprove, false);
+      assert.strictEqual(adminView.body.pending.length, 1);
+      assert.strictEqual((await as('CENTER IMAGE', 'POST', { action: 'APPROVE', id: rq.id })).statusCode, 403, 'An admin cannot approve');
+      // The super admin is decided by the employee ID: the SUPER ADMIN role email alone is not enough
+      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = false;
+      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id })).statusCode, 403, 'Role email alone cannot approve');
+      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;
+      const realRpc = authMockClient.rpc;
+      const removedIds = [];
+      authMockClient.rpc = async (name, args) => {
+        if (name !== 'ssr_remove_workflow') return realRpc(name, args);
+        removedIds.push(args.p_workflow_id);
+        db.ssr_workflows = db.ssr_workflows.filter(w => w.id !== args.p_workflow_id);
+        return { data: { ok: true, removed: { ssr_workflows: 1 } }, error: null };
+      };
+      const approved = await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id });
+      authMockClient.rpc = realRpc;
+      assert.strictEqual(approved.statusCode, 200, JSON.stringify(approved.body));
+      assert.deepStrictEqual(removedIds, [wOpen]);
+      assert.ok(!db.ssr_workflows.some(w => w.id === wOpen), 'Approved: the entry is deleted');
+      assert.strictEqual(db.ssr_removal_requests[0].status, 'APPROVED');
+      assert.strictEqual(db.ssr_removal_requests[0].decided_by, empOf('SUPER ADMIN'), 'The record keeps who approved');
+      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id })).body.code, 'DECIDED', 'Approved once only');
+      // Rejecting keeps the entry
+      const k = await as('CENTER IMAGE', 'POST', { action: 'REQUEST', workflowId: wKeep, reason: 'Wrong customer picked' });
+      const rejected = await as('SUPER ADMIN', 'POST', { action: 'REJECT', id: k.body.request.id, note: 'Customer is right' });
+      assert.strictEqual(rejected.statusCode, 200);
+      assert.ok(db.ssr_workflows.some(w => w.id === wKeep), 'Rejected: the entry stays');
+      const log = await as('SUPER ADMIN', 'GET');
+      assert.strictEqual(log.body.pending.length, 0); assert.strictEqual(log.body.log.length, 2, 'Both decisions are in the removal record');
+      db.ssr_workflows = db.ssr_workflows.filter(w => w.id !== wFar && w.id !== wKeep);
+    }
+    console.log('  ✓ Removing an entry: admins ask with a reason, only a super admin (by employee ID) approves, then it is deleted; all kept in the record.');
 
     // ---- Print stations: add + one-time pairing code, printer key, send tags, job status ----
     {

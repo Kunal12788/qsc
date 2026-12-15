@@ -772,6 +772,10 @@
   function listEmployees() { return apiRequest('GET', '/api/admin/employees'); }
   function addEmployee(employee) { return apiRequest('POST', '/api/admin/employees', employee || {}); }
   function updateEmployee(changes) { return apiRequest('PATCH', '/api/admin/employees', changes || {}); }
+  // Removing an entry (admins ask, a super admin approves)
+  function listRemovals() { return apiRequest('GET', '/api/admin/removals'); }
+  function requestRemoval(workflowId, reason) { return apiRequest('POST', '/api/admin/removals', { action: 'REQUEST', workflowId, reason }); }
+  function decideRemoval(id, approve, note) { return apiRequest('POST', '/api/admin/removals', { action: approve ? 'APPROVE' : 'REJECT', id, note: note || '' }); }
   // Shared vault trays (super admin): add or change one, or remove one.
   function saveVaultTray(tray) { return apiRequest('POST', '/api/admin/vault-trays', tray || {}); }
   function removeVaultTray(id) { return apiRequest('DELETE', '/api/admin/vault-trays', { id }); }
@@ -2342,6 +2346,9 @@
     listEmployees,
     addEmployee,
     updateEmployee,
+    listRemovals,
+    requestRemoval,
+    decideRemoval,
     removeEmployee,
     getLabHours,
     setLabHours,

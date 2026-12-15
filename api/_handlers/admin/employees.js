@@ -20,8 +20,9 @@ const { normalizeWhatsAppNumber, isWhatsAppConfigured } = require('../../_lib/wh
 const OLD_FIELDS = 'employee_id, full_name, personal_email, active, created_at, updated_at';
 const FIELDS = OLD_FIELDS + ', whatsapp_number';
 // Newest first: each later migration adds a column; older databases fall back
-const FIELD_SETS = [FIELDS + ', is_super_admin', FIELDS, OLD_FIELDS];
+const FIELD_SETS = [FIELDS + ', is_super_admin, is_admin', FIELDS + ', is_super_admin', FIELDS, OLD_FIELDS];
 const NEEDS_MIGRATION = 'To save WhatsApp numbers, run migration 17 (17_employee_whatsapp_main_supabase.sql) in the main Supabase SQL Editor first.';
+const NEEDS_MIGRATION_19 = 'To mark admins, run migration 19 (19_admins_and_entry_removal_main_supabase.sql) in the main Supabase SQL Editor first.';
 const NEEDS_MIGRATION_18 = 'To mark super admins by employee ID, run migration 18 (18_employee_super_admin_main_supabase.sql) in the main Supabase SQL Editor first.';
 function missingColumn(error) {
   return Boolean(error && /whatsapp_number/i.test(error.message || ''));
@@ -29,7 +30,10 @@ function missingColumn(error) {
 function missingBossColumn(error) {
   return Boolean(error && /is_super_admin/i.test(error.message || ''));
 }
-function anyMissingColumn(error) { return missingColumn(error) || missingBossColumn(error); }
+function missingAdminColumn(error) {
+  return Boolean(error && /is_admin/i.test(error.message || ''));
+}
+function anyMissingColumn(error) { return missingColumn(error) || missingBossColumn(error) || missingAdminColumn(error); }
 // Run a select with the newest columns the database has
 async function withFields(run) {
   let r;
@@ -99,7 +103,10 @@ module.exports = async (req, res) => {
     const row = { employee_id: employeeId, full_name: fullName, personal_email: personalEmail, created_by: by };
     if (whatsapp) row.whatsapp_number = whatsapp;
     if (body.superAdmin === true) row.is_super_admin = true;
+    if (body.admin !== undefined && typeof body.admin !== 'boolean') return res.status(400).json({ error: 'admin must be true or false.', code: 'INVALID_ADMIN' });
+    if (body.admin === true) row.is_admin = true;
     const { error } = await db.from('staff_employees').insert(row).select('employee_id').single();
+    if (missingAdminColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_19, code: 'NEEDS_MIGRATION' });
     if (missingBossColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_18, code: 'NEEDS_MIGRATION' });
     if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
     if (error) {
@@ -166,8 +173,18 @@ module.exports = async (req, res) => {
     }
     changes.is_super_admin = body.superAdmin;
   }
+  // Admin: may ask to remove entries (the super admin approves)
+  if (body.admin !== undefined) {
+    if (typeof body.admin !== 'boolean') return res.status(400).json({ error: 'admin must be true or false.', code: 'INVALID_ADMIN' });
+    changes.is_admin = body.admin;
+  }
   const save = async () => {
     let r = await db.from('staff_employees').update(changes).eq('employee_id', employeeId).select('employee_id').maybeSingle();
+    // Before migration 19: a change that only clears the admin tick, or doesn't touch it, still saves
+    if (missingAdminColumn(r.error) && !changes.is_admin) {
+      delete changes.is_admin;
+      r = await db.from('staff_employees').update(changes).eq('employee_id', employeeId).select('employee_id').maybeSingle();
+    }
     // Before migration 18: a change that only clears the flag, or doesn't touch it, still saves
     if (missingBossColumn(r.error) && !changes.is_super_admin) {
       delete changes.is_super_admin;
@@ -184,6 +201,7 @@ module.exports = async (req, res) => {
     return full.error ? r : full;
   };
   const { data, error } = await save();
+  if (missingAdminColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_19, code: 'NEEDS_MIGRATION' });
   if (missingBossColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_18, code: 'NEEDS_MIGRATION' });
   if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
   if (error) {

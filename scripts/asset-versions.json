@@ -12,8 +12,8 @@
     "hash": "a688a1dcacfb1c2a"
   },
   "css/pages.css": {
-    "v": "6.1",
-    "hash": "ed70cb6e4ab9e774"
+    "v": "6.2",
+    "hash": "64a9b047f350936c"
   },
   "css/palette.css": {
     "v": "4.0",
@@ -32,16 +32,16 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "13.4",
-    "hash": "713b6f46280c7774"
+    "v": "13.5",
+    "hash": "a67925e31838cdb9"
   },
   "js/dashboard.js": {
     "v": "4.1",
     "hash": "cb3a0f441bd532ab"
   },
   "js/employees.js": {
-    "v": "1.8",
-    "hash": "1c5dbc6f68d20a41"
+    "v": "1.9",
+    "hash": "477d17a97858f415"
   },
   "js/guard.js": {
     "v": "1.0",
@@ -64,8 +64,8 @@
     "hash": "29e9eb5aa377c016"
   },
   "js/supabase-client.js": {
-    "v": "6.6",
-    "hash": "7a849a3f9227a8f1"
+    "v": "6.7",
+    "hash": "389a159dd76245c6"
   },
   "js/workflow.js": {
     "v": "3.2",

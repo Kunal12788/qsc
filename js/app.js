@@ -14666,6 +14666,8 @@
     state.allocatedMap = {};
     updateCustodyTracker();
     setupWeightInputs();
+    // Removing entries: who may ask / approve, and requests waiting (checked every minute)
+    setTimeout(() => { loadRemovals(true); setInterval(() => loadRemovals(false), 60 * 1000); }, 2500);
     // Receive batch: the first job row
     try { if (!receiveJobRows().length) clearAllAdditionalJobs(); } catch (e) {}
     try { bindDepositorSelect(); recvReceiverEmployee.bind(); } catch (e) {}
@@ -19075,6 +19077,7 @@
     const gallery = document.getElementById('center-img-assay-gallery');
     if (gallery) gallery.innerHTML = '<div class="col-span-full p-4 text-center text-xs text-slate-500 bg-surface-container-low/60 rounded-xl border border-dashed border-surface-container">Select a batch on the left to see its intake photos.</div>';
     renderCenterImagePhotosCard();
+    try { syncRemoveButtons(); } catch (e) {}
   }
 
   // The batch list always shows exactly 5 batches; the rest are reached by scrolling.
@@ -19374,6 +19377,7 @@
 
     renderCenterImagePhotosCard();
     renderCenterImageReceiveQueue(true);
+    syncRemoveButtons();
   }
 
   function startCenterImageCamera() {
@@ -20086,6 +20090,7 @@
     if (banner) banner.className = batch
       ? 'flex items-start gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[12px] text-emerald-900'
       : 'flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-900';
+    try { syncRemoveButtons(); } catch (e) {}
   }
 
   function loadCenterImageBatchIntoReceiveForm(jobDocket) {
@@ -20374,7 +20379,180 @@
   window.renderEditCustomerList = renderEditCustomerList;
   window.selectCustomerToEdit = selectCustomerToEdit;
   window.addAdditionalJobRow = addAdditionalJobRow;
+  // ── Removing an entry (Centre image / Receive batch) ────────────────────────
+  // Admins and super admins (by employee ID) ask with a reason; only a super admin
+  // approves, and only then is the entry deleted from the database with its photos.
+  // Every request stays in the removal record (Removal requests → Removal record).
+  const removals = { canRequest: false, canApprove: false, pending: [], log: [], tab: 'wait', notSetUp: false, seenPending: null };
+  let removeTarget = null;
+  function removalApi(name) { const lab = typeof window !== 'undefined' ? window.LabSupabase : null; return lab && typeof lab[name] === 'function' ? lab[name].bind(lab) : null; }
+  function isRemovableEntry(b) {
+    if (!b || !b.workflowId || b.receiveBatchDone === true) return false;
+    return !b.workflowStatus || b.workflowStatus === 'PENDING_CENTER_IMAGE' || b.workflowStatus === 'IMAGE_VERIFIED';
+  }
+  function syncRemoveButtons() {
+    const show = (id, b) => { const el = document.getElementById(id); if (el) el.hidden = !(removals.canRequest && isRemovableEntry(b)); };
+    show('ci-remove-btn', typeof activeCenterImageReceiveBatch !== 'undefined' ? activeCenterImageReceiveBatch : null);
+    show('rb-remove-btn', receiveSourceBatch());
+    const head = document.getElementById('removals-btn');
+    if (head) head.hidden = !removals.canRequest;
+    const badge = document.getElementById('removals-badge');
+    if (badge) { const n = removals.pending.length; badge.hidden = !n; badge.textContent = String(n); }
+  }
+  async function loadRemovals(quiet) {
+    const api = removalApi('listRemovals');
+    if (!api) return;
+    const res = await api().catch(() => null);
+    if (!res) return;
+    const d = res.success === false ? (res.data || {}) : res;
+    removals.notSetUp = d.code === 'NOT_SET_UP';
+    removals.canRequest = Boolean(d.canRequest);
+    removals.canApprove = Boolean(d.canApprove);
+    if (res.success !== false) { removals.pending = d.pending || []; removals.log = d.log || []; }
+    // A super admin hears about new requests
+    if (removals.canApprove && removals.seenPending !== null && removals.pending.length > removals.seenPending && !quiet) {
+      showToast(`NEW REMOVAL REQUEST: ${removals.pending.length} WAITING FOR YOUR APPROVAL. OPEN THE BIN ICON AT THE TOP.`, 'warning');
+    }
+    removals.seenPending = removals.pending.length;
+    syncRemoveButtons();
+    if (!document.getElementById('removalsModal') || !document.getElementById('removalsModal').classList.contains('hidden')) renderRemovals();
+  }
+  function rmDate(v) {
+    const d = v ? new Date(v) : null;
+    return d && !isNaN(d) ? d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  }
+  function openRemoveEntry(where) {
+    const b = where === 'centre' ? activeCenterImageReceiveBatch : receiveSourceBatch();
+    if (!isRemovableEntry(b)) { showToast('ONLY ENTRIES AT CENTRE IMAGE OR RECEIVE BATCH CAN BE REMOVED.', 'warning'); return; }
+    if (removals.notSetUp) { showToast('REMOVING ENTRIES IS NOT SET UP YET: RUN MIGRATION 19 IN THE MAIN SUPABASE.', 'warning'); return; }
+    removeTarget = b;
+    const pairs = [
+      ['Customer', b.customer || '—'], ['Receive no.', receiveNoOf(b) || '—'], ['Pieces', `${b.pcs || 0} pcs`],
+      ['Purity', [b.metal, b.purity].filter(Boolean).join(' ') || '—'], ['Gross / net', `${Number(b.grossWt || 0).toFixed(3)} / ${Number(b.netWt || 0).toFixed(3)} g`],
+      ['Now at', b.workflowStatus === 'IMAGE_VERIFIED' ? 'Receive batch' : 'Centre image']
+    ];
+    const dl = document.getElementById('rmEntry');
+    if (dl) dl.innerHTML = pairs.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtmlStr(v)}</dd>`).join('');
+    const reason = document.getElementById('rmReason'); if (reason) reason.value = '';
+    const sub = document.getElementById('rmSub');
+    if (sub) sub.textContent = removals.canApprove
+      ? 'You are a super admin: this deletes the entry and its photos from the database for good. It is kept in the removal record.'
+      : 'A super admin must approve it. Only then is everything of this entry deleted from the database, with its photos.';
+    const send = document.getElementById('rmSend');
+    if (send) { send.disabled = false; send.textContent = removals.canApprove ? 'Remove for good' : 'Send for approval'; }
+    rmSay('');
+    const m = document.getElementById('removeEntryModal'); if (m) m.classList.remove('hidden');
+    setTimeout(() => { if (reason) reason.focus(); }, 50);
+  }
+  function closeRemoveEntry() { const m = document.getElementById('removeEntryModal'); if (m) m.classList.add('hidden'); removeTarget = null; }
+  function rmSay(text, tone) { const el = document.getElementById('rmMsg'); if (el) { el.textContent = text || ''; el.className = 'rm-msg' + (tone ? ' is-' + tone : ''); } }
+  // The entry is gone from the database: take it off this device too
+  function dropRemovedEntry(workflowId) {
+    if (!workflowId) return;
+    const gone = (state.intakeBatches || []).find(b => b.workflowId === workflowId);
+    state.intakeBatches = (state.intakeBatches || []).filter(b => b.workflowId !== workflowId);
+    if (gone && activeCenterImageReceiveBatch === gone) { try { clearCenterImageSelection(); } catch (e) {} }
+    if (gone && activeReceiveSourceDocket === gone.jobDocket) { try { resetReceiveBatchForm(); } catch (e) {} }
+    try { refreshListsAfterCloudSync(); } catch (e) {}
+    try { if (typeof window.ssrCloudSyncNow === 'function') window.ssrCloudSyncNow(false); } catch (e) {}
+  }
+  async function submitRemoveEntry() {
+    const b = removeTarget;
+    if (!b) return;
+    const reason = String((document.getElementById('rmReason') || {}).value || '').trim();
+    if (reason.length < 5) { rmSay('Write the reason (at least 5 letters).', 'bad'); const r = document.getElementById('rmReason'); if (r) r.focus(); return; }
+    const ask = removalApi('requestRemoval'), decide = removalApi('decideRemoval');
+    if (!ask) { rmSay('Not connected to the cloud.', 'bad'); return; }
+    if (removals.canApprove && !window.confirm(`Remove this entry for good?\n\n${b.customer || ''} · ${b.pcs || 0} pcs · ${[b.metal, b.purity].filter(Boolean).join(' ')}\n\nIt is deleted from the database with its photos. This cannot be undone.`)) return;
+    const send = document.getElementById('rmSend'); if (send) send.disabled = true;
+    rmSay(removals.canApprove ? 'Removing…' : 'Sending…');
+    const res = await ask(b.workflowId, reason);
+    if (!res || res.success === false) { if (send) send.disabled = false; rmSay((res && res.error) || 'Could not send.', 'bad'); return; }
+    if (removals.canApprove && decide && res.request) {
+      const done = await decide(res.request.id, true, 'Removed by the super admin who asked');
+      if (!done || done.success === false) { if (send) send.disabled = false; rmSay(`Request saved, but not removed: ${(done && done.error) || 'no answer'}. Approve it under Removal requests.`, 'bad'); loadRemovals(true); return; }
+      closeRemoveEntry();
+      dropRemovedEntry(b.workflowId);
+      showToast(`REMOVED: ${b.customer || 'ENTRY'} (${b.pcs || 0} PCS). KEPT IN THE REMOVAL RECORD.${done.problems && done.problems.length ? ' SOME PHOTOS COULD NOT BE DELETED.' : ''}`, 'success');
+    } else {
+      closeRemoveEntry();
+      showToast('SENT TO THE SUPER ADMIN FOR APPROVAL. NOTHING IS DELETED UNTIL THEY APPROVE.', 'success');
+    }
+    loadRemovals(true);
+  }
+  function openRemovals() {
+    const m = document.getElementById('removalsModal'); if (m) m.classList.remove('hidden');
+    renderRemovals();
+    loadRemovals(true);
+  }
+  function closeRemovals() { const m = document.getElementById('removalsModal'); if (m) m.classList.add('hidden'); }
+  function setRemovalsTab(tab) { removals.tab = tab === 'log' ? 'log' : 'wait'; renderRemovals(); }
+  function removalCardHtml(r, waiting) {
+    const state_ = r.status === 'APPROVED' ? ['ok', 'Removed'] : r.status === 'REJECTED' ? ['no', 'Rejected'] : ['wait', 'Waiting'];
+    const acts = waiting && removals.canApprove
+      ? `<div class="rm-card-acts"><button type="button" class="rm-act" onclick="decideRemovalRequest(${jsArg(r.id)}, false)">Reject</button><button type="button" class="rm-act rm-act--danger" onclick="decideRemovalRequest(${jsArg(r.id)}, true)">Approve and remove</button></div>` : '';
+    return `<article class="rm-card">
+      <div class="rm-card-top"><b>${escapeHtmlStr(r.customer_name || '—')}</b><span class="rm-state rm-state--${state_[0]}">${state_[1]}</span></div>
+      <div class="rm-card-meta">
+        <span>Receive no. <b>${escapeHtmlStr(r.receive_no || '—')}</b></span>
+        <span><b>${r.pcs == null ? '—' : escapeHtmlStr(String(r.pcs))}</b> pcs</span>
+        <span>Purity <b>${escapeHtmlStr([r.metal, r.purity].filter(Boolean).join(' ') || '—')}</b></span>
+        <span>At <b>${escapeHtmlStr(r.stage === 'RECEIVE BATCH' ? 'Receive batch' : 'Centre image')}</b></span>
+      </div>
+      <p class="rm-card-reason">${escapeHtmlStr(r.reason || '')}</p>
+      <div class="rm-card-meta">
+        <span>Asked by <b>${escapeHtmlStr(r.requested_by_name || r.requested_by || '—')}</b> (${escapeHtmlStr(r.requested_by || '')}) on ${escapeHtmlStr(rmDate(r.requested_at))}</span>
+        ${r.decided_at ? `<span>${r.status === 'APPROVED' ? 'Removed' : 'Rejected'} by <b>${escapeHtmlStr(r.decided_by_name || r.decided_by || '—')}</b> on ${escapeHtmlStr(rmDate(r.decided_at))}</span>` : ''}
+        ${r.decision_note ? `<span>Note: ${escapeHtmlStr(r.decision_note)}</span>` : ''}
+      </div>
+      ${acts}
+    </article>`;
+  }
+  function renderRemovals() {
+    const list = document.getElementById('rmsList');
+    if (!list) return;
+    const wait = removals.tab !== 'log';
+    const tw = document.getElementById('rmsTabWait'), tl = document.getElementById('rmsTabLog');
+    if (tw) tw.setAttribute('aria-selected', String(wait));
+    if (tl) tl.setAttribute('aria-selected', String(!wait));
+    const cnt = document.getElementById('rmsWaitCount'); if (cnt) cnt.textContent = removals.pending.length ? `(${removals.pending.length})` : '';
+    const sub = document.getElementById('rmsSub');
+    if (sub) sub.textContent = removals.canApprove ? 'You are a super admin: approve to delete the entry for good, or reject to keep it.' : 'Requests you and other admins sent. A super admin approves or rejects them.';
+    if (removals.notSetUp) { list.innerHTML = '<p class="rm-empty">Not set up yet: run migration 19 in the main Supabase.</p>'; return; }
+    const rows = wait ? removals.pending : removals.log;
+    list.innerHTML = rows.length ? rows.map(r => removalCardHtml(r, wait)).join('') : `<p class="rm-empty">${wait ? 'No removal requests are waiting.' : 'No entries have been removed or rejected yet.'}</p>`;
+  }
+  async function decideRemovalRequest(id, approve) {
+    const r = removals.pending.find(x => x.id === id);
+    if (!r) return;
+    const decide = removalApi('decideRemoval');
+    if (!decide) return;
+    let note = '';
+    if (approve) {
+      if (!window.confirm(`Approve and remove for good?\n\n${r.customer_name || ''} · ${r.pcs == null ? '?' : r.pcs} pcs · ${[r.metal, r.purity].filter(Boolean).join(' ')}\nReason: ${r.reason}\n\nThe entry and its photos are deleted from the database. This cannot be undone.`)) return;
+    } else {
+      const typed = window.prompt('Reject this request: the entry is kept. Note for the record (optional):', '');
+      if (typed === null) return;
+      note = typed;
+    }
+    const res = await decide(id, approve, note);
+    if (!res || res.success === false) { showToast(String((res && res.error) || 'COULD NOT SAVE.').toUpperCase(), 'error'); loadRemovals(true); return; }
+    if (approve) {
+      dropRemovedEntry(r.workflow_id);
+      showToast(`REMOVED: ${r.customer_name || 'ENTRY'} (${r.pcs == null ? '?' : r.pcs} PCS).${res.problems && res.problems.length ? ' SOME PHOTOS COULD NOT BE DELETED.' : ''}`, 'success');
+    } else showToast('REJECTED. THE ENTRY IS KEPT.', 'info');
+    loadRemovals(true);
+  }
+
   window.addReceiveJobRow = addReceiveJobRow;
+  window.openRemoveEntry = openRemoveEntry;
+  window.closeRemoveEntry = closeRemoveEntry;
+  window.submitRemoveEntry = submitRemoveEntry;
+  window.openRemovals = openRemovals;
+  window.closeRemovals = closeRemovals;
+  window.setRemovalsTab = setRemovalsTab;
+  window.decideRemovalRequest = decideRemovalRequest;
+  window.loadRemovals = loadRemovals;
   window.onReceiveJobInput = onReceiveJobInput;
   window.tidyReceiveJobWeight = tidyReceiveJobWeight;
   window.fillScrapNameList = fillScrapNameList;

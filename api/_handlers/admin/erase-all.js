@@ -187,3 +187,6 @@ module.exports = async (req, res) => {
   console.warn(`[erase-all] all data erased by ${by}${more ? ' (photos continue)' : ''}`);
   return res.status(problems.length ? 207 : 200).json({ ok: !problems.length, more, report, problems });
 };
+
+// Shared with admin/removals (removing one entry)
+module.exports.helpers = { headers, base, call, listFiles, STAGE_TABLES, BUCKETS };

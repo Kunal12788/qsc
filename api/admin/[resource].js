@@ -9,4 +9,5 @@ module.exports = createDispatcher('resource', {
   'vault-trays': () => require('../_handlers/admin/vault-trays'),
   'print-stations': () => require('../_handlers/admin/print-stations'),
   'erase-all': () => require('../_handlers/admin/erase-all'),
+  'removals': () => require('../_handlers/admin/removals'),
 });

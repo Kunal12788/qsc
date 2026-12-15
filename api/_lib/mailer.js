@@ -156,6 +156,15 @@ async function sendLoginCode({ to, employeeName, code, role, minutes }) {
   }
 }
 
+// A plain notice to staff (e.g. a removal request for the super admin)
+async function sendNotice({ to, subject, text }) {
+  const fromName = process.env.MAIL_FROM_NAME || 'SSR Bullion';
+  const fromAddress = process.env.GMAIL_USER || 'no-reply@localhost';
+  const message = { from: `"${fromName.replace(/"/g, '')}" <${fromAddress}>`, to, subject, text };
+  if (testTransport) return testTransport.sendMail(message);
+  return getTransport().sendMail(message);
+}
+
 // Loads the mail libraries ahead of time. Opens no connection and sends nothing.
 function warmUp() {
   if (!isMailConfigured()) return;
@@ -167,6 +176,7 @@ function warmUp() {
 module.exports = {
   isMailConfigured,
   sendLoginCode,
+  sendNotice,
   preconnect,
   warmUp,
   // Tests swap in a fake transport.
