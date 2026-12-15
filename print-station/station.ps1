@@ -382,17 +382,20 @@ function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [doub
     $pd.DocumentName = $DocName
     # Only for testing the program: print into PDF files instead of paper
     if ($env:SSR_TEST_PRINT_DIR) { $pd.PrinterSettings.PrintToFile = $true; $pd.PrinterSettings.PrintFileName = (Join-Path $env:SSR_TEST_PRINT_DIR (($DocName -replace '[^A-Za-z0-9-]', '_') + '.pdf')) }
-    # A landscape page (wider than tall, e.g. the Office use lot sheet): the printer's own
-    # paper (A4) is used and turned sideways
-    $landscape = $PageWmm -gt $PageHmm
-    $longMm = [Math]::Max($PageWmm, $PageHmm); $shortMm = [Math]::Min($PageWmm, $PageHmm)
-    if ($landscape) { $wH = [int][Math]::Round($shortMm / 25.4 * 100); $hH = [int][Math]::Round($longMm / 25.4 * 100) }
-    else { $wH = [int][Math]::Round($PageWmm / 25.4 * 100); $hH = [int][Math]::Round($PageHmm / 25.4 * 100) }
+    # A landscape page (wider than tall: the A4 landscape Office use lot sheet): this station
+    # turns each page a quarter turn itself and prints it on the printer's ordinary portrait
+    # paper, so it never depends on the printer's own landscape setting. The top of the sheet
+    # ends up along the left edge of the paper.
+    $script:turn = ($PageWmm -gt $PageHmm)
+    $paperWmm = $PageWmm; $paperHmm = $PageHmm
+    if ($script:turn) { $paperWmm = $PageHmm; $paperHmm = $PageWmm }
+    $wH = [int][Math]::Round($paperWmm / 25.4 * 100); $hH = [int][Math]::Round($paperHmm / 25.4 * 100)
     $paper = $pd.PrinterSettings.PaperSizes | Where-Object { [Math]::Abs($_.Width - $wH) -le 4 -and [Math]::Abs($_.Height - $hH) -le 4 } | Select-Object -First 1
     if (-not $paper) { $paper = New-Object System.Drawing.Printing.PaperSize('SSR', $wH, $hH) }
     $pd.DefaultPageSettings.PaperSize = $paper
-    $pd.DefaultPageSettings.Landscape = $landscape
+    $pd.DefaultPageSettings.Landscape = $false
     $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
+    # Pages are cut from the picture in the page's own shape (landscape pages: 297 x 210)
     $script:sliceH = [int][Math]::Floor($script:img.Width * $PageHmm / $PageWmm)
     # A sliver left over from rounding (under 3% of a page) is not a page of its own
     $script:pages = [int][Math]::Max(1, [Math]::Ceiling(($script:img.Height - 0.03 * $script:sliceH) / $script:sliceH))
@@ -404,9 +407,23 @@ function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [doub
       $g.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
       $top = $script:pageNo * $script:sliceH
       $h = [Math]::Min($script:sliceH, $script:img.Height - $top)
-      $dest = New-Object System.Drawing.RectangleF(0, 0, $e.PageBounds.Width, ($e.PageBounds.Width * $h / $script:img.Width))
       $src = New-Object System.Drawing.RectangleF(0, $top, $script:img.Width, $h)
-      $g.DrawImage($script:img, $dest, $src, [System.Drawing.GraphicsUnit]::Pixel)
+      if ($script:turn) {
+        # This page on its own, turned a quarter turn, then fitted to the paper's width
+        $piece = New-Object System.Drawing.Bitmap($script:img.Width, [int]$h)
+        try {
+          $pg = [System.Drawing.Graphics]::FromImage($piece)
+          $pg.Clear([System.Drawing.Color]::White)
+          $pg.DrawImage($script:img, (New-Object System.Drawing.RectangleF(0, 0, $script:img.Width, $h)), $src, [System.Drawing.GraphicsUnit]::Pixel)
+          $pg.Dispose()
+          $piece.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipNone)
+          $dest = New-Object System.Drawing.RectangleF(0, 0, $e.PageBounds.Width, ($e.PageBounds.Width * $piece.Height / $piece.Width))
+          $g.DrawImage($piece, $dest)
+        } finally { $piece.Dispose() }
+      } else {
+        $dest = New-Object System.Drawing.RectangleF(0, 0, $e.PageBounds.Width, ($e.PageBounds.Width * $h / $script:img.Width))
+        $g.DrawImage($script:img, $dest, $src, [System.Drawing.GraphicsUnit]::Pixel)
+      }
       $script:pageNo++
       $e.HasMorePages = ($script:pageNo -lt $script:pages)
     })
