@@ -203,11 +203,14 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     .select('id, email, full_name, role, badge_number, phone')
     .eq(col, val)
     .maybeSingle();
-  const employeeQuery = (empId) => mainConn.client
-    .from('staff_employees')
-    .select('employee_id, active')
-    .eq('employee_id', empId)
-    .maybeSingle();
+  // is_super_admin comes with migration 18; before it, the employee is read without it
+  const employeeQuery = async (empId) => {
+    const r = await mainConn.client.from('staff_employees').select('employee_id, active, is_super_admin').eq('employee_id', empId).maybeSingle();
+    if (r.error && /is_super_admin/i.test(r.error.message || '')) {
+      return mainConn.client.from('staff_employees').select('employee_id, active').eq('employee_id', empId).maybeSingle();
+    }
+    return r;
+  };
 
   const [userRes, earlyProfile, earlyEmployee, labState] = await Promise.all([
     mainConn.client.auth.getUser(token),
@@ -259,12 +262,16 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     res.status(403).json({ error: LAB_CLOSED_MESSAGE, code: 'LAB_CLOSED' });
     return { ok: false };
   }
-  // Maintenance (after "Erase all data"): only the super admin gets in until it ends
+  // Maintenance (after "Erase all data"): only super admins get in until it ends. Who is a
+  // super admin is decided by the EMPLOYEE ID (staff_employees.is_super_admin), not by the
+  // role email; that is checked below, once the employee is known.
   const maintEnd = maintenanceUntil(labState);
-  if (resolvedRole !== 'SUPER ADMIN' && maintEnd) {
+  const refuseMaintenance = () => {
     res.status(403).json({ error: MAINTENANCE_MESSAGE, code: 'MAINTENANCE', until: new Date(maintEnd).toISOString() });
     return { ok: false };
-  }
+  };
+  // Before migration 18 there is no flag: then the super admin role email decides, as before
+  const isBossEmployee = (emp) => (emp && emp.is_super_admin !== undefined) ? emp.is_super_admin === true : resolvedRole === 'SUPER ADMIN';
 
   if (operationKey && !hasRolePermission(resolvedRole, operationKey)) {
     res.status(403).json({
@@ -278,6 +285,15 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   // signed pass issued after the employee confirmed the code emailed to them. Only the two
   // sign-in code endpoints run before that pass exists.
   let staff = null;
+  let employeeRow = null;
+  if (options.allowWithoutStaffSession && maintEnd) {
+    // Sign-in code steps: the employee ID typed on the sign-in page
+    const empId = String(options.employeeId || '').trim().toUpperCase();
+    if (!empId) return refuseMaintenance();
+    const { data: emp } = await employeeQuery(empId);
+    if (!emp || !emp.active || !isBossEmployee(emp)) return refuseMaintenance();
+    employeeRow = emp;
+  }
   if (!options.allowWithoutStaffSession) {
     if (!getStaffSecret()) {
       res.status(503).json({
@@ -309,6 +325,8 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       });
       return { ok: false };
     }
+    if (maintEnd && !isBossEmployee(emp)) return refuseMaintenance();
+    employeeRow = emp;
   }
 
   return {
@@ -316,7 +334,8 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     user,
     profile: profile || { id: user.id, email: user.email, role: resolvedRole, full_name: user.email },
     role: resolvedRole,
-    employee: staff ? { id: staff.emp, name: staff.name } : null,
+    employee: staff ? { id: staff.emp, name: staff.name, superAdmin: isBossEmployee(employeeRow) } : null,
+    employeeSuperAdmin: employeeRow ? isBossEmployee(employeeRow) : null,
     sessionId: tokenSessionId,
     mainClient: mainConn.client
   };

@@ -71,6 +71,7 @@
         '<td>' + name + '</td>' +
         '<td>' + (e.whatsapp_number ? esc(showPhone(e.whatsapp_number)) : '<span class="emp-none">Email only</span>') + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
+        '<td>' + (e.is_super_admin ? '<span class="emp-boss">Super admin</span>' : '<span class="emp-none">Staff</span>') + '</td>' +
         '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Suspended') + '</span></td>' +
         '<td><div class="emp-actions">' +
           '<button type="button" data-act="edit" data-id="' + id + '" aria-label="Edit ' + name + '">Edit</button>' +
@@ -162,6 +163,8 @@
     $('emp-new-name').value = '';
     $('emp-new-email').value = '';
     $('emp-new-whatsapp').value = '';
+    $('emp-new-boss').checked = false;
+    $('emp-new-boss').disabled = false;
     $('emp-add').textContent = 'Add employee';
     var cancel = $('emp-cancel');
     if (cancel) cancel.remove();
@@ -176,6 +179,9 @@
     $('emp-new-name').value = e.full_name;
     $('emp-new-email').value = e.personal_email;
     $('emp-new-whatsapp').value = showPhone(e.whatsapp_number);
+    $('emp-new-boss').checked = e.is_super_admin === true;
+    // You can't take super admin away from yourself (you'd be locked out during maintenance)
+    $('emp-new-boss').disabled = id === myId() && e.is_super_admin === true;
     $('emp-add').textContent = 'Save changes';
     if (!$('emp-cancel')) {
       var c = document.createElement('button');
@@ -214,10 +220,14 @@
     var res;
     if (editing) {
       var change = { employeeId: editing, fullName: name, personalEmail: email, whatsappNumber: phone || null };
+      var wasBoss = !!(cache.find(function (x) { return x.employee_id === editing; }) || {}).is_super_admin;
+      if ($('emp-new-boss').checked !== wasBoss) change.superAdmin = $('emp-new-boss').checked;
       if (id !== editing) change.newEmployeeId = id;
       res = await lab().updateEmployee(change);
     } else {
-      res = await lab().addEmployee({ employeeId: id, fullName: name, personalEmail: email, whatsappNumber: phone || null });
+      var add = { employeeId: id, fullName: name, personalEmail: email, whatsappNumber: phone || null };
+      if ($('emp-new-boss').checked) add.superAdmin = true;
+      res = await lab().addEmployee(add);
     }
     btn.disabled = false;
     if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }

@@ -292,6 +292,12 @@ html[data-theme="dark"] .bg-primary-container .text-surface-container-lowest { c
 .emp-field input:focus { outline: none; border-color: rgb(var(--gold)); box-shadow: 0 0 0 3px rgb(var(--gold) / .18); }
 .emp-field input[aria-invalid="true"] { border-color: rgb(var(--bad)); }
 .emp-form__add { justify-self: start; }
+.emp-check { display: flex; align-items: flex-start; gap: .625rem; padding: .75rem .875rem; border-radius: .75rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); cursor: pointer; font-size: .8125rem; color: rgb(var(--ink-2)); }
+.emp-check input { flex: none; width: 1.125rem; height: 1.125rem; margin-top: .0625rem; accent-color: rgb(var(--gold)); cursor: pointer; }
+.emp-check input:disabled { cursor: not-allowed; }
+.emp-check b { display: block; font-weight: 650; color: rgb(var(--ink)); }
+.emp-check:has(input:checked) { border-color: rgb(var(--gold) / .6); background: rgb(var(--gold-soft)); }
+.emp-boss { display: inline-flex; padding: .125rem .5rem; border-radius: 999px; background: rgb(var(--gold-soft)); color: rgb(var(--gold-ink)); font-size: .75rem; font-weight: 650; white-space: nowrap; }
 .emp-msg { grid-column: 1 / -1; margin: 0; font-size: .875rem; min-height: 1.25rem; }
 .emp-msg.is-error { color: rgb(var(--bad)); }
 .emp-msg.is-ok { color: rgb(var(--ok)); }

@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=5.6"/>
+  <link rel="stylesheet" href="css/pages.css?v=5.7"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -5350,6 +5350,10 @@
                       <label for="emp-new-email">Personal email <span>Backup for codes</span></label>
                       <input id="emp-new-email" type="email" autocomplete="off" spellcheck="false" placeholder="priya.sharma@gmail.com" required>
                     </div>
+                    <label class="emp-check emp-field--wide" for="emp-new-boss">
+                      <input id="emp-new-boss" type="checkbox">
+                      <span><b>Super admin</b> Only super admins can sign in during maintenance (after Erase all data), whichever role email they use.</span>
+                    </label>
                     <button type="submit" class="dash-btn dash-btn--primary emp-form__add" id="emp-add">Add employee</button>
                     <p class="emp-msg" id="emp-msg" role="status" aria-live="polite"></p>
                   </form>
@@ -5357,7 +5361,7 @@
                   <div class="emp-table-wrap" id="emp-table-wrap" hidden>
                     <table class="emp-table">
                       <caption class="sr-only">Registered employees</caption>
-                      <thead><tr><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Personal email</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <thead><tr><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Personal email</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                       <tbody id="emp-rows"></tbody>
                     </table>
                   </div>
@@ -6439,7 +6443,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=6.4"></script>
+  <script src="js/supabase-client.js?v=6.5"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6453,8 +6457,8 @@
   <script src="js/dashboard.js?v=4.1"></script>
   <script src="js/app.js?v=11.6"></script>
   <script src="js/workflow.js?v=3.2"></script>
-  <script src="js/session-watch.js?v=1.4"></script>
-  <script src="js/employees.js?v=1.6"></script>
+  <script src="js/session-watch.js?v=1.5"></script>
+  <script src="js/employees.js?v=1.7"></script>
 </body>
 </html>
 

@@ -438,6 +438,54 @@ function lastCode() {
   whatsapp._setTestSender(null);
   console.log('  ✓ WhatsApp: super admin saves numbers, codes go on WhatsApp, email takes over if WhatsApp refuses.');
 
+  // 11. Maintenance: who counts as super admin is decided by the EMPLOYEE ID, not the role email
+  mainDb._db.staff_employees.push({ employee_id: 'SSR-0500', full_name: 'Second Boss', personal_email: 'boss2@gmail.com', active: true, is_super_admin: false });
+  mainDb._db.staff_employees.push({ employee_id: 'SSR-0600', full_name: 'Normal Staff', personal_email: 'staff6@gmail.com', active: true, is_super_admin: false });
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0500', superAdmin: 'yes' } });
+  assert.strictEqual(r.status, 400, 'FAIL: superAdmin must be true or false');
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0500', superAdmin: true } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.employee.is_super_admin, true, 'FAIL: the super admin marks an employee as super admin');
+  r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0001', superAdmin: false } });
+  assert.strictEqual(r.body.code, 'SELF_DEMOTE', 'FAIL: you can’t take super admin away from yourself');
+  const lab = mainDb._db.lab_access_settings || (mainDb._db.lab_access_settings = []);
+  let labRow = lab.find((x) => x.id === 1);
+  if (!labRow) { labRow = { id: 1, closed: false }; lab.push(labRow); }
+  labRow.closed = false;
+  labRow.maintenance_until = new Date(Date.now() + 5 * 60000).toISOString();
+  // A normal employee is kept out, even with the super admin role email
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0600' } });
+  assert.strictEqual(r.status, 403, 'FAIL: during maintenance a normal employee gets no code, even on the super admin email');
+  assert.strictEqual(r.body.code, 'MAINTENANCE');
+  const prPass = staff.signStaffSession({ userId: 'uid-receive', employeeId: 'SSR-0600', employeeName: 'Normal Staff' }).token;
+  r = await apiCall('tok-receive', prPass);
+  assert.strictEqual(r.status, 403, 'FAIL: a signed-in normal employee is refused during maintenance');
+  assert.strictEqual(r.body.code, 'MAINTENANCE');
+  // A super admin employee gets in, whichever role email they use
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'SSR-0500' } });
+  assert.strictEqual(r.status, 200, 'FAIL: a super admin employee gets a code during maintenance: ' + JSON.stringify(r.body));
+  await new Promise((done) => setTimeout(done, 20));
+  assert.strictEqual(sentMail[sentMail.length - 1].to, 'boss2@gmail.com');
+  r = await call(otpVerify, { token: 'tok-receive', body: { employeeId: 'SSR-0500', code: lastCode() } });
+  assert.strictEqual(r.status, 200, 'FAIL: a super admin employee signs in during maintenance: ' + JSON.stringify(r.body));
+  assert.strictEqual(r.body.employee.superAdmin, true, 'FAIL: the app is told this employee is a super admin');
+  r = await apiCall('tok-receive', r.body.staffSession);
+  assert.strictEqual(r.status, 200, 'FAIL: a super admin employee keeps working during maintenance');
+  // The super admin role email alone is no longer enough
+  r = await apiCall('tok-super', superPass9);
+  assert.strictEqual(r.status, 200, 'FAIL: before the flag is set (old database) the super admin role still gets in');
+  mainDb._db.staff_employees.find((e) => e.employee_id === 'SSR-0001').is_super_admin = false;
+  r = await apiCall('tok-super', superPass9);
+  assert.strictEqual(r.status, 403, 'FAIL: super admin role email with a normal employee ID is refused during maintenance');
+  mainDb._db.staff_employees.find((e) => e.employee_id === 'SSR-0001').is_super_admin = true;
+  r = await apiCall('tok-super', superPass9);
+  assert.strictEqual(r.status, 200);
+  // After maintenance everyone is back
+  labRow.maintenance_until = new Date(Date.now() - 1000).toISOString();
+  r = await apiCall('tok-receive', prPass);
+  assert.strictEqual(r.status, 200, 'FAIL: after maintenance normal employees get in again');
+  console.log('  ✓ Maintenance: only employees marked super admin get in, whichever role email they use.');
+
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {
   console.error('TEST FAILED:', err);

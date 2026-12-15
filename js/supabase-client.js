@@ -228,6 +228,14 @@
   function getStaffSession() {
     return memoryAuthStorage.getItem(STAFF_SESSION_KEY) || '';
   }
+  // Super admin by employee ID (can stay in during maintenance)
+  const EMPLOYEE_BOSS_KEY = 'ssr_employee_super_admin';
+  function isEmployeeSuperAdmin() {
+    const v = memoryAuthStorage.getItem(EMPLOYEE_BOSS_KEY);
+    // Signed in before this was added: the role decides, as before
+    if (v !== '1' && v !== '0') return String(state.currentRole || '').toUpperCase() === 'SUPER ADMIN';
+    return v === '1';
+  }
   function setEmployeeId(value) {
     const id = normalizeEmployeeId(value);
     if (id) memoryAuthStorage.setItem(EMPLOYEE_ID_KEY, id);
@@ -680,6 +688,7 @@
     }
     memoryAuthStorage.setItem(STAFF_SESSION_KEY, res.staffSession);
     memoryAuthStorage.setItem(EMPLOYEE_NAME_KEY, (res.employee && res.employee.name) || '');
+    memoryAuthStorage.setItem(EMPLOYEE_BOSS_KEY, res.employee && res.employee.superAdmin ? '1' : '0');
     if (res.role && LAB_ROLES.includes(res.role)) {
       memoryAuthStorage.setItem(VERIFIED_ROLE_KEY, res.role);
       state.currentRole = res.role;
@@ -2314,6 +2323,7 @@
     getEmployeeId,
     getEmployeeName,
     getStaffSession,
+    isEmployeeSuperAdmin,
     setEmployeeId,
     cancelSignIn,
     lookupEmployee,

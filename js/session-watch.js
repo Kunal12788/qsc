@@ -108,7 +108,8 @@
     var L = window.LabSupabase;
     if (!L || !L.getLabStatus || signingOut || document.hidden) return;
     if (!(L.getStaffSession && L.getStaffSession())) return;
-    var boss = L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN';
+    // Super admin by employee ID, not by the role email
+    var boss = L.isEmployeeSuperAdmin ? L.isEmployeeSuperAdmin() : (L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN');
     L.getLabStatus().then(function (s) {
       if (!s || signingOut) return;
       if (boss) { if (s.maintenance && s.secondsLeft > 0) showMaintenance(s.until, s.secondsLeft); return; }

@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
   // Start connecting to Gmail now, while the checks below talk to the database.
   if (mailOn) runInBackground(preconnect());
 
-  const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 20, allowWithoutStaffSession: true });
+  const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 20, allowWithoutStaffSession: true, employeeId: normalizeEmployeeId((req.body || {}).employeeId) });
   if (!auth.ok) return;
   steps.auth = Date.now() - t0;
 

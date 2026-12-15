@@ -19,7 +19,7 @@ module.exports = async (req, res) => {
   }
 
   const t0 = Date.now();
-  const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 30, allowWithoutStaffSession: true });
+  const auth = await authenticateAndAuthorize(req, res, 'staff-otp', { maxRequests: 30, allowWithoutStaffSession: true, employeeId: normalizeEmployeeId((req.body || {}).employeeId) });
   if (!auth.ok) return;
   const tAuth = Date.now() - t0;
 
@@ -41,10 +41,14 @@ module.exports = async (req, res) => {
       .is('used_at', null)
       .order('created_at', { ascending: false })
       .limit(1),
+    // is_super_admin comes with migration 18
     db.from('staff_employees')
-      .select('employee_id, full_name, active')
+      .select('employee_id, full_name, active, is_super_admin')
       .eq('employee_id', employeeId)
       .maybeSingle()
+      .then(r => (r.error && /is_super_admin/i.test(r.error.message || ''))
+        ? db.from('staff_employees').select('employee_id, full_name, active').eq('employee_id', employeeId).maybeSingle()
+        : r)
   ]);
   if (codeRes.error) {
     console.error('otp-verify lookup failed:', codeRes.error.message);
@@ -124,7 +128,8 @@ module.exports = async (req, res) => {
     ok: true,
     staffSession: pass.token,
     expiresAt: new Date(pass.payload.exp).toISOString(),
-    employee: { id: employeeId, name: employee.full_name },
+    // Super admin by employee ID (before migration 18: by the super admin role email)
+    employee: { id: employeeId, name: employee.full_name, superAdmin: employee.is_super_admin !== undefined ? employee.is_super_admin === true : auth.role === 'SUPER ADMIN' },
     role: auth.role
   });
 };
