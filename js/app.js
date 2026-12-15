@@ -4142,8 +4142,10 @@
 
   // An A4 page for a print station: laid out at 210 mm, as many A4 pages as it needs.
   // resolvePhotos: private photos get a short-lived link first (gate pass, dossier).
-  async function a4StationDocument(html, { resolvePhotos = false } = {}) {
+  async function a4StationDocument(html, { resolvePhotos = false, landscape = false } = {}) {
     let page = withSiteBase(html);
+    // Landscape: the page is 297 mm wide and 210 mm tall (the print station turns the paper)
+    const pw = landscape ? 297 : 210, ph = landscape ? 210 : 297;
     if (resolvePhotos && window.LabSupabase && typeof window.LabSupabase.resolvePhotosIn === 'function') {
       const frame = document.createElement('iframe');
       frame.setAttribute('aria-hidden', 'true');
@@ -4156,9 +4158,9 @@
         page = '<!DOCTYPE html>' + d.documentElement.outerHTML;
       } finally { frame.remove(); }
     }
-    const tall = await measurePageHeightMm(page, 210);
-    const pages = Math.max(1, Math.ceil((tall - 0.03 * 297) / 297));
-    return { html: page, pageWmm: 210, pageHmm: 297, heightMm: pages * 297 };
+    const tall = await measurePageHeightMm(page, pw);
+    const pages = Math.max(1, Math.ceil((tall - 0.03 * ph) / ph));
+    return { html: page, pageWmm: pw, pageHmm: ph, heightMm: pages * ph };
   }
   // A part of the screen (customer list, record slip …) as an A4 page, with the website's styles
   function pagePartHtml(el, title) {
@@ -12828,7 +12830,7 @@
     return true;
   }
   function histFile(v) { return String(v || '').replace(/[\\/:*?"<>|]+/g, ' ').trim(); }
-  const DOC_PAGE_CSS = `@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  const DOC_PAGE_CSS = `@page{size:A4 portrait;margin:12mm}@media screen{body{padding:12mm}}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11px}
     h1{margin:0;font-size:18px;letter-spacing:.02em}h2{margin:14px 0 6px;font-size:12.5px}
     .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}
@@ -12868,29 +12870,102 @@
     const jobNo = String(j.jobNo || '').toUpperCase();
     return (state.intakeBatches || []).find(b => b && ((j.workflowId && b.workflowId === j.workflowId) || splitJobNumbers(b.jobDocket).includes(jobNo))) || null;
   }
+  // Office use lot sheet: A4 landscape. The page keeps its own white border (body padding),
+  // because the print station prints the picture edge to edge (no @page margins there).
   function lotSheetHtml(g) {
-    const checks = (g.checks || []).map((c, i) => `<tr><td>Sample ${i + 1}</td><td class="n">${mgFmt(c.before)}</td><td class="n">${mgFmt(c.after)}</td><td class="n">${mgFmt(c.silver)}</td><td class="n">${mgFmt(c.copper)}</td><td class="n">${mgFmt(c.lead)}</td><td class="n">${mgFmt(c.delta)}</td><td>${c.selected ? 'Used' : '—'}</td></tr>`).join('');
+    const f3 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(3);
+    const f1 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(1);
+    const passed = g.jobs.filter(j => j.passed).length;
+    const failed = g.jobs.length - passed;
+    const checks = [0, 1, 2].map(i => (g.checks || [])[i] || null);
+    const checkRows = checks.map((c, i) => `<tr class="${c && c.selected ? '' : 'off'}"><th scope="row">P${i + 1}</th><td>${f3(c && c.before)}</td><td>${f3(c && c.after)}</td>
+      <td>${f3(c && c.silver)}</td><td>${f3(c && c.copper)}</td><td>${f3(c && c.lead)}</td><td><b>${f3(c && c.delta)}</b></td><td class="st">${c && c.selected ? 'Used' : 'Not used'}</td></tr>`).join('');
+    // One job: Test 1 on top, Test 2 right under it; the job's details and its mean span both
     const rows = g.jobs.map(j => {
       const b = batchOfJob(j) || {};
       const t = j.tests || [];
-      const tc = x => x ? `<td class="n">${mgFmt(x.testWt)}</td><td class="n">${mgFmt(x.cornetWt)}</td><td class="n"><b>${x.fineness != null ? Number(x.fineness).toFixed(1) : '—'}</b></td>` : '<td></td><td></td><td></td>';
-      return `<tr><td><b>${escapeHtmlStr(jobLotId(j))}</b></td><td>${escapeHtmlStr(j.jobNo)}</td><td>${escapeHtmlStr(b.customer || '—')}</td><td class="n">${Number(b.pcs) || '—'}</td>
-        <td class="n">${j.sampleWt != null ? Number(j.sampleWt).toFixed(3) : '—'}</td>${tc(t[0])}${tc(t[1])}
-        <td class="n"><b>${Number.isFinite(Number(j.mean)) ? Number(j.mean).toFixed(1) : '—'}</b></td><td class="${j.passed ? 'pass' : 'fail'}">${j.passed ? 'Pass' : 'Fail'}</td></tr>`;
+      const tc = (x, n) => `<td class="tn">Test ${n}</td><td>${f3(x && x.testWt)}</td><td>${f3(x && x.cornetWt)}</td><td class="fin">${f1(x && x.fineness)}</td>`;
+      return `<tbody class="jb"><tr><td rowspan="2" class="lot">${escapeHtmlStr(jobLotId(j).replace('Lot ', ''))}</td><td rowspan="2" class="job">${escapeHtmlStr(j.jobNo)}</td><td rowspan="2" class="cust">${escapeHtmlStr(b.customer || '—')}</td>
+        <td rowspan="2">${Number(b.pcs) || '—'}</td><td rowspan="2">${f3(j.sampleWt)}</td>${tc(t[0], 1)}<td rowspan="2" class="mean">${f1(j.mean)}</td>
+        <td rowspan="2" class="res"><span class="${j.passed ? 'ok' : 'bad'}">${j.passed ? 'Pass' : 'Fail'}</span></td></tr>
+        <tr class="t2">${tc(t[1], 2)}</tr></tbody>`;
     }).join('');
-    const passed = g.jobs.filter(j => j.passed).length;
-    return docPage(`Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`, `
-      <div class="top"><div><h1>Fire assay sheet · Lot ${escapeHtmlStr(String(g.lotNo))}</h1><small>SSR Hallmark Center · ${escapeHtmlStr(g.metal === 'SILVER' ? 'Silver' : 'Gold')}</small></div>
-        <div style="text-align:right"><b style="font-size:14px">${escapeHtmlStr(lotDateText(g.sheetDate))}</b><small>${g.jobs.length} job${g.jobs.length === 1 ? '' : 's'} · ${passed} passed</small></div></div>
-      <div class="facts"><div><span>Purity</span><b>${escapeHtmlStr(g.purity || '—')}</b></div><div><span>Tested by</span><b>${escapeHtmlStr(g.testedBy || '—')}</b></div>
-        <div><span>Saved by</span><b>${escapeHtmlStr(g.employeeName || '—')}</b></div><div><span>Mean delta (mg)</span><b>${mgFmt(g.meanDelta)}</b></div></div>
-      ${checks ? `<h2>Check samples (mg)</h2><table><thead><tr><th></th><th class="n">Before melting</th><th class="n">Cornet wt</th><th class="n">Silver</th><th class="n">Copper</th><th class="n">Lead</th><th class="n">Delta</th><th>Select</th></tr></thead><tbody>${checks}</tbody></table>` : ''}
-      <h2>Jobs</h2>
-      <table><thead><tr><th>Lot ID</th><th>Job no.</th><th>Customer</th><th class="n">Pcs</th><th class="n">Sample wt (g)</th>
-        <th class="n">Test 1 wt</th><th class="n">Cornet 1</th><th class="n">Fineness 1</th><th class="n">Test 2 wt</th><th class="n">Cornet 2</th><th class="n">Fineness 2</th><th class="n">Mean</th><th>Result</th></tr></thead>
-        <tbody>${rows}</tbody></table>
-      <p style="margin-top:6px;color:#555">Test and cornet weights in mg. Fineness = (cornet wt + mean delta) ÷ test sample wt × 1000.</p>
-      <div class="sign"><div>Tested by</div><div>Checked by</div><div>Lab in-charge</div></div>`);
+    const css = `@page{size:A4 landscape;margin:0}
+      *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      html,body{margin:0;background:#fff}
+      body{width:297mm;height:210mm;padding:11mm 13mm 9mm;display:flex;flex-direction:column;font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:#15171c;font-size:11.5px;line-height:1.35}
+      body>*{flex-shrink:0}
+      .hd{display:flex;align-items:center;gap:12px;padding-bottom:9px;border-bottom:2px solid #15171c}
+      .hd img{width:13mm;height:13mm;object-fit:contain}
+      .hd h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+      .hd p{margin:2px 0 0;color:#5b606b;font-size:10.5px}
+      .lotbox{margin-left:auto;display:flex;align-items:stretch;border:1.5px solid #15171c;border-radius:6px;overflow:hidden}
+      .lotbox div{padding:4px 12px;display:flex;flex-direction:column;justify-content:center}
+      .lotbox .n{background:#15171c;color:#fff;text-align:center;min-width:24mm}
+      .lotbox .n span{font-size:8.5px;letter-spacing:.08em;opacity:.8}.lotbox .n b{font-size:22px;line-height:1.05}
+      .lotbox .d span{font-size:8.5px;color:#5b606b;letter-spacing:.04em}.lotbox .d b{font-size:14px}
+      .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#d5d8de;border:1px solid #d5d8de;border-radius:6px;overflow:hidden}
+      .facts div{padding:5px 10px;background:#fff}
+      .facts span{display:block;font-size:9px;color:#5b606b;letter-spacing:.03em}.facts b{font-size:13.5px;font-weight:650}
+      .facts .pf b{color:#0b6b45}.facts .pf i{font-style:normal;color:#b91c1c}
+      .row{display:grid;grid-template-columns:1fr 1.3fr;gap:14px;align-items:start;margin-top:9px}
+      h2{margin:0 0 5px;font-size:11.5px;font-weight:700;color:#15171c}
+      h2 small{font-weight:400;color:#5b606b}
+      table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+      th,td{padding:5px 7px;text-align:right;white-space:nowrap}
+      thead th{font-size:9.5px;font-weight:650;color:#3d424c;background:#eef0f3;border-bottom:1px solid #c5c9d1}
+      thead tr.grp th{background:#fff;border-bottom:0;padding-bottom:0;text-align:center;color:#15171c;font-size:9px}
+      thead tr.grp th.t{border-bottom:1.5px solid #15171c}
+      tbody td,tbody th{border-bottom:1px solid #e3e5ea}
+      .cs th,.cs td{padding:3px 7px}.cs{font-size:10.5px}
+      .cs tbody th{text-align:left;font-weight:700}.cs tr.off td,.cs tr.off th{color:#9aa0aa}.cs .st{text-align:left}
+      .note{border:1px solid #d5d8de;border-radius:6px;padding:8px 11px;color:#3d424c;font-size:10.5px}
+      .note b{color:#15171c}
+      .jobs{margin-top:9px}
+      .jobs table{font-size:11px}.jobs thead th{padding:4px 8px}
+      .jobs td{padding:1.5px 8px;vertical-align:middle;line-height:1.3}
+      .jobs tbody.jb td{border-bottom:0}
+      .jobs tbody.jb tr.t2 td{border-top:1px dotted #c5c9d1}
+      .jobs tbody.jb{border-bottom:1px solid #c5c9d1}
+      .jobs tbody.jb:nth-of-type(even) td{background:#f6f7f9}
+      .jobs td.tn{text-align:left;color:#5b606b;font-size:9.5px}
+      .jobs td.lot{text-align:left;font-weight:700}.jobs td.job{text-align:left;font-family:Consolas,"Courier New",monospace;font-size:11px}
+      .jobs td.cust{text-align:left;white-space:normal;max-width:48mm}
+      .jobs th.l{text-align:left}
+      .jobs td.fin{font-weight:700}.jobs td.mean{font-weight:800;font-size:12px}
+      .jobs .sep{border-left:1.5px solid #15171c}
+      .res{text-align:center}.res span{display:inline-block;min-width:13mm;padding:0 7px;border-radius:999px;font-size:10px;font-weight:700;text-align:center}
+      .res .ok{border:1.2px solid #0b6b45;color:#0b6b45}.res .bad{border:1.2px solid #b91c1c;color:#b91c1c;background:#fdecec}
+      .ft{display:flex;align-items:flex-end;gap:16px;margin-top:auto;padding-top:11mm}
+      .sig{flex:1;border-top:1px solid #15171c;padding-top:4px;text-align:center;font-size:9.5px;color:#3d424c}
+      .meta{display:flex;justify-content:space-between;margin-top:9px;color:#7a808b;font-size:8.5px}`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Office use · Lot ${escapeHtmlStr(String(g.lotNo))} ${escapeHtmlStr(lotDateText(g.sheetDate))}</title><style>${css}</style></head><body>
+      <header class="hd"><img src="assets/ssr-logo-bw.png" alt="">
+        <div><h1>Fire assay sheet</h1><p>SSR Hallmark Center · ${escapeHtmlStr(g.metal === 'SILVER' ? 'Silver' : 'Gold')} · Office use</p></div>
+        <div class="lotbox"><div class="n"><span>LOT</span><b>${escapeHtmlStr(String(g.lotNo))}</b></div><div class="d"><span>DATE</span><b>${escapeHtmlStr(lotDateText(g.sheetDate))}</b></div></div>
+      </header>
+      <div class="row">
+      <section class="facts">
+        <div><span>Purity</span><b>${escapeHtmlStr(g.purity || '—')}</b></div>
+        <div><span>Tested by</span><b>${escapeHtmlStr(g.testedBy || '—')}</b></div>
+        <div><span>Saved by</span><b>${escapeHtmlStr(g.employeeName || '—')}</b></div>
+        <div><span>Mean delta (mg)</span><b>${f3(g.meanDelta)}</b></div>
+        <div><span>Jobs</span><b>${g.jobs.length}</b></div>
+        <div class="pf"><span>Result</span><b>${passed} pass</b>${failed ? ` · <i><b style="color:#b91c1c">${failed} fail</b></i>` : ''}</div>
+      </section>
+        <section><h2>Check samples <small>· weights in mg</small></h2>
+          <table class="cs"><thead><tr><th class="l" style="text-align:left"></th><th>Before melting</th><th>Cornet wt</th><th>Silver</th><th>Copper</th><th>Lead</th><th>Delta</th><th style="text-align:left">Select</th></tr></thead>
+          <tbody>${checkRows}</tbody></table></section>
+      </div>
+      <section class="jobs"><h2>Jobs on this lot</h2>
+        <table><thead>
+          <tr><th class="l">Lot ID</th><th class="l">Job no.</th><th class="l">Customer</th><th>Pcs</th><th>Sample wt (g)</th>
+            <th class="l">Test</th><th>Test sample wt (mg)</th><th>Cornet wt (mg)</th><th>Fineness</th><th>Mean</th><th style="text-align:center">Result</th></tr>
+        </thead>${rows}</table>
+      </section>
+      <footer class="ft"><div class="sig">Weighed by</div><div class="sig">Tested by</div><div class="sig">Checked by</div><div class="sig">Assay in-charge</div></footer>
+      <div class="meta"><span>Office use · not for issue to the customer · Fineness = (cornet wt + mean delta) ÷ test sample wt × 1000; mean of the two tests; pass when mean ≥ declared purity</span><span>Printed ${escapeHtmlStr(new Date().toLocaleString('en-IN'))}</span></div>
+    </body></html>`;
   }
   // Official fire assay sheet: the lab's own printed layout (typewriter style, as on the
   // HMS sheet): delta of each check sample, P1 before the jobs and P2 / P3 after them,
@@ -12993,7 +13068,7 @@
       openPrintStationPicker({
         kind: 'BILL',
         label: name,
-        build: async () => a4StationDocument(html),
+        build: async () => a4StationDocument(html, { landscape: style === 'office' }),
         local: () => openDocWindow(html, `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)
       });
     });

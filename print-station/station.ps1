@@ -382,10 +382,16 @@ function Send-ImagePages([string]$Printer, [string]$Png, [double]$PageWmm, [doub
     $pd.DocumentName = $DocName
     # Only for testing the program: print into PDF files instead of paper
     if ($env:SSR_TEST_PRINT_DIR) { $pd.PrinterSettings.PrintToFile = $true; $pd.PrinterSettings.PrintFileName = (Join-Path $env:SSR_TEST_PRINT_DIR (($DocName -replace '[^A-Za-z0-9-]', '_') + '.pdf')) }
-    $wH = [int][Math]::Round($PageWmm / 25.4 * 100); $hH = [int][Math]::Round($PageHmm / 25.4 * 100)
+    # A landscape page (wider than tall, e.g. the Office use lot sheet): the printer's own
+    # paper (A4) is used and turned sideways
+    $landscape = $PageWmm -gt $PageHmm
+    $longMm = [Math]::Max($PageWmm, $PageHmm); $shortMm = [Math]::Min($PageWmm, $PageHmm)
+    if ($landscape) { $wH = [int][Math]::Round($shortMm / 25.4 * 100); $hH = [int][Math]::Round($longMm / 25.4 * 100) }
+    else { $wH = [int][Math]::Round($PageWmm / 25.4 * 100); $hH = [int][Math]::Round($PageHmm / 25.4 * 100) }
     $paper = $pd.PrinterSettings.PaperSizes | Where-Object { [Math]::Abs($_.Width - $wH) -le 4 -and [Math]::Abs($_.Height - $hH) -le 4 } | Select-Object -First 1
     if (-not $paper) { $paper = New-Object System.Drawing.Printing.PaperSize('SSR', $wH, $hH) }
     $pd.DefaultPageSettings.PaperSize = $paper
+    $pd.DefaultPageSettings.Landscape = $landscape
     $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
     $script:sliceH = [int][Math]::Floor($script:img.Width * $PageHmm / $PageWmm)
     # A sliver left over from rounding (under 3% of a page) is not a page of its own
