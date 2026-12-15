@@ -12872,7 +12872,9 @@
   }
   // Office use lot sheet: A4 landscape. The page keeps its own white border (body padding),
   // because the print station prints the picture edge to edge (no @page margins there).
-  function lotSheetHtml(g) {
+  // turned: the landscape sheet laid sideways on a portrait A4 page (for print stations: every
+  // printer prints it the right way, whatever its own landscape setting)
+  function lotSheetHtml(g, { turned = false } = {}) {
     const f3 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(3);
     const f1 = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(1);
     const passed = g.jobs.filter(j => j.passed).length;
@@ -12890,7 +12892,11 @@
         <td rowspan="2" class="res"><span class="${j.passed ? 'ok' : 'bad'}">${j.passed ? 'Pass' : 'Fail'}</span></td></tr>
         <tr class="t2">${tc(t[1], 2)}</tr></tbody>`;
     }).join('');
-    const css = `@page{size:A4 landscape;margin:0}
+    const css = (turned
+      ? `@page{size:A4 portrait;margin:0}
+      html{position:relative;width:210mm;height:297mm;overflow:hidden}
+      body{position:absolute;left:0;top:297mm;transform-origin:0 0;transform:rotate(-90deg)}`
+      : `@page{size:A4 landscape;margin:0}`) + `
       *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       html,body{margin:0;background:#fff}
       body{width:297mm;height:210mm;padding:11mm 13mm 9mm;display:flex;flex-direction:column;font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:#15171c;font-size:11.5px;line-height:1.35}
@@ -13057,7 +13063,7 @@
     closeSheetStyle(false);
     if (next) next(s);
   }
-  function lotSheetFor(g, style) { return style === 'office' ? lotSheetHtml(g) : lotSheetOfficialHtml(g); }
+  function lotSheetFor(g, style, opts) { return style === 'office' ? lotSheetHtml(g, opts) : lotSheetOfficialHtml(g); }
   // Sheet entry lot sheet: A4, to an A4 printer of a print station or this computer
   function printLotSheet(key) {
     const g = lotGroups().find(x => x.key === key);
@@ -13068,7 +13074,8 @@
       openPrintStationPicker({
         kind: 'BILL',
         label: name,
-        build: async () => a4StationDocument(html, { landscape: style === 'office' }),
+        // Print station: a portrait A4 page with the Office use sheet already turned sideways
+        build: async () => a4StationDocument(style === 'office' ? lotSheetFor(g, style, { turned: true }) : html),
         local: () => openDocWindow(html, `Lot ${g.lotNo} ${lotDateText(g.sheetDate)}`)
       });
     });
