@@ -901,6 +901,7 @@
   // The job chooser above the tray map, and each job row's own tray line
   function renderTrayJobs() {
     reconcileSlotJobs();
+    try { fillTrayDatalist(); } catch (e) {}
     const jobs = trayJobRows();
     const count = id => Object.values(state.slotJob || {}).filter(v => v === id).length;
     if (!activeTrayJob || !jobs.some(j => j.rjid === activeTrayJob)) {
@@ -946,7 +947,11 @@
     const sum = have
       ? `<b>Tray:</b> ${escapeHtmlStr(jobTrayText(j.rjid))} · ${have}/${j.pcs || 0} spaces${have === j.pcs ? ' ✓' : ''}`
       : (j.pcs ? `<b>Tray:</b> choose ${j.pcs} space${j.pcs === 1 ? '' : 's'}` : '<b>Tray:</b> type the pieces first');
-    const opts = boxes.map(b => `<option value="${escapeHtmlStr(b.id)}"${b.id === open ? ' selected' : ''}>${escapeHtmlStr(b.id)} · ${trayFreeFor(b, j.rjid)} free</option>`).join('');
+    const showAll = Boolean(trayListOpen[j.rjid]);
+    const allList = showAll ? `<div class="rjt-list" role="listbox" aria-label="All trays">${boxes.map(b => {
+      const free = trayFreeFor(b, j.rjid);
+      return `<button type="button" role="option" aria-selected="${b.id === open}" class="rjt-opt${b.id === open ? ' is-on' : ''}${free ? '' : ' is-full'}" onclick="openJobTray(${jsArg(j.rjid)}, ${jsArg(b.id)})"><b>${escapeHtmlStr(b.id)}</b><span>${free} free</span></button>`;
+    }).join('')}</div>` : '';
     let seats = '';
     const box = boxes.find(b => b.id === open);
     if (box) {
@@ -960,16 +965,35 @@
       }
     }
     return `<div class="rjt-top"><span class="rjt-sum">${sum}</span>
-      <select class="rjt-sel" aria-label="Job ${i + 1}: vault tray" onchange="openJobTray(${jsArg(j.rjid)}, this.value)"><option value="">Choose tray…</option>${opts}</select>
+      <span class="rjt-box"><input class="rjt-in" type="text" value="${escapeHtmlStr(open)}" placeholder="TYPE TRAY / BOX NO." list="rj-tray-list" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-label="Job ${i + 1}: type the tray / box number" oninput="this.value = this.value.toUpperCase()" onchange="typedJobTray(${jsArg(j.rjid)}, this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); typedJobTray(${jsArg(j.rjid)}, this.value); }"/><button type="button" class="rjt-all" aria-expanded="${showAll}" onclick="toggleAllTrays(${jsArg(j.rjid)})"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">${showAll ? 'expand_less' : 'grid_view'}</span>All trays</button></span>
       ${need > 0 ? `<button type="button" class="rjt-btn" onclick="fillJobTray(${jsArg(j.rjid)})">Fill ${need}</button>` : ''}
       ${have ? `<button type="button" class="rjt-btn rjt-btn--quiet" onclick="clearJobTray(${jsArg(j.rjid)})">Clear</button>` : ''}</div>
+      ${allList}
       ${box ? `<div class="rjt-seats" role="group" aria-label="Spaces of ${escapeHtmlStr(box.id)} for job ${i + 1}">${seats}</div>` : ''}`;
   }
   function trayChanged() {
     updateCustodyTracker();
     try { renderVaultBoxes(); const b = state.vaultBoxes.find(x => x.id === state.selectedVaultBoxId) || state.vaultBoxes[0]; if (b) renderVaultSlots(b); } catch (e) {}
   }
-  function openJobTray(rjid, trayId) { trayOpenFor[rjid] = trayId || ''; renderTrayJobs(); }
+  const trayListOpen = {};
+  function openJobTray(rjid, trayId) { trayOpenFor[rjid] = trayId || ''; trayListOpen[rjid] = false; renderTrayJobs(); }
+  function toggleAllTrays(rjid) { trayListOpen[rjid] = !trayListOpen[rjid]; renderTrayJobs(); }
+  // The tray / box number typed by staff (capitals): "a1-10", "A110" or "A1 10" all find A1-10
+  function typedJobTray(rjid, text) {
+    const t = String(text || '').trim().toUpperCase();
+    if (!t) return;
+    const plain = v => String(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const boxes = state.vaultBoxes || [];
+    const box = boxes.find(b => b.id.toUpperCase() === t) || boxes.find(b => plain(b.id) === plain(t));
+    if (!box) { showToast(`NO TRAY ${t}. TYPE IT AS SHOWN (E.G. A1-10) OR PRESS "ALL TRAYS".`, 'warning'); return; }
+    openJobTray(rjid, box.id);
+  }
+  function fillTrayDatalist() {
+    const dl = document.getElementById('rj-tray-list');
+    if (!dl) return;
+    const html = (state.vaultBoxes || []).map(b => `<option value="${escapeHtmlStr(b.id)}">${escapeHtmlStr(b.id)} · ${b.capacity - (b.occupiedSlots || []).length} free</option>`).join('');
+    if (dl.getAttribute('data-html') !== html) { dl.innerHTML = html; dl.setAttribute('data-html', html); }
+  }
   function pickJobSeat(rjid, trayId, slot) {
     const j = trayJobRows().find(x => x.rjid === rjid);
     if (!j) return;
@@ -20935,6 +20959,8 @@
   window.addReceiveJobRow = addReceiveJobRow;
   window.setTrayJob = setTrayJob;
   window.openJobTray = openJobTray;
+  window.toggleAllTrays = toggleAllTrays;
+  window.typedJobTray = typedJobTray;
   window.pickJobSeat = pickJobSeat;
   window.fillJobTray = fillJobTray;
   window.clearJobTray = clearJobTray;

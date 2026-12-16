@@ -833,3 +833,19 @@ button.rjt-seat:hover { border-color: rgb(var(--ink)); }
 .rjt-seat.is-taken { background: #f1f5f9; color: #94a3b8; border-style: dashed; cursor: not-allowed; }
 .rjt-seat.is-other { background: #fef3c7; border-color: #fcd34d; color: #92400e; cursor: default; }
 html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #1a1205; }
+/* Tray box: type the tray / box number (capitals) or open the list of all trays */
+.rjt-box { display: inline-flex; align-items: center; gap: .375rem; }
+.rjt-in { width: 11rem; height: 2rem; padding: 0 .625rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .8125rem; font-weight: 700; font-family: ui-monospace, monospace; text-transform: uppercase; color: rgb(var(--ink)); }
+.rjt-in::placeholder { font-weight: 600; color: rgb(var(--ink-3)); }
+.rjt-in:focus { outline: none; border-color: rgb(var(--gold)); }
+.rjt-all { display: inline-flex; align-items: center; gap: .25rem; height: 2rem; padding: 0 .625rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .75rem; font-weight: 600; color: rgb(var(--ink)); cursor: pointer; white-space: nowrap; }
+.rjt-all[aria-expanded="true"] { background: rgb(var(--ink)); border-color: rgb(var(--ink)); color: #fff; }
+.rjt-all:focus-visible, .rjt-opt:focus-visible { outline: 2px solid rgb(var(--gold)); outline-offset: 2px; }
+.rjt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .375rem; padding: .5rem; border-radius: .625rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); max-height: 14rem; overflow-y: auto; }
+.rjt-opt { display: flex; flex-direction: column; align-items: flex-start; gap: .125rem; padding: .375rem .5rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: #fff; cursor: pointer; text-align: left; }
+.rjt-opt b { font-size: .75rem; font-family: ui-monospace, monospace; color: rgb(var(--ink)); }
+.rjt-opt span { font-size: .6875rem; font-weight: 600; color: #047857; }
+.rjt-opt:hover { border-color: rgb(var(--ink)); }
+.rjt-opt.is-on { border-color: rgb(var(--ink)); background: rgb(var(--ink) / .06); }
+.rjt-opt.is-full span { color: #94a3b8; }
+@media (max-width: 560px) { .rjt-box { width: 100%; } .rjt-in { flex: 1; width: auto; } }
