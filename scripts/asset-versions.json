@@ -32,16 +32,16 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "14.6",
-    "hash": "0ba998b5f227b919"
+    "v": "14.7",
+    "hash": "4d56ca7b99c929e6"
   },
   "js/dashboard.js": {
     "v": "4.1",
     "hash": "cb3a0f441bd532ab"
   },
   "js/employees.js": {
-    "v": "1.9",
-    "hash": "477d17a97858f415"
+    "v": "2.0",
+    "hash": "9761a2d30297e068"
   },
   "js/guard.js": {
     "v": "1.0",
@@ -64,8 +64,8 @@
     "hash": "29e9eb5aa377c016"
   },
   "js/supabase-client.js": {
-    "v": "6.8",
-    "hash": "9b363e7a4a14f0d3"
+    "v": "6.9",
+    "hash": "b0612c949f02c686"
   },
   "js/workflow.js": {
     "v": "3.2",

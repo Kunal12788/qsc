@@ -145,6 +145,10 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
         limit() {
           return builder;
         },
+        range(from, to) {
+          state.range = [from, to];
+          return builder;
+        },
         single() {
           state.singleMode = 'single';
           return builder._exec();
@@ -167,7 +171,8 @@ function createInMemorySupabase({ usersByToken = {}, profiles = [], workflows = 
             if (state.singleMode === 'maybeSingle') {
               return { data: matched[0] ? { ...matched[0] } : null, error: null };
             }
-            return { data: matched.map((r) => ({ ...r })), error: null };
+            const picked = state.range ? matched.slice(state.range[0], state.range[1] + 1) : matched;
+            return { data: picked.map((r) => ({ ...r })), error: null };
           }
           if (state.op === 'delete') {
             const gone = rows.filter((r) => matchFilters(r, state.filters));
@@ -768,6 +773,31 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       db.ssr_workflows = db.ssr_workflows.filter(w => w.id !== wFar && w.id !== wKeep);
     }
     console.log('  ✓ Removing an entry: admins ask with a reason, only a super admin (by employee ID) approves, then it is deleted; all kept in the record.');
+
+    // ---- The whole history: every batch is sent (page after page), removed entries are listed ----
+    {
+      const db = authMockClient._db;
+      const before = db.ssr_workflows.length;
+      const many = Array.from({ length: 2500 }, (_, i) => ({ id: 'hist-' + i, customer_name: 'OLD ' + i, workflow_status: 'COMPLETED', updated_at: '2025-01-01T00:00:00Z', metadata: {} }));
+      db.ssr_workflows.push(...many);
+      delete require.cache[require.resolve('./api/_handlers/stages/bootstrap')];
+      const bootApi = require('./api/_handlers/stages/bootstrap');
+      const ask = async (query) => {
+        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders('token-' + authLib.ALL_ROLES.indexOf('SUPER ADMIN')), query });
+        await bootApi(req, res);
+        return res;
+      };
+      const full = await ask({});
+      assert.strictEqual(full.statusCode, 200, JSON.stringify(full.body).slice(0, 300));
+      assert.strictEqual(full.body.workflows.length, before + 2500, 'Every batch is sent, not only the newest');
+      assert.strictEqual(new Set(full.body.workflows.map(w => w.id)).size, before + 2500, 'No batch sent twice');
+      assert.strictEqual(full.body.complete, true);
+      const delta = await ask({ since: '2000-01-01T00:00:00Z' });
+      assert.ok(Array.isArray(delta.body.removedWorkflowIds), 'Removed entries are listed');
+      assert.ok(delta.body.removedWorkflowIds.length >= 1, 'The approved removal is in the list');
+      db.ssr_workflows = db.ssr_workflows.filter(w => !String(w.id).startsWith('hist-'));
+    }
+    console.log('  ✓ Whole history: more than 1,000 batches all sent; removed entries reach every device.');
 
     // ---- Print stations: add + one-time pairing code, printer key, send tags, job status ----
     {

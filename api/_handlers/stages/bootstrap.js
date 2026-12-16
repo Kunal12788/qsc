@@ -1,7 +1,7 @@
 // api/stages/bootstrap.js
 // Everything a device needs to show the batches, in one request, the same for every device.
 //
-//   GET /api/stages/bootstrap               the most recent batches (full refresh)
+//   GET /api/stages/bootstrap               every batch, the whole history (full refresh)
 //   GET /api/stages/bootstrap?since=<time>  only the batches that changed since then
 //
 // The batch rows (ssr_workflows) are read first; every other record is then read for exactly
@@ -17,24 +17,54 @@ const {
 const { getProjectClient } = require('../../_lib/supabase-clients');
 const { getQueryParam } = require('../../_lib/stage-utils');
 
-const FULL_LIMIT = 400;   // batches in a full refresh (the newest ones)
-const DELTA_LIMIT = 500;  // batches in one "what changed" answer
+const PAGE = 1000;        // rows per request (the cloud never sends more than this at once)
+const MAX_PAGES = 500;    // safety stop: 500,000 rows
 const ID_CHUNK = 120;     // ids per "in (...)" query (keeps the request short)
+const AT_ONCE = 8;        // requests per table running at the same time
 const SIGN_LIMIT = 40;    // batches whose photos get ready-made links in one answer
 
-// Reads one table for a list of batch ids, in chunks -> { rows } or { failed: true }
-// All chunks are asked at the same time (one wait instead of one per chunk).
-async function readForIds(client, table, ids, column = 'workflow_id') {
-  const chunks = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK));
-  const answers = await Promise.all(chunks.map(async (part) => {
+// Each table's own key: pages are read in this order, so no row is skipped or sent twice.
+const KEY_OF = { intake_batches: 'job_docket' };
+const keyOf = (table) => KEY_OF[table] || 'id';
+
+// Reads every row a query matches, page after page -> { rows } or { failed: true }
+// makeQuery() must return a fresh, ordered query each time.
+async function readAllPages(makeQuery) {
+  const rows = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let q;
+    let paged = false;
+    let answer;
     try {
-      const { data, error } = await client.from(table).select('*').in(column, part);
-      return error ? { failed: true, error } : { rows: Array.isArray(data) ? data : [] };
+      q = makeQuery();
+      paged = typeof q.range === 'function';
+      const from = page * PAGE;
+      if (paged) q = q.range(from, from + PAGE - 1);
+      answer = await q;
     } catch (error) {
       return { failed: true, error };
     }
-  }));
+    if (!answer || answer.error) return { failed: true, error: answer && answer.error };
+    const data = Array.isArray(answer.data) ? answer.data : [];
+    rows.push(...data);
+    if (!paged || data.length < PAGE) break;
+  }
+  return { rows };
+}
+
+// Runs jobs a few at a time (not hundreds of requests at once)
+async function inBatches(jobs, size) {
+  const out = [];
+  for (let i = 0; i < jobs.length; i += size) out.push(...await Promise.all(jobs.slice(i, i + size).map((job) => job())));
+  return out;
+}
+
+// Reads one table for a list of batch ids: chunks of ids, every page of each.
+async function readForIds(client, table, ids, column = 'workflow_id') {
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK));
+  const answers = await inBatches(chunks.map((part) => () =>
+    readAllPages(() => client.from(table).select('*').in(column, part).order(keyOf(table), { ascending: true }))), AT_ONCE);
   const bad = answers.find((a) => a.failed);
   if (bad) return bad;
   return { rows: [].concat(...answers.map((a) => a.rows)) };
@@ -94,15 +124,17 @@ module.exports = async (req, res) => {
   const main = auth.mainClient;
 
   // 1. The batches themselves. Without these nothing else makes sense: say so.
-  let wfQuery = main.from('ssr_workflows').select('*').order('updated_at', { ascending: false });
-  wfQuery = since ? wfQuery.gte('updated_at', since).limit(DELTA_LIMIT) : wfQuery.limit(FULL_LIMIT);
-  const { data: wfData, error: wfErr } = await wfQuery;
-  if (wfErr) {
+  //    Every batch (the whole history), newest first; a "what changed" ask gets only those.
+  const wfRes = await readAllPages(() => {
+    let q = main.from('ssr_workflows').select('*');
+    if (since) q = q.gte('updated_at', since);
+    return q.order('updated_at', { ascending: false }).order('id', { ascending: true });
+  });
+  if (wfRes.failed) {
     return res.status(502).json({ error: 'Could not read the batches from the cloud. Try again.', code: 'READ_FAILED' });
   }
-  const workflows = wfData || [];
+  const workflows = wfRes.rows;
   const ids = workflows.map((w) => w.id).filter(Boolean);
-  const limit = since ? DELTA_LIMIT : FULL_LIMIT;
 
   // 2. Every other record, for exactly these batches.
   const partial = [];
@@ -114,12 +146,12 @@ module.exports = async (req, res) => {
     return (result && result.rows) || [];
   };
   const none = Promise.resolve({ rows: [] });
-  const customersQuery = since
-    ? main.from('customers').select('*').gte('updated_at', since).limit(1000)
-    : main.from('customers').select('*').order('name', { ascending: true }).limit(2000);
+  const customersRead = readAllPages(() => (since
+    ? main.from('customers').select('*').gte('updated_at', since)
+    : main.from('customers').select('*')).order('id', { ascending: true }));
 
   const [
-    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, sheetsRes, sheetHeadsRes
+    intakeRes, tagsRes, billsRes, assayRes, centreRes, deliveryRes, finalRes, customersRes, locksRes, outboxRes, traysRes, spacesRes, sheetsRes, sheetHeadsRes, removedRes
   ] = await Promise.all([
     ids.length ? readForIds(main, 'intake_batches', ids) : none,
     ids.length ? readForIds(main, 'ssr_tags', ids) : none,
@@ -128,7 +160,7 @@ module.exports = async (req, res) => {
     ids.length && op02.configured ? readForIds(op02.client, 'center_image_verifications', ids) : none,
     ids.length && op03.configured ? readForIds(op03.client, 'delivery_verifications', ids) : none,
     ids.length && op04.configured ? readForIds(op04.client, 'delivery_assay_verifications', ids) : none,
-    customersQuery.then((r) => (r.error ? { failed: true } : { rows: r.data || [] }), () => ({ failed: true })),
+    customersRead,
     main.from('ssr_batch_locks').select('workflow_id, stage, employee_name, expires_at').gte('expires_at', serverTime)
       .then((r) => (r.error ? { rows: [] } : { rows: r.data || [] }), () => ({ rows: [] })), // no lock table yet: no locks
     isAdmin
@@ -142,11 +174,16 @@ module.exports = async (req, res) => {
       .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
     // Sheet entry results (migration 13): which job numbers have a fire sheet (a batch goes on to
     // Tag generation only when all its job numbers have one). Small; always sent whole.
-    main.from('ssr_fire_sheet_jobs').select('workflow_id, job_no, metal, mean, passed, purity_value, sheet_id, position').limit(20000)
-      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null })),
+    readAllPages(() => main.from('ssr_fire_sheet_jobs').select('id, workflow_id, job_no, metal, mean, passed, purity_value, sheet_id, position').order('id', { ascending: true }))
+      .then((r) => (r.failed ? { rows: null } : r)),
     // Their lots: Lot 1, 2, 3 … of each day; a job's lot ID is Lot 1-A, 1-B … by its row on the sheet
-    main.from('ssr_fire_sheets').select('id, lot_no, sheet_date').limit(20000)
-      .then((r) => (r.error ? { rows: null } : { rows: r.data || [] }), () => ({ rows: null }))
+    readAllPages(() => main.from('ssr_fire_sheets').select('id, lot_no, sheet_date').order('id', { ascending: true }))
+      .then((r) => (r.failed ? { rows: null } : r)),
+    // Entries removed (with super admin approval) since the last ask: devices drop them at once
+    since
+      ? main.from('ssr_removal_requests').select('workflow_id').eq('status', 'APPROVED').gte('decided_at', since)
+        .then((r) => (r.error ? { rows: [] } : { rows: r.data || [] }), () => ({ rows: [] }))
+      : none
   ]);
 
   const intakeBatches = take('intakeBatches', intakeRes);
@@ -189,8 +226,8 @@ module.exports = async (req, res) => {
     since: since || null,
     serverTime,
     fetchedAt: serverTime,
-    // A full answer holds every batch changed on or after this time (older ones were left out).
-    complete: workflows.length < limit,
+    // Every batch is always sent now (the whole history)
+    complete: true,
     oldestUpdatedAt: workflows.length ? workflows[workflows.length - 1].updated_at : null,
     partial,
     workflows,
@@ -215,6 +252,7 @@ module.exports = async (req, res) => {
           lotNo: h.lot_no != null ? Number(h.lot_no) : null, sheetDate: h.sheet_date || null, position: j.position != null ? Number(j.position) : null };
       });
     })() : null,
+    removedWorkflowIds: ((removedRes && removedRes.rows) || []).map((r) => r.workflow_id).filter(Boolean),
     signedUrlsByWorkflow
   });
 };

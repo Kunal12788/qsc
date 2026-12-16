@@ -310,6 +310,7 @@
       try {
         Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ssr_live_cloud_cache_') === 0) localStorage.removeItem(k); });
       } catch (e) {}
+      try { if (lab().clearSavedHistory) await lab().clearSavedHistory(); } catch (e) {}
       eraseSay('All data erased (' + removedPhotos + ' photos). Reloading…');
       setTimeout(function () { location.reload(); }, 1500);
     } finally {

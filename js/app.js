@@ -14808,7 +14808,7 @@
 
         // Instant render from user's last live cloud snapshot (<5ms) while fresh data fetches in background
         const sessionUserId = (sessionObj && sessionObj.user && sessionObj.user.id) || 'anon';
-        restoreLiveCloudSnapshot(sessionUserId);
+        await restoreLiveCloudSnapshot(sessionUserId);
         // Saves that were still waiting on this device come back and are sent
         restoreOutbox();
 
@@ -14841,62 +14841,87 @@
       return `ssr_live_cloud_cache_${userId || 'anon'}`;
     }
 
-    function restoreLiveCloudSnapshot(userId) {
-      try {
-        if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
-        const raw = localStorage.getItem(getLiveCacheKey(userId));
-        if (!raw) return;
-        const snap = JSON.parse(raw);
-        if (!snap || typeof snap !== 'object') return;
-        if (Array.isArray(snap.customers) && snap.customers.length > 0 && state.customers.length === 0) {
-          state.customers.push(...snap.customers);
-        }
-        if (Array.isArray(snap.intakeBatches) && snap.intakeBatches.length > 0 && state.intakeBatches.length === 0) {
-          state.intakeBatches.push(...snap.intakeBatches);
-        }
-        refreshAllStageViewsAfterHydration();
-      } catch (_) {}
+    // The whole history is kept on this device (the browser's large storage), so every past
+    // batch shows the moment the app opens; the cloud copy then updates it.
+    function historyStoreOf() {
+      return window.LabSupabase && window.LabSupabase.historyStore ? window.LabSupabase.historyStore : null;
     }
 
-    // Keeps the newest batches on this device, so the page shows them the moment it opens
-    // (the cloud copy then updates them). Fewer are kept if the browser's space runs out.
-    function saveLiveCloudSnapshot(userId) {
-      try {
-        if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
-        for (const keep of [200, 100, 50]) {
-          try { writeLiveCloudSnapshot(userId, keep); return; } catch (e) { /* too big: keep fewer */ }
-        }
-      } catch (_) {}
-    }
-
-    function writeLiveCloudSnapshot(userId, keep) {
-      {
-        const slimBatches = (state.intakeBatches || []).slice(0, keep).map(b => {
-          const copy = Object.assign({}, b);
-          // Photos taken on this device are large; the cloud copy is fetched again on the next load.
-          if (Array.isArray(copy.intakePhotos)) {
-            copy.intakePhotos = copy.intakePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
-          }
-          if (Array.isArray(copy.centerImagePhotos)) {
-            copy.centerImagePhotos = copy.centerImagePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
-          }
-          if (Array.isArray(copy.visualCustody)) {
-            copy.visualCustody = copy.visualCustody.map(vc => ({
-              pieceIndex: vc.pieceIndex,
-              tagCode: vc.tagCode,
-              articleType: vc.articleType,
-              stageA: vc.stageA ? { photoUrl: vc.stageA.photoUrl, storagePath: vc.stageA.storagePath, captured: vc.stageA.captured } : undefined,
-              stageB: vc.stageB ? { photoUrl: vc.stageB.photoUrl, storagePath: vc.stageB.storagePath, captured: vc.stageB.captured, matchScore: vc.matchScore, status: vc.status } : undefined
-            }));
-          }
-          return copy;
-        });
-        localStorage.setItem(getLiveCacheKey(userId), JSON.stringify({
-          savedAt: Date.now(),
-          customers: (state.customers || []).slice(0, 300),
-          intakeBatches: slimBatches
+    function slimBatchForDevice(b) {
+      const copy = Object.assign({}, b);
+      // Photos taken on this device are large; the cloud copy is fetched again on the next load.
+      if (Array.isArray(copy.intakePhotos)) {
+        copy.intakePhotos = copy.intakePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
+      }
+      if (Array.isArray(copy.centerImagePhotos)) {
+        copy.centerImagePhotos = copy.centerImagePhotos.filter(p => p && p.photoUrl && !String(p.photoUrl).startsWith('data:'));
+      }
+      if (Array.isArray(copy.visualCustody)) {
+        copy.visualCustody = copy.visualCustody.map(vc => ({
+          pieceIndex: vc.pieceIndex,
+          tagCode: vc.tagCode,
+          articleType: vc.articleType,
+          stageA: vc.stageA ? { photoUrl: vc.stageA.photoUrl, storagePath: vc.stageA.storagePath, captured: vc.stageA.captured } : undefined,
+          stageB: vc.stageB ? { photoUrl: vc.stageB.photoUrl, storagePath: vc.stageB.storagePath, captured: vc.stageB.captured, matchScore: vc.matchScore, status: vc.status } : undefined
         }));
       }
+      return copy;
+    }
+
+    function useSavedSnapshot(snap) {
+      if (!snap || typeof snap !== 'object') return false;
+      let used = false;
+      if (Array.isArray(snap.customers) && snap.customers.length > 0 && state.customers.length === 0) {
+        state.customers.push(...snap.customers); used = true;
+      }
+      if (Array.isArray(snap.intakeBatches) && snap.intakeBatches.length > 0 && state.intakeBatches.length === 0) {
+        state.intakeBatches.push(...snap.intakeBatches); used = true;
+      }
+      return used;
+    }
+
+    async function restoreLiveCloudSnapshot(userId) {
+      try {
+        if (!userId || userId === 'anon') return;
+        let used = false;
+        const store = historyStoreOf();
+        if (store) {
+          // Never wait long for it: after 3 seconds the cloud load goes ahead without it
+          const snap = await Promise.race([store.get(getLiveCacheKey(userId)), new Promise(r => setTimeout(() => r(null), 3000))]);
+          used = useSavedSnapshot(snap);
+        }
+        // The older, smaller copy (from before the whole history was kept)
+        if (!used && typeof localStorage !== 'undefined') {
+          const raw = localStorage.getItem(getLiveCacheKey(userId));
+          if (raw) used = useSavedSnapshot(JSON.parse(raw));
+        }
+        if (used) refreshAllStageViewsAfterHydration();
+      } catch (_) {}
+    }
+
+    // Saves the whole history on this device (at most every 20 seconds, the last one always lands)
+    let historySaveTimer = null;
+    let historySavedAt = 0;
+    function saveLiveCloudSnapshot(userId) {
+      if (!userId || userId === 'anon') return;
+      const store = historyStoreOf();
+      if (!store) return;
+      clearTimeout(historySaveTimer);
+      const wait = Math.max(0, 20000 - (Date.now() - historySavedAt));
+      historySaveTimer = setTimeout(() => {
+        historySavedAt = Date.now();
+        try {
+          const snap = JSON.parse(JSON.stringify({
+            savedAt: Date.now(),
+            customers: state.customers || [],
+            intakeBatches: (state.intakeBatches || []).map(slimBatchForDevice)
+          }));
+          store.put(getLiveCacheKey(userId), snap).then((ok) => {
+            // The whole history is now in the large storage: the old small copy is not needed
+            if (ok) { try { localStorage.removeItem(getLiveCacheKey(userId)); } catch (e) {} }
+          });
+        } catch (e) { console.warn('history save', e); }
+      }, wait);
     }
 
     function refreshAllStageViewsAfterHydration() {
@@ -14940,7 +14965,7 @@
     async function hydrateAppStateFromBackend(opts = {}) {
       if (!window.LabSupabase || typeof window.LabSupabase.fetchBootstrapData !== 'function') return;
       if (cloudSyncInFlight) { cloudSyncQueued = true; return cloudSyncInFlight; }
-      const full = Boolean(opts.full) || !cloudSince || Date.now() - lastFullSyncAt > 10 * 60 * 1000;
+      const full = Boolean(opts.full) || !cloudSince || Date.now() - lastFullSyncAt > 60 * 60 * 1000;
       const firstLoad = !lastFullSyncAt;
 
       cloudSyncInFlight = (async () => {
@@ -15875,6 +15900,15 @@
         return (Date.parse(b.cloudUpdatedAt) || 0) < oldest;
       });
       state.intakeBatches.splice(0, state.intakeBatches.length, ...keep);
+    }
+
+    // Entries removed by an admin on another device: gone here too
+    if (Array.isArray(boot.removedWorkflowIds) && boot.removedWorkflowIds.length) {
+      const removed = new Set(boot.removedWorkflowIds.filter(id => !seen.has(id)));
+      if (removed.size) {
+        const keep = state.intakeBatches.filter(b => !(b && b.workflowId && removed.has(b.workflowId)));
+        state.intakeBatches.splice(0, state.intakeBatches.length, ...keep);
+      }
     }
 
     // Newest intake first, the same order on every device

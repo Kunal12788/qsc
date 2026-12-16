@@ -928,13 +928,7 @@
     state.accessToken = null;
     Object.keys(memoryAuthStore).forEach((k) => { delete memoryAuthStore[k]; });
     try { const ss = sessionStore(); if (ss) ss.removeItem(AUTH_HANDOFF_KEY); } catch (e) {}
-    try {
-      if (typeof localStorage !== 'undefined') {
-        Object.keys(localStorage).forEach(k => {
-          if (k && k.startsWith('ssr_live_cloud_cache_')) localStorage.removeItem(k);
-        });
-      }
-    } catch (_) {}
+    try { await clearSavedHistory(); } catch (_) {}
     notifyListeners('signed_out', {});
     updateUIElements();
     return { success: true };
@@ -2134,6 +2128,52 @@
     } catch (e) {}
   }
 
+  // The whole batch history, kept in this browser's large storage (IndexedDB), so every past
+  // batch shows the moment the app opens. One record per signed-in account. Cleared on sign-out.
+  const HISTORY_DB = 'ssr-history';
+  const HISTORY_STORE = 'snapshots';
+  let historyDbPromise = null;
+  function openHistoryDb() {
+    if (historyDbPromise) return historyDbPromise;
+    historyDbPromise = new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined') return resolve(null);
+        const req = indexedDB.open(HISTORY_DB, 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(HISTORY_STORE)) req.result.createObjectStore(HISTORY_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    return historyDbPromise;
+  }
+  function historyTx(mode, work) {
+    return openHistoryDb().then((db) => new Promise((resolve) => {
+      if (!db) return resolve(null);
+      try {
+        const tx = db.transaction(HISTORY_STORE, mode);
+        const out = work(tx.objectStore(HISTORY_STORE));
+        tx.oncomplete = () => resolve(out && 'result' in out ? out.result : true);
+        tx.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      } catch (e) { resolve(null); }
+    }));
+  }
+  const historyStore = {
+    get: (key) => historyTx('readonly', (s) => s.get(key)),
+    put: (key, value) => historyTx('readwrite', (s) => { s.put(value, key); }),
+    clearAll: () => historyTx('readwrite', (s) => { s.clear(); })
+  };
+  // Removes every saved copy of the batches from this browser (sign-out, erase all data)
+  function clearSavedHistory() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach(k => { if (k && k.startsWith('ssr_live_cloud_cache_')) localStorage.removeItem(k); });
+      }
+    } catch (_) {}
+    return historyStore.clearAll();
+  }
+
   // Saves that could not reach the cloud yet wait here (in this browser), so nothing is lost
   // when the internet drops, the page is refreshed or the computer restarts.
   const OUTBOX_DB = 'ssr-outbox';
@@ -2370,6 +2410,8 @@
     getRole: () => state.currentRole,
     getProjectStatus,
     fetchBootstrapData,
+    historyStore,
+    clearSavedHistory,
     deviceKey,
     postStage,
     saveVaultTray,
