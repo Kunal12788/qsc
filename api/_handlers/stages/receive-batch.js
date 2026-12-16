@@ -29,7 +29,7 @@ function splitJobNumbers(text) {
   return String(text || '').split(',').map((n) => n.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean);
 }
 
-// Each job from the form: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt }].
+// Each job from the form: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt, tray, traySpaces }].
 // Only jobs whose number is in the batch's job numbers are kept.
 function cleanJobWeights(list, jobDocket) {
   if (!Array.isArray(list)) return [];
@@ -42,7 +42,13 @@ function cleanJobWeights(list, jobDocket) {
     pcs: Math.max(0, Math.floor(Number(j && j.pcs) || 0)),
     netWt: num(j && j.netWt),
     scrapWt: num(j && j.scrapWt),
-    grossWt: num(j && j.grossWt)
+    grossWt: num(j && j.grossWt),
+    // The job's vault tray spaces (the batch's spaces are reserved as before)
+    tray: (sanitizeString(j && j.tray, 300) || '').toUpperCase(),
+    traySpaces: (Array.isArray(j && j.traySpaces) ? j.traySpaces : []).slice(0, 20).map((t) => ({
+      trayId: (sanitizeString(t && t.trayId, 40) || '').toUpperCase(),
+      slots: (Array.isArray(t && t.slots) ? t.slots : []).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 100000).slice(0, 1000)
+    })).filter((t) => t.trayId && t.slots.length)
   })).filter((j) => j.jobNo && wanted.has(j.jobNo) && !seen.has(j.jobNo) && seen.add(j.jobNo));
 }
 

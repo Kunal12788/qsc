@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.3"/>
+  <link rel="stylesheet" href="css/pages.css?v=6.4"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -1179,6 +1179,12 @@
                       <!-- Visual Custody Progress Track -->
                       <div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden flex">
                         <div id="custody-progress-bar" class="bg-amber-500 h-full transition-all duration-300" style="width: 0%"></div>
+                      </div>
+
+                      <!-- Each job gets its own spaces: choose the job, then click its spaces -->
+                      <div id="tray-job-picker" class="tj-bar" hidden>
+                        <span class="tj-label">Spaces for job:</span>
+                        <div id="tray-job-chips" class="tj-chips" role="radiogroup" aria-label="Job whose spaces you are choosing"></div>
                       </div>
 
                       <!-- SMART TRAY RECOMMENDATION & SUGGESTION BANNER -->
@@ -6460,7 +6466,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=13.8"></script>
+  <script src="js/app.js?v=14.0"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.6"></script>
   <script src="js/employees.js?v=1.9"></script>

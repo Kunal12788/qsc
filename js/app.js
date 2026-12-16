@@ -647,8 +647,10 @@
       ${w('rj-scrap', 'Scrap wt (g)', '0.000')}
       ${w('rj-gross', 'Gross wt (g)', '0.000')}
       <button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
-      <span class="rj-check" aria-live="polite"></span>`;
+      <span class="rj-check" aria-live="polite"></span>
+      <span class="rj-tray" aria-live="polite"></span>`;
   }
+  let rjSeq = 0;
   function receiveJobRows() {
     const list = document.getElementById('rj-list');
     return list && list.querySelectorAll ? Array.from(list.querySelectorAll('.rj-row')) : [];
@@ -659,6 +661,7 @@
     const row = document.createElement('div');
     row.className = 'rj-row';
     row.setAttribute('data-job-wrap', '');
+    row.setAttribute('data-rjid', String(++rjSeq));
     row.innerHTML = receiveJobRowHtml(receiveJobRows().length + 1);
     list.appendChild(row);
     renumberReceiveJobs();
@@ -712,6 +715,7 @@
     const val = c => (q(c) && q(c).value || '').trim();
     return {
       row,
+      rjid: row.getAttribute('data-rjid') || '',
       jobEl: q('.rj-job'), artEl: q('.rj-art'), pcsEl: q('.rj-pcs'), netEl: q('.rj-net'), scrapEl: q('.rj-scrap'), grossEl: q('.rj-gross'),
       jobText: val('.rj-job'),
       articleType: cleanReceiveArticleName(val('.rj-art')),
@@ -759,6 +763,102 @@
     }
     const box = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? rjG(v) : ''; };
     box('net-weight', sum('netWt')); box('scrapping-weight', sum('scrapWt')); box('gross-weight', sum('grossWt'));
+    try { renderTrayJobs(); } catch (e) {}
+  }
+
+  // ── Vault tray spaces per job ────────────────────────────────────────────────
+  // The batch's spaces (state.allocatedMap) are each given to one job row (state.slotJob:
+  // "TRAY|slot" -> row id). A new space goes to the job chosen above the tray map, or, when
+  // that job has all its spaces, to the next job that still needs some. Jobs may share a tray.
+  let activeTrayJob = '';
+  const slotKey = (trayId, slot) => `${trayId}|${slot}`;
+  function trayJobRows() { return readReceiveJobs().filter(j => j.rjid); }
+  function allocatedSlotList() {
+    const out = [];
+    Object.keys(state.allocatedMap || {}).forEach(t => (state.allocatedMap[t] || []).slice().sort((a, b) => a - b).forEach(s => out.push([t, s])));
+    return out;
+  }
+  function reconcileSlotJobs() {
+    if (!state.slotJob) state.slotJob = {};
+    const jobs = trayJobRows();
+    const ids = new Set(jobs.map(j => j.rjid));
+    const live = new Set(allocatedSlotList().map(([t, s]) => slotKey(t, s)));
+    Object.keys(state.slotJob).forEach(k => { if (!live.has(k) || !ids.has(state.slotJob[k])) delete state.slotJob[k]; });
+    if (activeTrayJob && !ids.has(activeTrayJob)) activeTrayJob = '';
+    const count = id => Object.values(state.slotJob).filter(v => v === id).length;
+    allocatedSlotList().forEach(([t, s]) => {
+      const k = slotKey(t, s);
+      if (state.slotJob[k] || !jobs.length) return;
+      const needs = j => j.pcs > 0 && count(j.rjid) < j.pcs;
+      const active = jobs.find(j => j.rjid === activeTrayJob);
+      const target = (active && needs(active)) ? active : (jobs.find(needs) || active || jobs[0]);
+      state.slotJob[k] = target.rjid;
+    });
+  }
+  // A job's spaces: [{ trayId, slots }]
+  function jobTraySpaces(rjid) {
+    const by = {};
+    allocatedSlotList().forEach(([t, s]) => { if ((state.slotJob || {})[slotKey(t, s)] === rjid) (by[t] = by[t] || []).push(s); });
+    return Object.keys(by).map(t => ({ trayId: t, slots: by[t] }));
+  }
+  // 1,2,3,5 -> "1–3, 5"
+  function slotRanges(slots) {
+    const a = slots.slice().sort((x, y) => x - y), out = [];
+    for (let i = 0; i < a.length; i++) {
+      let j = i;
+      while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+      out.push(i === j ? String(a[i]) : `${a[i]}–${a[j]}`);
+      i = j;
+    }
+    return out.join(', ');
+  }
+  function traySpacesText(list) { return (list || []).map(t => `${t.trayId} (${slotRanges(t.slots || [])})`).join(', '); }
+  function jobTrayText(rjid) { return traySpacesText(jobTraySpaces(rjid)); }
+  function slotJobIndex(trayId, slot) {
+    const id = (state.slotJob || {})[slotKey(trayId, slot)];
+    const i = receiveJobRows().findIndex(r => r.getAttribute('data-rjid') === id);
+    return i;
+  }
+  function slotJobLabel(trayId, slot) { const i = slotJobIndex(trayId, slot); return i >= 0 ? `J${i + 1}` : '★'; }
+  function slotJobTitle(trayId, slot) {
+    const i = slotJobIndex(trayId, slot);
+    if (i < 0) return 'Allocated to this batch';
+    const j = readReceiveJobs()[i];
+    return `Job ${i + 1}${j && j.jobNo ? ' (' + j.jobNo + ')' : ''}`;
+  }
+  function setTrayJob(rjid) {
+    activeTrayJob = String(rjid || '');
+    renderTrayJobs();
+    const j = trayJobRows().find(x => x.rjid === activeTrayJob);
+    if (j) showToast(`NOW CHOOSING SPACES FOR JOB ${receiveJobRows().findIndex(r => r.getAttribute('data-rjid') === activeTrayJob) + 1}${j.jobNo ? ' (' + j.jobNo + ')' : ''}.`, 'info');
+  }
+  // The job chooser above the tray map, and each job row's own tray line
+  function renderTrayJobs() {
+    const jobs = trayJobRows();
+    const count = id => Object.values(state.slotJob || {}).filter(v => v === id).length;
+    if (!activeTrayJob || !jobs.some(j => j.rjid === activeTrayJob)) {
+      const needing = jobs.find(j => j.pcs > 0 && count(j.rjid) < j.pcs);
+      activeTrayJob = (needing || jobs[0] || {}).rjid || '';
+    }
+    const bar = document.getElementById('tray-job-picker');
+    const chips = document.getElementById('tray-job-chips');
+    if (bar) bar.hidden = jobs.length < 1;
+    if (chips) chips.innerHTML = jobs.map((j, i) => {
+      const have = count(j.rjid);
+      const done = j.pcs > 0 && have === j.pcs;
+      const over = j.pcs > 0 && have > j.pcs;
+      const on = j.rjid === activeTrayJob;
+      return `<button type="button" role="radio" aria-checked="${on}" class="tj-chip${on ? ' is-on' : ''}${done ? ' is-done' : ''}${over ? ' is-over' : ''}" onclick="setTrayJob(${jsArg(j.rjid)})">
+        <b>Job ${i + 1}</b><span>${escapeHtmlStr(j.jobNo || 'no number yet')}</span><em>${have}/${j.pcs || 0}${done ? ' ✓' : ''}</em></button>`;
+    }).join('');
+    jobs.forEach(j => {
+      const el = j.row.querySelector('.rj-tray');
+      if (!el) return;
+      const have = count(j.rjid);
+      const text = jobTrayText(j.rjid);
+      el.textContent = have ? `Tray: ${text} · ${have}/${j.pcs || 0} spaces` : (j.pcs ? `Tray: no spaces yet (needs ${j.pcs})` : '');
+      el.className = 'rj-tray' + (j.pcs && have !== j.pcs ? ' is-off' : '');
+    });
   }
 
   // Article type suggestions for the job rows
@@ -769,7 +869,8 @@
   // The jobs to save: [{ jobNo, articleType, pcs, netWt, scrapWt, grossWt }]
   function receiveJobsForSave() {
     return readReceiveJobs().filter(j => j.jobNo).map(j => ({
-      jobNo: j.jobNo, articleType: j.articleType, pcs: j.pcs, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt)
+      jobNo: j.jobNo, articleType: j.articleType, pcs: j.pcs, netWt: +rjG(j.netWt), scrapWt: +rjG(j.scrapWt), grossWt: +rjG(j.grossWt),
+      traySpaces: jobTraySpaces(j.rjid), tray: jobTrayText(j.rjid)
     }));
   }
   // A batch's jobs with weights (saved ones), else [] for older batches
@@ -8386,6 +8487,14 @@
       addError(custodySection, `VAULT TRAY ALLOCATION (${remaining} SPACES UNASSIGNED • ALLOCATE ALL ${pcs} SPACES)`, 'VAULT ALLOCATOR');
     } else if (pcs > 0 && totalAllocated === 0) {
       addError(custodySection, `VAULT TRAY ALLOCATION (PLEASE ASSIGN TRAY & ALLOCATE ALL ${pcs} SPACES)`, 'VAULT ALLOCATOR');
+    } else if (pcs > 0) {
+      // Every job has exactly its own pieces in spaces
+      try { reconcileSlotJobs(); } catch (e) {}
+      readReceiveJobs().forEach((j, idx) => {
+        if (!(j.pcs > 0)) return;
+        const have = jobTraySpaces(j.rjid).reduce((a, t) => a + t.slots.length, 0);
+        if (have !== j.pcs) addError(custodySection, `JOB ${idx + 1}${j.jobNo ? ' (' + j.jobNo + ')' : ''}: ${have} TRAY SPACES, NEEDS ${j.pcs} (CHOOSE THE JOB ABOVE THE TRAY MAP, THEN ITS SPACES)`, 'VAULT ALLOCATOR');
+      });
     }
 
     // --- SECTION C ---
@@ -9097,6 +9206,7 @@
               ${j.articleType ? `<div style="${px(10.5, 12.5)} font-weight: 900; text-transform: uppercase; word-break: break-word;">${escapeHtmlStr(j.articleType)}</div>` : ''}
               <div style="border-top: 1px dotted #000; margin: 3px 0 0;"></div>
               ${receiptWeightEquation(j.netWt, j.scrapWt, j.grossWt, small, false)}
+              ${j.tray ? `<div style="${px(10, 11.5)} font-weight: 900; text-transform: uppercase; word-break: break-word; margin-top: 3px;">TRAY: ${escapeHtmlStr(j.tray)}</div>` : ''}
             </div>`).join('') : `
             <div style="${px(9.6, 12)} font-weight: 900; word-break: break-all; text-transform: uppercase; padding-bottom: 4px;">${escapeHtmlStr(batch.jobDocket || 'N/A')}</div>`}
           </div>
@@ -9200,6 +9310,7 @@
         p.row(`${i + 1}. ${j.jobNo}`, `${j.pcs || '-'} PCS`);
         if (j.articleType) p.label(j.articleType);
         p.weights(g(j.netWt), g(j.scrapWt), g(j.grossWt));
+        if (j.tray) p.lines('TRAY', j.tray);
       });
     } else p.lines('JOB NUMBER(S)', batch.jobDocket || 'N/A');
     p.rule('=');
@@ -9449,6 +9560,8 @@
     }
 
     state.allocatedMap = {};
+    state.slotJob = {};
+    activeTrayJob = '';
     updateCustodyTracker();
     renderVaultBoxes();
     if (state.vaultBoxes.length > 0) {
@@ -9709,6 +9822,7 @@
   }
 
   function updateCustodyTracker() {
+    try { reconcileSlotJobs(); renderTrayJobs(); } catch (e) {}
     const piecesInput = document.getElementById('pieces-count');
     const rawPcs = piecesInput && piecesInput.value.trim() !== '' ? parseInt(piecesInput.value, 10) : 0;
     const targetPcs = isNaN(rawPcs) || rawPcs < 0 ? 0 : rawPcs;
@@ -9810,6 +9924,9 @@
   }
 
   function autoAllocateRequiredPieces() {
+    // Fills job 1 first, then job 2, and so on
+    state.slotJob = {};
+    activeTrayJob = '';
     applyRecommendation(null, true);
   }
 
@@ -10162,9 +10279,9 @@
           slotsHtml += `
             <div onclick="selectVaultSlot(${s})" 
                  class="seat-pill seat-selected" 
-                 title="Space #${s} • Allocated to current docket (Click to unassign)">
+                 title="Space #${s} • ${escapeHtmlStr(slotJobTitle(box.id, s))} (click to unassign)">
               <span>${s}</span>
-              ${hideSub ? '' : `<span class="text-[7.5px] leading-none mt-0.5">★</span>`}
+              ${hideSub ? '' : `<span class="text-[7.5px] leading-none mt-0.5">${slotJobLabel(box.id, s)}</span>`}
             </div>
           `;
         } else {
@@ -20641,6 +20758,7 @@
   }
 
   window.addReceiveJobRow = addReceiveJobRow;
+  window.setTrayJob = setTrayJob;
   window.openRemoveEntry = openRemoveEntry;
   window.closeRemoveEntry = closeRemoveEntry;
   window.submitRemoveEntry = submitRemoveEntry;
