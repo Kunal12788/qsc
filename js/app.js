@@ -646,7 +646,7 @@
       ${w('rj-net rj-cell-net', 'Net wt (g)', '0.000')}
       ${w('rj-scrap', 'Scrap wt (g)', '0.000')}
       ${w('rj-gross', 'Gross wt (g)', '0.000')}
-      <button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+      <span class="rj-acts"><button type="button" class="rj-split" onclick="splitReceiveJobRow(this)" title="Split job ${n}: a new job with some of its pieces" aria-label="Split job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">call_split</span></button><button type="button" class="rj-del" onclick="removeJobRow(this)" title="Remove job ${n}" aria-label="Remove job ${n}"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button></span>
       <span class="rj-check" aria-live="polite"></span>
       <span class="rj-tray" aria-live="polite"></span>`;
   }
@@ -689,10 +689,65 @@
   }
   // Kept by name: the "+" button and older code call these
   function addAdditionalJobRow() { return addReceiveJobRow(true); }
+  // Split a job: a new job row just below with the same article; the pieces typed in it are
+  // taken off the job it was split from, so the total stays the same
+  function rowById(rjid) { return receiveJobRows().find(r => r.getAttribute('data-rjid') === String(rjid)) || null; }
+  function splitChildren(rjid) { return receiveJobRows().filter(r => r.getAttribute('data-split-of') === String(rjid)); }
+  const rowPcs = r => Math.max(0, parseInt((r && r.querySelector('.rj-pcs') || {}).value, 10) || 0);
+  function splitReceiveJobRow(btn) {
+    const src = btn && btn.closest && btn.closest('.rj-row');
+    if (!src) return;
+    const srcId = src.getAttribute('data-rjid');
+    const kids = splitChildren(srcId);
+    if (rowPcs(src) < 2) { showToast('THIS JOB NEEDS AT LEAST 2 PIECES TO SPLIT. TYPE ITS PIECES FIRST.', 'warning'); return; }
+    // The pieces shared by the job and the jobs split from it
+    src.setAttribute('data-pool', String(rowPcs(src) + kids.reduce((a, r) => a + rowPcs(r), 0)));
+    const row = addReceiveJobRow(false);
+    if (!row) return;
+    const after = kids.length ? kids[kids.length - 1] : src;
+    if (after.nextSibling !== row) after.parentNode.insertBefore(row, after.nextSibling);
+    row.setAttribute('data-split-of', srcId);
+    const art = row.querySelector('.rj-art'), srcArt = src.querySelector('.rj-art');
+    if (art && srcArt) art.value = srcArt.value;
+    renumberReceiveJobs();
+    updateReceiveJobTotals();
+    const n = receiveJobRows().indexOf(src) + 1;
+    showToast(`NEW JOB SPLIT FROM JOB ${n}: TYPE ITS JOB NUMBER AND PIECES. THE PIECES ARE TAKEN OFF JOB ${n}.`, 'info');
+    const f = row.querySelector('.rj-job');
+    if (f && typeof f.focus === 'function') f.focus();
+  }
+  // Pieces typed in a split job (or its original): keep the shared total
+  function balanceSplitPieces(inp) {
+    const row = inp && inp.closest && inp.closest('.rj-row');
+    if (!row || !inp.classList || !inp.classList.contains('rj-pcs')) return;
+    const parentId = row.getAttribute('data-split-of');
+    const parent = parentId ? rowById(parentId) : null;
+    if (parent) {
+      const pool = parseInt(parent.getAttribute('data-pool'), 10) || 0;
+      const kids = splitChildren(parentId);
+      let given = kids.reduce((a, r) => a + rowPcs(r), 0);
+      if (given > pool - 1) {
+        // The original job keeps at least 1 piece
+        const others = given - rowPcs(row);
+        inp.value = String(Math.max(0, pool - 1 - others));
+        given = others + rowPcs(row);
+        showToast(`ONLY ${pool - 1 - others} PIECE(S) CAN MOVE TO THIS JOB. THE JOB IT WAS SPLIT FROM KEEPS AT LEAST 1.`, 'warning');
+      }
+      const p = parent.querySelector('.rj-pcs');
+      if (p) p.value = String(pool - given);
+    } else if (row.hasAttribute('data-pool')) {
+      // The original job's pieces typed by hand: that becomes the shared total
+      const kids = splitChildren(row.getAttribute('data-rjid'));
+      row.setAttribute('data-pool', String(rowPcs(row) + kids.reduce((a, r) => a + rowPcs(r), 0)));
+    }
+  }
   function removeJobRow(btn) {
     const row = btn && btn.closest && btn.closest('.rj-row');
     if (!row || receiveJobRows().length <= 1) return;
     const next = row.nextElementSibling || row.previousElementSibling;
+    // A split job's pieces go back to the job it was split from
+    const parent = row.getAttribute('data-split-of') ? rowById(row.getAttribute('data-split-of')) : null;
+    if (parent && rowPcs(row)) { const p = parent.querySelector('.rj-pcs'); if (p) p.value = String(rowPcs(parent) + rowPcs(row)); }
     row.remove();
     renumberReceiveJobs();
     updateReceiveJobTotals();
@@ -733,6 +788,7 @@
     return Math.abs(sum - j.grossWt) > 0.0015 ? `Net + scrap is ${rjG(sum)} g, gross is ${rjG(j.grossWt)} g` : '';
   }
   function onReceiveJobInput(inp) {
+    try { balanceSplitPieces(inp); } catch (e) {}
     const row = inp && inp.closest && inp.closest('.rj-row');
     if (row) {
       const j = readReceiveJobRow(row);
@@ -758,7 +814,10 @@
     if (tally) {
       const piecesInput = document.getElementById('pieces-count');
       const total = Math.max(0, parseInt(piecesInput && piecesInput.value, 10) || 0);
-      tally.textContent = total ? `of ${total} pieces` : 'pieces';
+      tally.textContent = !total ? 'pieces'
+        : pcs === total ? `of ${total} pieces ✓`
+        : pcs < total ? `of ${total} · ${total - pcs} not in any job yet`
+        : `of ${total} · ${pcs - total} too many`;
       tally.className = !total || !pcs ? '' : (pcs === total ? 'rj-ok' : 'rj-off');
     }
     const box = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? rjG(v) : ''; };
@@ -786,6 +845,13 @@
     Object.keys(state.slotJob).forEach(k => { if (!live.has(k) || !ids.has(state.slotJob[k])) delete state.slotJob[k]; });
     if (activeTrayJob && !ids.has(activeTrayJob)) activeTrayJob = '';
     const count = id => Object.values(state.slotJob).filter(v => v === id).length;
+    // A job with more spaces than pieces (e.g. after a split) lets the extra ones go
+    jobs.forEach(j => {
+      if (!(j.pcs > 0)) return;
+      let extra = count(j.rjid) - j.pcs;
+      if (extra <= 0) return;
+      Object.keys(state.slotJob).reverse().forEach(k => { if (extra > 0 && state.slotJob[k] === j.rjid) { delete state.slotJob[k]; extra--; } });
+    });
     allocatedSlotList().forEach(([t, s]) => {
       const k = slotKey(t, s);
       if (state.slotJob[k] || !jobs.length) return;
@@ -834,6 +900,7 @@
   }
   // The job chooser above the tray map, and each job row's own tray line
   function renderTrayJobs() {
+    reconcileSlotJobs();
     const jobs = trayJobRows();
     const count = id => Object.values(state.slotJob || {}).filter(v => v === id).length;
     if (!activeTrayJob || !jobs.some(j => j.rjid === activeTrayJob)) {
@@ -20759,6 +20826,7 @@
 
   window.addReceiveJobRow = addReceiveJobRow;
   window.setTrayJob = setTrayJob;
+  window.splitReceiveJobRow = splitReceiveJobRow;
   window.openRemoveEntry = openRemoveEntry;
   window.closeRemoveEntry = closeRemoveEntry;
   window.submitRemoveEntry = submitRemoveEntry;
