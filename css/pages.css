@@ -815,3 +815,21 @@ html[data-theme="dark"] .rj-sum-gross .rj-sum-val input, html[data-theme="dark"]
 .rj-split:hover { color: rgb(var(--ink)); background: rgb(var(--ink) / .06); }
 .rj-split:focus-visible { outline: 2px solid rgb(var(--gold)); outline-offset: 2px; }
 .rj-row[data-split-of] .rj-no { background: rgb(var(--ink-3)); }
+/* Vault tray under each job: tray dropdown, Fill / Clear, and the tray's spaces */
+.rj-tray { color: rgb(var(--ink-2)); font-weight: 500; display: flex; flex-direction: column; gap: .375rem; padding: .375rem .5rem; border-radius: .625rem; background: rgb(var(--ink) / .035); }
+.rj-tray.is-off { color: rgb(var(--ink-2)); }
+.rjt-top { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.rjt-sum { font-size: .75rem; color: #047857; font-weight: 600; margin-right: auto; }
+.rj-tray.is-off .rjt-sum { color: #b45309; }
+.rjt-sum b { color: rgb(var(--ink)); }
+.rjt-sel { height: 2rem; padding: 0 .5rem; border-radius: .5rem; border: 1px solid rgb(var(--line-strong)); background: rgb(var(--card)); font-size: .75rem; font-weight: 600; color: rgb(var(--ink)); cursor: pointer; }
+.rjt-btn { height: 2rem; padding: 0 .75rem; border-radius: .5rem; border: 0; background: rgb(var(--ink)); color: #fff; font-size: .75rem; font-weight: 600; cursor: pointer; }
+.rjt-btn--quiet { background: transparent; border: 1px solid rgb(var(--line-strong)); color: rgb(var(--ink-2)); }
+.rjt-sel:focus-visible, .rjt-btn:focus-visible, .rjt-seat:focus-visible { outline: 2px solid rgb(var(--gold)); outline-offset: 2px; }
+.rjt-seats { display: flex; flex-wrap: wrap; gap: .25rem; }
+.rjt-seat { display: inline-flex; align-items: center; justify-content: center; min-width: 1.875rem; height: 1.875rem; padding: 0 .25rem; border-radius: .375rem; border: 1px solid #cbd5e1; background: #fff; font-size: .6875rem; font-weight: 700; font-family: ui-monospace, monospace; color: #334155; cursor: pointer; }
+button.rjt-seat:hover { border-color: rgb(var(--ink)); }
+.rjt-seat.is-mine { background: rgb(var(--ink)); border-color: rgb(var(--ink)); color: #fff; }
+.rjt-seat.is-taken { background: #f1f5f9; color: #94a3b8; border-style: dashed; cursor: not-allowed; }
+.rjt-seat.is-other { background: #fef3c7; border-color: #fcd34d; color: #92400e; cursor: default; }
+html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #1a1205; }

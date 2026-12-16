@@ -649,7 +649,8 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   console.log('  ✓ Header has no sync pill or role switcher; date chip present.');
 
   // 2. Settings 5th Tab and Credential Inputs completely removed from website UI
-  assert.strictEqual(indexHtml.includes('switchSettingsTab(4)'), false, 'FAIL: 5th tab switchSettingsTab(4) must be removed from website');
+  // The old 5th tab (cloud credentials) is gone; tab 4 may only be Vault trays
+  assert.ok(!indexHtml.includes('switchSettingsTab(4)') || /switchSettingsTab\(4\)[\s\S]{0,400}Vault trays/.test(indexHtml), 'FAIL: 5th tab switchSettingsTab(4) must only be Vault trays (no credentials tab)');
   assert.strictEqual(indexHtml.includes('id="settings-section-supabase"'), false, 'FAIL: #settings-section-supabase panel must be removed');
   assert.strictEqual(indexHtml.includes('id="settings-panel-supabase"'), false, 'FAIL: #settings-panel-supabase must be removed');
   assert.strictEqual(indexHtml.includes('id="supabase-config-url"'), false, 'FAIL: #supabase-config-url input must be removed from website');

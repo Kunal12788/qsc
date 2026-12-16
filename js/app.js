@@ -918,14 +918,114 @@
       return `<button type="button" role="radio" aria-checked="${on}" class="tj-chip${on ? ' is-on' : ''}${done ? ' is-done' : ''}${over ? ' is-over' : ''}" onclick="setTrayJob(${jsArg(j.rjid)})">
         <b>Job ${i + 1}</b><span>${escapeHtmlStr(j.jobNo || 'no number yet')}</span><em>${have}/${j.pcs || 0}${done ? ' ✓' : ''}</em></button>`;
     }).join('');
-    jobs.forEach(j => {
+    jobs.forEach((j, i) => {
       const el = j.row.querySelector('.rj-tray');
       if (!el) return;
-      const have = count(j.rjid);
-      const text = jobTrayText(j.rjid);
-      el.textContent = have ? `Tray: ${text} · ${have}/${j.pcs || 0} spaces` : (j.pcs ? `Tray: no spaces yet (needs ${j.pcs})` : '');
-      el.className = 'rj-tray' + (j.pcs && have !== j.pcs ? ' is-off' : '');
+      const html = jobTrayPickerHtml(j, i, count(j.rjid));
+      if (el.getAttribute('data-html') !== html) { el.innerHTML = html; el.setAttribute('data-html', html); }
+      el.className = 'rj-tray' + (j.pcs && count(j.rjid) !== j.pcs ? ' is-off' : '');
     });
+  }
+  // Under each job: its tray (dropdown with free spaces), Fill / Clear, and that tray's spaces
+  const trayOpenFor = {};
+  function trayFreeFor(box, rjid) {
+    const taken = new Set(box.occupiedSlots || []);
+    let free = 0;
+    for (let s = box.slotStart || 1; s < (box.slotStart || 1) + box.capacity; s++) {
+      if (taken.has(s)) continue;
+      const owner = (state.slotJob || {})[slotKey(box.id, s)];
+      if (!owner || owner === rjid) free++;
+    }
+    return free;
+  }
+  function jobTrayPickerHtml(j, i, have) {
+    const boxes = state.vaultBoxes || [];
+    const mine = jobTraySpaces(j.rjid);
+    const open = trayOpenFor[j.rjid] || (mine[0] && mine[0].trayId) || '';
+    const need = Math.max(0, (j.pcs || 0) - have);
+    const sum = have
+      ? `<b>Tray:</b> ${escapeHtmlStr(jobTrayText(j.rjid))} · ${have}/${j.pcs || 0} spaces${have === j.pcs ? ' ✓' : ''}`
+      : (j.pcs ? `<b>Tray:</b> choose ${j.pcs} space${j.pcs === 1 ? '' : 's'}` : '<b>Tray:</b> type the pieces first');
+    const opts = boxes.map(b => `<option value="${escapeHtmlStr(b.id)}"${b.id === open ? ' selected' : ''}>${escapeHtmlStr(b.id)} · ${trayFreeFor(b, j.rjid)} free</option>`).join('');
+    let seats = '';
+    const box = boxes.find(b => b.id === open);
+    if (box) {
+      const taken = new Set(box.occupiedSlots || []);
+      for (let s = box.slotStart || 1; s < (box.slotStart || 1) + box.capacity; s++) {
+        const owner = (state.slotJob || {})[slotKey(box.id, s)];
+        if (taken.has(s)) seats += `<span class="rjt-seat is-taken" title="Space ${s}: taken by another batch">${s}</span>`;
+        else if (owner === j.rjid) seats += `<button type="button" class="rjt-seat is-mine" title="Space ${s}: this job (click to free it)" onclick="pickJobSeat(${jsArg(j.rjid)}, ${jsArg(box.id)}, ${s})">${s}</button>`;
+        else if (owner) { const oi = receiveJobRows().findIndex(rw => rw.getAttribute('data-rjid') === owner); seats += `<span class="rjt-seat is-other" title="Space ${s}: job ${oi + 1} of this batch">J${oi + 1}</span>`; }
+        else seats += `<button type="button" class="rjt-seat" title="Space ${s}: free" onclick="pickJobSeat(${jsArg(j.rjid)}, ${jsArg(box.id)}, ${s})">${s}</button>`;
+      }
+    }
+    return `<div class="rjt-top"><span class="rjt-sum">${sum}</span>
+      <select class="rjt-sel" aria-label="Job ${i + 1}: vault tray" onchange="openJobTray(${jsArg(j.rjid)}, this.value)"><option value="">Choose tray…</option>${opts}</select>
+      ${need > 0 ? `<button type="button" class="rjt-btn" onclick="fillJobTray(${jsArg(j.rjid)})">Fill ${need}</button>` : ''}
+      ${have ? `<button type="button" class="rjt-btn rjt-btn--quiet" onclick="clearJobTray(${jsArg(j.rjid)})">Clear</button>` : ''}</div>
+      ${box ? `<div class="rjt-seats" role="group" aria-label="Spaces of ${escapeHtmlStr(box.id)} for job ${i + 1}">${seats}</div>` : ''}`;
+  }
+  function trayChanged() {
+    updateCustodyTracker();
+    try { renderVaultBoxes(); const b = state.vaultBoxes.find(x => x.id === state.selectedVaultBoxId) || state.vaultBoxes[0]; if (b) renderVaultSlots(b); } catch (e) {}
+  }
+  function openJobTray(rjid, trayId) { trayOpenFor[rjid] = trayId || ''; renderTrayJobs(); }
+  function pickJobSeat(rjid, trayId, slot) {
+    const j = trayJobRows().find(x => x.rjid === rjid);
+    if (!j) return;
+    if (!state.allocatedMap) state.allocatedMap = {};
+    if (!state.slotJob) state.slotJob = {};
+    const k = slotKey(trayId, slot);
+    const list = state.allocatedMap[trayId] || [];
+    if (state.slotJob[k] === rjid) {
+      state.allocatedMap[trayId] = list.filter(x => x !== slot);
+      if (!state.allocatedMap[trayId].length) delete state.allocatedMap[trayId];
+      delete state.slotJob[k];
+    } else {
+      if (state.slotJob[k]) return;
+      const have = jobTraySpaces(rjid).reduce((a, t) => a + t.slots.length, 0);
+      if (!(j.pcs > 0)) { showToast('TYPE THE PIECES OF THIS JOB FIRST.', 'warning'); return; }
+      if (have >= j.pcs) { showToast(`THIS JOB HAS ALL ITS ${j.pcs} SPACES. FREE ONE FIRST.`, 'warning'); return; }
+      state.allocatedMap[trayId] = list.concat(slot);
+      state.slotJob[k] = rjid;
+    }
+    trayOpenFor[rjid] = trayId;
+    trayChanged();
+  }
+  // Fill: the job's missing spaces, from its open tray first, then the next trays with room
+  function fillJobTray(rjid) {
+    const j = trayJobRows().find(x => x.rjid === rjid);
+    if (!j || !(j.pcs > 0)) { showToast('TYPE THE PIECES OF THIS JOB FIRST.', 'warning'); return; }
+    let need = j.pcs - jobTraySpaces(rjid).reduce((a, t) => a + t.slots.length, 0);
+    if (need <= 0) return;
+    if (!state.allocatedMap) state.allocatedMap = {};
+    if (!state.slotJob) state.slotJob = {};
+    const boxes = (state.vaultBoxes || []).slice();
+    const first = trayOpenFor[rjid];
+    boxes.sort((a, b) => (b.id === first) - (a.id === first));
+    for (const box of boxes) {
+      if (need <= 0) break;
+      const taken = new Set(box.occupiedSlots || []);
+      for (let s = box.slotStart || 1; s < (box.slotStart || 1) + box.capacity && need > 0; s++) {
+        if (taken.has(s) || state.slotJob[slotKey(box.id, s)]) continue;
+        state.allocatedMap[box.id] = (state.allocatedMap[box.id] || []).concat(s);
+        state.slotJob[slotKey(box.id, s)] = rjid;
+        need--;
+        if (!trayOpenFor[rjid]) trayOpenFor[rjid] = box.id;
+      }
+    }
+    if (need > 0) showToast(`NOT ENOUGH FREE SPACES: ${need} STILL NEEDED. ADD SPACES OR TRAYS IN SETTINGS → VAULT TRAYS.`, 'warning');
+    trayChanged();
+  }
+  function clearJobTray(rjid) {
+    Object.keys(state.slotJob || {}).forEach(k => {
+      if (state.slotJob[k] !== rjid) return;
+      const [t, sl] = [k.slice(0, k.lastIndexOf('|')), Number(k.slice(k.lastIndexOf('|') + 1))];
+      state.allocatedMap[t] = (state.allocatedMap[t] || []).filter(x => x !== sl);
+      if (!state.allocatedMap[t].length) delete state.allocatedMap[t];
+      delete state.slotJob[k];
+    });
+    trayChanged();
   }
 
   // Article type suggestions for the job rows
@@ -8548,19 +8648,19 @@
 
     const pcs = (!isNaN(rawPcs) && rawPcs > 0) ? rawPcs : 0;
     const totalAllocated = getTotalAllocatedCount();
-    const custodySection = document.getElementById('vault-custody-section');
+    const custodySection = document.getElementById('vault-custody-section') || document.getElementById('receive-jobs');
     if (pcs > 0 && totalAllocated < pcs) {
       const remaining = pcs - totalAllocated;
-      addError(custodySection, `VAULT TRAY ALLOCATION (${remaining} SPACES UNASSIGNED • ALLOCATE ALL ${pcs} SPACES)`, 'VAULT ALLOCATOR');
+      addError(custodySection, `VAULT TRAY: ${remaining} SPACES STILL TO CHOOSE (CHOOSE THE TRAY AND SPACES UNDER EACH JOB)`, 'VAULT ALLOCATOR');
     } else if (pcs > 0 && totalAllocated === 0) {
-      addError(custodySection, `VAULT TRAY ALLOCATION (PLEASE ASSIGN TRAY & ALLOCATE ALL ${pcs} SPACES)`, 'VAULT ALLOCATOR');
+      addError(custodySection, `VAULT TRAY: CHOOSE THE TRAY AND SPACES UNDER EACH JOB (${pcs} SPACES)`, 'VAULT ALLOCATOR');
     } else if (pcs > 0) {
       // Every job has exactly its own pieces in spaces
       try { reconcileSlotJobs(); } catch (e) {}
       readReceiveJobs().forEach((j, idx) => {
         if (!(j.pcs > 0)) return;
         const have = jobTraySpaces(j.rjid).reduce((a, t) => a + t.slots.length, 0);
-        if (have !== j.pcs) addError(custodySection, `JOB ${idx + 1}${j.jobNo ? ' (' + j.jobNo + ')' : ''}: ${have} TRAY SPACES, NEEDS ${j.pcs} (CHOOSE THE JOB ABOVE THE TRAY MAP, THEN ITS SPACES)`, 'VAULT ALLOCATOR');
+        if (have !== j.pcs) addError(custodySection, `JOB ${idx + 1}${j.jobNo ? ' (' + j.jobNo + ')' : ''}: ${have} TRAY SPACES, NEEDS ${j.pcs} (CHOOSE ITS TRAY AND SPACES UNDER THE JOB)`, 'VAULT ALLOCATOR');
       });
     }
 
@@ -9884,8 +9984,8 @@
       return;
     }
 
-    // Automatically recalculate and apply the matching spaces!
-    applyRecommendation(rawVal, false);
+    // Spaces are chosen under each job (no automatic tray recommendation)
+    updateCustodyTracker();
   }
 
   function updateCustodyTracker() {
@@ -10007,6 +10107,7 @@
   }
 
   function clearCurrentTrayAllocations() {
+    if (!document.getElementById('vault-custody-section')) { showToast('SPACES ARE CHOSEN UNDER EACH JOB IN RECEIVE BATCH. THIS MAP ONLY SHOWS THE TRAYS.', 'info'); return; }
     const boxId = state.selectedVaultBoxId;
     if (!boxId) return;
 
@@ -10032,6 +10133,7 @@
   }
 
   function allocateNeededToCurrentTray() {
+    if (!document.getElementById('vault-custody-section')) { showToast('SPACES ARE CHOSEN UNDER EACH JOB IN RECEIVE BATCH. THIS MAP ONLY SHOWS THE TRAYS.', 'info'); return; }
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
 
@@ -10079,6 +10181,7 @@
   }
 
   function allocateCurrentTrayAllFree() {
+    if (!document.getElementById('vault-custody-section')) { showToast('SPACES ARE CHOSEN UNDER EACH JOB IN RECEIVE BATCH. THIS MAP ONLY SHOWS THE TRAYS.', 'info'); return; }
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
 
@@ -10390,6 +10493,11 @@
   function selectVaultSlot(slotNumber) {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
+    // This map (Settings → Vault trays) only shows the trays: spaces are chosen under each job
+    if (!document.getElementById('vault-custody-section')) {
+      showToast('SPACES ARE CHOSEN UNDER EACH JOB IN RECEIVE BATCH. THIS MAP ONLY SHOWS THE TRAYS.', 'info');
+      return;
+    }
 
     if (box.occupiedSlots && box.occupiedSlots.includes(slotNumber)) {
       showToast(`Space #${slotNumber} is already occupied by another job.`, 'error');
@@ -20826,6 +20934,10 @@
 
   window.addReceiveJobRow = addReceiveJobRow;
   window.setTrayJob = setTrayJob;
+  window.openJobTray = openJobTray;
+  window.pickJobSeat = pickJobSeat;
+  window.fillJobTray = fillJobTray;
+  window.clearJobTray = clearJobTray;
   window.splitReceiveJobRow = splitReceiveJobRow;
   window.openRemoveEntry = openRemoveEntry;
   window.closeRemoveEntry = closeRemoveEntry;

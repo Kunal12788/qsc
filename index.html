@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.5"/>
+  <link rel="stylesheet" href="css/pages.css?v=6.6"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -1100,232 +1100,6 @@
                     </section>
                   </div>
 
-                  <!-- ======================================================== -->
-                  <!-- DUFFEL-STYLE SEAT SELECTION VAULT TRAY & SPACES MATRIX   -->
-                  <!-- ======================================================== -->
-                  <div class="mt-2 pt-3.5 border-t border-surface-container-high/60 flex flex-col gap-3">
-                    
-                    <!-- Duffel Header & Legend Bar -->
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface-container-low/70 px-3 py-2 rounded-xl border border-surface-container">
-                      <div class="flex items-center gap-2">
-                        <span class="p-1.5 rounded-md bg-surface-container text-primary-container flex items-center justify-center">
-                          <span class="material-symbols-outlined text-[17px]">airline_seat_recline_extra</span>
-                        </span>
-                        <div>
-                          <div class="flex items-center gap-1.5">
-                            <span class="font-headline font-bold text-xs sm:text-[13px] text-on-surface">Vault tray & space allocator</span>
-                            <span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200/60">Ticket UI</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <!-- Ticket Legend -->
-                      <div class="flex items-center gap-3 text-[11px] font-semibold flex-wrap">
-                        <!-- Grey: Available -->
-                        <div class="flex items-center gap-1.5">
-                          <span class="w-3.5 h-3.5 rounded bg-white border border-slate-300"></span>
-                          <span class="text-slate-600">Empty (<span id="seat-count-empty">9</span>)</span>
-                        </div>
-                        <!-- Red: Pre-Marking -->
-                        <div class="flex items-center gap-1.5">
-                          <span class="w-3.5 h-3.5 rounded bg-red-100 border border-red-400"></span>
-                          <span class="text-red-700">PRE-MARKING (<span id="seat-count-premarking">9</span>)</span>
-                        </div>
-                        <!-- Green: Marking Completed -->
-                        <div class="flex items-center gap-1.5">
-                          <span class="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-400"></span>
-                          <span class="text-emerald-700">Marking done (<span id="seat-count-completed">6</span>)</span>
-                        </div>
-                        <!-- Blue: Selected / Allocated -->
-                        <div class="flex items-center gap-1.5">
-                          <span class="w-3.5 h-3.5 rounded bg-primary-container border border-gold"></span>
-                          <span class="text-on-surface-variant font-medium">Allocated space</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- MANDATORY CUSTODY ALLOCATION GATE & PROGRESS TRACKER -->
-                    <div id="vault-custody-section" class="flex flex-col gap-2 p-3 rounded-xl bg-surface-container-low border border-surface-container transition-all duration-300">
-                      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                        <div class="flex items-center gap-2.5">
-                          <span class="p-1.5 rounded-lg bg-primary-container text-amber-400 shrink-0">
-                            <span class="material-symbols-outlined text-[18px]">verified_user</span>
-                          </span>
-                          <div>
-                            <div class="flex items-center gap-2">
-                              <span class="text-xs sm:text-[13px] font-bold text-on-surface">Pieces custody verification:</span>
-                              <span id="tracker-status-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                ⚠️ 85 spaces needed
-                              </span>
-                            </div>
-                            <span class="text-[11px] text-on-surface-variant font-medium">
-                              Pieces declared: <b id="tracker-target-pcs" class="text-on-surface font-data-mono">85</b> Units | allocated: <b id="tracker-allocated-count" class="font-data-mono text-blue-600">0</b> / <b id="tracker-target-copy" class="font-data-mono">85</b> SPACES ACROSS <b id="tracker-boxes-count" class="font-data-mono">0</b> TRAYS
-                            </span>
-                          </div>
-                        </div>
-
-                        <!-- 1-Click Auto-Allocate Helper -->
-                        <div class="flex items-center gap-2">
-                          <button type="button" onclick="autoAllocateRequiredPieces()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-secondary-fixed font-bold text-xs hover:bg-slate-800 transition-colors shadow-xs">
-                            <span class="material-symbols-outlined text-[15px] text-amber-400">auto_awesome</span>
-                            <span>Auto-allocate all <span id="auto-btn-pcs">85</span> SPACES</span>
-                          </button>
-                          <button type="button" onclick="clearAllAllocations()" class="px-2.5 py-1.5 rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface text-xs font-semibold border border-surface-container-high transition-colors" title="Clear all allocated spaces">
-                            CLEAR
-                          </button>
-                        </div>
-                      </div>
-
-                      <!-- Visual Custody Progress Track -->
-                      <div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden flex">
-                        <div id="custody-progress-bar" class="bg-amber-500 h-full transition-all duration-300" style="width: 0%"></div>
-                      </div>
-
-                      <!-- Each job gets its own spaces: choose the job, then click its spaces -->
-                      <div id="tray-job-picker" class="tj-bar" hidden>
-                        <span class="tj-label">Spaces for job:</span>
-                        <div id="tray-job-chips" class="tj-chips" role="radiogroup" aria-label="Job whose spaces you are choosing"></div>
-                      </div>
-
-                      <!-- SMART TRAY RECOMMENDATION & SUGGESTION BANNER -->
-                      <div id="smart-recommendation-card" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/60 text-xs shadow-2xs">
-                        <div class="flex items-center gap-2.5">
-                          <span class="w-7 h-7 rounded-lg bg-primary-container text-amber-400 font-bold flex items-center justify-center shrink-0 shadow-xs">
-                            <span class="material-symbols-outlined text-[16px]">tips_and_updates</span>
-                          </span>
-                          <div class="flex flex-col">
-                            <div class="flex items-center gap-2 flex-wrap">
-                              <span class="font-bold text-on-surface">Recommended tray allocation for <span id="rec-target-pcs" class="font-data-mono text-primary-container">85</span> PIECES:</span>
-                              <span id="rec-fit-tag" class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Optimal fit</span>
-                            </div>
-                            <div id="rec-text" class="text-on-surface-variant font-medium text-[11.5px] mt-0.5">
-                              Recommended: trays R25-50, R1-20, R21-40, A1-10, A11-20 (85 spaces)
-                            </div>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                          <button type="button" onclick="applyRecommendation()" class="px-2.5 py-1.5 bg-primary-container text-secondary-fixed font-bold text-xs rounded-lg hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs">
-                            <span class="material-symbols-outlined text-[14px] text-amber-400">auto_awesome</span>
-                            <span>Apply recommendation</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div id="tracker-warning-msg" class="text-[11px] text-amber-800 font-medium flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[14px]">info</span>
-                        <span>Cannot proceed: please allocate all declared pieces into custody trays before intake dispatch.</span>
-                      </div>
-                    </div>
-
-                    <!-- Split Layout (Choose Tray = 8 of 12 [BIGGER], Spaces for = 4 of 12 [SMALLER]) -->
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                      
-                      <!-- LEFT: Choose Tray (24 Total) - BIGGER (8 of 12) -->
-                      <div class="lg:col-span-8 bg-surface-container-low/40 rounded-xl p-3 border border-surface-container flex flex-col gap-2.5">
-                        <div class="flex items-center justify-between pb-1 border-b border-surface-container/60 gap-2 flex-wrap">
-                          <div class="flex items-center gap-2">
-                            <span class="text-xs font-bold uppercase tracking-wider text-on-surface flex items-center gap-1">
-                              <span class="material-symbols-outlined text-[16px] text-primary-container">grid_view</span>
-                              <span id="choose-tray-header-count">Choose tray (24 total trays)</span>
-                            </span>
-                            <span class="text-[10.5px] text-on-surface-variant font-data-mono">(A1-10, R25-50 etc.)</span>
-                          </div>
-                          <!-- Filter pills -->
-                          <div class="flex items-center gap-1 text-[10px] font-semibold">
-                            <button type="button" onclick="filterVaultBoxes('ALL')" class="vault-pill-btn px-2 py-0.5 rounded bg-primary-container text-secondary-fixed font-bold" data-filter="ALL">ALL</button>
-                            <button type="button" onclick="filterVaultBoxes('EMPTY')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-slate-700" data-filter="EMPTY">⚪ EMPTY</button>
-                            <button type="button" onclick="filterVaultBoxes('PRE_MARKING')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-red-700" data-filter="PRE_MARKING">🔴 PRE-MARK</button>
-                            <button type="button" onclick="filterVaultBoxes('COMPLETED')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-emerald-700" data-filter="COMPLETED">🟢 Done</button>
-                          </div>
-                        </div>
-
-                        <!-- Mini Tray Tiles Grid (Auto-adjusting size, zero scrolling) -->
-                        <div id="vault-boxes-compact-grid" class="grid gap-1.5 p-1 transition-all" style="overflow: visible;">
-                          <!-- Rendered dynamically as larger, readable tray tiles -->
-                        </div>
-
-                        <!-- Active Tray Summary Strip with Side-by-Side Add & Delete Controls -->
-                        <div class="p-2.5 rounded-lg bg-surface-container-lowest border border-surface-container text-[11.5px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <span id="box-summary-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                            <span id="box-summary-name" class="font-bold text-on-surface font-data-mono text-xs">R25-50</span>
-                            <span id="box-summary-cap" class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container font-data-mono font-medium">25 spaces</span>
-                            <span id="box-summary-allocated" class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold hidden font-data-mono">0 allocated</span>
-                            <span id="box-summary-status" class="font-semibold text-slate-600 text-[10.5px]">⚪ EMPTY / READY</span>
-                          </div>
-                          <!-- Quick Tray Controls: Add Tray & Delete Tray side by side -->
-                          <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
-                            <button type="button" data-tray-admin onclick="openAddTrayModal()" class="px-2.5 py-1 text-[11px] font-bold rounded-md bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs cursor-pointer" title="Add a new tray to the allocator">
-                              <span class="material-symbols-outlined text-[14px] text-amber-400">add_circle</span>
-                              <span>Add tray</span>
-                            </button>
-                            <button type="button" data-tray-admin onclick="removeCurrentVaultTray()" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-1 cursor-pointer" title="Delete this tray from the allocator">
-                              <span class="material-symbols-outlined text-[14px]">delete</span>
-                              <span>Delete tray</span>
-                            </button>
-                            <button type="button" onclick="clearCurrentTrayAllocations()" class="px-2 py-1 text-[11px] font-semibold rounded-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors flex items-center gap-1 cursor-pointer" title="1-Click: Deselect all spaces from this tray">
-                              <span class="material-symbols-outlined text-[14px]">backspace</span>
-                              <span>Clear tray</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <!-- RIGHT: Spaces for Selected Tray - SMALLER (4 of 12) -->
-                      <div class="lg:col-span-4 bg-surface-container-lowest rounded-xl p-2.5 border border-surface-container flex flex-col gap-2 shadow-2xs">
-                        
-                        <!-- Spaces Top Bar -->
-                        <div class="flex flex-col gap-1.5 pb-1.5 border-b border-surface-container text-xs">
-                          <div class="flex items-center justify-between">
-                            <span class="font-headline font-bold text-xs text-on-surface">
-                              Spaces for <span id="seat-map-box-title" class="text-primary-container font-data-mono font-bold">R25-50</span>
-                            </span>
-                            <span id="seat-map-spaces-tag" class="text-[9.5px] font-data-mono px-1.5 py-0.2 rounded bg-surface-container text-on-surface">25 spaces</span>
-                          </div>
-                          <div class="flex items-center justify-between text-[10.5px] gap-1 flex-wrap">
-                            <span class="font-data-mono text-on-surface-variant">
-                              Free: <b id="seat-map-free-count" class="text-emerald-700">25</b> | Used: <b id="seat-map-occ-count" class="text-slate-600">0</b>
-                            </span>
-                            <!-- Quick space management & allocation buttons -->
-                            <div class="flex items-center gap-1 flex-wrap">
-                              <button type="button" data-tray-admin onclick="addSpaceToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 transition-colors flex items-center gap-0.5" title="Add a new space to this tray">
-                                <span>+</span><span>SPACE</span>
-                              </button>
-                              <button type="button" data-tray-admin onclick="removeSpaceFromCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-0.5" title="Delete a space from this tray">
-                                <span>-</span><span>SPACE</span>
-                              </button>
-                              <button type="button" onclick="allocateNeededToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors shadow-2xs" title="Allocate remaining required pieces into this tray">
-                                + Fill
-                              </button>
-                              <button type="button" onclick="clearCurrentTrayAllocations()" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" title="Deselect/clear all spaces from this tray">
-                                ✕ Clear
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        <!-- The Spaces Seat Grid (Auto-adjusting size, zero scrolling) -->
-                        <div class="py-2.5 px-2 bg-surface-container-low/30 rounded-lg border border-surface-container flex flex-col items-center justify-center min-h-[140px] transition-all" style="overflow: visible;">
-                          <div id="seat-map-grid" class="flex flex-wrap items-center justify-center max-w-full w-full transition-all">
-                            <!-- Rendered dynamically as compact seat buttons with slot numbers -->
-                          </div>
-                        </div>
-
-                        <!-- Bottom Strip -->
-                        <div class="flex items-center justify-between p-1.5 px-2 rounded-lg bg-surface-container-low border border-surface-container text-xs">
-                          <div class="flex items-center gap-1.5">
-                            <span class="w-4 h-4 rounded bg-blue-600 text-secondary-fixed font-bold flex items-center justify-center text-[10px]">
-                              <span class="material-symbols-outlined text-[12px]">done</span>
-                            </span>
-                            <span class="font-bold text-on-surface font-data-mono text-[11px]" id="selected-seat-label">R25-50 • space #25</span>
-                          </div>
-                          <!-- Tray colour: set by itself from the batches in the tray -->
-                          <span class="text-[9.5px] text-on-surface-variant" title="Grey: empty. Red: its batch is before Tag generation. Green: tags done.">Colour is automatic</span>
-                        </div>
-
-                      </div>
-                    </div>
-                  </div>
                 </div>
 
                 <!-- SECTION B: Processing Location -->
@@ -5052,6 +4826,10 @@
               <span class="material-symbols-outlined text-[18px]">shield_person</span>
               <span>User Profile & Team Security</span>
             </button>
+            <button onclick="switchSettingsTab(4)" class="settings-tab-btn flex items-center gap-2 px-space-md py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low font-label-md text-label-md font-medium transition-all">
+              <span class="material-symbols-outlined text-[18px]">inventory_2</span>
+              <span>Vault trays</span>
+            </button>
           </div>
 
           <!-- Settings Content Grid -->
@@ -5372,6 +5150,166 @@
                   </div>
                   <span class="px-2.5 py-1 rounded bg-secondary-container text-on-secondary-container text-xs font-bold">ONLINE</span>
                 </div>
+              </div>
+              <div class="settings-section hidden bg-surface-container-lowest rounded-xl p-4 sm:p-space-lg shadow-sm flex flex-col gap-space-md">
+                <div>
+                  <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Vault trays</h2>
+                  <p class="font-body-sm text-on-surface-variant">Every tray and which spaces are taken. Spaces for a batch are chosen under each job in Receive batch. The super admin adds or removes trays and spaces here.</p>
+                </div>
+                  <!-- ======================================================== -->
+                  <!-- VAULT TRAYS: every tray and its spaces (overview; super admin adds / removes)  -->
+                  <!-- ======================================================== -->
+                  <div class="flex flex-col gap-3">
+                    
+                    <!-- Duffel Header & Legend Bar -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface-container-low/70 px-3 py-2 rounded-xl border border-surface-container">
+                      <div class="flex items-center gap-2">
+                        <span class="p-1.5 rounded-md bg-surface-container text-primary-container flex items-center justify-center">
+                          <span class="material-symbols-outlined text-[17px]">airline_seat_recline_extra</span>
+                        </span>
+                        <div>
+                          <div class="flex items-center gap-1.5">
+                            <span class="font-headline font-bold text-xs sm:text-[13px] text-on-surface">Vault tray & space allocator</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200/60">Ticket UI</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Ticket Legend -->
+                      <div class="flex items-center gap-3 text-[11px] font-semibold flex-wrap">
+                        <!-- Grey: Available -->
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-3.5 h-3.5 rounded bg-white border border-slate-300"></span>
+                          <span class="text-slate-600">Empty (<span id="seat-count-empty">9</span>)</span>
+                        </div>
+                        <!-- Red: Pre-Marking -->
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-3.5 h-3.5 rounded bg-red-100 border border-red-400"></span>
+                          <span class="text-red-700">PRE-MARKING (<span id="seat-count-premarking">9</span>)</span>
+                        </div>
+                        <!-- Green: Marking Completed -->
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-400"></span>
+                          <span class="text-emerald-700">Marking done (<span id="seat-count-completed">6</span>)</span>
+                        </div>
+                        <!-- Blue: Selected / Allocated -->
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-3.5 h-3.5 rounded bg-primary-container border border-gold"></span>
+                          <span class="text-on-surface-variant font-medium">Allocated space</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Split Layout (Choose Tray = 8 of 12 [BIGGER], Spaces for = 4 of 12 [SMALLER]) -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                      
+                      <!-- LEFT: Choose Tray (24 Total) - BIGGER (8 of 12) -->
+                      <div class="lg:col-span-8 bg-surface-container-low/40 rounded-xl p-3 border border-surface-container flex flex-col gap-2.5">
+                        <div class="flex items-center justify-between pb-1 border-b border-surface-container/60 gap-2 flex-wrap">
+                          <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-on-surface flex items-center gap-1">
+                              <span class="material-symbols-outlined text-[16px] text-primary-container">grid_view</span>
+                              <span id="choose-tray-header-count">Choose tray (24 total trays)</span>
+                            </span>
+                            <span class="text-[10.5px] text-on-surface-variant font-data-mono">(A1-10, R25-50 etc.)</span>
+                          </div>
+                          <!-- Filter pills -->
+                          <div class="flex items-center gap-1 text-[10px] font-semibold">
+                            <button type="button" onclick="filterVaultBoxes('ALL')" class="vault-pill-btn px-2 py-0.5 rounded bg-primary-container text-secondary-fixed font-bold" data-filter="ALL">ALL</button>
+                            <button type="button" onclick="filterVaultBoxes('EMPTY')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-slate-700" data-filter="EMPTY">⚪ EMPTY</button>
+                            <button type="button" onclick="filterVaultBoxes('PRE_MARKING')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-red-700" data-filter="PRE_MARKING">🔴 PRE-MARK</button>
+                            <button type="button" onclick="filterVaultBoxes('COMPLETED')" class="vault-pill-btn px-2 py-0.5 rounded bg-surface-container text-emerald-700" data-filter="COMPLETED">🟢 Done</button>
+                          </div>
+                        </div>
+
+                        <!-- Mini Tray Tiles Grid (Auto-adjusting size, zero scrolling) -->
+                        <div id="vault-boxes-compact-grid" class="grid gap-1.5 p-1 transition-all" style="overflow: visible;">
+                          <!-- Rendered dynamically as larger, readable tray tiles -->
+                        </div>
+
+                        <!-- Active Tray Summary Strip with Side-by-Side Add & Delete Controls -->
+                        <div class="p-2.5 rounded-lg bg-surface-container-lowest border border-surface-container text-[11.5px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span id="box-summary-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                            <span id="box-summary-name" class="font-bold text-on-surface font-data-mono text-xs">R25-50</span>
+                            <span id="box-summary-cap" class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container font-data-mono font-medium">25 spaces</span>
+                            <span id="box-summary-allocated" class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold hidden font-data-mono">0 allocated</span>
+                            <span id="box-summary-status" class="font-semibold text-slate-600 text-[10.5px]">⚪ EMPTY / READY</span>
+                          </div>
+                          <!-- Quick Tray Controls: Add Tray & Delete Tray side by side -->
+                          <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
+                            <button type="button" data-tray-admin onclick="openAddTrayModal()" class="px-2.5 py-1 text-[11px] font-bold rounded-md bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors flex items-center gap-1 shadow-xs cursor-pointer" title="Add a new tray to the allocator">
+                              <span class="material-symbols-outlined text-[14px] text-amber-400">add_circle</span>
+                              <span>Add tray</span>
+                            </button>
+                            <button type="button" data-tray-admin onclick="removeCurrentVaultTray()" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-1 cursor-pointer" title="Delete this tray from the allocator">
+                              <span class="material-symbols-outlined text-[14px]">delete</span>
+                              <span>Delete tray</span>
+                            </button>
+                            <button type="button" onclick="clearCurrentTrayAllocations()" class="px-2 py-1 text-[11px] font-semibold rounded-md bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors flex items-center gap-1 cursor-pointer" title="1-Click: Deselect all spaces from this tray">
+                              <span class="material-symbols-outlined text-[14px]">backspace</span>
+                              <span>Clear tray</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- RIGHT: Spaces for Selected Tray - SMALLER (4 of 12) -->
+                      <div class="lg:col-span-4 bg-surface-container-lowest rounded-xl p-2.5 border border-surface-container flex flex-col gap-2 shadow-2xs">
+                        
+                        <!-- Spaces Top Bar -->
+                        <div class="flex flex-col gap-1.5 pb-1.5 border-b border-surface-container text-xs">
+                          <div class="flex items-center justify-between">
+                            <span class="font-headline font-bold text-xs text-on-surface">
+                              Spaces for <span id="seat-map-box-title" class="text-primary-container font-data-mono font-bold">R25-50</span>
+                            </span>
+                            <span id="seat-map-spaces-tag" class="text-[9.5px] font-data-mono px-1.5 py-0.2 rounded bg-surface-container text-on-surface">25 spaces</span>
+                          </div>
+                          <div class="flex items-center justify-between text-[10.5px] gap-1 flex-wrap">
+                            <span class="font-data-mono text-on-surface-variant">
+                              Free: <b id="seat-map-free-count" class="text-emerald-700">25</b> | Used: <b id="seat-map-occ-count" class="text-slate-600">0</b>
+                            </span>
+                            <!-- Quick space management & allocation buttons -->
+                            <div class="flex items-center gap-1 flex-wrap">
+                              <button type="button" data-tray-admin onclick="addSpaceToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 transition-colors flex items-center gap-0.5" title="Add a new space to this tray">
+                                <span>+</span><span>SPACE</span>
+                              </button>
+                              <button type="button" data-tray-admin onclick="removeSpaceFromCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 transition-colors flex items-center gap-0.5" title="Delete a space from this tray">
+                                <span>-</span><span>SPACE</span>
+                              </button>
+                              <button type="button" onclick="allocateNeededToCurrentTray()" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary-container text-secondary-fixed hover:bg-slate-800 transition-colors shadow-2xs" title="Allocate remaining required pieces into this tray">
+                                + Fill
+                              </button>
+                              <button type="button" onclick="clearCurrentTrayAllocations()" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" title="Deselect/clear all spaces from this tray">
+                                ✕ Clear
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- The Spaces Seat Grid (Auto-adjusting size, zero scrolling) -->
+                        <div class="py-2.5 px-2 bg-surface-container-low/30 rounded-lg border border-surface-container flex flex-col items-center justify-center min-h-[140px] transition-all" style="overflow: visible;">
+                          <div id="seat-map-grid" class="flex flex-wrap items-center justify-center max-w-full w-full transition-all">
+                            <!-- Rendered dynamically as compact seat buttons with slot numbers -->
+                          </div>
+                        </div>
+
+                        <!-- Bottom Strip -->
+                        <div class="flex items-center justify-between p-1.5 px-2 rounded-lg bg-surface-container-low border border-surface-container text-xs">
+                          <div class="flex items-center gap-1.5">
+                            <span class="w-4 h-4 rounded bg-blue-600 text-secondary-fixed font-bold flex items-center justify-center text-[10px]">
+                              <span class="material-symbols-outlined text-[12px]">done</span>
+                            </span>
+                            <span class="font-bold text-on-surface font-data-mono text-[11px]" id="selected-seat-label">R25-50 • space #25</span>
+                          </div>
+                          <!-- Tray colour: set by itself from the batches in the tray -->
+                          <span class="text-[9.5px] text-on-surface-variant" title="Grey: empty. Red: its batch is before Tag generation. Green: tags done.">Colour is automatic</span>
+                        </div>
+
+                      </div>
+                    </div>
+                  </div>
+
               </div>
             </div>
 
@@ -6466,7 +6404,7 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=14.2"></script>
+  <script src="js/app.js?v=14.4"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.6"></script>
   <script src="js/employees.js?v=1.9"></script>
