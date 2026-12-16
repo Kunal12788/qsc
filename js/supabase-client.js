@@ -1930,11 +1930,16 @@
       requestBody = JSON.stringify(payloadCopy);
     }
 
+    // A request that hangs (weak internet, a stuck connection) gives up after timeoutMs,
+    // so it never holds back the updates that come after it.
+    const controller = options.timeoutMs && typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
     try {
       const res = await fetch(endpoint, {
         method: method,
         headers: headers,
-        body: method === 'GET' || method === 'HEAD' ? undefined : requestBody
+        body: method === 'GET' || method === 'HEAD' ? undefined : requestBody,
+        signal: controller ? controller.signal : undefined
       });
 
       let data = null;
@@ -1972,11 +1977,15 @@
       }
       return { success: true, data: data };
     } catch (err) {
+      const timedOut = Boolean(controller && controller.signal.aborted);
       return {
         success: false,
         offline: true,
-        error: err && err.message ? err.message : 'Network request failed'
+        timedOut,
+        error: timedOut ? 'The cloud took too long to answer' : (err && err.message ? err.message : 'Network request failed')
       };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -2026,7 +2035,7 @@
 
   // Everything the screens need (since: only what changed after that time)
   async function fetchBootstrapData(since) {
-    return apiRequest('GET', '/api/stages/bootstrap' + (since ? '?since=' + encodeURIComponent(since) : ''));
+    return apiRequest('GET', '/api/stages/bootstrap' + (since ? '?since=' + encodeURIComponent(since) : ''), null, { timeoutMs: since ? 20000 : 40000 });
   }
 
   // ==========================================================================

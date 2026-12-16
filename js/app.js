@@ -14858,10 +14858,20 @@
       } catch (_) {}
     }
 
+    // Keeps the newest batches on this device, so the page shows them the moment it opens
+    // (the cloud copy then updates them). Fewer are kept if the browser's space runs out.
     function saveLiveCloudSnapshot(userId) {
       try {
         if (typeof localStorage === 'undefined' || !userId || userId === 'anon') return;
-        const slimBatches = (state.intakeBatches || []).slice(0, 60).map(b => {
+        for (const keep of [200, 100, 50]) {
+          try { writeLiveCloudSnapshot(userId, keep); return; } catch (e) { /* too big: keep fewer */ }
+        }
+      } catch (_) {}
+    }
+
+    function writeLiveCloudSnapshot(userId, keep) {
+      {
+        const slimBatches = (state.intakeBatches || []).slice(0, keep).map(b => {
           const copy = Object.assign({}, b);
           // Photos taken on this device are large; the cloud copy is fetched again on the next load.
           if (Array.isArray(copy.intakePhotos)) {
@@ -14883,10 +14893,10 @@
         });
         localStorage.setItem(getLiveCacheKey(userId), JSON.stringify({
           savedAt: Date.now(),
-          customers: (state.customers || []).slice(0, 150),
+          customers: (state.customers || []).slice(0, 300),
           intakeBatches: slimBatches
         }));
-      } catch (_) {}
+      }
     }
 
     function refreshAllStageViewsAfterHydration() {

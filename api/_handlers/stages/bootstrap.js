@@ -23,18 +23,21 @@ const ID_CHUNK = 120;     // ids per "in (...)" query (keeps the request short)
 const SIGN_LIMIT = 40;    // batches whose photos get ready-made links in one answer
 
 // Reads one table for a list of batch ids, in chunks -> { rows } or { failed: true }
+// All chunks are asked at the same time (one wait instead of one per chunk).
 async function readForIds(client, table, ids, column = 'workflow_id') {
-  const rows = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK));
+  const answers = await Promise.all(chunks.map(async (part) => {
     try {
-      const { data, error } = await client.from(table).select('*').in(column, ids.slice(i, i + ID_CHUNK));
-      if (error) return { failed: true, error };
-      if (Array.isArray(data)) rows.push(...data);
+      const { data, error } = await client.from(table).select('*').in(column, part);
+      return error ? { failed: true, error } : { rows: Array.isArray(data) ? data : [] };
     } catch (error) {
       return { failed: true, error };
     }
-  }
-  return { rows };
+  }));
+  const bad = answers.find((a) => a.failed);
+  if (bad) return bad;
+  return { rows: [].concat(...answers.map((a) => a.rows)) };
 }
 
 async function signBucketPaths(client, bucket, paths, expiresIn = 3600) {
