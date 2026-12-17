@@ -132,7 +132,7 @@ create policy "Role insert intake_batches" on public.intake_batches
 drop policy if exists "Role update intake_batches" on public.intake_batches;
 create policy "Role update intake_batches" on public.intake_batches
     for update to authenticated
-    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER')'));
+    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART'));
 
 drop policy if exists "Admin delete intake_batches" on public.intake_batches;
 create policy "Admin delete intake_batches" on public.intake_batches
@@ -148,12 +148,12 @@ create policy "Authenticated read piece_custody_records" on public.piece_custody
 drop policy if exists "Role write piece_custody_records" on public.piece_custody_records;
 create policy "Role write piece_custody_records" on public.piece_custody_records
     for insert to authenticated
-    with check (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER')'));
+    with check (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART'));
 
 drop policy if exists "Role update piece_custody_records" on public.piece_custody_records;
 create policy "Role update piece_custody_records" on public.piece_custody_records
     for update to authenticated
-    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER')'));
+    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART'));
 
 drop policy if exists "Admin delete piece_custody_records" on public.piece_custody_records;
 create policy "Admin delete piece_custody_records" on public.piece_custody_records
@@ -190,12 +190,12 @@ create policy "Authenticated read delivery_records" on public.delivery_records
 drop policy if exists "Role insert delivery_records" on public.delivery_records;
 create policy "Role insert delivery_records" on public.delivery_records
     for insert to authenticated
-    with check (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER')'));
+    with check (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART'));
 
 drop policy if exists "Role update delivery_records" on public.delivery_records;
 create policy "Role update delivery_records" on public.delivery_records
     for update to authenticated
-    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER')'));
+    using (public.current_user_role() in ('MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART'));
 
 drop policy if exists "Admin delete delivery_records" on public.delivery_records;
 create policy "Admin delete delivery_records" on public.delivery_records
