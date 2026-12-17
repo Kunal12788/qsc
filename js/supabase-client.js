@@ -724,6 +724,8 @@
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
   // Sign-in codes: WhatsApp or email for each role (super admin only)
+  // Block or allow several employees at once (super admin, MASTER HALLMARK CENTER)
+  function setEmployeesActive(employeeIds, active) { return apiRequest('POST', '/api/admin/employees', { action: 'SET_ACTIVE', employeeIds, active: Boolean(active) }); }
   function getCodeChannels() { return apiRequest('GET', '/api/admin/code-channels'); }
   function setCodeChannel(role, channel) { return apiRequest('POST', '/api/admin/code-channels', { role, channel }); }
   // Super admin: erase all work data and photos in every project (Settings)
@@ -2314,6 +2316,7 @@
     getLabHours,
     getCodeChannels,
     setCodeChannel,
+    setEmployeesActive,
     customerRights,
     addCustomer,
     editCustomer,

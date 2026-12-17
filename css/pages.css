@@ -938,3 +938,13 @@ html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border
   .appr-bar-acts { margin-left: 0; width: 100%; }
   .appr-bar-acts .ui-btn { flex: 1; }
 }
+
+/* Employees: select several, block / allow at once; older IDs */
+.emp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .625rem .875rem; border-radius: .875rem; background: rgb(var(--card-2)); font-size: .875rem; font-weight: 600; }
+.emp-bulk[hidden] { display: none; }
+.emp-bulk > span:first-child { margin-right: auto; }
+.ui-btn.emp-bulk-block { color: #b91c1c; border-color: #fca5a5 !important; }
+.emp-pick { width: 2.25rem; }
+.emp-pick input { width: 1.0625rem; height: 1.0625rem; accent-color: rgb(var(--ink)); cursor: pointer; }
+.emp-table tr.is-picked td { background: rgb(var(--card-2)); }
+.emp-old { display: inline-block; margin-left: .25rem; padding: .0625rem .375rem; border-radius: .375rem; background: #fef3c7; color: #92400e; font-size: .6875rem; font-weight: 650; white-space: nowrap; }

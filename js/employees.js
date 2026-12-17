@@ -22,6 +22,8 @@
     return d.length > 10 ? '+' + d.slice(0, d.length - 10) + ' ' + d.slice(-10, -5) + ' ' + d.slice(-5) : d;
   }
   var editing = null;   // employee ID being edited, or null when adding
+  var picked = {};      // employee IDs ticked for Block / Allow selected
+  var SIX = /^\d{6}$/; // new and changed employee IDs: exactly 6 numbers
   var loading = false;
   var cache = [];
 
@@ -69,25 +71,59 @@
       var self = me && e.employee_id === me;
       var name = esc(e.full_name);
       var id = esc(e.employee_id);
-      return '<tr class="' + (on ? '' : 'is-off') + '">' +
-        '<td>' + id + (self ? ' <span class="emp-you">You</span>' : '') + '</td>' +
+      return '<tr class="' + (on ? '' : 'is-off') + (picked[e.employee_id] ? ' is-picked' : '') + '">' +
+        '<td class="emp-pick">' + (self ? '' : '<input type="checkbox" data-pick="' + id + '"' + (picked[e.employee_id] ? ' checked' : '') + ' aria-label="Select ' + name + '">') + '</td>' +
+        '<td>' + id + (self ? ' <span class="emp-you">You</span>' : '') +
+          (SIX.test(e.employee_id) ? '' : ' <span class="emp-old" title="Older ID: still works. Edit it to give a 6-number ID.">Change to 6 numbers</span>') + '</td>' +
         '<td>' + name + '</td>' +
         '<td>' + (e.whatsapp_number ? esc(showPhone(e.whatsapp_number)) : '<span class="emp-none">Email only</span>') + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
         '<td>' + (e.is_super_admin ? '<span class="emp-boss">Super admin</span>' : (e.is_admin ? '<span class="emp-boss emp-boss--admin">Admin</span>' : '<span class="emp-none">Employee</span>')) + '</td>' +
-        '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Suspended') + '</span></td>' +
+        '<td><span class="emp-status ' + (on ? 'emp-status--on">Allowed' : 'emp-status--off">Blocked') + '</span></td>' +
         '<td><div class="emp-actions">' +
           '<button type="button" data-act="edit" data-id="' + id + '" aria-label="Edit ' + name + '">Edit</button>' +
           (self ? '' :
             '<button type="button" data-act="' + (on ? 'off' : 'on') + '" data-id="' + id + '" aria-label="' +
-              (on ? 'Suspend ' : 'Allow sign-in for ') + name + '">' + (on ? 'Suspend' : 'Allow sign-in') + '</button>' +
-            '<button type="button" data-act="remove" data-id="' + id + '" aria-label="Remove ' + name + '">Remove</button>') +
+              (on ? 'Block ' : 'Allow ') + name + '">' + (on ? 'Block' : 'Allow') + '</button>' +
+            (e.is_super_admin ? '' : '<button type="button" data-act="remove" data-id="' + id + '" aria-label="Remove ' + name + '">Remove</button>')) +
         '</div></td>' +
       '</tr>';
     }).join('');
     $('emp-table-wrap').hidden = list.length === 0;
     var active = list.filter(function (e) { return e.active !== false; }).length;
-    $('emp-count').textContent = list.length ? active + ' active of ' + list.length : '';
+    $('emp-count').textContent = list.length ? active + ' allowed of ' + list.length : '';
+    renderBulk(list);
+  }
+
+  // Block / allow several employees at once
+  function renderBulk(list) {
+    list = list || cache;
+    Object.keys(picked).forEach(function (k) { if (!list.some(function (e) { return e.employee_id === k; })) delete picked[k]; });
+    var n = Object.keys(picked).length;
+    var bar = $('emp-bulk');
+    if (bar) bar.hidden = n === 0;
+    if ($('emp-bulk-n')) $('emp-bulk-n').textContent = n + (n === 1 ? ' employee selected' : ' employees selected');
+    var all = $('emp-pick-all');
+    if (all) {
+      var me = myId();
+      var pickable = list.filter(function (e) { return e.employee_id !== me; }).length;
+      all.checked = pickable > 0 && n === pickable;
+      all.indeterminate = n > 0 && n < pickable;
+    }
+  }
+  async function bulkSetActive(on) {
+    var ids = Object.keys(picked);
+    if (!ids.length) return;
+    if (!on && !window.confirm('Block ' + ids.length + (ids.length === 1 ? ' employee' : ' employees') + '?\n\nThey are signed out within a minute and can’t sign in until you allow them again.')) return;
+    ['emp-bulk-block', 'emp-bulk-allow'].forEach(function (b) { $(b).disabled = true; });
+    var res = await lab().setEmployeesActive(ids, on);
+    ['emp-bulk-block', 'emp-bulk-allow'].forEach(function (b) { $(b).disabled = false; });
+    if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }
+    var done = (res.done || []).length;
+    msg((on ? 'Allowed ' : 'Blocked ') + done + (done === 1 ? ' employee.' : ' employees.') +
+      ((res.skipped || []).length ? ' Your own ID was left as it is.' : ''), 'ok');
+    picked = {};
+    load();
   }
 
   function renderRecent(list) {
@@ -236,7 +272,7 @@
     $('emp-add').textContent = 'Add employee';
     var cancel = $('emp-cancel');
     if (cancel) cancel.remove();
-    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
+    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); $(id).disabled = false; });
   }
 
   function startEdit(id) {
@@ -249,8 +285,11 @@
     $('emp-new-whatsapp').value = showPhone(e.whatsapp_number);
     $('emp-new-boss').checked = e.is_super_admin === true;
     if ($('emp-new-admin')) $('emp-new-admin').checked = e.is_admin === true;
-    // You can't take super admin away from yourself (you'd be locked out during maintenance)
-    $('emp-new-boss').disabled = id === myId() && e.is_super_admin === true;
+    // A super admin's ID, email and WhatsApp number are changed only directly in the database,
+    // and super admin can't be taken away from the website
+    var locked = e.is_super_admin === true;
+    ['emp-new-id', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (f) { $(f).disabled = locked; });
+    $('emp-new-boss').disabled = locked;
     $('emp-add').textContent = 'Save changes';
     if (!$('emp-cancel')) {
       var c = document.createElement('button');
@@ -258,9 +297,9 @@
       c.addEventListener('click', function () { resetForm(); msg(''); });
       $('emp-add').insertAdjacentElement('afterend', c);
     }
-    msg(id === myId()
-      ? 'Editing your own details. Your employee ID can’t be changed while you’re signed in with it.'
-      : 'Editing ' + e.employee_id + '. You can change the ID, name, WhatsApp number or personal email.', '');
+    msg(locked
+      ? 'Editing super admin ' + e.employee_id + '. Their employee ID, email and WhatsApp number can only be changed directly in the database.'
+      : 'Editing ' + e.employee_id + '. You can change the ID (6 numbers), name, WhatsApp number or personal email.', '');
     $('emp-form').scrollIntoView({ block: 'nearest' });
     $('emp-new-id').focus();
   }
@@ -273,7 +312,10 @@
     var phoneTyped = $('emp-new-whatsapp').value.trim();
     var phone = normPhone(phoneTyped);
     var bad = [];
-    if (!validId(id)) bad.push(['emp-new-id', 'Employee ID can be up to 32 letters or numbers, and - _ . /']);
+    // New IDs and changed IDs: exactly 6 numbers (an older ID that isn't changed still saves)
+    var idChanged = !editing || id !== editing;
+    if (idChanged && !SIX.test(id)) bad.push(['emp-new-id', 'The employee ID must be exactly 6 numbers, for example 482913.']);
+    else if (!validId(id)) bad.push(['emp-new-id', 'Enter the employee ID.']);
     if (!name) bad.push(['emp-new-name', 'Enter the full name.']);
     if (phoneTyped && !phone) bad.push(['emp-new-whatsapp', 'Enter a valid WhatsApp number, for example 98300 12345. For a number outside India, start with + and the country code.']);
     if (!EMAIL_RE.test(email)) bad.push(['emp-new-email', 'Enter a valid personal email.']);
@@ -312,7 +354,7 @@
   async function setActive(id, on) {
     var res = await lab().updateEmployee({ employeeId: id, active: on });
     if (!res || !res.success) { msg((res && res.error) || 'Could not save.', 'error'); return; }
-    msg(on ? id + ' can sign in again.' : id + ' is suspended. They’re signed out and can’t sign in until you allow it again.', 'ok');
+    msg(on ? id + ' is allowed and can sign in again.' : id + ' is blocked. They’re signed out and can’t sign in until you allow them again.', 'ok');
     load();
   }
 
@@ -345,6 +387,22 @@
         if (other && !other.disabled) chooseCodeChannel(other);
       });
     }
+    $('emp-rows').addEventListener('change', function (e) {
+      var p = e.target.closest('[data-pick]');
+      if (!p) return;
+      if (p.checked) picked[p.getAttribute('data-pick')] = true; else delete picked[p.getAttribute('data-pick')];
+      var tr = p.closest('tr'); if (tr) tr.classList.toggle('is-picked', p.checked);
+      renderBulk();
+    });
+    if ($('emp-pick-all')) $('emp-pick-all').addEventListener('change', function (e) {
+      var me = myId();
+      picked = {};
+      if (e.target.checked) cache.forEach(function (x) { if (x.employee_id !== me) picked[x.employee_id] = true; });
+      renderRows(cache);
+    });
+    if ($('emp-bulk-block')) $('emp-bulk-block').addEventListener('click', function () { bulkSetActive(false); });
+    if ($('emp-bulk-allow')) $('emp-bulk-allow').addEventListener('click', function () { bulkSetActive(true); });
+    if ($('emp-bulk-clear')) $('emp-bulk-clear').addEventListener('click', function () { picked = {}; renderRows(cache); });
     $('emp-rows').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-act]');
       if (!b) return;

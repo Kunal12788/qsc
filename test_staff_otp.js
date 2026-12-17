@@ -25,6 +25,7 @@ function createDb(seed) {
       eq(c, v) { filters.push((r) => r[c] === v); return q; },
       is(c, v) { filters.push((r) => (r[c] == null) === (v == null)); return q; },
       gt(c, v) { filters.push((r) => r[c] > v); return q; },
+      in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
       order(c, o) { order = { c, asc: !o || o.ascending !== false }; return q; },
       limit(n) { limit = n; return q; },
       single() { single = 'single'; return q; },
@@ -252,18 +253,21 @@ function lastCode() {
   r = await call(employees, { method: 'GET', token: 'tok-super' });
   assert.strictEqual(r.status, 401, 'FAIL: super admin also needs the employee pass');
 
-  for (const [typed, stored] of [['ravi7', 'RAVI7'], ['a', 'A'], ['Shop.2/B_1-x', 'SHOP.2/B_1-X']]) {
-    r = await asSuper('POST', { employeeId: typed, fullName: ' Name  ' + typed, personalEmail: 'P.' + typed.replace(/[^a-z0-9]/gi, '') + '@Gmail.com' });
-    assert.strictEqual(r.status, 201, JSON.stringify(r.body));
-    assert.strictEqual(r.body.employee.employee_id, stored, 'FAIL: the super admin chooses any ID');
-  }
-  for (const badId of ['---', 'x;y', 'A'.repeat(33)]) {
+  // New employee IDs are exactly 6 numbers
+  r = await asSuper('POST', { employeeId: ' 123456 ', fullName: ' Name  Six', personalEmail: 'P.six@Gmail.com' });
+  assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+  assert.strictEqual(r.body.employee.employee_id, '123456', 'FAIL: a 6-number ID is added');
+  for (const badId of ['ravi7', 'A', '12345', '1234567', '12345A', '---', 'x;y', 'A'.repeat(33)]) {
     r = await asSuper('POST', { employeeId: badId, fullName: 'X', personalEmail: 'x@y.in' });
-    assert.strictEqual(r.status, 400, 'FAIL: invalid ID ' + badId + ' must be refused');
+    assert.strictEqual(r.status, 400, 'FAIL: ID ' + badId + ' is not 6 numbers and must be refused');
   }
-  r = await asSuper('POST', { employeeId: 'RAVI7', fullName: 'X', personalEmail: 'x@y.in' });
+  // Older IDs (from before the 6-number rule) keep working
+  for (const [id, name] of [['RAVI7', 'Name ravi7'], ['A', 'Name a'], ['SHOP.2/B_1-X', 'Name shop']]) {
+    mainDb._db.staff_employees.push({ employee_id: id, full_name: name, personal_email: 'p.' + id.replace(/[^a-z0-9]/gi, '').toLowerCase() + '@gmail.com', active: true });
+  }
+  r = await asSuper('POST', { employeeId: '123456', fullName: 'X', personalEmail: 'x@y.in' });
   assert.strictEqual(r.status, 409, 'FAIL: duplicate employee ID -> 409');
-  r = await asSuper('POST', { employeeId: 'NEW1', fullName: 'X', personalEmail: 'not-an-email' });
+  r = await asSuper('POST', { employeeId: '654321', fullName: 'X', personalEmail: 'not-an-email' });
   assert.strictEqual(r.status, 400);
 
   // The signed-in employee can use the app...
@@ -284,20 +288,24 @@ function lastCode() {
   assert.strictEqual(r.ok, true, 'FAIL: allowing sign-in again works');
 
   // Rename: the old ID stops working, the new one gets codes
-  r = await asSuper('PATCH', { employeeId: 'SSR-0142', newEmployeeId: 'priya-2', fullName: 'Priya S', personalEmail: 'priya.new@gmail.com' });
+  r = await asSuper('PATCH', { employeeId: 'SSR-0142', newEmployeeId: 'priya-2' });
+  assert.strictEqual(r.status, 400, 'FAIL: a changed ID must be 6 numbers');
+  r = await asSuper('PATCH', { employeeId: 'SSR-0142', newEmployeeId: ' 777001', fullName: 'Priya S', personalEmail: 'priya.new@gmail.com' });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.strictEqual(r.body.employee.employee_id, 'PRIYA-2');
+  assert.strictEqual(r.body.employee.employee_id, '777001');
   assert.strictEqual(r.body.employee.personal_email, 'priya.new@gmail.com');
   r = await apiCall('tok-receive', pass);
   assert.strictEqual(r.status, 401, 'FAIL: after a rename the old pass stops working');
   mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
   r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'SSR-0142' } });
   assert.strictEqual(r.status, 404, 'FAIL: the old ID gets no code');
-  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 200, 'FAIL: the new ID gets a code: ' + JSON.stringify(r.body));
   assert.strictEqual(sentMail[sentMail.length - 1].to, 'priya.new@gmail.com');
-  r = await asSuper('PATCH', { employeeId: 'RAVI7', newEmployeeId: 'A' });
+  r = await asSuper('PATCH', { employeeId: 'RAVI7', newEmployeeId: '123456' });
   assert.strictEqual(r.status, 409, 'FAIL: renaming to an ID in use -> 409');
+  r = await asSuper('PATCH', { employeeId: 'A', fullName: 'Name a2' });
+  assert.strictEqual(r.status, 200, 'FAIL: an older ID can still be edited without changing it');
 
   // Remove
   r = await asSuper('DELETE', { employeeId: 'ravi7' });
@@ -315,42 +323,56 @@ function lastCode() {
 
   r = await asSuper('GET');
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(r.body.employees.map((e) => e.employee_id).sort(), ['A', 'PRIYA-2', 'SHOP.2/B_1-X', 'SSR-0001', 'SSR-0099']);
+  assert.deepStrictEqual(r.body.employees.map((e) => e.employee_id).sort(), ['123456', '777001', 'A', 'SHOP.2/B_1-X', 'SSR-0001', 'SSR-0099']);
+  // Block / allow several at once (never your own ID)
+  r = await asSuper('POST', { action: 'SET_ACTIVE', employeeIds: ['123456', 'a', 'SSR-0001'], active: false });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.deepStrictEqual(r.body.done.sort(), ['123456', 'A']);
+  assert.deepStrictEqual(r.body.skipped, ['SSR-0001'], 'FAIL: your own ID is never blocked');
+  assert.strictEqual(mainDb._db.staff_employees.find((e) => e.employee_id === 'A').active, false);
+  assert.strictEqual(mainDb._db.staff_employees.find((e) => e.employee_id === 'SSR-0001').active !== false, true);
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '123456' } });
+  assert.strictEqual(r.status, 404, 'FAIL: a blocked employee gets no code');
+  r = await asSuper('POST', { action: 'SET_ACTIVE', employeeIds: ['123456', 'A'], active: true });
+  assert.deepStrictEqual(r.body.done.sort(), ['123456', 'A']);
+  r = await call(employees, { method: 'POST', token: 'tok-receive', pass, body: { action: 'SET_ACTIVE', employeeIds: ['A'], active: false } });
+  assert.strictEqual(r.status, 403, 'FAIL: only the super admin blocks employees');
+  r = await asSuper('GET');
   assert.strictEqual(r.body.recent[0].employee_id, 'SSR-0142', 'FAIL: past sign-ins keep the ID used at the time');
   console.log('  ✓ Super admin chooses IDs, edits, renames, suspends (takes effect at once) and removes employees.');
 
   // 6. Speed paths: lookups start in parallel from the ID claimed in the token
-  r = await apiCall(JWT_RECEIVE, staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token);
+  r = await apiCall(JWT_RECEIVE, staff.signStaffSession({ userId: 'uid-receive', employeeId: '777001' }).token);
   assert.strictEqual(r.ok, true, 'FAIL: parallel path should accept a genuine token + pass');
   // A token whose body claims someone else's ID must not borrow their profile, role or employee
   r = await apiCall(JWT_FORGED, staff.signStaffSession({ userId: 'uid-super', employeeId: 'SSR-0001' }).token);
   assert.strictEqual(r.status, 401, 'FAIL: a pass for the claimed (not real) user must be refused');
-  r = await call(employees, { method: 'GET', token: JWT_FORGED, pass: staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token });
+  r = await call(employees, { method: 'GET', token: JWT_FORGED, pass: staff.signStaffSession({ userId: 'uid-receive', employeeId: '777001' }).token });
   assert.strictEqual(r.status, 403, 'FAIL: the real account’s role decides, not the claimed ID');
   console.log('  ✓ Parallel lookups are only trusted after the token is confirmed.');
 
   // 7. The email goes out after the answer; if it fails, the code check says so
   mailer._setTestTransport({ sendMail: async () => { throw new Error('535 bad credentials'); } });
   mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
-  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 200, 'FAIL: the page gets its answer without waiting for Gmail');
   await new Promise((done) => setTimeout(done, 20));
-  r = await call(otpVerify, { token: 'tok-receive', body: { employeeId: 'PRIYA-2', code: '123456' } });
+  r = await call(otpVerify, { token: 'tok-receive', body: { employeeId: '777001', code: '123456' } });
   assert.strictEqual(r.status, 502, 'FAIL: a failed email must be reported at the code step');
   assert.strictEqual(r.body.code, 'MAIL_FAILED');
   mailer._setTestTransport({ sendMail: async (m) => { sentMail.push(m); return { messageId: 'y' }; } });
-  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 200, 'FAIL: after a failed email a new code can be asked for at once');
   console.log('  ✓ Email is sent in the background; a failed email is reported and can be retried at once.');
 
   // 8. Security hardening
-  r = await call(otpSend, { token: 'tok-stranger', body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: 'tok-stranger', body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 403, 'FAIL: a role written into user_metadata must not be trusted');
   // The code is confirmed in session A: the log records it and the pass only works in session A
   mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
-  r = await call(otpSend, { token: JWT_SESS_A, body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: JWT_SESS_A, body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  r = await call(otpVerify, { token: JWT_SESS_A, body: { employeeId: 'PRIYA-2', code: lastCode() } });
+  r = await call(otpVerify, { token: JWT_SESS_A, body: { employeeId: '777001', code: lastCode() } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.strictEqual(r.body.role, 'HALLMARK CENTER', 'FAIL: the app gets the role from the server (old Receive batch account = HALLMARK CENTER)');
   const logA = mainDb._db.staff_access_log[mainDb._db.staff_access_log.length - 1];
@@ -378,10 +400,10 @@ function lastCode() {
   r = await call(labStatus, { method: 'GET' });
   assert.strictEqual(r.body.closed, true, 'FAIL: the sign-in page can see that the lab is closed');
   // staff: no sign-in code, and a signed-in staff session is refused
-  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
+  r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '777001' } });
   assert.strictEqual(r.status, 403, 'FAIL: staff get no code while closed');
   assert.strictEqual(r.body.code, 'LAB_CLOSED');
-  const staffPass9 = staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token;
+  const staffPass9 = staff.signStaffSession({ userId: 'uid-receive', employeeId: '777001' }).token;
   r = await apiCall('tok-receive', staffPass9);
   assert.strictEqual(r.status, 403, 'FAIL: signed-in staff are refused while closed');
   assert.strictEqual(r.body.code, 'LAB_CLOSED');
@@ -526,6 +548,21 @@ function lastCode() {
   r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0500' } });
   assert.strictEqual(r.status, 200, 'FAIL: a super admin employee signs in to MASTER: ' + JSON.stringify(r.body));
   console.log('  ✓ MASTER HALLMARK CENTER: only super admin employee IDs can sign in.');
+  // A super admin's ID, email and WhatsApp number are locked on the website
+  const asBoss = (method, body) => call(employees, { method, token: 'tok-super', pass: superPass9, body });
+  for (const change of [{ newEmployeeId: '999999' }, { personalEmail: 'other@gmail.com' }, { whatsappNumber: '98300 99999' }, { superAdmin: false }]) {
+    r = await asBoss('PATCH', Object.assign({ employeeId: 'SSR-0500' }, change));
+    assert.strictEqual(r.status, 403, 'FAIL: a super admin is locked: ' + JSON.stringify(change));
+    assert.strictEqual(r.body.code, 'SUPER_ADMIN_LOCKED');
+  }
+  r = await asBoss('DELETE', { employeeId: 'SSR-0500' });
+  assert.strictEqual(r.status, 403, 'FAIL: a super admin cannot be removed from the website');
+  r = await asBoss('PATCH', { employeeId: 'SSR-0500', fullName: 'Second Boss R', personalEmail: 'BOSS2@gmail.com' });
+  assert.strictEqual(r.status, 200, 'FAIL: the name can still be fixed (same email): ' + JSON.stringify(r.body));
+  assert.strictEqual(mainDb._db.staff_employees.find((e) => e.employee_id === 'SSR-0500').personal_email, 'boss2@gmail.com');
+  r = await asBoss('PATCH', { employeeId: 'SSR-0600', personalEmail: 'staff6.new@gmail.com', whatsappNumber: '98300 11111' });
+  assert.strictEqual(r.status, 200, 'FAIL: a normal employee’s email and number are changed by the super admin');
+  console.log('  ✓ Super admins: ID, email and WhatsApp locked on the website; others changed only by a super admin.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

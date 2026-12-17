@@ -50,6 +50,9 @@ function readWhatsApp(v) {
   return normalizeWhatsAppNumber(v);
 }
 const ID_RULE = 'Employee ID can be up to 32 letters or numbers, and - _ . /';
+// New employee IDs (and changed ones) are exactly 6 numbers. Older IDs keep working until changed.
+const SIX_DIGITS = /^\d{6}$/;
+const NEW_ID_RULE = 'The employee ID must be exactly 6 numbers, for example 482913.';
 
 function cleanName(v) {
   return sanitizeString(v, 120).replace(/\s+/g, ' ').trim();
@@ -86,6 +89,26 @@ module.exports = async (req, res) => {
   }
 
   const body = req.body || {};
+
+  // ---------------------------------------------------------------- block / allow many at once
+  if (req.method === 'POST' && String(body.action || '').toUpperCase() === 'SET_ACTIVE') {
+    if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be true or false.', code: 'INVALID_ACTIVE' });
+    const ids = Array.from(new Set((Array.isArray(body.employeeIds) ? body.employeeIds : []).map(normalizeEmployeeId).filter(isValidEmployeeId))).slice(0, 500);
+    if (!ids.length) return res.status(400).json({ error: 'Choose at least one employee.', code: 'INVALID_INPUT' });
+    // You can't block yourself (you'd be signed out of the MASTER account)
+    const skipped = !body.active && me ? ids.filter((id) => id === me) : [];
+    const targets = ids.filter((id) => !skipped.includes(id));
+    if (!targets.length) return res.status(400).json({ error: 'You can’t block your own employee ID.', code: 'SELF_SUSPEND' });
+    const { data, error } = await db.from('staff_employees')
+      .update({ active: body.active, updated_at: new Date().toISOString() })
+      .in('employee_id', targets)
+      .select('employee_id');
+    if (error) return res.status(500).json({ error: 'Could not save the change.', code: 'SAVE_FAILED' });
+    const done = (data || []).map((r) => r.employee_id);
+    console.log(`[employees] ${body.active ? 'allowed' : 'blocked'} ${done.length} employee(s) by ${by}`);
+    return res.status(200).json({ ok: true, active: body.active, done, skipped, notFound: targets.filter((id) => !done.includes(id)) });
+  }
+
   const employeeId = normalizeEmployeeId(body.employeeId != null ? body.employeeId : (req.query && req.query.employeeId));
   if (!isValidEmployeeId(employeeId)) {
     return res.status(400).json({ error: ID_RULE, code: 'INVALID_EMPLOYEE_ID' });
@@ -93,6 +116,7 @@ module.exports = async (req, res) => {
 
   // ---------------------------------------------------------------- add
   if (req.method === 'POST') {
+    if (!SIX_DIGITS.test(employeeId)) return res.status(400).json({ error: NEW_ID_RULE, code: 'INVALID_EMPLOYEE_ID' });
     const fullName = cleanName(body.fullName);
     const personalEmail = String(body.personalEmail || '').trim().toLowerCase();
     if (!fullName) return res.status(400).json({ error: 'Enter the employee’s name.', code: 'INVALID_NAME' });
@@ -120,8 +144,19 @@ module.exports = async (req, res) => {
     return res.status(201).json({ employee: data || { employee_id: employeeId, full_name: fullName, personal_email: personalEmail, active: true } });
   }
 
+  // A super admin's employee ID, email and WhatsApp number can't be changed from the website
+  // (only directly in the database), and a super admin can't be removed or un-marked here.
+  const LOCKED = 'A super admin’s employee ID, email and WhatsApp number can only be changed directly in the database, not from the website.';
+  let current = null;
+  if (req.method === 'DELETE' || req.method === 'PATCH') {
+    const cur = await withFields(fields => db.from('staff_employees').select(fields).eq('employee_id', employeeId).maybeSingle());
+    current = cur.data || null;
+  }
+  const lockedBoss = Boolean(current && current.is_super_admin === true);
+
   // ---------------------------------------------------------------- remove
   if (req.method === 'DELETE') {
+    if (lockedBoss) return res.status(403).json({ error: 'A super admin can only be removed directly in the database, not from the website.', code: 'SUPER_ADMIN_LOCKED' });
     if (me && me === employeeId) {
       return res.status(400).json({ error: 'You can’t remove your own employee ID while signed in with it.', code: 'SELF_REMOVE' });
     }
@@ -135,11 +170,20 @@ module.exports = async (req, res) => {
   }
 
   // ---------------------------------------------------------------- change
+  if (lockedBoss) {
+    const sameId = body.newEmployeeId === undefined || normalizeEmployeeId(body.newEmployeeId) === employeeId;
+    const sameEmail = body.personalEmail === undefined || String(body.personalEmail || '').trim().toLowerCase() === String(current.personal_email || '').toLowerCase();
+    const typedPhone = readWhatsApp(body.whatsappNumber);
+    const samePhone = typedPhone === undefined || (typedPhone || null) === (current.whatsapp_number || null);
+    if (!sameId || !sameEmail || !samePhone) return res.status(403).json({ error: LOCKED, code: 'SUPER_ADMIN_LOCKED' });
+    if (body.superAdmin === false) return res.status(403).json({ error: 'Super admin can only be taken away directly in the database, not from the website.', code: 'SUPER_ADMIN_LOCKED' });
+  }
   const changes = { updated_at: new Date().toISOString() };
   if (body.newEmployeeId !== undefined) {
     const newId = normalizeEmployeeId(body.newEmployeeId);
     if (!isValidEmployeeId(newId)) return res.status(400).json({ error: ID_RULE, code: 'INVALID_EMPLOYEE_ID' });
     if (newId !== employeeId) {
+      if (!SIX_DIGITS.test(newId)) return res.status(400).json({ error: NEW_ID_RULE, code: 'INVALID_EMPLOYEE_ID' });
       if (me && me === employeeId) {
         return res.status(400).json({ error: 'You can’t change your own employee ID while signed in with it.', code: 'SELF_RENAME' });
       }

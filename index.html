@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.9"/>
+  <link rel="stylesheet" href="css/pages.css?v=7.0"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -5118,8 +5118,8 @@
 
                   <form class="emp-form" id="emp-form" novalidate hidden>
                     <div class="emp-field">
-                      <label for="emp-new-id">Employee ID <span>Any letters or numbers</span></label>
-                      <input id="emp-new-id" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. SSR-0142 or RAVI7" required>
+                      <label for="emp-new-id">Employee ID <span>Exactly 6 numbers</span></label>
+                      <input id="emp-new-id" type="text" inputmode="numeric" maxlength="32" autocomplete="off" spellcheck="false" placeholder="e.g. 482913" required>
                     </div>
                     <div class="emp-field">
                       <label for="emp-new-name">Full name</label>
@@ -5135,7 +5135,7 @@
                     </div>
                     <label class="emp-check emp-field--wide" for="emp-new-boss">
                       <input id="emp-new-boss" type="checkbox">
-                      <span><b>Super admin</b> Only super admins can sign in during maintenance (after Erase all data), whichever role email they use.</span>
+                      <span><b>Super admin</b> Can sign in to MASTER HALLMARK CENTER and approve requests. Once set, their ID, email and WhatsApp number are changed only directly in the database.</span>
                     </label>
                     <label class="emp-check emp-field--wide" for="emp-new-admin">
                       <input id="emp-new-admin" type="checkbox">
@@ -5145,10 +5145,16 @@
                     <p class="emp-msg" id="emp-msg" role="status" aria-live="polite"></p>
                   </form>
 
+                  <div class="emp-bulk" id="emp-bulk" hidden>
+                    <span id="emp-bulk-n" aria-live="polite"></span>
+                    <button type="button" class="ui-btn emp-bulk-block" id="emp-bulk-block"><span class="material-symbols-outlined" aria-hidden="true">block</span><span>Block selected</span></button>
+                    <button type="button" class="ui-btn" id="emp-bulk-allow"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span><span>Allow selected</span></button>
+                    <button type="button" class="ui-btn" id="emp-bulk-clear">Clear</button>
+                  </div>
                   <div class="emp-table-wrap" id="emp-table-wrap" hidden>
                     <table class="emp-table">
                       <caption class="sr-only">Registered employees</caption>
-                      <thead><tr><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Personal email</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <thead><tr><th scope="col" class="emp-pick"><input type="checkbox" id="emp-pick-all" aria-label="Select all employees"></th><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Personal email</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                       <tbody id="emp-rows"></tbody>
                     </table>
                   </div>
@@ -6450,7 +6456,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=7.1"></script>
+  <script src="js/supabase-client.js?v=7.2"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6465,7 +6471,7 @@
   <script src="js/app.js?v=14.8"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.7"></script>
-  <script src="js/employees.js?v=2.2"></script>
+  <script src="js/employees.js?v=2.3"></script>
   <script src="js/approvals.js?v=1.0"></script>
 </body>
 </html>
