@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=7.2"/>
+  <link rel="stylesheet" href="css/pages.css?v=7.3"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -5073,17 +5073,6 @@
                   </div>
                 </section>
 
-                <!-- Super admin: where each role's sign-in codes go (WhatsApp or email) -->
-                <section class="code-ch" id="code-channels" aria-labelledby="code-ch-title" hidden>
-                  <div class="code-ch__head">
-                    <h2 id="code-ch-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Sign-in codes</h2>
-                    <p class="font-body-sm text-on-surface-variant">Choose where each role's employees get their sign-in code. If WhatsApp fails or the employee has no WhatsApp number, the code goes by email.</p>
-                    <p class="code-ch__ready" id="code-ch-ready"></p>
-                  </div>
-                  <ul class="code-ch__list" id="code-ch-list" aria-label="Sign-in code channel for each role"></ul>
-                  <p class="code-ch__msg" id="code-ch-msg" role="status" aria-live="polite"></p>
-                </section>
-
                 <!-- Super admin: erase all work data and photos (employees, trays, printers and settings stay) -->
                 <section id="erase-all" class="rounded-xl border-2 border-rose-300 bg-rose-50/60 p-4 flex flex-col gap-3" aria-labelledby="erase-all-title" hidden>
                   <div>
@@ -5109,7 +5098,7 @@
                   <div class="emp-admin__head">
                     <div>
                       <h2 id="emp-admin-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Employees</h2>
-                      <p class="font-body-sm text-on-surface-variant">Staff share one email and password per role. To sign in they also type their employee ID, and a code goes to the WhatsApp number set here (or the personal email if there's no number).</p>
+                      <p class="font-body-sm text-on-surface-variant">Staff share one email and password per role. To sign in they also type their employee ID, and a code goes to the personal email set here.</p>
                     </div>
                     <span class="emp-admin__count" id="emp-count" aria-live="polite"></span>
                   </div>
@@ -5126,16 +5115,12 @@
                       <input id="emp-new-name" type="text" maxlength="120" autocomplete="off" placeholder="Priya Sharma" required>
                     </div>
                     <div class="emp-field">
-                      <label for="emp-new-whatsapp">WhatsApp number <span>Sign-in codes go here</span></label>
-                      <input id="emp-new-whatsapp" type="tel" inputmode="tel" maxlength="20" autocomplete="off" spellcheck="false" placeholder="98300 12345">
-                    </div>
-                    <div class="emp-field">
-                      <label for="emp-new-email">Personal email <span>Backup for codes</span></label>
+                      <label for="emp-new-email">Personal email <span>Sign-in codes go here</span></label>
                       <input id="emp-new-email" type="email" autocomplete="off" spellcheck="false" placeholder="priya.sharma@gmail.com" required>
                     </div>
                     <label class="emp-check emp-field--wide" for="emp-new-boss">
                       <input id="emp-new-boss" type="checkbox">
-                      <span><b>Super admin</b> Can sign in to MASTER HALLMARK CENTER and approve requests. Once set, their ID, email and WhatsApp number are changed only directly in the database.</span>
+                      <span><b>Super admin</b> Can sign in to MASTER HALLMARK CENTER and approve requests. Once set, their ID and email are changed only directly in the database.</span>
                     </label>
                     <label class="emp-check emp-field--wide" for="emp-new-admin">
                       <input id="emp-new-admin" type="checkbox">
@@ -5154,7 +5139,7 @@
                   <div class="emp-table-wrap" id="emp-table-wrap" hidden>
                     <table class="emp-table">
                       <caption class="sr-only">Registered employees</caption>
-                      <thead><tr><th scope="col" class="emp-pick"><input type="checkbox" id="emp-pick-all" aria-label="Select all employees"></th><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Personal email</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                      <thead><tr><th scope="col" class="emp-pick"><input type="checkbox" id="emp-pick-all" aria-label="Select all employees"></th><th scope="col">Employee ID</th><th scope="col">Name</th><th scope="col">Personal email</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                       <tbody id="emp-rows"></tbody>
                     </table>
                   </div>
@@ -6456,7 +6441,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=7.4"></script>
+  <script src="js/supabase-client.js?v=7.5"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6471,7 +6456,7 @@
   <script src="js/app.js?v=15.1"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.7"></script>
-  <script src="js/employees.js?v=2.3"></script>
+  <script src="js/employees.js?v=2.4"></script>
   <script src="js/approvals.js?v=1.0"></script>
 </body>
 </html>

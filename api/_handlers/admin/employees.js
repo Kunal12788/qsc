@@ -1,9 +1,7 @@
 // api/admin/employees.js
-// Super admin only: the employees who may sign in, and where each one's sign-in code is
-// sent: their WhatsApp number (when WhatsApp is set up on the server), else their personal email.
+// Super admin only: the employees who may sign in. Sign-in codes go to their personal email.
 // GET    -> { employees: [...], recent: [...last 50 sign-ins] }
-// POST   { employeeId, fullName, personalEmail, whatsappNumber? }       -> add
-//        (whatsappNumber: '' or null clears it; needs migration 17)
+// POST   { employeeId, fullName, personalEmail }                         -> add
 //        superAdmin: true marks the employee as super admin (needs migration 18): only they
 //        can sign in during scheduled maintenance
 // PATCH  { employeeId, newEmployeeId?, fullName?, personalEmail?, active?, superAdmin? } -> change, rename,
@@ -15,25 +13,20 @@
 
 const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
 const { normalizeEmployeeId, isValidEmployeeId, isValidEmail } = require('../../_lib/staff-session');
-const { normalizeWhatsAppNumber, isWhatsAppConfigured } = require('../../_lib/whatsapp');
 
 const OLD_FIELDS = 'employee_id, full_name, personal_email, active, created_at, updated_at';
-const FIELDS = OLD_FIELDS + ', whatsapp_number';
+const FIELDS = OLD_FIELDS;
 // Newest first: each later migration adds a column; older databases fall back
-const FIELD_SETS = [FIELDS + ', is_super_admin, is_admin', FIELDS + ', is_super_admin', FIELDS, OLD_FIELDS];
-const NEEDS_MIGRATION = 'To save WhatsApp numbers, run migration 17 (17_employee_whatsapp_main_supabase.sql) in the main Supabase SQL Editor first.';
+const FIELD_SETS = [FIELDS + ', is_super_admin, is_admin', FIELDS + ', is_super_admin', FIELDS];
 const NEEDS_MIGRATION_19 = 'To mark admins, run migration 19 (19_admins_and_entry_removal_main_supabase.sql) in the main Supabase SQL Editor first.';
 const NEEDS_MIGRATION_18 = 'To mark super admins by employee ID, run migration 18 (18_employee_super_admin_main_supabase.sql) in the main Supabase SQL Editor first.';
-function missingColumn(error) {
-  return Boolean(error && /whatsapp_number/i.test(error.message || ''));
-}
 function missingBossColumn(error) {
   return Boolean(error && /is_super_admin/i.test(error.message || ''));
 }
 function missingAdminColumn(error) {
   return Boolean(error && /is_admin/i.test(error.message || ''));
 }
-function anyMissingColumn(error) { return missingColumn(error) || missingBossColumn(error) || missingAdminColumn(error); }
+function anyMissingColumn(error) { return missingBossColumn(error) || missingAdminColumn(error); }
 // Run a select with the newest columns the database has
 async function withFields(run) {
   let r;
@@ -42,12 +35,6 @@ async function withFields(run) {
     if (!anyMissingColumn(r.error)) return r;
   }
   return r;
-}
-// undefined: not sent; null: clear; '': not a valid number
-function readWhatsApp(v) {
-  if (v === undefined) return undefined;
-  if (v === null || String(v).trim() === '') return null;
-  return normalizeWhatsAppNumber(v);
 }
 const ID_RULE = 'Employee ID can be up to 32 letters or numbers, and - _ . /';
 // New employee IDs (and changed ones) are exactly 6 numbers. Older IDs keep working until changed.
@@ -85,7 +72,7 @@ module.exports = async (req, res) => {
         .limit(50)
     ]);
     if (error) return res.status(500).json({ error: 'Could not load employees.', code: 'LOAD_FAILED' });
-    return res.status(200).json({ employees: employees || [], recent: recent || [], whatsapp: isWhatsAppConfigured() });
+    return res.status(200).json({ employees: employees || [], recent: recent || [] });
   }
 
   const body = req.body || {};
@@ -121,18 +108,14 @@ module.exports = async (req, res) => {
     const personalEmail = String(body.personalEmail || '').trim().toLowerCase();
     if (!fullName) return res.status(400).json({ error: 'Enter the employee’s name.', code: 'INVALID_NAME' });
     if (!isValidEmail(personalEmail)) return res.status(400).json({ error: 'Enter a valid personal email.', code: 'INVALID_EMAIL' });
-    const whatsapp = readWhatsApp(body.whatsappNumber);
-    if (whatsapp === '') return res.status(400).json({ error: 'Enter a valid WhatsApp number, for example 98300 12345.', code: 'INVALID_WHATSAPP' });
     if (body.superAdmin !== undefined && typeof body.superAdmin !== 'boolean') return res.status(400).json({ error: 'superAdmin must be true or false.', code: 'INVALID_SUPER_ADMIN' });
     const row = { employee_id: employeeId, full_name: fullName, personal_email: personalEmail, created_by: by };
-    if (whatsapp) row.whatsapp_number = whatsapp;
     if (body.superAdmin === true) row.is_super_admin = true;
     if (body.admin !== undefined && typeof body.admin !== 'boolean') return res.status(400).json({ error: 'admin must be true or false.', code: 'INVALID_ADMIN' });
     if (body.admin === true) row.is_admin = true;
     const { error } = await db.from('staff_employees').insert(row).select('employee_id').single();
     if (missingAdminColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_19, code: 'NEEDS_MIGRATION' });
     if (missingBossColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_18, code: 'NEEDS_MIGRATION' });
-    if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
     if (error) {
       const dup = isDuplicate(error);
       return res.status(dup ? 409 : 500).json({
@@ -144,9 +127,9 @@ module.exports = async (req, res) => {
     return res.status(201).json({ employee: data || { employee_id: employeeId, full_name: fullName, personal_email: personalEmail, active: true } });
   }
 
-  // A super admin's employee ID, email and WhatsApp number can't be changed from the website
+  // A super admin's employee ID and email can't be changed from the website
   // (only directly in the database), and a super admin can't be removed or un-marked here.
-  const LOCKED = 'A super admin’s employee ID, email and WhatsApp number can only be changed directly in the database, not from the website.';
+  const LOCKED = 'A super admin’s employee ID and email can only be changed directly in the database, not from the website.';
   let current = null;
   if (req.method === 'DELETE' || req.method === 'PATCH') {
     const cur = await withFields(fields => db.from('staff_employees').select(fields).eq('employee_id', employeeId).maybeSingle());
@@ -173,9 +156,7 @@ module.exports = async (req, res) => {
   if (lockedBoss) {
     const sameId = body.newEmployeeId === undefined || normalizeEmployeeId(body.newEmployeeId) === employeeId;
     const sameEmail = body.personalEmail === undefined || String(body.personalEmail || '').trim().toLowerCase() === String(current.personal_email || '').toLowerCase();
-    const typedPhone = readWhatsApp(body.whatsappNumber);
-    const samePhone = typedPhone === undefined || (typedPhone || null) === (current.whatsapp_number || null);
-    if (!sameId || !sameEmail || !samePhone) return res.status(403).json({ error: LOCKED, code: 'SUPER_ADMIN_LOCKED' });
+    if (!sameId || !sameEmail) return res.status(403).json({ error: LOCKED, code: 'SUPER_ADMIN_LOCKED' });
     if (body.superAdmin === false) return res.status(403).json({ error: 'Super admin can only be taken away directly in the database, not from the website.', code: 'SUPER_ADMIN_LOCKED' });
   }
   const changes = { updated_at: new Date().toISOString() };
@@ -200,9 +181,6 @@ module.exports = async (req, res) => {
     if (!isValidEmail(personalEmail)) return res.status(400).json({ error: 'Enter a valid personal email.', code: 'INVALID_EMAIL' });
     changes.personal_email = personalEmail;
   }
-  const whatsapp = readWhatsApp(body.whatsappNumber);
-  if (whatsapp === '') return res.status(400).json({ error: 'Enter a valid WhatsApp number, for example 98300 12345.', code: 'INVALID_WHATSAPP' });
-  if (whatsapp !== undefined) changes.whatsapp_number = whatsapp;
   if (body.active !== undefined) {
     if (typeof body.active !== 'boolean') return res.status(400).json({ error: 'active must be true or false.', code: 'INVALID_ACTIVE' });
     if (!body.active && me && me === employeeId) {
@@ -234,11 +212,6 @@ module.exports = async (req, res) => {
       delete changes.is_super_admin;
       r = await db.from('staff_employees').update(changes).eq('employee_id', employeeId).select('employee_id').maybeSingle();
     }
-    // Before migration 17: a change that clears the number, or doesn't touch it, still saves
-    if (missingColumn(r.error) && !changes.whatsapp_number) {
-      delete changes.whatsapp_number;
-      r = await db.from('staff_employees').update(changes).eq('employee_id', employeeId).select('employee_id').maybeSingle();
-    }
     if (r.error || !r.data) return r;
     const id = changes.employee_id || employeeId;
     const full = await withFields(fields => db.from('staff_employees').select(fields).eq('employee_id', id).maybeSingle());
@@ -247,7 +220,6 @@ module.exports = async (req, res) => {
   const { data, error } = await save();
   if (missingAdminColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_19, code: 'NEEDS_MIGRATION' });
   if (missingBossColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION_18, code: 'NEEDS_MIGRATION' });
-  if (missingColumn(error)) return res.status(500).json({ error: NEEDS_MIGRATION, code: 'NEEDS_MIGRATION' });
   if (error) {
     const dup = isDuplicate(error);
     return res.status(dup ? 409 : 500).json({

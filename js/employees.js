@@ -6,21 +6,6 @@
   'use strict';
 
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-  // Same rule as the server: 10 digits get India's 91; +, spaces and dashes are ignored
-  function normPhone(v) {
-    var d = String(v || '').replace(/[^\d+]/g, '');
-    if (d.charAt(0) === '+') d = d.slice(1);
-    else if (d.indexOf('00') === 0) d = d.slice(2);
-    else if (d.length === 11 && d.charAt(0) === '0') d = '91' + d.slice(1);
-    else if (d.length === 10) d = '91' + d;
-    d = d.replace(/\D/g, '');
-    return /^[1-9]\d{9,14}$/.test(d) ? d : '';
-  }
-  function showPhone(d) {
-    d = String(d || '');
-    if (!d) return '';
-    return d.length > 10 ? '+' + d.slice(0, d.length - 10) + ' ' + d.slice(-10, -5) + ' ' + d.slice(-5) : d;
-  }
   var editing = null;   // employee ID being edited, or null when adding
   var picked = {};      // employee IDs ticked for Block / Allow selected
   var SIX = /^\d{6}$/; // new and changed employee IDs: exactly 6 numbers
@@ -76,7 +61,6 @@
         '<td>' + id + (self ? ' <span class="emp-you">You</span>' : '') +
           (SIX.test(e.employee_id) ? '' : ' <span class="emp-old" title="Older ID: still works. Edit it to give a 6-number ID.">Change to 6 numbers</span>') + '</td>' +
         '<td>' + name + '</td>' +
-        '<td>' + (e.whatsapp_number ? esc(showPhone(e.whatsapp_number)) : '<span class="emp-none">Email only</span>') + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
         '<td>' + (e.is_super_admin ? '<span class="emp-boss">Super admin</span>' : (e.is_admin ? '<span class="emp-boss emp-boss--admin">Admin</span>' : '<span class="emp-none">Employee</span>')) + '</td>' +
         '<td><span class="emp-status ' + (on ? 'emp-status--on">Allowed' : 'emp-status--off">Blocked') + '</span></td>' +
@@ -167,73 +151,9 @@
     msg(res.closed ? 'Working hours closed. Only you can sign in now.' : 'Working hours open. Staff can sign in.', 'ok');
   }
 
-  // Sign-in codes: WhatsApp or Email for each role (super admin only)
-  var ROLE_NAMES = {
-    'MASTER HALLMARK CENTER': 'MASTER HALLMARK CENTER', 'HALLMARK CENTER': 'HALLMARK CENTER', 'ASSAY CENTER PART': 'ASSAY CENTER PART'
-  };
-  var codeCh = null; // last answer from the server
-  function codeChMsg(text, kind) {
-    var m = $('code-ch-msg');
-    if (!m) return;
-    m.textContent = text || '';
-    m.className = 'code-ch__msg' + (kind ? ' is-' + kind : '');
-  }
-  function renderCodeChannels() {
-    var list = $('code-ch-list'), ready = $('code-ch-ready');
-    if (!list || !codeCh) return;
-    ready.innerHTML = 'WhatsApp: ' + (codeCh.whatsappReady ? 'ready' : '<span class="is-off">not set up on the server</span>') +
-      ' · Email: ' + (codeCh.emailReady ? 'ready' : '<span class="is-off">not set up on the server</span>');
-    list.innerHTML = (codeCh.roles || []).map(function (role) {
-      var ch = (codeCh.channels && codeCh.channels[role]) || codeCh.defaultChannel || 'WHATSAPP';
-      var name = ROLE_NAMES[role] || role;
-      var opt = function (value, label) {
-        return '<button type="button" class="code-ch__opt" role="radio" data-role="' + esc(role) + '" data-ch="' + value + '" aria-checked="' + (ch === value) + '"' +
-          ' tabindex="' + (ch === value ? '0' : '-1') + '">' + label + '</button>';
-      };
-      return '<li class="code-ch__row"><span class="code-ch__role" id="code-ch-' + esc(role.replace(/[^A-Z]/g, '')) + '">' + esc(name) + '</span>' +
-        '<span class="code-ch__seg" role="radiogroup" aria-labelledby="code-ch-' + esc(role.replace(/[^A-Z]/g, '')) + '">' +
-        opt('WHATSAPP', 'WhatsApp') + opt('EMAIL', 'Email') + '</span></li>';
-    }).join('');
-  }
-  async function loadCodeChannels() {
-    var box = $('code-channels');
-    if (!box) return;
-    box.hidden = !canManage() || !lab().getCodeChannels;
-    if (box.hidden) return;
-    var res = await lab().getCodeChannels();
-    if (!res || !res.success) {
-      if (res && res.status === 403) { box.hidden = true; return; } // not a super admin employee ID
-      $('code-ch-list').innerHTML = '';
-      codeChMsg((res && res.error) || 'Could not read the sign-in code settings.', 'error');
-      return;
-    }
-    codeCh = res;
-    codeChMsg('');
-    renderCodeChannels();
-  }
-  async function chooseCodeChannel(btn) {
-    var role = btn.getAttribute('data-role'), ch = btn.getAttribute('data-ch');
-    if (!codeCh || btn.getAttribute('aria-checked') === 'true') return;
-    var name = ROLE_NAMES[role] || role, label = ch === 'EMAIL' ? 'email' : 'WhatsApp';
-    if (role === 'MASTER HALLMARK CENTER' && !window.confirm('Send the MASTER HALLMARK CENTER sign-in codes by ' + label + '?\n\nMake sure your own employee ID has ' + (ch === 'EMAIL' ? 'an email' : 'a WhatsApp number') + ' saved, or you may not get your code.')) return;
-    Array.prototype.forEach.call(document.querySelectorAll('#code-ch-list .code-ch__opt'), function (b) { b.disabled = true; });
-    var res = await lab().setCodeChannel(role, ch);
-    if (res && res.success) {
-      codeCh = res;
-      renderCodeChannels();
-      codeChMsg(name + ': sign-in codes now go by ' + label + '.', 'ok');
-      var again = document.querySelector('#code-ch-list .code-ch__opt[data-role="' + role + '"][data-ch="' + ch + '"]');
-      if (again) again.focus();
-    } else {
-      renderCodeChannels();
-      codeChMsg((res && res.error) || 'Could not save. Try again.', 'error');
-    }
-  }
-
   async function load() {
     if (!$('emp-admin') || loading) return;
     loadLabHours();
-    loadCodeChannels();
     var allowed = canManage();
     // Only the MASTER HALLMARK CENTER account (super admin) sees the employee list
     $('emp-admin').hidden = !isSuperAdmin();
@@ -252,7 +172,6 @@
       if (!res || !res.success) { msg((res && res.error) || 'Could not load employees.', 'error'); return; }
       cache = res.employees || [];
       renderRows(cache);
-      if (res.whatsapp === false) msg('WhatsApp is not set up on the server yet, so codes still go by email. Numbers saved here are used once it is.', '');
       renderRecent(res.recent || []);
       if (!cache.length) msg('No employees yet. Add the first one above.', '');
     } finally {
@@ -265,14 +184,13 @@
     $('emp-new-id').value = '';
     $('emp-new-name').value = '';
     $('emp-new-email').value = '';
-    $('emp-new-whatsapp').value = '';
     $('emp-new-boss').checked = false;
     $('emp-new-boss').disabled = false;
     if ($('emp-new-admin')) $('emp-new-admin').checked = false;
     $('emp-add').textContent = 'Add employee';
     var cancel = $('emp-cancel');
     if (cancel) cancel.remove();
-    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); $(id).disabled = false; });
+    ['emp-new-id', 'emp-new-name', 'emp-new-email'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); $(id).disabled = false; });
   }
 
   function startEdit(id) {
@@ -282,13 +200,12 @@
     $('emp-new-id').value = e.employee_id;
     $('emp-new-name').value = e.full_name;
     $('emp-new-email').value = e.personal_email;
-    $('emp-new-whatsapp').value = showPhone(e.whatsapp_number);
     $('emp-new-boss').checked = e.is_super_admin === true;
     if ($('emp-new-admin')) $('emp-new-admin').checked = e.is_admin === true;
-    // A super admin's ID, email and WhatsApp number are changed only directly in the database,
+    // A super admin's ID and email are changed only directly in the database,
     // and super admin can't be taken away from the website
     var locked = e.is_super_admin === true;
-    ['emp-new-id', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (f) { $(f).disabled = locked; });
+    ['emp-new-id', 'emp-new-email'].forEach(function (f) { $(f).disabled = locked; });
     $('emp-new-boss').disabled = locked;
     $('emp-add').textContent = 'Save changes';
     if (!$('emp-cancel')) {
@@ -298,8 +215,8 @@
       $('emp-add').insertAdjacentElement('afterend', c);
     }
     msg(locked
-      ? 'Editing super admin ' + e.employee_id + '. Their employee ID, email and WhatsApp number can only be changed directly in the database.'
-      : 'Editing ' + e.employee_id + '. You can change the ID (6 numbers), name, WhatsApp number or personal email.', '');
+      ? 'Editing super admin ' + e.employee_id + '. Their employee ID and email can only be changed directly in the database.'
+      : 'Editing ' + e.employee_id + '. You can change the ID (6 numbers), name or personal email.', '');
     $('emp-form').scrollIntoView({ block: 'nearest' });
     $('emp-new-id').focus();
   }
@@ -309,17 +226,14 @@
     var id = normId($('emp-new-id').value);
     var name = $('emp-new-name').value.trim();
     var email = $('emp-new-email').value.trim();
-    var phoneTyped = $('emp-new-whatsapp').value.trim();
-    var phone = normPhone(phoneTyped);
     var bad = [];
     // New IDs and changed IDs: exactly 6 numbers (an older ID that isn't changed still saves)
     var idChanged = !editing || id !== editing;
     if (idChanged && !SIX.test(id)) bad.push(['emp-new-id', 'The employee ID must be exactly 6 numbers, for example 482913.']);
     else if (!validId(id)) bad.push(['emp-new-id', 'Enter the employee ID.']);
     if (!name) bad.push(['emp-new-name', 'Enter the full name.']);
-    if (phoneTyped && !phone) bad.push(['emp-new-whatsapp', 'Enter a valid WhatsApp number, for example 98300 12345. For a number outside India, start with + and the country code.']);
     if (!EMAIL_RE.test(email)) bad.push(['emp-new-email', 'Enter a valid personal email.']);
-    ['emp-new-id', 'emp-new-name', 'emp-new-email', 'emp-new-whatsapp'].forEach(function (f) { $(f).removeAttribute('aria-invalid'); });
+    ['emp-new-id', 'emp-new-name', 'emp-new-email'].forEach(function (f) { $(f).removeAttribute('aria-invalid'); });
     if (bad.length) {
       bad.forEach(function (b) { $(b[0]).setAttribute('aria-invalid', 'true'); });
       $(bad[0][0]).focus();
@@ -330,7 +244,7 @@
     btn.disabled = true;
     var res;
     if (editing) {
-      var change = { employeeId: editing, fullName: name, personalEmail: email, whatsappNumber: phone || null };
+      var change = { employeeId: editing, fullName: name, personalEmail: email };
       var wasBoss = !!(cache.find(function (x) { return x.employee_id === editing; }) || {}).is_super_admin;
       if ($('emp-new-boss').checked !== wasBoss) change.superAdmin = $('emp-new-boss').checked;
       var wasAdmin = !!(cache.find(function (x) { return x.employee_id === editing; }) || {}).is_admin;
@@ -338,7 +252,7 @@
       if (id !== editing) change.newEmployeeId = id;
       res = await lab().updateEmployee(change);
     } else {
-      var add = { employeeId: id, fullName: name, personalEmail: email, whatsappNumber: phone || null };
+      var add = { employeeId: id, fullName: name, personalEmail: email };
       if ($('emp-new-boss').checked) add.superAdmin = true;
       if ($('emp-new-admin') && $('emp-new-admin').checked) add.admin = true;
       res = await lab().addEmployee(add);
@@ -373,20 +287,6 @@
     if (!$('emp-admin')) return;
     $('emp-form').addEventListener('submit', submit);
     if ($('lab-hours-switch')) $('lab-hours-switch').addEventListener('click', toggleLabHours);
-    if ($('code-ch-list')) {
-      $('code-ch-list').addEventListener('click', function (e) {
-        var b = e.target.closest('.code-ch__opt');
-        if (b && !b.disabled) chooseCodeChannel(b);
-      });
-      // Arrow keys move between WhatsApp and Email (radio group)
-      $('code-ch-list').addEventListener('keydown', function (e) {
-        var b = e.target.closest('.code-ch__opt');
-        if (!b || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
-        e.preventDefault();
-        var other = b.parentNode.querySelector('.code-ch__opt:not([data-ch="' + b.getAttribute('data-ch') + '"])');
-        if (other && !other.disabled) chooseCodeChannel(other);
-      });
-    }
     $('emp-rows').addEventListener('change', function (e) {
       var p = e.target.closest('[data-pick]');
       if (!p) return;
