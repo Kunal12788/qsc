@@ -376,7 +376,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   assert.deepStrictEqual(authLib.ALL_ROLES, ['MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART']);
   const M = 'MASTER HALLMARK CENTER', H = 'HALLMARK CENTER', A = 'ASSAY CENTER PART';
   const expectedMatrix = {
-    [M]: ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'manage-employees', 'manage-equipment', 'customers', 'entry-removals', 'approvals', 'admin-monitor', 'admin-retry-sync'],
+    [M]: ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'manage-employees', 'manage-equipment', 'customers', 'entry-removals', 'approvals', 'whatsapp', 'admin-monitor', 'admin-retry-sync'],
     [H]: ['center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'bootstrap', 'signed-url', 'staff-otp', 'manage-equipment', 'customers', 'entry-removals', 'admin-monitor', 'admin-retry-sync'],
     [A]: ['assay-receive', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'customers', 'entry-removals']
   };

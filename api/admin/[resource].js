@@ -12,4 +12,5 @@ module.exports = createDispatcher('resource', {
   'removals': () => require('../_handlers/admin/removals'),
   'code-channels': () => require('../_handlers/admin/code-channels'),
   'customers': () => require('../_handlers/admin/customers'),
+  'whatsapp': () => require('../_handlers/admin/whatsapp'),
 });

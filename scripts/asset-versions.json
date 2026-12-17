@@ -12,8 +12,8 @@
     "hash": "a688a1dcacfb1c2a"
   },
   "css/pages.css": {
-    "v": "7.0",
-    "hash": "d8caa7b16234a455"
+    "v": "7.1",
+    "hash": "b247ccca8bb05070"
   },
   "css/palette.css": {
     "v": "4.0",
@@ -32,8 +32,8 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/app.js": {
-    "v": "14.9",
-    "hash": "ff5d0957875f5a76"
+    "v": "15.0",
+    "hash": "b65e327f6bf3e9bb"
   },
   "js/approvals.js": {
     "v": "1.0",
@@ -68,8 +68,12 @@
     "hash": "29e9eb5aa377c016"
   },
   "js/supabase-client.js": {
-    "v": "7.2",
-    "hash": "f8f9326302ce8f99"
+    "v": "7.3",
+    "hash": "79672b73ea98818f"
+  },
+  "js/whatsapp.js": {
+    "v": "1.0",
+    "hash": "39388ecc9a26b0b2"
   },
   "js/workflow.js": {
     "v": "3.2",

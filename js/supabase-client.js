@@ -40,8 +40,8 @@
       label: MASTER,
       workstationTitle: 'MASTER HALLMARK CENTER',
       workstationSubtitle: 'Every step, approvals and all settings. Super admins only.',
-      allowedRoutes: ['dashboard', 'approvals', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'approvals', 'assay_center_receive', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      allowedRoutes: ['dashboard', 'approvals', 'whatsapp', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'approvals', 'whatsapp', 'assay_center_receive', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
     },
     [HALLMARK]: {
@@ -726,6 +726,12 @@
   // Sign-in codes: WhatsApp or email for each role (super admin only)
   // Block or allow several employees at once (super admin, MASTER HALLMARK CENTER)
   function setEmployeesActive(employeeIds, active) { return apiRequest('POST', '/api/admin/employees', { action: 'SET_ACTIVE', employeeIds, active: Boolean(active) }); }
+  // WhatsApp (MASTER HALLMARK CENTER, super admin)
+  function whatsappCodes() { return apiRequest('GET', '/api/admin/whatsapp?view=codes'); }
+  function whatsappInbox() { return apiRequest('GET', '/api/admin/whatsapp?view=inbox'); }
+  function whatsappUnread() { return apiRequest('GET', '/api/admin/whatsapp?view=count'); }
+  function whatsappChat(phone) { return apiRequest('GET', '/api/admin/whatsapp?phone=' + encodeURIComponent(phone)); }
+  function whatsappReply(phone, text) { return apiRequest('POST', '/api/admin/whatsapp', { action: 'REPLY', phone, text }); }
   function getCodeChannels() { return apiRequest('GET', '/api/admin/code-channels'); }
   function setCodeChannel(role, channel) { return apiRequest('POST', '/api/admin/code-channels', { role, channel }); }
   // Super admin: erase all work data and photos in every project (Settings)
@@ -2317,6 +2323,11 @@
     getCodeChannels,
     setCodeChannel,
     setEmployeesActive,
+    whatsappCodes,
+    whatsappInbox,
+    whatsappUnread,
+    whatsappChat,
+    whatsappReply,
     customerRights,
     addCustomer,
     editCustomer,

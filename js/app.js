@@ -66,6 +66,7 @@
     'sheet-entry',
     'settings',
     'approvals',
+    'whatsapp',
     'access-restricted'
   ];
 

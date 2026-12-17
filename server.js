@@ -120,6 +120,7 @@ async function parseRequestBody(req) {
     return {};
   }
   const raw = await readRawBody(req);
+  req.rawBody = raw; // the exact bytes (the WhatsApp webhook checks Meta's signature on them)
   if (!raw || raw.length === 0) return {};
 
   const ct = String(req.headers['content-type'] || '').toLowerCase();

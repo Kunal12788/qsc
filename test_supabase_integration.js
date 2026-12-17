@@ -347,7 +347,8 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(window.isRoutePermittedForRole('settings', M), true);
   assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', M), true);
   assert.strictEqual(window.isRoutePermittedForRole('delivery-assay', M), true);
-  assert.strictEqual(masterCfg.visibleNav.length, 12, 'FAIL: MASTER sees every page (with Approvals)');
+  assert.strictEqual(masterCfg.visibleNav.length, 13, 'FAIL: MASTER sees every page (with Approvals and WhatsApp)');
+  assert.strictEqual(window.isRoutePermittedForRole('whatsapp', M), true, 'FAIL: MASTER has WhatsApp');
 
   const hallCfg = window.applyRolePermissions(H);
   assert.deepStrictEqual(hallCfg.visibleNav, ['dashboard', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'records-history', 'settings']);

@@ -48,12 +48,15 @@ const STAGE_PERMISSIONS = {
   // Removing an entry: admins ask; approving is in MASTER only (checked in the handler)
   'entry-removals': ALL_ROLES,
   'approvals': [MASTER],
+  // WhatsApp: sign-in code delivery and the inbox (MASTER, super admin)
+  'whatsapp': [MASTER],
   'admin-monitor': [MASTER, HALLMARK],
   'admin-retry-sync': [MASTER, HALLMARK]
 };
 const DESIGNATION_NEEDED = {
   'manage-employees': 'superAdmin',
   'approvals': 'superAdmin',
+  'whatsapp': 'superAdmin',
   'manage-equipment': 'admin'
 };
 
