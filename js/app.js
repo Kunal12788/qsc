@@ -81,6 +81,12 @@
     return validRoutes.includes(hash) ? hash : 'dashboard';
   }
 
+  // Until the signed-in role account is known (a moment after the page opens), a page that
+  // looks closed is remembered and opened once the real role is known, instead of showing
+  // "Access Restricted" for the starting guess.
+  let roleReady = false;
+  let routeBlockedBeforeReady = null;
+
   function isRoutePermittedForRole(route, role) {
     if (route === 'sign-in' || route === 'access-restricted') return true;
     const currentRole = role || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER');
@@ -131,6 +137,7 @@
     // Role Permission Guard
     const activeRole = (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER');
     if (!isRoutePermittedForRole(route, activeRole)) {
+      if (!roleReady) routeBlockedBeforeReady = route;
       state.currentRoute = 'access-restricted';
       window.location.hash = '#/access-restricted';
 
@@ -149,7 +156,7 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       }
-      showToast(`Access Restricted: ${route} module not available in ${activeRole} mode.`, 'warning');
+      if (roleReady) showToast(`Access Restricted: ${route} module not available in ${activeRole} mode.`, 'warning');
       return;
     }
 
@@ -14876,8 +14883,16 @@
           applyRolePermissions(hydratedRole);
         }
         const hydratedCfg = window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[hydratedRole];
-        if (hydratedCfg && hydratedCfg.defaultRoute && (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/dashboard')) {
+        roleReady = true;
+        if (routeBlockedBeforeReady) {
+          // The page asked for before the role was known: open it now, or this role's first page
+          const wanted = routeBlockedBeforeReady;
+          routeBlockedBeforeReady = null;
+          navigateTo(isRoutePermittedForRole(wanted, hydratedRole) ? wanted : ((hydratedCfg && hydratedCfg.defaultRoute) || 'dashboard'));
+        } else if (hydratedCfg && hydratedCfg.defaultRoute && (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/dashboard')) {
           navigateTo(hydratedCfg.defaultRoute);
+        } else if (getRouteFromHash() === 'access-restricted') {
+          navigateTo((hydratedCfg && hydratedCfg.defaultRoute) || 'dashboard');
         }
         if (typeof renderAdminWorkflowMonitor === 'function') {
           renderAdminWorkflowMonitor();
