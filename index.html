@@ -4823,7 +4823,7 @@
 
           <div id="wa-codes" role="tabpanel" aria-labelledby="wa-tab-codes" class="wa-panel">
             <div class="appr-sum" role="group" aria-label="Show codes">
-              <button type="button" class="appr-chip" data-wa-filter="ALL" aria-pressed="true"><b id="wa-n-ALL">0</b><span>Codes sent (last 500)</span></button>
+              <button type="button" class="appr-chip" data-wa-filter="ALL" aria-pressed="true"><b id="wa-n-ALL">0</b><span>Codes sent (last 7 days)</span></button>
               <button type="button" class="appr-chip" data-wa-filter="WAITING" aria-pressed="false"><b id="wa-n-WAITING">0</b><span>Not delivered yet</span></button>
               <button type="button" class="appr-chip" data-wa-filter="READ" aria-pressed="false"><b id="wa-n-READ">0</b><span>Delivered or read</span></button>
               <button type="button" class="appr-chip" data-wa-filter="FAILED" aria-pressed="false"><b id="wa-n-FAILED">0</b><span>Failed</span></button>
@@ -4836,6 +4836,7 @@
               </table>
             </div>
             <div class="appr-empty" id="wa-codes-empty" hidden><span class="material-symbols-outlined" aria-hidden="true">sms</span><p>No codes here yet.</p></div>
+            <p class="wa-window">Code records are kept for 7 days, then deleted automatically. Inbox conversations are kept.</p>
           </div>
 
           <div id="wa-inbox" role="tabpanel" aria-labelledby="wa-tab-inbox" class="wa-panel" hidden>

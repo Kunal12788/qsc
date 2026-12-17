@@ -25,6 +25,7 @@ function createDb(seed) {
       eq(c, v) { filters.push((r) => r[c] === v); return q; },
       is(c, v) { filters.push((r) => (r[c] == null) === (v == null)); return q; },
       gt(c, v) { filters.push((r) => r[c] > v); return q; },
+      lt(c, v) { filters.push((r) => r[c] < v); return q; },
       in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
       order(c, o) { order = { c, asc: !o || o.ascending !== false }; return q; },
       limit(n) { limit = n; return q; },
@@ -547,11 +548,20 @@ function lastCode() {
     r = await call(waApi, { method: 'POST', token: 'tok-super', pass: superPass9, body: { action: 'REPLY', phone: '9830012345', text: 'Late' } });
     assert.strictEqual(r.body.code, 'WINDOW_CLOSED', 'FAIL: no reply after 24 hours');
     db.staff_employees.find((e) => e.employee_id === 'SSR-0001').is_super_admin = undefined;
+    // Auto-clean: sign-in code records older than 7 days go; conversations stay
+    const old = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
+    db.ssr_whatsapp_messages.push({ id: 'old-code', direction: 'OUT', kind: 'CODE', phone: '919800000000', status: 'read', created_at: old },
+      { id: 'old-chat', direction: 'IN', kind: 'TEXT', phone: '919800000000', body: 'hello', status: 'received', created_at: old });
+    const cleaned = await waLog.cleanOldCodes(mainDb, true);
+    assert.strictEqual(cleaned.removed, 1, JSON.stringify(cleaned));
+    assert.ok(!db.ssr_whatsapp_messages.some((m) => m.id === 'old-code'), 'FAIL: a code record older than 7 days is deleted');
+    assert.ok(db.ssr_whatsapp_messages.some((m) => m.id === 'old-chat'), 'FAIL: inbox messages are kept');
+    assert.ok(db.ssr_whatsapp_messages.some((m) => m.wa_id === 'wamid.CODE1'), 'FAIL: a recent code record stays');
     whatsapp._setTestTextSender(null);
     whatsapp._setTestSender(null);
     db.staff_employees.find((e) => e.employee_id === '300300').whatsapp_number = null;
   }
-  console.log('  ✓ WhatsApp record: codes kept without the code, delivery reports, incoming messages, signature, 24-hour replies.');
+  console.log('  ✓ WhatsApp record: codes kept without the code, delivery reports, incoming messages, signature, 24-hour replies, 7-day clean-up of code records.');
 
   // 11. Maintenance: who counts as super admin is decided by the EMPLOYEE ID, not the role email
   mainDb._db.staff_employees.push({ employee_id: 'SSR-0500', full_name: 'Second Boss', personal_email: 'boss2@gmail.com', active: true, is_super_admin: false });

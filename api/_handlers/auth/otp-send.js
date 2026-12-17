@@ -20,7 +20,7 @@ const { isMailConfigured, sendLoginCode, warmUp, preconnect } = require('../../_
 const { runInBackground } = require('../../_lib/background');
 const { isWhatsAppConfigured, normalizeWhatsAppNumber, maskPhone, sendWhatsAppCode } = require('../../_lib/whatsapp');
 const { readCodeChannels, channelFor } = require('../../_lib/code-channels');
-const { recordCode } = require('../../_lib/whatsapp-log');
+const { recordCode, cleanOldCodes } = require('../../_lib/whatsapp-log');
 
 const MAIL_FAILED = 'MAIL_FAILED';
 
@@ -148,6 +148,7 @@ module.exports = async (req, res) => {
       // Kept for MASTER HALLMARK CENTER → WhatsApp (who got a code; the code itself is never kept).
       // Saved before answering, so Meta's delivery report always finds the row.
       await recordCode(db, { waId: sent && sent.id, phone, employeeId, employeeName: employee.full_name, role: auth.role, ok: true });
+      runInBackground(cleanOldCodes(db)); // records older than 7 days go
       steps.answer = Date.now() - t0;
       console.log(`[sign-in timing] send-code: WhatsApp accepted after ${steps.answer} ms (checks ${steps.auth} ms, lookups ${steps.lookups} ms, WhatsApp ${sent && sent.ms} ms)`);
       res.setHeader('Server-Timing', `auth;dur=${steps.auth}, lookups;dur=${steps.lookups}, total;dur=${steps.answer}`);

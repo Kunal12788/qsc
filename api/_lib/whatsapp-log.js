@@ -7,6 +7,10 @@
 const crypto = require('crypto');
 
 const TABLE = 'ssr_whatsapp_messages';
+// Sign-in code records are kept 7 days, then deleted (keeps the database small).
+// Inbox conversations (messages and replies) are kept.
+const CODE_KEEP_DAYS = 7;
+const CLEAN_EVERY_MS = 60 * 60 * 1000; // at most once an hour per server
 // A status only moves forward (sent → delivered → read); failed always wins
 const RANK = { sending: 0, sent: 1, delivered: 2, read: 3, failed: 9 };
 
@@ -35,6 +39,21 @@ async function recordCode(db, { waId, phone, employeeId, employeeName, role, ok,
     const r = await db.from(TABLE).insert(row);
     if (r && r.error && !notSetUp(r.error)) console.warn('[whatsapp-log] code not recorded:', r.error.message);
   } catch (e) { /* never stops a sign-in */ }
+}
+
+// Deletes sign-in code records older than 7 days. Cheap, and runs at most once an hour.
+let lastClean = 0;
+async function cleanOldCodes(db, force) {
+  if (!force && Date.now() - lastClean < CLEAN_EVERY_MS) return { skipped: true };
+  lastClean = Date.now();
+  try {
+    const before = new Date(Date.now() - CODE_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const r = await db.from(TABLE).delete().eq('kind', 'CODE').lt('created_at', before).select('id');
+    if (r && r.error) { if (!notSetUp(r.error)) console.warn('[whatsapp-log] clean-up failed:', r.error.message); return { error: r.error }; }
+    const n = (r && r.data && r.data.length) || 0;
+    if (n) console.log(`[whatsapp-log] removed ${n} sign-in code record(s) older than ${CODE_KEEP_DAYS} days`);
+    return { removed: n };
+  } catch (e) { return { error: e }; }
 }
 
 // The person who owns a number (an employee), if any
@@ -108,4 +127,4 @@ function signatureOk(rawBody, header, secret) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { TABLE, notSetUp, recordCode, applyWebhook, signatureOk };
+module.exports = { TABLE, CODE_KEEP_DAYS, notSetUp, recordCode, cleanOldCodes, applyWebhook, signatureOk };

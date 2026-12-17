@@ -7,7 +7,7 @@
 // POST { action: 'REPLY', phone, text } -> { message }  only within 24 h of their last message
 
 const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
-const { TABLE, notSetUp } = require('../../_lib/whatsapp-log');
+const { TABLE, CODE_KEEP_DAYS, notSetUp, cleanOldCodes } = require('../../_lib/whatsapp-log');
 const { isWhatsAppConfigured, normalizeWhatsAppNumber, sendWhatsAppText } = require('../../_lib/whatsapp');
 
 const NOT_SET_UP = 'WhatsApp messages are not set up yet. Run migrations/22_whatsapp_messages_main_supabase.sql in the main Supabase.';
@@ -37,9 +37,10 @@ module.exports = async (req, res) => {
       return res.status(200).json({ unread: (r.data || []).length });
     }
     if (view === 'codes') {
+      await cleanOldCodes(db);
       const r = await db.from(TABLE).select(FIELDS).eq('kind', 'CODE').order('created_at', { ascending: false }).limit(500);
       if (r.error) return fail(res, r.error);
-      return res.status(200).json({ codes: r.data || [], whatsappReady: isWhatsAppConfigured(), webhookReady: Boolean(String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim()) });
+      return res.status(200).json({ codes: r.data || [], keepDays: CODE_KEEP_DAYS, whatsappReady: isWhatsAppConfigured(), webhookReady: Boolean(String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim()) });
     }
     if (q.phone) {
       const phone = normalizeWhatsAppNumber(q.phone);
