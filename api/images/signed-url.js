@@ -8,29 +8,30 @@ const {
   authenticateAndAuthorize,
   requireFields,
   sanitizeString,
-  isValidUuid
+  isValidUuid,
+  ALL_ROLES
 } = require('../_lib/auth');
 
 const PROJECT_BUCKETS = {
   assayReceive: {
     clientKey: 'assayReceive',
     bucket: 'assay-receive-images',
-    allowedRoles: ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'CENTER IMAGE', 'RECEIVE BATCH', 'DELIVERY', 'DELIVERY (ASSAY CENTER)']
+    allowedRoles: ALL_ROLES
   },
   centerImage: {
     clientKey: 'centerImage',
     bucket: 'center-image-captures',
-    allowedRoles: ['SUPER ADMIN', 'ADMIN', 'CENTER IMAGE', 'RECEIVE BATCH', 'DELIVERY', 'DELIVERY (ASSAY CENTER)']
+    allowedRoles: ALL_ROLES
   },
   delivery: {
     clientKey: 'delivery',
     bucket: 'delivery-images',
-    allowedRoles: ['SUPER ADMIN', 'ADMIN', 'DELIVERY', 'DELIVERY (ASSAY CENTER)']
+    allowedRoles: ALL_ROLES
   },
   deliveryAssay: {
     clientKey: 'deliveryAssay',
     bucket: 'delivery-assay-images',
-    allowedRoles: ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)']
+    allowedRoles: ALL_ROLES
   }
 };
 

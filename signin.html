@@ -709,7 +709,7 @@
 
 <!-- ================= Supabase Client ================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-client.js?v=7.0"></script>
+<script src="js/supabase-client.js?v=7.1"></script>
 <script src="js/vendor/gsap/gsap.min.js"></script>
 
 <!-- ================= Sign-in logic ================= -->
@@ -825,17 +825,14 @@
   function signedIn(res){
     user.value=''; pass.value=''; otp.value='';
     busy(false,'Sign in');
-    var roleTitle = (res.user && res.user.role) ? res.user.role : 'Staff';
+    var roleNow = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : ((res.user && res.user.role) || '');
+    var roleTitle = roleNow || 'Staff';
     say('ok', 'Signed in as ' + roleTitle + '. Opening your workspace.');
     if(bench()) bench().success();
     document.dispatchEvent(new CustomEvent('ssr:hallmarked'));
     setTimeout(function(){
-      var dest = 'index.html#/dashboard';
-      if (res.user && res.user.role === 'ASSAY CENTER RECEIVE') {
-        dest = 'index.html#/assay_center_receive';
-      } else if (res.user && res.user.role === 'PAYMENT') {
-        dest = 'index.html#/bill-generation';
-      }
+      // ASSAY CENTER PART opens on Assay centre receive; the other role accounts on the dashboard
+      var dest = roleNow === 'ASSAY CENTER PART' ? 'index.html#/assay_center_receive' : 'index.html#/dashboard';
       // Pass the session to the app page once; nothing is saved on the device.
       if (typeof window.LabSupabase.handOffSession === 'function') window.LabSupabase.handOffSession();
       go(dest);
@@ -977,7 +974,7 @@
       if (s && s.maintenance && s.secondsLeft > 0) {
         showMaintenance(Date.now() + s.secondsLeft * 1000, maintReason);
       } else if (s && s.closed) {
-        say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only the Hallmark Center account can sign in right now.');
+        say('warn', (closedReason ? 'You were signed out. ' : '') + 'Working hours are closed. Only super admins can sign in right now.');
       } else if (closedReason) {
         say('info', 'You were signed out because working hours were closed.');
       } else if (maintReason) {

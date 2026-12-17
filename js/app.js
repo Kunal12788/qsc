@@ -65,6 +65,7 @@
     'records-history',
     'sheet-entry',
     'settings',
+    'approvals',
     'access-restricted'
   ];
 
@@ -82,7 +83,7 @@
 
   function isRoutePermittedForRole(route, role) {
     if (route === 'sign-in' || route === 'access-restricted') return true;
-    const currentRole = role || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN');
+    const currentRole = role || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER');
     if (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[currentRole]) {
       const allowed = window.LabSupabase.ROLE_CONFIGS[currentRole].allowedRoutes || [];
       if (allowed.includes(route)) return true;
@@ -94,16 +95,8 @@
           (allowed.includes('center_image_receive') || allowed.includes('center-image-receive'))) return true;
       return false;
     }
-    if (currentRole === 'SUPER ADMIN' || currentRole === 'ADMIN') return true;
-    if (currentRole === 'ASSAY CENTER RECEIVE') {
-      const allowed = ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information'];
-      return allowed.includes(route);
-    }
-    if (currentRole === 'PAYMENT') {
-      const allowed = ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information'];
-      return allowed.includes(route);
-    }
-    return true;
+    // Unknown role account: only the dashboard
+    return route === 'dashboard';
   }
 
   function configureAccessRestrictedView(activeRole) {
@@ -136,7 +129,7 @@
     if (!validRoutes.includes(route)) route = 'dashboard';
 
     // Role Permission Guard
-    const activeRole = (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN');
+    const activeRole = (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER');
     if (!isRoutePermittedForRole(route, activeRole)) {
       state.currentRoute = 'access-restricted';
       window.location.hash = '#/access-restricted';
@@ -4019,7 +4012,7 @@
     const section = document.getElementById('ps-admin');
     if (!section) return;
     const api = labApi('listPrintStationsAdmin');
-    const show = isSuperAdmin() && Boolean(api);
+    const show = isEquipmentAdmin() && Boolean(api);
     section.hidden = !show;
     if (!show) return;
     const res = await api();
@@ -4434,7 +4427,7 @@
     const box = document.getElementById('tag-tsc-settings');
     if (!box) return;
     const api = labApi('listPrintStations');
-    const show = isSuperAdmin() && Boolean(api) && Boolean(labApi('printStationAdmin'));
+    const show = isEquipmentAdmin() && Boolean(api) && Boolean(labApi('printStationAdmin'));
     box.hidden = !show;
     if (!show) return;
     const sel = document.getElementById('tsc-set-printer');
@@ -10647,7 +10640,7 @@
       showToast(`Tray "${id}" already exists. Please choose a unique code.`, 'error');
       return;
     }
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD TRAYS.', 'warning'); return; }
+    if (!isEquipmentAdmin()) { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD TRAYS.', 'warning'); return; }
     if (traysInCloud()) {
       saveTrayToCloud({ id, capacity: cap, type, slotStart: 1 }).then(ok => {
         if (!ok) return;
@@ -10681,7 +10674,7 @@
   }
 
   function removeCurrentVaultTray() {
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN DELETE TRAYS.', 'warning'); return; }
+    if (!isEquipmentAdmin()) { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN DELETE TRAYS.', 'warning'); return; }
     if (state.vaultBoxes.length <= 1) {
       showToast('Cannot delete the last remaining vault tray.', 'error');
       return;
@@ -10731,7 +10724,7 @@
   function addSpaceToCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (!isEquipmentAdmin()) { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
     if (traysInCloud()) {
       saveTrayToCloud({ id: box.id, name: box.name, type: box.type, slotStart: box.slotStart || 1, capacity: box.capacity + 1 })
         .then(ok => { if (ok) { redrawTrays(); showToast(`Tray ${box.id} now has ${box.capacity} spaces on every device.`, 'success'); } });
@@ -10751,7 +10744,7 @@
   function removeSpaceFromCurrentTray() {
     const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId);
     if (!box) return;
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
+    if (!isEquipmentAdmin()) { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN CHANGE THE SPACES OF A TRAY.', 'warning'); return; }
     if (traysInCloud() && box.capacity > 1) {
       const last = (box.slotStart || 1) + box.capacity - 1;
       if (box.occupiedSlots && box.occupiedSlots.includes(last)) { showToast(`Cannot remove space #${last}: a batch is in it.`, 'error'); return; }
@@ -10845,10 +10838,11 @@
       since: String(new Date().getFullYear())
     };
 
-    state.customers.unshift(newCust);
-    renderCustomerTable();
+    if (customerPower() === 'NONE') { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD CUSTOMERS.', 'warning'); return; }
     toggleCustomerDrawer(false);
-    saveCustomerToCloud(newCust);
+    saveCustomerToCloud(newCust, { isNew: true }).then(result => {
+      if (result === 'SAVED' || result === 'FAILED') { state.customers.unshift(newCust); renderCustomerTable(); }
+    });
   }
 
   let editingCustomerId = null;
@@ -10884,26 +10878,23 @@
       return;
     }
 
-    cust.gst = gst;
-    if (gst) cust.stateCode = gst.slice(0, 2);
-    cust.name = document.getElementById('custNameInput').value.trim();
-    cust.code = document.getElementById('custCodeInput').value.trim().toUpperCase();
-    cust.address = document.getElementById('custAddressInput').value.trim();
-    cust.area = document.getElementById('custAreaInput').value.trim();
-    cust.mobile = document.getElementById('custMobileInput').value.trim();
-    cust.bis = document.getElementById('custBisInput').value.trim().toUpperCase();
-
-    renderCustomerTable();
+    const changes = {
+      gst,
+      name: document.getElementById('custNameInput').value.trim(),
+      code: document.getElementById('custCodeInput').value.trim().toUpperCase(),
+      address: document.getElementById('custAddressInput').value.trim(),
+      area: document.getElementById('custAreaInput').value.trim(),
+      mobile: document.getElementById('custMobileInput').value.trim(),
+      bis: document.getElementById('custBisInput').value.trim().toUpperCase()
+    };
+    if (gst) changes.stateCode = gst.slice(0, 2);
     toggleCustomerDrawer(false);
-    saveCustomerToCloud(cust);
+    changeCustomer(cust, changes).then(() => renderCustomerTable());
   }
 
   function promptDeleteCustomer(name, el) {
-    if (confirm(`Are you sure you want to remove "${name}" from the client registry?`)) {
-      state.customers = state.customers.filter(c => c.name !== name);
-      renderCustomerTable();
-      showToast(`Record for "${name}" has been removed.`, 'warning');
-    }
+    const cust = (state.customers || []).find(c => c.name === name);
+    if (cust) removeCustomerById(cust.id);
   }
 
   function viewCustomerDetails(name, code, address, area, mobile, bis, activeJobs) {
@@ -11666,35 +11657,94 @@
     let cust = findCustomerForBatch(batch);
     const same = next.address === before.address && next.bis === before.bis.toUpperCase() && next.gst === before.gst;
     if (same && !(cust && cust.unsaved)) return;
-    if (!cust) {
-      cust = { id: batch.customerId || generateStableUuid(), name: batch.customer };
-      state.customers.push(cust);
+    // Normal employees can't change a customer's details
+    if (customerPower() === 'NONE') {
+      showToast('ONLY AN ADMIN OR SUPER ADMIN CAN CHANGE CUSTOMER DETAILS.', 'warning');
+      fillBillCustomerInputs();
+      return;
     }
-    Object.assign(cust, next);
-    if (/^\d{2}/.test(next.gst)) cust.stateCode = next.gst.slice(0, 2);
+    // This bill uses the typed details; the customer record follows the approval rules
     batch.customerAddress = next.address;
     batch.bis = next.bis;
     batch.customerGst = next.gst;
-    batch.customerStateCode = cust.stateCode || '';
-
+    if (/^\d{2}/.test(next.gst)) batch.customerStateCode = next.gst.slice(0, 2);
+    const changes = Object.assign({}, next);
+    if (/^\d{2}/.test(next.gst)) changes.stateCode = next.gst.slice(0, 2);
+    if (!cust) {
+      cust = Object.assign({ id: batch.customerId || generateStableUuid(), name: batch.customer }, changes);
+      if (await saveCustomerToCloud(cust, { isNew: true }) !== 'REFUSED') state.customers.push(cust);
+    } else {
+      await changeCustomer(cust, changes);
+    }
     renderBillCustomerDetails();
-    await saveCustomerToCloud(cust);
   }
 
-  // Keeps the record on this device and sends it to the cloud, and says which of the two worked.
-  async function saveCustomerToCloud(cust) {
-    cust.unsaved = true;
+  // Customers follow the employee ID rules (the server checks them too):
+  //   super admin: adds, edits and removes at once
+  //   admin: adds at once; edits and removals wait for a super admin's approval
+  //   normal employee: can only pick an existing customer
+  function customerPower() { return isSuperAdmin() ? 'SUPER' : (isEmployeeAdmin() ? 'ADMIN' : 'NONE'); }
+  function findSavedCustomerByName(name) {
+    const k = String(name || '').trim().toUpperCase();
+    return k ? (state.customers || []).find(c => c && !c.removedAt && String(c.name || '').trim().toUpperCase() === k) || null : null;
+  }
+
+  // Sends a customer to the cloud. isNew: adding; otherwise its details are sent as changes.
+  // -> 'SAVED' | 'WAITING' (sent to a super admin) | 'REFUSED' | 'FAILED' (kept on this device)
+  async function saveCustomerToCloud(cust, opts = {}) {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (customerPower() === 'NONE') {
+      showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning');
+      return 'REFUSED';
+    }
     let res = null;
-    if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.syncCustomer === 'function') {
-      try { res = await window.LabSupabase.syncCustomer(cust); } catch (e) { res = null; }
+    if (lab && typeof lab.syncCustomer === 'function') {
+      try { res = await lab.syncCustomer(cust, { isNew: opts.isNew, reason: opts.reason }); } catch (e) { res = null; }
     }
     if (res && res.success) {
       delete cust.unsaved;
-      showToast(`Details saved for ${cust.name}.`, 'success');
-      return true;
+      if (res.customer && res.customer.id && !opts.keepId) cust.id = res.customer.id;
+      if (res.waiting) { showToast(`Changes to ${cust.name} were sent to the super admin for approval. They show once approved.`, 'info'); return 'WAITING'; }
+      if (!res.unchanged) showToast(`Details saved for ${cust.name}.`, 'success');
+      return 'SAVED';
     }
-    showToast(`Details for ${cust.name} are saved on this device only. They could not be sent to the cloud.`, 'warning');
-    return false;
+    if (res && (res.status === 403 || res.status === 409 || res.status === 400)) {
+      showToast(res.error || 'Not saved.', 'warning');
+      return 'REFUSED';
+    }
+    cust.unsaved = true;
+    showToast(`${cust.name} could not be sent to the cloud. Check the internet and try again.`, 'warning');
+    return 'FAILED';
+  }
+
+  // Changes a saved customer: shown at once only when saved (an admin's change waits for approval)
+  async function changeCustomer(cust, changes) {
+    const before = Object.assign({}, cust);
+    const next = Object.assign({}, cust, changes);
+    const result = await saveCustomerToCloud(next, { isNew: false, keepId: true });
+    if (result === 'SAVED') Object.assign(cust, changes);
+    else Object.keys(cust).forEach(k => { if (!(k in before)) delete cust[k]; }), Object.assign(cust, before);
+    return result;
+  }
+
+  // Removes a customer (super admin at once; admin: sent for approval). Their history stays.
+  async function removeCustomerById(id) {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    const cust = (state.customers || []).find(c => c && c.id === id);
+    if (!cust) return;
+    const power = customerPower();
+    if (power === 'NONE') { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN REMOVE CUSTOMERS.', 'warning'); return; }
+    const reason = window.prompt(`Remove ${cust.name}?\n\nTheir past batches and bills stay in Records.${power === 'ADMIN' ? ' A super admin must approve this.' : ''}\n\nWrite the reason:`);
+    if (reason === null) return;
+    if (reason.trim().length < 5) { showToast('WRITE THE REASON (AT LEAST 5 LETTERS).', 'warning'); return; }
+    if (!lab || typeof lab.removeCustomerRecord !== 'function') { showToast('NOT CONNECTED TO THE CLOUD.', 'error'); return; }
+    const res = await lab.removeCustomerRecord(cust.id, reason.trim());
+    if (!res || !res.success) { showToast((res && res.error) || 'NOT REMOVED. TRY AGAIN.', 'error'); return; }
+    if (res.waiting) { showToast(`Removing ${cust.name} was sent to the super admin for approval.`, 'info'); return; }
+    state.customers = (state.customers || []).filter(c => c.id !== cust.id);
+    try { renderRecordsHistory(); } catch (e) {}
+    try { renderCustomerTable(); } catch (e) {}
+    showToast(`${cust.name} was removed. Their history stays in Records.`, 'success');
   }
 
   function selectBillingBatch(docket) {
@@ -13088,7 +13138,8 @@
   function renderRecordsCustomers() {
     const grid = document.getElementById('rcGrid');
     if (!grid) return;
-    const admin = isSuperAdmin();
+    // Admins and super admins add customers (by employee ID)
+    const admin = customerPower() !== 'NONE';
     document.querySelectorAll('[data-cust-admin]').forEach(el => el.classList.toggle('hidden', !admin));
     const q = String((document.getElementById('rcSearch') || {}).value || '').toLowerCase().trim();
     const sort = (document.getElementById('rcSort') || {}).value || 'RECENT';
@@ -13174,12 +13225,19 @@
       ph ? `<a class="rc-act rc-act--wa" href="${ph.wa}" target="_blank" rel="noopener"><span class="material-symbols-outlined" aria-hidden="true">chat</span>WhatsApp</a>` : '',
       c.email ? `<a class="rc-act" href="mailto:${escapeHtmlStr(c.email)}"><span class="material-symbols-outlined" aria-hidden="true">mail</span>${escapeHtmlStr(c.email)}</a>` : ''
     ].join('');
-    const admin = isSuperAdmin();
+    const power = customerPower();
+    const admin = power !== 'NONE';
     const edit = document.getElementById('cpEditBtn');
     if (edit) {
       edit.classList.toggle('hidden', !admin);
-      edit.lastChild.textContent = c.added ? 'Edit' : 'Add as customer';
+      edit.lastChild.textContent = c.added ? (power === 'ADMIN' ? 'Edit (needs approval)' : 'Edit') : 'Add as customer';
       edit.onclick = () => { modal.classList.add('hidden'); openRecordsCustomerForm(c.id); };
+    }
+    const rm = document.getElementById('cpRemoveBtn');
+    if (rm) {
+      rm.classList.toggle('hidden', !admin || !c.added);
+      rm.lastChild.textContent = power === 'ADMIN' ? 'Remove (needs approval)' : 'Remove';
+      rm.onclick = () => { modal.classList.add('hidden'); removeCustomerById(c.id); };
     }
     const csv = document.getElementById('cpCsvBtn');
     if (csv) { csv.onclick = () => downloadCustomerHistory(c.id); csv.disabled = !batches.length; }
@@ -13258,7 +13316,7 @@
   }
   let rcEditingId = null;
   function openRecordsCustomerForm(id) {
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    if (customerPower() === 'NONE') { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
     const panel = document.getElementById('rcFormPanel');
     if (!panel) return;
     const c = id ? findRecordsCustomer(id) : null;
@@ -13281,7 +13339,7 @@
     rcEditingId = null;
   }
   async function saveRecordsCustomer() {
-    if (!isSuperAdmin()) { showToast('ONLY THE HALLMARK CENTER ACCOUNT CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
+    if (customerPower() === 'NONE') { showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD OR CHANGE CUSTOMERS.', 'warning'); return; }
     const get = elId => String((document.getElementById(elId) || {}).value || '').trim();
     const msg = document.getElementById('rcFormMsg');
     document.querySelectorAll('#rcForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
@@ -13304,19 +13362,19 @@
     if (sameBis) return fail(`BIS licence ${d.bis} already belongs to ${sameBis.name}.`, 'rcBis');
     if (msg) msg.textContent = '';
     if (!Array.isArray(state.customers)) state.customers = [];
+    const changes = Object.assign({}, d, { region: (d.area.split(',')[0] || '').trim() });
+    if (d.gst) changes.stateCode = d.gst.slice(0, 2);
     let cust = rcEditingId ? state.customers.find(x => x.id === rcEditingId) : null;
-    if (cust) {
-      Object.assign(cust, d);
-    } else {
-      cust = { id: generateStableUuid(), ...d, activeJobs: 0, since: String(new Date().getFullYear()) };
-      state.customers.unshift(cust);
-    }
-    cust.region = (d.area.split(',')[0] || '').trim();
-    if (d.gst) cust.stateCode = d.gst.slice(0, 2);
     closeRecordsCustomerForm();
+    if (cust) {
+      await changeCustomer(cust, changes); // an admin's change waits for approval
+    } else {
+      cust = Object.assign({ id: generateStableUuid(), activeJobs: 0, since: String(new Date().getFullYear()) }, changes);
+      const result = await saveCustomerToCloud(cust, { isNew: true });
+      if (result === 'SAVED' || result === 'FAILED') state.customers.unshift(cust);
+    }
     renderRecordsHistory();
     try { renderCustomerTable(); } catch (e) {}
-    await saveCustomerToCloud(cust);
   }
 
   // Older pages and links still call these
@@ -14757,13 +14815,13 @@
   window.addEventListener('DOMContentLoaded', () => {
     // 0. Initial Role Permissions & Workstation Setup
     if (typeof applyRolePermissions === 'function') {
-      const initRole = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN';
+      const initRole = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER';
       applyRolePermissions(initRole);
     }
 
     // 1. Initial Routing (supports all 10 roles)
     let initialRoute = getRouteFromHash();
-    const currRole = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN';
+    const currRole = (window.LabSupabase && window.LabSupabase.getCurrentRole) ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER';
     const currCfg = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[currRole]) || null;
     if (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/dashboard') {
       if (currCfg && currCfg.defaultRoute) {
@@ -15919,6 +15977,11 @@
     (boot.customers || []).forEach(c => {
       const name = c && c.name;
       if (!name) return;
+      // Removed (softly): gone from the lists; the batches keep the name
+      if (c.removed_at) {
+        state.customers = state.customers.filter(x => !((c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase())));
+        return;
+      }
       const known = state.customers.find(x => (c.id && x.id === c.id) || (x.name && x.name.toUpperCase() === name.toUpperCase()));
       if (known) {
         if (!known.unsaved) {
@@ -16583,10 +16646,23 @@
   // The cloud keeps the trays (only the super admin changes them) and which batch holds
   // which space. Spaces are taken when a Receive batch is saved and freed at its gate pass.
   // Tray colours follow the batches in them: grey empty, red before tags, green after.
+  // Super admin by employee ID (the server checks it on every request too)
   function isSuperAdmin() {
     const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
-    const role = lab && typeof lab.getCurrentRole === 'function' ? lab.getCurrentRole() : 'SUPER ADMIN';
-    return String(role || '').toUpperCase() === 'SUPER ADMIN';
+    return Boolean(lab && typeof lab.isEmployeeSuperAdmin === 'function' && lab.isEmployeeSuperAdmin());
+  }
+  // Admin or super admin by employee ID
+  function isEmployeeAdmin() {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    return Boolean(lab && typeof lab.isEmployeeAdmin === 'function' && lab.isEmployeeAdmin());
+  }
+  function currentRoleAccount() {
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    return lab && typeof lab.getCurrentRole === 'function' ? lab.getCurrentRole() : 'HALLMARK CENTER';
+  }
+  // Vault trays, print stations and printers: admins and super admins, on HALLMARK CENTER or MASTER
+  function isEquipmentAdmin() {
+    return isEmployeeAdmin() && currentRoleAccount() !== 'ASSAY CENTER PART';
   }
   function traysInCloud() { return cloudLocksOn() && Array.isArray(state.cloudTrays); }
 
@@ -16651,7 +16727,7 @@
   function redrawTrays() {
     const safe = fn => { try { fn(); } catch (e) {} };
     // Only the super admin sees the buttons that change trays
-    safe(() => document.querySelectorAll('[data-tray-admin]').forEach(el => el.classList.toggle('hidden', !isSuperAdmin())));
+    safe(() => document.querySelectorAll('[data-tray-admin]').forEach(el => el.classList.toggle('hidden', !isEquipmentAdmin())));
     safe(() => renderVaultBoxes());
     safe(() => { const box = state.vaultBoxes.find(b => b.id === state.selectedVaultBoxId) || state.vaultBoxes[0]; if (box) renderVaultSlots(box); });
     safe(() => updateCustodyTracker());
@@ -17753,6 +17829,9 @@
     }
     if (!val('assay-recv-form-date')) return { msg: 'Select the Date.', field: 'assay-recv-form-date' };
     if (!val('assay-recv-form-customer')) return { msg: 'Enter the Customer Name.', field: 'assay-recv-form-customer' };
+    if (!findSavedCustomerByName(val('assay-recv-form-customer')) && customerPower() === 'NONE') {
+      return { msg: `${val('assay-recv-form-customer')} is not a saved customer. Pick one from the list, or ask an admin or super admin to add this customer first.`, field: 'assay-recv-form-customer' };
+    }
     const totalPieces = parseInt(val('assay-recv-form-total-pieces') || '0', 10) || 0;
     if (totalPieces < 1) return { msg: 'Enter Total Pieces (at least 1).', field: 'assay-recv-form-total-pieces' };
     if (!val('assay-recv-form-metal')) return { msg: 'Select the Article Metal.', field: 'assay-recv-form-metal' };
@@ -18893,10 +18972,8 @@
         address: '',
         contact: ''
       };
+      // Added by an admin / super admin: the server saves the new customer with the intake
       state.customers.unshift(custRecord);
-      if (typeof window !== 'undefined' && window.LabSupabase && typeof window.LabSupabase.syncCustomer === 'function') {
-        try { window.LabSupabase.syncCustomer(custRecord); } catch (e) {}
-      }
     } else if (!custRecord.id) {
       custRecord.id = generateStableUuid();
     }
@@ -19442,8 +19519,11 @@
     const gst = gstInput && gstInput.value.trim() ? gstInput.value.trim().toUpperCase() : '';
 
     if (!Array.isArray(state.customers)) state.customers = [];
-
     const existingIdx = state.customers.findIndex(c => c.name && c.name.toLowerCase() === name.toLowerCase());
+    if (existingIdx < 0 && customerPower() === 'NONE') {
+      showToast('ONLY AN ADMIN OR SUPER ADMIN CAN ADD A NEW CUSTOMER. PICK ONE FROM THE LIST.', 'warning');
+      return;
+    }
     const custObj = {
       id: existingIdx >= 0 ? state.customers[existingIdx].id : generateStableUuid(),
       name: name,
@@ -19460,13 +19540,10 @@
       depositor: depositor
     };
 
-    if (existingIdx >= 0) {
-      state.customers[existingIdx] = Object.assign({}, state.customers[existingIdx], custObj);
-    } else {
+    // A saved customer is only picked here (its details are changed in Customers)
+    if (existingIdx < 0) {
       state.customers.push(custObj);
-    if (typeof window !== 'undefined' && window.LabSupabase && window.LabSupabase.config && window.LabSupabase.config.autoSync) {
-      window.LabSupabase.syncCustomer(custObj);
-    }
+      saveCustomerToCloud(custObj, { isNew: true });
     }
 
     populateNewBatchCustomerDatalist();
@@ -20903,6 +20980,7 @@
   function closeRemoveEntry() { const m = document.getElementById('removeEntryModal'); if (m) m.classList.add('hidden'); removeTarget = null; }
   function rmSay(text, tone) { const el = document.getElementById('rmMsg'); if (el) { el.textContent = text || ''; el.className = 'rm-msg' + (tone ? ' is-' + tone : ''); } }
   // The entry is gone from the database: take it off this device too
+  window.dropRemovedEntry = (id) => dropRemovedEntry(id);
   function dropRemovedEntry(workflowId) {
     if (!workflowId) return;
     const gone = (state.intakeBatches || []).find(b => b.workflowId === workflowId);
@@ -20937,6 +21015,8 @@
     loadRemovals(true);
   }
   function openRemovals() {
+    // MASTER HALLMARK CENTER: everything waiting is on the Approvals page
+    if (removals.canApprove && typeof navigateTo === 'function') { navigateTo('approvals'); return; }
     const m = document.getElementById('removalsModal'); if (m) m.classList.remove('hidden');
     renderRemovals();
     loadRemovals(true);
@@ -21715,7 +21795,7 @@
 
     const fullName = nameInput ? nameInput.value.trim() : '';
     const email = emailInput ? emailInput.value.trim() : '';
-    const role = roleInput ? roleInput.value : 'SUPER ADMIN';
+    const role = roleInput ? roleInput.value : 'HALLMARK CENTER';
     const pwd = pwdInput ? pwdInput.value : '';
 
     if (!email || !pwd || !fullName) {
@@ -22050,16 +22130,16 @@
   window.handleRetrySyncOutbox = handleRetrySyncOutbox;
 
   function applyRolePermissions(roleName) {
-    const role = roleName || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'SUPER ADMIN');
+    const role = roleName || (window.LabSupabase && window.LabSupabase.getCurrentRole ? window.LabSupabase.getCurrentRole() : 'HALLMARK CENTER');
     const roleConfig = (window.LabSupabase && window.LabSupabase.ROLE_CONFIGS && window.LabSupabase.ROLE_CONFIGS[role]) || {
-      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
-      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
-      bg: 'bg-amber-500'
+      visibleNav: ['dashboard'],
+      allowedRoutes: ['dashboard', 'sign-in'],
+      badgeClass: 'bg-slate-100 text-slate-900 border-slate-300',
+      bg: 'bg-slate-500'
     };
 
     // 1. Filter Desktop & Mobile Navigation Links
-    const allowedNav = roleConfig.visibleNav || ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'];
+    const allowedNav = roleConfig.visibleNav || ['dashboard'];
     document.querySelectorAll('[data-path]').forEach(link => {
       const p = link.getAttribute('data-path');
       if (allowedNav.includes(p)) {
@@ -22080,7 +22160,7 @@
     const bIconBox = document.getElementById('workstation-banner-icon');
 
     if (banner) {
-      if (role !== 'SUPER ADMIN' && role !== 'ADMIN' && roleConfig && roleConfig.workstationTitle) {
+      if (false && roleConfig && roleConfig.workstationTitle) { // role accounts need no banner now
         const isAssay = role === 'ASSAY CENTER RECEIVE';
         const isPayment = role === 'PAYMENT' || role === 'BILL GENERATION';
         const iconMap = {
@@ -22134,13 +22214,9 @@
     // 5. Update Sidebar & Mobile Drawer Profile Labels
     const sideRoleEl = document.getElementById('sidebar-user-role');
     const mobRoleEl = document.getElementById('mobile-drawer-user-role');
-    const roleTitles = {
-      'SUPER ADMIN': 'HALLMARK CENTER • Lab Superintendent',
-      'ADMIN': 'ADMIN • Operations Manager',
-      'ASSAY CENTER RECEIVE': 'ASSAY CENTER RECEIVE • Intake Operator',
-      'PAYMENT': 'PAYMENT • Cashier & Accounts'
-    };
-    const roleDisplay = roleTitles[role] || `${role} • Lab Staff`;
+    // Role account • designation of the signed-in employee (super admin / admin / employee)
+    const designation = (window.LabSupabase && window.LabSupabase.getDesignation) ? window.LabSupabase.getDesignation() : 'EMPLOYEE';
+    const roleDisplay = `${role} • ${{ 'SUPER ADMIN': 'Super admin', 'ADMIN': 'Admin' }[designation] || 'Employee'}`;
     if (sideRoleEl) sideRoleEl.textContent = roleDisplay;
     if (mobRoleEl) mobRoleEl.textContent = roleDisplay;
 

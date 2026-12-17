@@ -861,6 +861,9 @@ mockQuickRegion.value = 'Bengaluru';
 mockQuickAddress.value = 'Commercial Street, Bangalore';
 mockQuickGst.value = '29AAACK1234A1Z5';
 
+// Adding a new customer needs an admin or super admin employee ID
+const labBeforeQuick = global.window.LabSupabase;
+global.window.LabSupabase = Object.assign({}, labBeforeQuick || {}, { isEmployeeAdmin: () => true, isEmployeeSuperAdmin: () => false });
 global.window.submitQuickAddCustomer(false);
 const registeredQuick = global.state.customers.find(c => c.name === quickCustName);
 assert.strictEqual(!!registeredQuick, true, 'FAIL: Quick registered customer must exist in state.customers');
@@ -874,6 +877,7 @@ mockQuickBis.value = 'BIS-WB-2026-4433';
 mockQuickDepositor.value = 'PROSENJIT ROY';
 global.window.submitQuickAddCustomer(true);
 assert.strictEqual(mockCustInput.value, 'CHANDRA JEWELLERS', 'FAIL: Batch customer input must receive quick customer name');
+global.window.LabSupabase = labBeforeQuick;
 assert.strictEqual(mockBisInput.value, 'BIS-WB-2026-4433', 'FAIL: Batch BIS input must receive quick customer BIS');
 
 // 9. Test Net Weight > Gross Weight Validation Rejection

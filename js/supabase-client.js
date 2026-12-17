@@ -11,149 +11,62 @@
 })(typeof window !== 'undefined' ? window : global, function () {
   'use strict';
 
-  // Available Laboratory Roles
-  const LAB_ROLES = [
-    'SUPER ADMIN',
-    'ADMIN',
-    'ASSAY CENTER RECEIVE',
-    'CENTER IMAGE',
-    'RECEIVE BATCH',
-    'TAG GENERATION',
-    'BILL GENERATION',
-    'DELIVERY',
-    'DELIVERY (ASSAY CENTER)',
-    'PAYMENT'
-  ];
-
-  // Role Color Badges & Workstation Specifications for UI
-  // The name people see for a sign-in role. The stored role stays 'SUPER ADMIN' (security
-  // rules and the server check that); people see HALLMARK CENTER so it is not mixed up with
-  // the employee Super admin (decided by employee ID).
+  // Three sign-in role accounts. A role account only decides which pages are open; what a
+  // person may change (super admin / admin / normal employee) comes from their employee ID.
+  const MASTER = 'MASTER HALLMARK CENTER';
+  const HALLMARK = 'HALLMARK CENTER';
+  const ASSAY_PART = 'ASSAY CENTER PART';
+  const LAB_ROLES = [MASTER, HALLMARK, ASSAY_PART];
+  // The old role accounts count as one of the three (the server does the same)
+  const LEGACY_ROLES = {
+    'SUPER ADMIN': HALLMARK, 'ADMIN': HALLMARK, 'CENTER IMAGE': HALLMARK, 'RECEIVE BATCH': HALLMARK,
+    'TAG GENERATION': HALLMARK, 'BILL GENERATION': HALLMARK, 'PAYMENT': HALLMARK, 'DELIVERY': HALLMARK,
+    'ASSAY CENTER RECEIVE': ASSAY_PART, 'DELIVERY (ASSAY CENTER)': ASSAY_PART
+  };
+  function canonRole(role) {
+    const r = String(role || '').trim().toUpperCase();
+    return LEGACY_ROLES[r] || (LAB_ROLES.includes(r) ? r : '');
+  }
   function roleDisplayName(role) {
-    const r = String(role || '').toUpperCase();
-    return r === 'SUPER ADMIN' ? 'HALLMARK CENTER' : r;
+    return canonRole(role) || String(role || '').toUpperCase();
   }
 
   const ROLE_CONFIGS = {
-    'SUPER ADMIN': {
+    [MASTER]: {
       bg: 'bg-amber-500',
       text: 'text-amber-400',
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
       accentColor: '#fed488',
-      label: 'HALLMARK CENTER',
-      workstationTitle: 'MASTER LABORATORY CONTROL TERMINAL • HALLMARK CENTER MODE',
-      workstationSubtitle: 'Unrestricted master control across all 7 operational steps, dashboard analytics, records, and system settings.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      label: MASTER,
+      workstationTitle: 'MASTER HALLMARK CENTER',
+      workstationSubtitle: 'Every step, approvals and all settings. Super admins only.',
+      allowedRoutes: ['dashboard', 'approvals', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'approvals', 'assay_center_receive', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
     },
-    'ADMIN': {
+    [HALLMARK]: {
       bg: 'bg-blue-600',
       text: 'text-blue-400',
       badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
       accentColor: '#60a5fa',
-      label: 'ADMIN',
-      workstationTitle: 'OPERATIONS MANAGEMENT TERMINAL • ADMIN MODE',
-      workstationSubtitle: 'Operations Manager control across all 7 operational steps, analytical dashboard, and audit records.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'center_image_receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'records-history', 'settings'],
+      label: HALLMARK,
+      workstationTitle: 'HALLMARK CENTER',
+      workstationSubtitle: 'Centre image, receive batch, sheet entry, tags, bills and delivery.',
+      allowedRoutes: ['dashboard', 'sheet-entry', 'center_image_receive', 'center-image-receive', 'receive', 'tag-generation', 'bill-generation', 'delivery', 'records-history', 'settings', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'records-history', 'settings'],
       defaultRoute: 'dashboard'
     },
-    'ASSAY CENTER RECEIVE': {
+    [ASSAY_PART]: {
       bg: 'bg-emerald-600',
       text: 'text-emerald-400',
       badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
       accentColor: '#34d399',
-      label: 'ASSAY CENTER RECEIVE',
-      workstationTitle: 'INTAKE & PIECE PHOTOGRAPHY TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Specialized intake terminal for batch registration, optical macro photography, and custody baseline initialization.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'assay_center_receive', 'assay-center-receive', 'receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'assay_center_receive', 'receive'],
+      label: ASSAY_PART,
+      workstationTitle: 'ASSAY CENTER PART',
+      workstationSubtitle: 'Assay centre receive and delivery (assay centre).',
+      allowedRoutes: ['dashboard', 'assay_center_receive', 'assay-center-receive', 'delivery-assay', 'records-history', 'customer-information', 'sign-in'],
+      visibleNav: ['dashboard', 'assay_center_receive', 'delivery-assay', 'records-history'],
       defaultRoute: 'assay_center_receive'
-    },
-    'CENTER IMAGE': {
-      bg: 'bg-teal-600',
-      text: 'text-teal-400',
-      badgeClass: 'bg-teal-100 text-teal-900 border-teal-300',
-      accentColor: '#2dd4bf',
-      label: 'CENTER IMAGE',
-      workstationTitle: 'CENTER IMAGE VERIFICATION TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Dedicated image verification terminal for inspecting Assay Center Receive captures and approving custody records.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'center_image_receive', 'center-image-receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'center_image_receive'],
-      defaultRoute: 'center_image_receive'
-    },
-    'RECEIVE BATCH': {
-      bg: 'bg-cyan-600',
-      text: 'text-cyan-400',
-      badgeClass: 'bg-cyan-100 text-cyan-900 border-cyan-300',
-      accentColor: '#22d3ee',
-      label: 'RECEIVE BATCH',
-      workstationTitle: 'RECEIVE BATCH REGISTRATION TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Batch intake terminal for creating receive batches from verified Center Image customer records.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'receive', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'receive'],
-      defaultRoute: 'receive'
-    },
-    'TAG GENERATION': {
-      bg: 'bg-indigo-600',
-      text: 'text-indigo-400',
-      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-      accentColor: '#818cf8',
-      label: 'TAG GENERATION',
-      workstationTitle: 'LASER & BARCODE TAG GENERATION TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Dedicated tag generation terminal for printing QR/barcode jewellery tags for created receive batches.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'tag-generation', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'tag-generation'],
-      defaultRoute: 'tag-generation'
-    },
-    'BILL GENERATION': {
-      bg: 'bg-violet-600',
-      text: 'text-violet-400',
-      badgeClass: 'bg-violet-100 text-violet-900 border-violet-300',
-      accentColor: '#a78bfa',
-      label: 'BILL GENERATION',
-      workstationTitle: 'BILLING & INVOICING TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Dedicated billing terminal for generating GST-compliant hallmarking invoices for tagged batches.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history'],
-      defaultRoute: 'bill-generation'
-    },
-    'DELIVERY': {
-      bg: 'bg-orange-600',
-      text: 'text-orange-400',
-      badgeClass: 'bg-orange-100 text-orange-900 border-orange-300',
-      accentColor: '#fb923c',
-      label: 'DELIVERY',
-      workstationTitle: 'DELIVERY VERIFICATION TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'First-stage delivery verification terminal for billed batches and recipient custody validation.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'delivery', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'delivery'],
-      defaultRoute: 'delivery'
-    },
-    'DELIVERY (ASSAY CENTER)': {
-      bg: 'bg-rose-600',
-      text: 'text-rose-400',
-      badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
-      accentColor: '#fb7185',
-      label: 'DELIVERY (ASSAY CENTER)',
-      workstationTitle: 'FINAL ASSAY CENTER DELIVERY TERMINAL • OPERATOR MODE',
-      workstationSubtitle: 'Final delivery verification and workflow completion terminal at the Assay Center.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'delivery-assay', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'delivery-assay'],
-      defaultRoute: 'delivery-assay'
-    },
-    'PAYMENT': {
-      bg: 'bg-purple-600',
-      text: 'text-purple-400',
-      badgeClass: 'bg-purple-100 text-purple-900 border-purple-300',
-      accentColor: '#c084fc',
-      label: 'PAYMENT',
-      workstationTitle: 'BILLING & STATUTORY SETTLEMENT TERMINAL • CASHIER & ACCOUNTS MODE',
-      workstationSubtitle: 'Dedicated accounts terminal for hallmarking invoicing, GST compliance, receipt settlement, and billing ledger.',
-      allowedRoutes: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history', 'customer-information', 'sign-in'],
-      visibleNav: ['dashboard', 'sheet-entry', 'bill-generation', 'records-history'],
-      defaultRoute: 'bill-generation'
     }
   };
 
@@ -236,13 +149,22 @@
   function getStaffSession() {
     return memoryAuthStorage.getItem(STAFF_SESSION_KEY) || '';
   }
-  // Super admin by employee ID (can stay in during maintenance)
+  // Super admin / admin by employee ID (the server checks it on every request too)
   const EMPLOYEE_BOSS_KEY = 'ssr_employee_super_admin';
+  const EMPLOYEE_ADMIN_KEY = 'ssr_employee_admin';
   function isEmployeeSuperAdmin() {
     const v = memoryAuthStorage.getItem(EMPLOYEE_BOSS_KEY);
-    // Signed in before this was added: the role decides, as before
-    if (v !== '1' && v !== '0') return String(state.currentRole || '').toUpperCase() === 'SUPER ADMIN';
+    // Signed in before this was added: only the MASTER account counts
+    if (v !== '1' && v !== '0') return canonRole(state.currentRole) === MASTER;
     return v === '1';
+  }
+  function isEmployeeAdmin() {
+    if (isEmployeeSuperAdmin()) return true;
+    return memoryAuthStorage.getItem(EMPLOYEE_ADMIN_KEY) === '1';
+  }
+  // 'SUPER ADMIN' | 'ADMIN' | 'EMPLOYEE'
+  function getDesignation() {
+    return isEmployeeSuperAdmin() ? 'SUPER ADMIN' : (isEmployeeAdmin() ? 'ADMIN' : 'EMPLOYEE');
   }
   function setEmployeeId(value) {
     const id = normalizeEmployeeId(value);
@@ -293,7 +215,7 @@
       delivery: false,
       deliveryAssay: false
     },
-    currentRole: 'SUPER ADMIN',
+    currentRole: HALLMARK,
     syncStats: {
       syncedBatches: 0,
       syncedCustomers: 0,
@@ -456,8 +378,7 @@
     const metadata = user.user_metadata || {};
     // Prefer the role the server confirmed at sign-in (from the profile only the super admin
     // can change). The server and database enforce it either way; this keeps the screens in line.
-    let role = memoryAuthStorage.getItem(VERIFIED_ROLE_KEY) || metadata.role || state.currentRole || 'SUPER ADMIN';
-    if (!LAB_ROLES.includes(role)) role = 'SUPER ADMIN';
+    let role = canonRole(memoryAuthStorage.getItem(VERIFIED_ROLE_KEY)) || canonRole(metadata.role) || canonRole(state.currentRole) || HALLMARK;
     const fullName = metadata.full_name || (user.email ? user.email.split('@')[0] : 'Lab Operator');
 
     state.currentUser = {
@@ -605,9 +526,8 @@
     }
 
     // 2. Resilient Local / Demo Fallback Mode
-    const defaultRole = (email.toLowerCase().includes('sarah') || email.toLowerCase().includes('super')) ? 'SUPER ADMIN'
-      : (email.toLowerCase().includes('admin') ? 'ADMIN'
-      : (email.toLowerCase().includes('pay') ? 'PAYMENT' : 'ASSAY CENTER RECEIVE'));
+    const defaultRole = email.toLowerCase().includes('master') ? MASTER
+      : (email.toLowerCase().includes('assay') ? ASSAY_PART : HALLMARK);
     const fallbackUser = {
       id: 'local-' + Date.now(),
       email: email.trim(),
@@ -697,10 +617,12 @@
     memoryAuthStorage.setItem(STAFF_SESSION_KEY, res.staffSession);
     memoryAuthStorage.setItem(EMPLOYEE_NAME_KEY, (res.employee && res.employee.name) || '');
     memoryAuthStorage.setItem(EMPLOYEE_BOSS_KEY, res.employee && res.employee.superAdmin ? '1' : '0');
-    if (res.role && LAB_ROLES.includes(res.role)) {
-      memoryAuthStorage.setItem(VERIFIED_ROLE_KEY, res.role);
-      state.currentRole = res.role;
-      if (state.currentUser) state.currentUser.role = res.role;
+    memoryAuthStorage.setItem(EMPLOYEE_ADMIN_KEY, res.employee && (res.employee.admin || res.employee.superAdmin) ? '1' : '0');
+    if (canonRole(res.role)) {
+      const confirmed = canonRole(res.role);
+      memoryAuthStorage.setItem(VERIFIED_ROLE_KEY, confirmed);
+      state.currentRole = confirmed;
+      if (state.currentUser) state.currentUser.role = confirmed;
     }
     setEmployeeId(employeeId);
     if (state.currentUser) state.currentUser.employeeName = getEmployeeName();
@@ -822,11 +744,11 @@
       throw new Error('Please provide email and password.');
     }
 
-    const role = profileData.role || 'SUPER ADMIN';
+    const role = profileData.role ? canonRole(profileData.role) : HALLMARK;
     const fullName = profileData.fullName || email.split('@')[0];
     const phone = profileData.phone || '';
 
-    if (!LAB_ROLES.includes(role)) {
+    if (!role || !LAB_ROLES.includes(role)) {
       throw new Error(`Invalid laboratory role: ${role}. Must be one of: ${LAB_ROLES.join(', ')}`);
     }
 
@@ -1183,41 +1105,40 @@
   // DATABASE SYNCHRONIZATION ENGINE
   // ==========================================================================
 
-  // Sync Customer Record
-  async function syncCustomer(customer) {
-    if (!customer || !customer.id) return { success: false, error: 'Invalid customer' };
-    if (!state.client || !state.client.from) {
-      return { success: false, fallback: true, message: 'Offline mode: customer retained locally' };
-    }
+  // Customers go through the server, which applies the employee ID rules:
+  //   super admin: saved at once; admin: adds at once, edits/removals wait for approval;
+  //   normal employee: refused.
+  function customerPayload(customer) {
+    const out = { id: customer.id, name: customer.name };
+    ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst', 'owner', 'pan', 'email', 'notes', 'since'].forEach((k) => {
+      if (customer[k] !== undefined && customer[k] !== null) out[k] = customer[k];
+    });
+    const sc = customer.stateCode !== undefined ? customer.stateCode : customer.state_code;
+    if (sc !== undefined && sc !== null && sc !== '') out.state_code = sc;
+    return out;
+  }
+  function customerRights() { return apiRequest('GET', '/api/admin/customers'); }
+  function addCustomer(customer) { return apiRequest('POST', '/api/admin/customers', { action: 'ADD', customer: customerPayload(customer) }); }
+  function editCustomer(id, changes, reason) { return apiRequest('POST', '/api/admin/customers', { action: 'EDIT', id, changes: customerPayload(Object.assign({ id }, changes)), reason: reason || '' }); }
+  function removeCustomerRecord(id, reason) { return apiRequest('POST', '/api/admin/customers', { action: 'REMOVE', id, reason: reason || '' }); }
+  function decideCustomerRequests(action, ids, note) { return apiRequest('POST', '/api/admin/customers', { action, ids, note: note || '' }); }
 
-    try {
-      // Only fields this record has: one left out keeps the value already saved in the cloud.
-      const payload = { id: customer.id, name: customer.name || 'UNKNOWN JEWELLER' };
-      const stateCode = customer.stateCode !== undefined ? customer.stateCode : customer.state_code;
-      ['code', 'address', 'area', 'region', 'mobile', 'bis', 'gst', 'since'].forEach((k) => {
-        if (customer[k] !== undefined && customer[k] !== null) payload[k] = customer[k];
-      });
-      if (stateCode !== undefined && stateCode !== null) payload.state_code = stateCode;
-      if (customer.activeJobs !== undefined) payload.active_jobs = parseInt(customer.activeJobs || 0, 10);
-
-      // Business details added later (owner, PAN, email, note): saved once the cloud has those
-      // columns (migration 16); before that the rest is still saved
-      const extra = ['owner', 'pan', 'email', 'notes'].filter((k) => customer[k] !== undefined && customer[k] !== null);
-      extra.forEach((k) => { payload[k] = customer[k]; });
-      payload.updated_at = new Date().toISOString();
-      let { data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' });
-      if (error && extra.length && /column|schema cache|PGRST204/i.test(String(error.message || error.code || ''))) {
-        extra.forEach((k) => { delete payload[k]; });
-        ({ data, error } = await state.client.from('customers').upsert(payload, { onConflict: 'id' }));
-        if (!error) console.warn('Customer saved without owner/PAN/email/note: run migration 16 in Supabase.');
-      }
-      if (error) throw error;
+  // Saves a customer: adds it, or (when it already exists) sends the changes.
+  // -> { success, added?, waiting? (sent for approval), customer?, error?, code? }
+  async function syncCustomer(customer, opts = {}) {
+    if (!customer || !customer.name) return { success: false, error: 'Invalid customer' };
+    let res = opts.isNew === false ? null : await addCustomer(customer);
+    if (res && res.success) {
       state.syncStats.syncedCustomers += 1;
-      return { success: true, data };
-    } catch (err) {
-      console.warn('Sync customer error:', err.message);
-      return { success: false, error: err.message };
+      return { success: true, added: true, customer: res.customer };
     }
+    if (res && res.status !== 409) return { success: false, error: res.error, code: res.data && res.data.code, status: res.status };
+    // Already a customer: send the changes (an admin's wait for a super admin)
+    const id = (res && res.data && res.data.customer && res.data.customer.id) || customer.id;
+    res = await editCustomer(id, customer, opts.reason);
+    if (!res || !res.success) return { success: false, error: res && res.error, code: res && res.data && res.data.code, status: res && res.status };
+    state.syncStats.syncedCustomers += 1;
+    return { success: true, waiting: Boolean(res.waiting), unchanged: Boolean(res.unchanged), customer: res.customer, request: res.request };
   }
 
   // Sync Intake Batch & Piece Custody Records
@@ -1416,14 +1337,8 @@
     };
 
     try {
-      // 1. Customers
-      if (Array.isArray(localState.customers)) {
-        for (const cust of localState.customers) {
-          const res = await syncCustomer(cust);
-          if (res.success) results.customersSynced += 1;
-          else if (res.error) results.errors.push(`Customer ${cust.id}: ${res.error}`);
-        }
-      }
+      // 1. Customers are not pushed in bulk: each one is saved on its own, under the
+      //    employee ID rules (admins' changes wait for a super admin).
 
       // 2. Intake Batches
       if (Array.isArray(localState.intakeBatches)) {
@@ -1691,8 +1606,8 @@
     const roleText = document.getElementById('header-role-text');
     const userEmailText = document.getElementById('header-user-email');
 
-    const role = state.currentRole || 'SUPER ADMIN';
-    const roleCfg = ROLE_CONFIGS[role] || ROLE_CONFIGS['SUPER ADMIN'];
+    const role = canonRole(state.currentRole) || HALLMARK;
+    const roleCfg = ROLE_CONFIGS[role] || ROLE_CONFIGS[HALLMARK];
 
     if (roleDot) roleDot.className = `w-2.5 h-2.5 rounded-full ${roleCfg.bg}`;
     if (roleText) roleText.textContent = roleDisplayName(role);
@@ -1706,19 +1621,9 @@
     // Active Profile labels in Sidebar and Mobile Drawer
     const sideRoleEl = document.getElementById('sidebar-user-role');
     const mobRoleEl = document.getElementById('mobile-drawer-user-role');
-    const roleTitles = {
-      'SUPER ADMIN': 'HALLMARK CENTER • Lab Superintendent',
-      'ADMIN': 'ADMIN • Operations Manager',
-      'ASSAY CENTER RECEIVE': 'ASSAY CENTER RECEIVE • Intake Operator',
-      'CENTER IMAGE': 'CENTER IMAGE • Image Verification Operator',
-      'RECEIVE BATCH': 'RECEIVE BATCH • Batch Intake Operator',
-      'TAG GENERATION': 'TAG GENERATION • Tagging Operator',
-      'BILL GENERATION': 'BILL GENERATION • Billing Operator',
-      'DELIVERY': 'DELIVERY • Delivery Verification Operator',
-      'DELIVERY (ASSAY CENTER)': 'DELIVERY (ASSAY CENTER) • Final Verification Operator',
-      'PAYMENT': 'PAYMENT • Cashier & Accounts'
-    };
-    const roleDisplay = roleTitles[role] || `${role} • Lab Staff`;
+    // Role account • designation of the signed-in employee
+    const designationLabel = { 'SUPER ADMIN': 'Super admin', 'ADMIN': 'Admin', 'EMPLOYEE': 'Employee' }[getDesignation()];
+    const roleDisplay = `${roleDisplayName(role)} • ${designationLabel}`;
     if (sideRoleEl) sideRoleEl.textContent = roleDisplay;
     if (mobRoleEl) mobRoleEl.textContent = roleDisplay;
 
@@ -2389,6 +2294,10 @@
     getEmployeeName,
     getStaffSession,
     isEmployeeSuperAdmin,
+    isEmployeeAdmin,
+    getDesignation,
+    canonRole,
+    ROLES: { MASTER, HALLMARK, ASSAY_PART },
     setEmployeeId,
     cancelSignIn,
     lookupEmployee,
@@ -2405,13 +2314,18 @@
     getLabHours,
     getCodeChannels,
     setCodeChannel,
+    customerRights,
+    addCustomer,
+    editCustomer,
+    removeCustomerRecord,
+    decideCustomerRequests,
     setLabHours,
     eraseAllData,
     getLabStatus,
     isValidEmployeeId,
     getAccessToken: () => state.accessToken,
     getCurrentUser: () => state.currentUser,
-    getCurrentRole: () => state.currentRole,
+    getCurrentRole: () => canonRole(state.currentRole) || HALLMARK,
     getRole: () => state.currentRole,
     getProjectStatus,
     fetchBootstrapData,

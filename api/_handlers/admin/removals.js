@@ -13,7 +13,7 @@
 // POST { action: 'APPROVE', id }        -> super admin: deletes the entry
 // POST { action: 'REJECT', id, note? }  -> super admin: keeps the entry
 
-const { setCorsHeaders, authenticateAndAuthorize, sanitizeString, isValidUuid } = require('../../_lib/auth');
+const { setCorsHeaders, authenticateAndAuthorize, sanitizeString, isValidUuid, ROLES } = require('../../_lib/auth');
 const { getProjectConfig } = require('../../_lib/supabase-clients');
 const { runInBackground } = require('../../_lib/background');
 const mailer = require('../../_lib/mailer');
@@ -39,7 +39,9 @@ async function whoAmI(auth) {
   if (r.error) return { error: r.error };
   const e = r.data || {};
   const active = e.active !== false && Boolean(r.data);
-  return { id: empId, name: e.full_name || auth.employee.name || '', superAdmin: active && e.is_super_admin === true, admin: active && (e.is_admin === true || e.is_super_admin === true) };
+  // Approving happens only in the MASTER HALLMARK CENTER account (super admin employee IDs)
+  const boss = active && (e.is_super_admin === true || auth.employeeSuperAdmin === true);
+  return { id: empId, name: e.full_name || auth.employee.name || '', superAdmin: boss && auth.role === ROLES.MASTER, admin: active && (e.is_admin === true || boss) };
 }
 
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : null; }

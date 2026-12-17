@@ -295,44 +295,37 @@ console.log('  ✓ Custom Supabase Client successfully initialized and connected
 console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
 
 (async () => {
-  // 1. Verify LAB_ROLES and visual configurations (4 legacy + 6 operational roles)
-  assert.deepStrictEqual(LabSupabase.LAB_ROLES, [
-    'SUPER ADMIN',
-    'ADMIN',
-    'ASSAY CENTER RECEIVE',
-    'CENTER IMAGE',
-    'RECEIVE BATCH',
-    'TAG GENERATION',
-    'BILL GENERATION',
-    'DELIVERY',
-    'DELIVERY (ASSAY CENTER)',
-    'PAYMENT'
-  ], 'FAIL: LAB_ROLES mismatch');
-  assert.strictEqual(LabSupabase.ROLE_CONFIGS['SUPER ADMIN'].bg, 'bg-amber-500', 'FAIL: SUPER ADMIN bg mismatch');
-  assert.strictEqual(LabSupabase.ROLE_CONFIGS['ADMIN'].bg, 'bg-blue-600', 'FAIL: ADMIN bg mismatch');
-  assert.strictEqual(LabSupabase.ROLE_CONFIGS['ASSAY CENTER RECEIVE'].bg, 'bg-emerald-600', 'FAIL: ASSAY CENTER RECEIVE bg mismatch');
-  assert.strictEqual(LabSupabase.ROLE_CONFIGS['PAYMENT'].bg, 'bg-purple-600', 'FAIL: PAYMENT bg mismatch');
-  console.log('  ✓ Laboratory Role Definitions & Visual Badges verified across all 4 roles.');
+  // 1. Three role accounts (the old ones count as one of them)
+  const M = 'MASTER HALLMARK CENTER', H = 'HALLMARK CENTER', A = 'ASSAY CENTER PART';
+  assert.deepStrictEqual(LabSupabase.LAB_ROLES, [M, H, A], 'FAIL: LAB_ROLES mismatch');
+  assert.strictEqual(LabSupabase.ROLE_CONFIGS[M].bg, 'bg-amber-500');
+  assert.strictEqual(LabSupabase.ROLE_CONFIGS[H].bg, 'bg-blue-600');
+  assert.strictEqual(LabSupabase.ROLE_CONFIGS[A].bg, 'bg-emerald-600');
+  assert.strictEqual(LabSupabase.canonRole('SUPER ADMIN'), H, 'FAIL: the old super admin account is HALLMARK CENTER');
+  assert.strictEqual(LabSupabase.canonRole('RECEIVE BATCH'), H);
+  assert.strictEqual(LabSupabase.canonRole('ASSAY CENTER RECEIVE'), A);
+  assert.strictEqual(LabSupabase.canonRole('DELIVERY (ASSAY CENTER)'), A);
+  console.log('  ✓ Three role accounts; old role accounts count as HALLMARK CENTER or ASSAY CENTER PART.');
 
   // 2. Sign Up new staff with laboratory role
   const signupRes = await LabSupabase.signUp('vikram.anand@ssrhallmark.com', 'SecurePass123', {
     fullName: 'Vikram Anand',
-    role: 'ASSAY CENTER RECEIVE'
+    role: A
   });
   assert.strictEqual(signupRes.success, true, 'FAIL: Sign up should succeed');
-  assert.strictEqual(LabSupabase.getCurrentRole(), 'ASSAY CENTER RECEIVE', 'FAIL: Role should be ASSAY CENTER RECEIVE');
+  assert.strictEqual(LabSupabase.getCurrentRole(), A, 'FAIL: Role should be ASSAY CENTER PART');
   // Sign-in lives only in memory: nothing about the session is written to the device
   assert.strictEqual(localStorage.getItem('ssr_authenticated'), null, 'FAIL: sign-in flag must not be saved on the device');
   assert.strictEqual(localStorage.getItem('ssr_active_user'), null, 'FAIL: signed-in user must not be saved on the device');
   assert.strictEqual(localStorage.getItem('supabase_active_role'), null, 'FAIL: role must not be saved on the device');
   assert.strictEqual(typeof LabSupabase.handOffSession, 'function', 'FAIL: handOffSession must exist for the sign-in hand-off');
-  console.log('  ✓ Supabase staff registration and role assignment verified (ASSAY CENTER RECEIVE).');
+  console.log('  ✓ Supabase staff registration and role assignment verified (ASSAY CENTER PART).');
 
   // 3. A role comes only from the signed-in account: there is no way to switch it in the browser
   assert.strictEqual(typeof LabSupabase.switchRole, 'undefined', 'FAIL: LabSupabase.switchRole must not exist');
   assert.strictEqual(typeof window.handleRoleSwitch, 'undefined', 'FAIL: window.handleRoleSwitch must not exist');
   const signInAs = (r) => LabSupabase.signUp(`${r.toLowerCase().replace(/[^a-z]+/g, '.')}@ssrhallmark.com`, 'SecurePass123', { fullName: r, role: r });
-  for (const r of ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'PAYMENT']) {
+  for (const r of [M, H, A]) {
     await signInAs(r);
     assert.strictEqual(LabSupabase.getCurrentRole(), r, `FAIL: Signing in as a ${r} account should give role ${r}`);
   }
@@ -348,60 +341,47 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(caughtRoleErr, true, 'FAIL: Invalid role should be rejected');
   console.log('  ✓ Invalid and obsolete roles strictly rejected by security constraint.');
 
-  // 5. Workstation Navigation Filtering & Route Permission Tests
-  const superAdminCfg = window.applyRolePermissions('SUPER ADMIN');
-  assert.strictEqual(window.isRoutePermittedForRole('settings', 'SUPER ADMIN'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('bill-generation', 'SUPER ADMIN'), true);
-  assert.strictEqual(superAdminCfg.visibleNav.length, 11, 'FAIL: SUPER ADMIN must see all 11 navigation items (with Sheet entry)');
+  // 5. Pages of each role account
+  const masterCfg = window.applyRolePermissions(M);
+  assert.strictEqual(window.isRoutePermittedForRole('approvals', M), true, 'FAIL: MASTER has Approvals');
+  assert.strictEqual(window.isRoutePermittedForRole('settings', M), true);
+  assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', M), true);
+  assert.strictEqual(window.isRoutePermittedForRole('delivery-assay', M), true);
+  assert.strictEqual(masterCfg.visibleNav.length, 12, 'FAIL: MASTER sees every page (with Approvals)');
 
-  const adminCfg = window.applyRolePermissions('ADMIN');
-  assert.strictEqual(window.isRoutePermittedForRole('settings', 'ADMIN'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('delivery-assay', 'ADMIN'), true);
-  assert.strictEqual(adminCfg.visibleNav.length, 11, 'FAIL: ADMIN must see all 11 navigation items (with Sheet entry)');
+  const hallCfg = window.applyRolePermissions(H);
+  assert.deepStrictEqual(hallCfg.visibleNav, ['dashboard', 'center_image_receive', 'receive', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'records-history', 'settings']);
+  assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', H), false);
+  assert.strictEqual(window.isRoutePermittedForRole('delivery-assay', H), false);
+  assert.strictEqual(window.isRoutePermittedForRole('approvals', H), false, 'FAIL: Approvals only in MASTER');
+  assert.strictEqual(getOrCreateEl('sidebar-user-role').textContent.includes(H), true);
 
-  const assayCfg = window.applyRolePermissions('ASSAY CENTER RECEIVE');
-  assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', 'ASSAY CENTER RECEIVE'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('assay-center-receive', 'ASSAY CENTER RECEIVE'), true, 'FAIL: hyphen alias must be permitted');
-  assert.strictEqual(window.isRoutePermittedForRole('receive', 'ASSAY CENTER RECEIVE'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('bill-generation', 'ASSAY CENTER RECEIVE'), false);
-  assert.strictEqual(window.isRoutePermittedForRole('settings', 'ASSAY CENTER RECEIVE'), false);
-  assert.deepStrictEqual(assayCfg.visibleNav, ['dashboard', 'sheet-entry', 'assay_center_receive', 'receive']);
-  assert.strictEqual(getOrCreateEl('workstation-header-banner').classList.contains('hidden'), false);
-  assert.strictEqual(getOrCreateEl('workstation-banner-title').textContent.includes('INTAKE & PIECE PHOTOGRAPHY'), true);
-  assert.strictEqual(getOrCreateEl('sidebar-user-role').textContent.includes('ASSAY CENTER RECEIVE'), true);
-
-  const paymentCfg = window.applyRolePermissions('PAYMENT');
-  assert.strictEqual(window.isRoutePermittedForRole('bill-generation', 'PAYMENT'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('records-history', 'PAYMENT'), true);
-  assert.strictEqual(window.isRoutePermittedForRole('assay_center_receive', 'PAYMENT'), false);
-  assert.strictEqual(window.isRoutePermittedForRole('settings', 'PAYMENT'), false);
-  assert.deepStrictEqual(paymentCfg.visibleNav, ['dashboard', 'sheet-entry', 'bill-generation', 'records-history']);
-  assert.strictEqual(getOrCreateEl('workstation-banner-title').textContent.includes('BILLING & STATUTORY SETTLEMENT'), true);
-  assert.strictEqual(getOrCreateEl('sidebar-user-role').textContent.includes('PAYMENT'), true);
-  console.log('  ✓ Role-based workstation navigation filtering and route permission rules verified.');
+  const assayCfg = window.applyRolePermissions(A);
+  assert.deepStrictEqual(assayCfg.visibleNav, ['dashboard', 'assay_center_receive', 'delivery-assay', 'records-history']);
+  assert.strictEqual(window.isRoutePermittedForRole('assay-center-receive', A), true, 'FAIL: hyphen alias must be permitted');
+  assert.strictEqual(window.isRoutePermittedForRole('records-history', A), true, 'FAIL: Records and Customers are shared');
+  assert.strictEqual(window.isRoutePermittedForRole('receive', A), false);
+  assert.strictEqual(window.isRoutePermittedForRole('settings', A), false);
+  assert.strictEqual(window.isRoutePermittedForRole('approvals', A), false);
+  console.log('  ✓ Each role account shows only its own pages (Approvals only in MASTER).');
 
   // 6. Security Interception & Access Restricted View Guards
-  await signInAs('ASSAY CENTER RECEIVE');
+  await signInAs(A);
   window.navigateTo('settings');
   assert.strictEqual(window.location.hash, '#/access-restricted', 'FAIL: Restricted route must navigate to #/access-restricted');
   assert.strictEqual(getOrCreateEl('view-access-restricted').classList.contains('hidden'), false, 'FAIL: Access restricted view must be visible');
-  assert.strictEqual(getOrCreateEl('restricted-role-name').textContent, 'ASSAY CENTER RECEIVE', 'FAIL: Role name mismatch on restricted view');
+  assert.strictEqual(getOrCreateEl('restricted-role-name').textContent, A, 'FAIL: Role name mismatch on restricted view');
   assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Assay Center Receive', 'FAIL: Return label mismatch');
 
-  await signInAs('PAYMENT');
-  window.navigateTo('assay_center_receive');
-  assert.strictEqual(window.location.hash, '#/access-restricted', 'FAIL: Restricted route must navigate to #/access-restricted');
-  assert.strictEqual(getOrCreateEl('restricted-role-name').textContent, 'PAYMENT', 'FAIL: Role name mismatch on restricted view for PAYMENT');
-  assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Bill Generation', 'FAIL: Return label mismatch for PAYMENT');
-
-  // Direct navigation to access-restricted route preserves context-aware controls
-  window.navigateTo('access-restricted');
-  assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Bill Generation');
+  await signInAs(H);
+  window.navigateTo('approvals');
+  assert.strictEqual(window.location.hash, '#/access-restricted', 'FAIL: HALLMARK CENTER has no Approvals');
+  assert.strictEqual(getOrCreateEl('restricted-return-label').textContent, 'Return to Dashboard');
 
   // Leaving a restricted screen means signing in with another account, not switching role
   assert.strictEqual(indexHtml.includes('Switch Role'), false, 'FAIL: No "Switch Role" button may remain');
-  await signInAs('SUPER ADMIN');
-  assert.strictEqual(LabSupabase.getCurrentRole(), 'SUPER ADMIN');
+  await signInAs(M);
+  assert.strictEqual(LabSupabase.getCurrentRole(), M);
   console.log('  ✓ Security interception and access-restricted guard verified.');
 
   // 7. Sign Out
@@ -482,10 +462,27 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
     gst: '27AAATM9999A1Z1',
     activeJobs: 5
   };
+  // Customers go through the server (it applies the super admin / admin rules), never straight to the table
+  const fetchBeforeCust = global.fetch;
+  const custCalls = [];
+  global.fetch = async (url, opts) => {
+    if (String(url).includes('/api/admin/customers')) {
+      const body = JSON.parse(opts.body);
+      custCalls.push(body);
+      const row = Object.assign({}, body.customer);
+      mockClient._db.customers = mockClient._db.customers || [];
+      mockClient._db.customers.push(row);
+      return { ok: true, status: 201, json: async () => ({ ok: true, customer: row }) };
+    }
+    return fetchBeforeCust(url, opts);
+  };
   const custRes = await LabSupabase.syncCustomer(testCust);
+  global.fetch = fetchBeforeCust;
   assert.strictEqual(custRes.success, true, 'FAIL: Customer sync failed');
+  assert.strictEqual(custCalls[0].action, 'ADD', 'FAIL: a new customer is added through the server');
+  assert.strictEqual(custCalls[0].customer.gst, '27AAATM9999A1Z1');
   assert.strictEqual(mockClient._db.customers.length, 1, 'FAIL: Customer should be saved in DB');
-  console.log('  ✓ Customer record successfully synchronized to Supabase PostgreSQL.');
+  console.log('  ✓ Customer record sent through the server (employee ID rules) and saved.');
 
   // 2. Sync Intake Batch with 4-stage visual custody pieces
   const testBatch = {
@@ -579,7 +576,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
     }
   });
   assert.strictEqual(pushRes.success, true, 'FAIL: Push all data failed');
-  assert.strictEqual(pushRes.results.customersSynced, 1, 'FAIL: 1 customer synced');
+  assert.strictEqual(pushRes.results.customersSynced, 0, 'FAIL: customers are not pushed in bulk (each one follows the employee ID rules)');
   assert.strictEqual(pushRes.results.batchesSynced, 1, 'FAIL: 1 batch synced');
   assert.strictEqual(pushRes.results.billsSynced, 1, 'FAIL: 1 bill synced');
   assert.strictEqual(pushRes.results.deliveriesSynced, 1, 'FAIL: 1 delivery synced');
@@ -712,8 +709,7 @@ console.log('[Suite 3] Supabase Authentication & Role-Based Access:');
   assert.strictEqual(loginHtml.includes('js/supabase-client.js'), true, 'FAIL: supabase-client.js missing in login.html');
   assert.strictEqual(signinHtml.includes('LabSupabase.signIn'), true, 'FAIL: LabSupabase.signIn missing in signin.html');
   assert.strictEqual(loginHtml.includes('LabSupabase.signIn'), true, 'FAIL: LabSupabase.signIn missing in login.html');
-  assert.strictEqual(signinHtml.includes("dest = 'index.html#/assay_center_receive'"), true, 'FAIL: signin.html must route ASSAY CENTER RECEIVE role to assay_center_receive');
-  assert.strictEqual(signinHtml.includes("dest = 'index.html#/bill-generation'"), true, 'FAIL: signin.html must route PAYMENT role to bill-generation');
+  assert.strictEqual(signinHtml.includes("roleNow === 'ASSAY CENTER PART' ? 'index.html#/assay_center_receive'"), true, 'FAIL: signin.html must route ASSAY CENTER PART to assay_center_receive');
   console.log('  ✓ Sign-in & Login pages wired to Supabase Auth with dedicated role destinations.');
 
   // 6. Window exports in app.js

@@ -18,7 +18,7 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (!['GET', 'POST', 'DELETE'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
 
-  const auth = await authenticateAndAuthorize(req, res, 'manage-employees', { maxRequests: 120 });
+  const auth = await authenticateAndAuthorize(req, res, 'manage-equipment', { maxRequests: 120 });
   if (!auth.ok) return;
   const db = auth.mainClient;
   const by = (auth.employee && auth.employee.id) || auth.user.email || 'super admin';

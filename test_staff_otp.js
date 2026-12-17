@@ -104,7 +104,7 @@ const mainDb = createDb({
   // Roles come only from profiles (user_metadata is editable by the user and never trusted)
   user_profiles: [
     { id: 'uid-receive', email: 'receive@ssr.test', full_name: 'Receive desk', role: 'RECEIVE BATCH' },
-    { id: 'uid-super', email: 'super@ssr.test', full_name: 'Super', role: 'SUPER ADMIN' }
+    { id: 'uid-super', email: 'super@ssr.test', full_name: 'Super', role: 'MASTER HALLMARK CENTER' }
   ],
   staff_employees: [
     { employee_id: 'SSR-0142', full_name: 'Priya Sharma', personal_email: 'priya@gmail.com', active: true },
@@ -190,7 +190,7 @@ function lastCode() {
   assert.strictEqual(r.status, 200, 'FAIL: code should be sent: ' + JSON.stringify(r.body));
   assert.strictEqual(r.body.sentTo, 'pr•••@gmail.com', 'FAIL: masked personal email');
   assert.strictEqual(sentMail[0].to, 'priya@gmail.com', 'FAIL: code must go to the employee’s personal email');
-  assert.ok(/Receive Batch/.test(sentMail[0].text), 'FAIL: email names the role account');
+  assert.ok(/Hallmark Center/i.test(sentMail[0].text), 'FAIL: email names the role account (old Receive batch account = HALLMARK CENTER)');
   assert.ok(!/SSR-0142/.test(sentMail[0].text + sentMail[0].html), 'FAIL: the email must not show the employee ID');
   assert.ok(/^\d{6} is your SSR Bullion sign-in code$/.test(sentMail[0].subject), 'FAIL: the code is in the subject');
   assert.ok(sentMail[0].html.includes('cid:') && sentMail[0].attachments && sentMail[0].attachments[0].cid && !/src="https?:/.test(sentMail[0].html), 'FAIL: the logo is carried inside the email, no outside pictures');
@@ -224,7 +224,7 @@ function lastCode() {
   assert.strictEqual(log.employee_id, 'SSR-0142');
   assert.strictEqual(log.employee_name, 'Priya Sharma');
   assert.strictEqual(log.account_email, 'receive@ssr.test');
-  assert.strictEqual(log.role, 'RECEIVE BATCH');
+  assert.strictEqual(log.role, 'HALLMARK CENTER');
   assert.strictEqual(log.code_sent_to, 'priya@gmail.com');
 
   r = await call(otpVerify, { token: 'tok-receive', body: { employeeId: 'SSR-0142', code } });
@@ -352,7 +352,7 @@ function lastCode() {
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   r = await call(otpVerify, { token: JWT_SESS_A, body: { employeeId: 'PRIYA-2', code: lastCode() } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.strictEqual(r.body.role, 'RECEIVE BATCH', 'FAIL: the app gets the role from the server');
+  assert.strictEqual(r.body.role, 'HALLMARK CENTER', 'FAIL: the app gets the role from the server (old Receive batch account = HALLMARK CENTER)');
   const logA = mainDb._db.staff_access_log[mainDb._db.staff_access_log.length - 1];
   assert.strictEqual(logA.session_id, 'session-A', 'FAIL: the sign-in record keeps the session the code was confirmed in');
   const passA = r.body.staffSession;
@@ -381,8 +381,10 @@ function lastCode() {
   r = await call(otpSend, { token: 'tok-receive', body: { employeeId: 'PRIYA-2' } });
   assert.strictEqual(r.status, 403, 'FAIL: staff get no code while closed');
   assert.strictEqual(r.body.code, 'LAB_CLOSED');
-  r = await apiCall('tok-receive', pass);
+  const staffPass9 = staff.signStaffSession({ userId: 'uid-receive', employeeId: 'PRIYA-2' }).token;
+  r = await apiCall('tok-receive', staffPass9);
   assert.strictEqual(r.status, 403, 'FAIL: signed-in staff are refused while closed');
+  assert.strictEqual(r.body.code, 'LAB_CLOSED');
   // super admin: always allowed
   r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
   assert.strictEqual(r.status, 200, 'FAIL: the super admin can always get a code: ' + JSON.stringify(r.body));
@@ -435,15 +437,15 @@ function lastCode() {
   const codeChannels = require('./api/_handlers/admin/code-channels');
   r = await call(codeChannels, { method: 'GET', token: 'tok-super', pass: superPass9 });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.ok(r.body.roles.includes('RECEIVE BATCH') && r.body.roles.includes('SUPER ADMIN'), 'FAIL: every role is listed');
+  assert.ok(r.body.roles.length === 3 && r.body.roles.includes('MASTER HALLMARK CENTER') && r.body.roles.includes('ASSAY CENTER PART'), 'FAIL: every role is listed');
   assert.strictEqual(r.body.defaultChannel, 'WHATSAPP');
-  r = await call(codeChannels, { method: 'POST', token: 'tok-receive', pass, body: { role: 'RECEIVE BATCH', channel: 'EMAIL' } });
+  r = await call(codeChannels, { method: 'POST', token: 'tok-receive', pass, body: { role: 'HALLMARK CENTER', channel: 'EMAIL' } });
   assert.strictEqual(r.status, 403, 'FAIL: only the super admin chooses');
-  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'BOTH' } });
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'MASTER HALLMARK CENTER', channel: 'BOTH' } });
   assert.strictEqual(r.status, 400, 'FAIL: only WhatsApp or Email');
-  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'EMAIL' } });
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'MASTER HALLMARK CENTER', channel: 'EMAIL' } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.strictEqual(r.body.channels['SUPER ADMIN'], 'EMAIL');
+  assert.strictEqual(r.body.channels['MASTER HALLMARK CENTER'], 'EMAIL');
   whatsapp._setTestSender(async (m) => { sentWa.push(m); });
   const waBefore = sentWa.length;
   mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
@@ -455,8 +457,8 @@ function lastCode() {
   await new Promise((done) => setTimeout(done, 20));
   r = await call(otpVerify, { token: 'tok-super', body: { employeeId: 'SSR-0001', code: lastCode() } });
   assert.strictEqual(r.status, 200, 'FAIL: the email code signs in: ' + JSON.stringify(r.body));
-  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'WHATSAPP' } });
-  assert.strictEqual(r.body.channels['SUPER ADMIN'], 'WHATSAPP');
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'MASTER HALLMARK CENTER', channel: 'WHATSAPP' } });
+  assert.strictEqual(r.body.channels['MASTER HALLMARK CENTER'], 'WHATSAPP');
   mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
   r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
   assert.strictEqual(r.body.channel, 'whatsapp', 'FAIL: WhatsApp chosen again: the code goes on WhatsApp');
@@ -515,6 +517,15 @@ function lastCode() {
   r = await apiCall('tok-receive', prPass);
   assert.strictEqual(r.status, 200, 'FAIL: after maintenance normal employees get in again');
   console.log('  ✓ Maintenance: only employees marked super admin get in, whichever role email they use.');
+  // MASTER HALLMARK CENTER: only super admin employee IDs, even outside maintenance
+  labRow.maintenance_until = null;
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0600' } });
+  assert.strictEqual(r.status, 403, 'FAIL: a normal employee gets no code on the MASTER account');
+  assert.strictEqual(r.body.code, 'MASTER_SUPER_ADMIN_ONLY');
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0500' } });
+  assert.strictEqual(r.status, 200, 'FAIL: a super admin employee signs in to MASTER: ' + JSON.stringify(r.body));
+  console.log('  ✓ MASTER HALLMARK CENTER: only super admin employee IDs can sign in.');
 
   console.log('\n=== ALL EMPLOYEE SIGN-IN CODE TESTS PASSED! ===\n');
 })().catch((err) => {

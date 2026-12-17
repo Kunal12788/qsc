@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.8"/>
+  <link rel="stylesheet" href="css/pages.css?v=6.9"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -114,6 +114,7 @@
     <nav id="mobile-nav-links" class="shell-nav" aria-label="Modules">
       <p class="shell-nav-group">Overview</p>
       <a class="nav-link" data-path="dashboard" href="#/dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label">Dashboard</span></a>
+      <a class="nav-link hidden" data-path="approvals" href="#/approvals" style="display:none"><span class="material-symbols-outlined">task_alt</span><span class="nav-label">Approvals</span><span class="appr-count" data-appr-count hidden></span></a>
       <p class="shell-nav-group">Workflow</p>
       <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label">Assay centre receive</span></a>
       <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive"><span class="material-symbols-outlined">photo_library</span><span class="nav-label">Centre image</span></a>
@@ -159,6 +160,7 @@
       <span class="rail-indicator" aria-hidden="true"></span>
       <p class="shell-nav-group sidebar-text">Overview</p>
       <a class="nav-link" data-path="dashboard" href="#/dashboard" title="Dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label sidebar-text">Dashboard</span></a>
+      <a class="nav-link hidden" data-path="approvals" href="#/approvals" title="Approvals" style="display:none"><span class="material-symbols-outlined">task_alt</span><span class="nav-label sidebar-text">Approvals</span><span class="appr-count" data-appr-count hidden></span></a>
       <p class="shell-nav-group sidebar-text">Workflow</p>
       <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive" title="Assay centre receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label sidebar-text">Assay centre receive</span></a>
       <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive" title="Centre image"><span class="material-symbols-outlined">photo_library</span><span class="nav-label sidebar-text">Centre image</span></a>
@@ -4798,6 +4800,49 @@
 
 
         <!-- ========================================== -->
+        <!-- APPROVALS (MASTER HALLMARK CENTER only)    -->
+        <!-- ========================================== -->
+        <section id="view-approvals" class="page-view hidden flex flex-col w-full pt-space-md appr">
+          <header class="stage-head page-head">
+            <div class="stage-head-main">
+              <h1 class="stage-head-title">Approvals</h1>
+              <p class="stage-head-desc">Requests from admins that wait for a super admin. Approve or reject one, or select several at once.</p>
+            </div>
+            <div class="stage-head-actions">
+              <button type="button" class="ui-btn" onclick="SSRApprovals.load()"><span class="material-symbols-outlined" aria-hidden="true">refresh</span><span>Refresh</span></button>
+            </div>
+          </header>
+
+          <div class="appr-sum" role="group" aria-label="Show requests">
+            <button type="button" class="appr-chip" data-appr-filter="ALL" aria-pressed="true"><b id="appr-n-ALL">0</b><span>All waiting</span></button>
+            <button type="button" class="appr-chip" data-appr-filter="ENTRY" aria-pressed="false"><b id="appr-n-ENTRY">0</b><span>Entry removals</span></button>
+            <button type="button" class="appr-chip" data-appr-filter="EDIT" aria-pressed="false"><b id="appr-n-EDIT">0</b><span>Customer changes</span></button>
+            <button type="button" class="appr-chip" data-appr-filter="REMOVE" aria-pressed="false"><b id="appr-n-REMOVE">0</b><span>Customer removals</span></button>
+          </div>
+
+          <div class="appr-bar" id="appr-bar">
+            <label class="appr-all"><input type="checkbox" id="appr-select-all"><span>Select all</span></label>
+            <span class="appr-picked" id="appr-picked" aria-live="polite"></span>
+            <div class="appr-bar-acts">
+              <button type="button" class="ui-btn appr-btn-reject" id="appr-reject-sel" disabled><span class="material-symbols-outlined" aria-hidden="true">close</span><span>Reject selected</span></button>
+              <button type="button" class="ui-btn appr-btn-approve" id="appr-approve-sel" disabled><span class="material-symbols-outlined" aria-hidden="true">check</span><span>Approve selected</span></button>
+            </div>
+          </div>
+
+          <p class="appr-msg" id="appr-msg" role="status" aria-live="polite"></p>
+          <ul class="appr-list" id="appr-list" aria-label="Requests waiting for approval"></ul>
+          <div class="appr-empty" id="appr-empty" hidden>
+            <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+            <p>Nothing is waiting. New requests from admins show here.</p>
+          </div>
+
+          <details class="appr-log">
+            <summary>Decided requests <span id="appr-log-n"></span></summary>
+            <ul class="appr-log-list" id="appr-log-list"></ul>
+          </details>
+        </section>
+
+        <!-- ========================================== -->
         <!-- VIEW 6: SETTINGS                           -->
         <!-- ========================================== -->
         <section id="view-settings" class="page-view hidden flex flex-col w-full pt-space-md">
@@ -5516,6 +5561,7 @@
         </div>
         <div class="cp-head-actions">
           <button type="button" id="cpEditBtn" data-cust-admin class="hidden ui-btn"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span>Edit</span></button>
+          <button type="button" id="cpRemoveBtn" class="hidden ui-btn"><span class="material-symbols-outlined" aria-hidden="true">person_remove</span><span>Remove</span></button>
           <button type="button" id="cpCsvBtn" class="ui-btn"><span class="material-symbols-outlined" aria-hidden="true">download</span><span>Download history</span></button>
           <button type="button" onclick="closeCustomerProfile()" aria-label="Close" class="rec-icon-btn"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>
@@ -6404,7 +6450,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=7.0"></script>
+  <script src="js/supabase-client.js?v=7.1"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6416,10 +6462,11 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=14.7"></script>
+  <script src="js/app.js?v=14.8"></script>
   <script src="js/workflow.js?v=3.2"></script>
-  <script src="js/session-watch.js?v=1.6"></script>
-  <script src="js/employees.js?v=2.1"></script>
+  <script src="js/session-watch.js?v=1.7"></script>
+  <script src="js/employees.js?v=2.2"></script>
+  <script src="js/approvals.js?v=1.0"></script>
 </body>
 </html>
 

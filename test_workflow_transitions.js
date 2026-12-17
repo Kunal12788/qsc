@@ -371,42 +371,38 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   console.log('  ✓ Strict 7-stage transition map and stage-skipping rejection verified.');
 
   // -------------------------------------------------------------------------
-  // 2. Role-based backend authorization for all 10 roles
+  // 2. Three role accounts; the old role accounts count as one of them
   // -------------------------------------------------------------------------
-  assert.strictEqual(authLib.ALL_ROLES.length, 10, 'ALL_ROLES must contain 10 roles');
-
+  assert.deepStrictEqual(authLib.ALL_ROLES, ['MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART']);
+  const M = 'MASTER HALLMARK CENTER', H = 'HALLMARK CENTER', A = 'ASSAY CENTER PART';
   const expectedMatrix = {
-    'SUPER ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'manage-employees', 'entry-removals'],
-    'ADMIN': ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'admin-monitor', 'admin-retry-sync', 'staff-otp', 'entry-removals'],
-    'ASSAY CENTER RECEIVE': ['assay-receive', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'CENTER IMAGE': ['center-image', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'RECEIVE BATCH': ['receive-batch', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'TAG GENERATION': ['tag-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'BILL GENERATION': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'PAYMENT': ['bill-generation', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'DELIVERY': ['delivery', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals'],
-    'DELIVERY (ASSAY CENTER)': ['delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'entry-removals']
+    [M]: ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'manage-employees', 'manage-equipment', 'customers', 'entry-removals', 'approvals', 'admin-monitor', 'admin-retry-sync'],
+    [H]: ['center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'bootstrap', 'signed-url', 'staff-otp', 'manage-equipment', 'customers', 'entry-removals', 'admin-monitor', 'admin-retry-sync'],
+    [A]: ['assay-receive', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'customers', 'entry-removals']
   };
-
   const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);
   for (const role of authLib.ALL_ROLES) {
-    const allowedOps = expectedMatrix[role];
-    assert.ok(allowedOps, `Missing expected matrix for role ${role}`);
     for (const op of allOperations) {
-      const expected = allowedOps.includes(op);
-      assert.strictEqual(
-        authLib.hasRolePermission(role, op),
-        expected,
-        `Role ${role} on ${op} expected ${expected}`
-      );
+      assert.strictEqual(authLib.hasRolePermission(role, op), expectedMatrix[role].includes(op), `Role ${role} on ${op}`);
     }
   }
   assert.strictEqual(authLib.hasRolePermission('UNKNOWN_ROLE', 'assay-receive'), false);
+  // Old role accounts (before migration 21)
+  assert.strictEqual(authLib.normalizeRole('SUPER ADMIN'), H);
+  assert.strictEqual(authLib.normalizeRole('RECEIVE BATCH'), H);
+  assert.strictEqual(authLib.normalizeRole('ASSAY CENTER RECEIVE'), A);
+  assert.strictEqual(authLib.normalizeRole('DELIVERY (ASSAY CENTER)'), A);
+  assert.strictEqual(authLib.hasRolePermission('TAG GENERATION', 'tag-generation'), true);
+  assert.strictEqual(authLib.hasRolePermission('RECEIVE BATCH', 'assay-receive'), false);
+
+  // Test users: every old role account plus the MASTER account (index 10)
+  const TEST_ROLES = ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE', 'CENTER IMAGE', 'RECEIVE BATCH', 'TAG GENERATION', 'BILL GENERATION', 'PAYMENT', 'DELIVERY', 'DELIVERY (ASSAY CENTER)', M];
+  const MASTER_IDX = TEST_ROLES.indexOf(M);
 
   // Test authenticateAndAuthorize HTTP responses (401 without token, 403 on wrong role, 200 ok on valid role)
   const usersByToken = {};
   const profiles = [];
-  authLib.ALL_ROLES.forEach((role, i) => {
+  TEST_ROLES.forEach((role, i) => {
     const uid = `user-${i}`;
     const token = `token-${i}`;
     usersByToken[token] = { id: uid, email: `${uid}@ssr.test`, user_metadata: { role } };
@@ -415,7 +411,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
 
   const authMockClient = createInMemorySupabase({ usersByToken, profiles });
   // Each test user signs in as an active employee
-  authMockClient._db.staff_employees = authLib.ALL_ROLES.map((r, i) => ({ employee_id: 'EMP-USER-' + i, full_name: 'Test user-' + i, active: true }));
+  authMockClient._db.staff_employees = TEST_ROLES.map((r, i) => ({ employee_id: 'EMP-USER-' + i, full_name: 'Test user-' + i, active: true }));
   const origGetProjectClient = clientsLib.getProjectClient;
   clientsLib.getProjectClient = (key) => {
     if (key === 'main') return { configured: true, project: 'main', url: 'https://mock.supabase.co', client: authMockClient };
@@ -456,9 +452,9 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(out.ok, true);
   }
 
-  // Every one of the 10 roles verified via authenticateAndAuthorize
-  for (let i = 0; i < authLib.ALL_ROLES.length; i++) {
-    const role = authLib.ALL_ROLES[i];
+  // Every test account verified via authenticateAndAuthorize (old roles count as the new ones)
+  for (let i = 0; i < TEST_ROLES.length; i++) {
+    const role = authLib.normalizeRole(TEST_ROLES[i]);
     const token = `token-${i}`;
     const allowedOps = expectedMatrix[role];
     for (const op of ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'admin-monitor']) {
@@ -476,7 +472,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       }
     }
   }
-  console.log('  ✓ Role-based backend authorization verified for all 10 roles.');
+  console.log('  ✓ Three role accounts (old ones count as them): every page permission verified.');
 
   // -------------------------------------------------------------------------
   // Receive numbers: given by the database, never by the browser
@@ -489,7 +485,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       : mainOnly(key));
     ['./api/_lib/stage-utils', './api/_handlers/stages/assay-receive'].forEach(m => delete require.cache[require.resolve(m)]);
     const intakeHandler = require('./api/_handlers/stages/assay-receive');
-    const headers = authHeaders(`token-${authLib.ALL_ROLES.indexOf('ASSAY CENTER RECEIVE')}`);
+    const headers = authHeaders(`token-${TEST_ROLES.indexOf('ASSAY CENTER RECEIVE')}`);
     const post = async (body) => {
       const { req, res } = createMockReqRes({ method: 'POST', headers, body });
       await intakeHandler(req, res);
@@ -505,6 +501,18 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     const again = await post({ action: 'ASSIGN_NUMBERS', workflowId: ids[3] });
     assert.strictEqual(again.body.receiveNo, given[3].body.receiveNo, 'Same intake, same number');
     assert.strictEqual((await post({ action: 'ASSIGN_NUMBERS', workflowId: 'abc' })).statusCode, 400);
+
+    // Only saved customers: a normal employee can't add a new jeweller here
+    const custDb = authMockClient._db;
+    custDb.customers = custDb.customers || [];
+    custDb.customers.push({ id: 'C1', name: 'GOLD PALACE' }, { id: 'CX', name: 'X' });
+    const unknown = await post({ workflowId: crypto.randomUUID(), customerName: 'BRAND NEW JEWELLERS', totalPcs: 1, idempotencyKey: 'idem-intake-new' });
+    assert.strictEqual(unknown.statusCode, 403, 'A normal employee cannot add a new customer at intake');
+    assert.strictEqual(unknown.body.code, 'CUSTOMER_NOT_FOUND');
+    assert.ok(!custDb.customers.some(c => c.name === 'BRAND NEW JEWELLERS'));
+    const byName = await post({ workflowId: crypto.randomUUID(), customerName: 'gold palace', totalPcs: 1, idempotencyKey: 'idem-intake-byname' });
+    assert.strictEqual(byName.statusCode, 201, 'An existing customer is found by name: ' + JSON.stringify(byName.body));
+    assert.strictEqual(custDb.customers.filter(c => c.name.toUpperCase() === 'GOLD PALACE').length, 1, 'No second copy of the customer');
 
     // The saved intake keeps its own number, whatever the browser claims, and the screens can read it back
     const saved = await post({ workflowId: ids[5], customerName: 'GOLD PALACE', customerId: 'C1', receiveNo: 'ASSAY-01', jobDocket: 'JOB-2026-2371', purity: '22K 916', totalPcs: 2, idempotencyKey: 'idem-intake-5' });
@@ -529,7 +537,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     // Job numbers typed in Receive batch: one batch each
     delete require.cache[require.resolve('./api/_handlers/stages/receive-batch')];
     const batchHandler = require('./api/_handlers/stages/receive-batch');
-    const batchHeaders = authHeaders(`token-${authLib.ALL_ROLES.indexOf('RECEIVE BATCH')}`);
+    const batchHeaders = authHeaders(`token-${TEST_ROLES.indexOf('RECEIVE BATCH')}`);
     const postBatch = async (body) => {
       const { req, res } = createMockReqRes({ method: 'POST', headers: batchHeaders, body });
       await batchHandler(req, res);
@@ -580,7 +588,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       authMockClient._db.ssr_batch_locks[0].expires_at = new Date(Date.now() + 60000).toISOString();
       delete require.cache[require.resolve('./api/_handlers/stages/tag-generation')];
       const tagHandler = require('./api/_handlers/stages/tag-generation');
-      const tagHeaders = Object.assign(authHeaders(`token-${authLib.ALL_ROLES.indexOf('TAG GENERATION')}`), { 'x-device-key': 'device-rina-000000000000' });
+      const tagHeaders = Object.assign(authHeaders(`token-${TEST_ROLES.indexOf('TAG GENERATION')}`), { 'x-device-key': 'device-rina-000000000000' });
       const { req, res } = createMockReqRes({ method: 'POST', headers: tagHeaders, body: { workflowId: wfs[2], tagCodes: [{ huid: 'A1' }], idempotencyKey: 'tg-lock' } });
       await tagHandler(req, res);
       assert.strictEqual(res.statusCode, 409);
@@ -630,7 +638,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete require.cache[require.resolve('./api/_handlers/stages/bootstrap')];
       const boot = require('./api/_handlers/stages/bootstrap');
       const ask = async (query) => {
-        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf('SUPER ADMIN')}`), query });
+        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders(`token-${TEST_ROLES.indexOf('SUPER ADMIN')}`), query });
         await boot(req, res);
         return res;
       };
@@ -686,12 +694,15 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete require.cache[require.resolve('./api/_handlers/admin/vault-trays')];
       const trayAdmin = require('./api/_handlers/admin/vault-trays');
       const call = async (role, method, body) => {
-        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
+        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${TEST_ROLES.indexOf(role)}`), body });
         await trayAdmin(req, res);
         return res;
       };
-      assert.strictEqual((await call('RECEIVE BATCH', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'Only the super admin edits trays');
-      assert.strictEqual((await call('ADMIN', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'Only the super admin edits trays');
+      // Trays: admins and super admins by employee ID (not the role account)
+      assert.strictEqual((await call('RECEIVE BATCH', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'A normal employee cannot edit trays');
+      assert.strictEqual((await call('ASSAY CENTER RECEIVE', 'POST', { id: 'Z1', capacity: 5 })).statusCode, 403, 'ASSAY CENTER PART has no tray settings');
+      const trayAdminEmp = db.staff_employees.find(e => e.employee_id === 'EMP-USER-' + TEST_ROLES.indexOf('SUPER ADMIN'));
+      trayAdminEmp.is_admin = true;
       const added = await call('SUPER ADMIN', 'POST', { id: 'z1-5', capacity: 5, type: 'Rings' });
       assert.strictEqual(added.statusCode, 200, JSON.stringify(added.body));
       assert.strictEqual(db.ssr_vault_trays.find(t => t.id === 'Z1-5').capacity, 5);
@@ -702,18 +713,20 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       db.ssr_tray_spaces = [];
       assert.strictEqual((await call('SUPER ADMIN', 'DELETE', { id: 'Z1-5' })).statusCode, 200);
       assert.ok(!db.ssr_vault_trays.some(t => t.id === 'Z1-5'));
+      trayAdminEmp.is_admin = false;
       delete db._keys;
     }
-    console.log('  ✓ Vault trays: one batch per space, freed on delivery, only the super admin edits trays.');
+    console.log('  ✓ Vault trays: one batch per space, freed on delivery, only admins and super admins edit trays.');
 
     // ---- Removing an entry: admins ask with a reason, only a super admin approves ----
     {
       const db = authMockClient._db;
-      const idx = role => authLib.ALL_ROLES.indexOf(role);
+      const idx = role => TEST_ROLES.indexOf(role);
       const empOf = role => 'EMP-USER-' + idx(role);
       db.staff_employees.forEach(e => { e.is_admin = false; e.is_super_admin = false; });
       db.staff_employees.find(e => e.employee_id === empOf('CENTER IMAGE')).is_admin = true;      // an admin
-      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;  // the super admin
+      db.staff_employees.find(e => e.employee_id === empOf(M)).is_super_admin = true;  // the super admin (signs in to MASTER)
+      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;  // another super admin, on HALLMARK CENTER
       db.ssr_removal_requests = [];
       const wOpen = crypto.randomUUID(), wFar = crypto.randomUUID(), wKeep = crypto.randomUUID();
       db.ssr_workflows.push(
@@ -743,10 +756,12 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(adminView.body.canRequest, true); assert.strictEqual(adminView.body.canApprove, false);
       assert.strictEqual(adminView.body.pending.length, 1);
       assert.strictEqual((await as('CENTER IMAGE', 'POST', { action: 'APPROVE', id: rq.id })).statusCode, 403, 'An admin cannot approve');
-      // The super admin is decided by the employee ID: the SUPER ADMIN role email alone is not enough
-      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = false;
-      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id })).statusCode, 403, 'Role email alone cannot approve');
-      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;
+      // Approving is only in MASTER HALLMARK CENTER: a super admin on HALLMARK CENTER cannot
+      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id })).statusCode, 403, 'Not from HALLMARK CENTER');
+      // MASTER needs a super admin employee ID: the account alone is not enough
+      db.staff_employees.find(e => e.employee_id === empOf(M)).is_super_admin = false;
+      assert.strictEqual((await as(M, 'POST', { action: 'APPROVE', id: rq.id })).body.code, 'MASTER_SUPER_ADMIN_ONLY', 'MASTER account alone cannot approve');
+      db.staff_employees.find(e => e.employee_id === empOf(M)).is_super_admin = true;
       const realRpc = authMockClient.rpc;
       const removedIds = [];
       authMockClient.rpc = async (name, args) => {
@@ -755,24 +770,102 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
         db.ssr_workflows = db.ssr_workflows.filter(w => w.id !== args.p_workflow_id);
         return { data: { ok: true, removed: { ssr_workflows: 1 } }, error: null };
       };
-      const approved = await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id });
+      const approved = await as(M, 'POST', { action: 'APPROVE', id: rq.id });
       authMockClient.rpc = realRpc;
       assert.strictEqual(approved.statusCode, 200, JSON.stringify(approved.body));
       assert.deepStrictEqual(removedIds, [wOpen]);
       assert.ok(!db.ssr_workflows.some(w => w.id === wOpen), 'Approved: the entry is deleted');
       assert.strictEqual(db.ssr_removal_requests[0].status, 'APPROVED');
-      assert.strictEqual(db.ssr_removal_requests[0].decided_by, empOf('SUPER ADMIN'), 'The record keeps who approved');
-      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', id: rq.id })).body.code, 'DECIDED', 'Approved once only');
+      assert.strictEqual(db.ssr_removal_requests[0].decided_by, empOf(M), 'The record keeps who approved');
+      assert.strictEqual((await as(M, 'POST', { action: 'APPROVE', id: rq.id })).body.code, 'DECIDED', 'Approved once only');
       // Rejecting keeps the entry
       const k = await as('CENTER IMAGE', 'POST', { action: 'REQUEST', workflowId: wKeep, reason: 'Wrong customer picked' });
-      const rejected = await as('SUPER ADMIN', 'POST', { action: 'REJECT', id: k.body.request.id, note: 'Customer is right' });
+      const rejected = await as(M, 'POST', { action: 'REJECT', id: k.body.request.id, note: 'Customer is right' });
       assert.strictEqual(rejected.statusCode, 200);
       assert.ok(db.ssr_workflows.some(w => w.id === wKeep), 'Rejected: the entry stays');
-      const log = await as('SUPER ADMIN', 'GET');
+      const log = await as(M, 'GET');
       assert.strictEqual(log.body.pending.length, 0); assert.strictEqual(log.body.log.length, 2, 'Both decisions are in the removal record');
       db.ssr_workflows = db.ssr_workflows.filter(w => w.id !== wFar && w.id !== wKeep);
     }
     console.log('  ✓ Removing an entry: admins ask with a reason, only a super admin (by employee ID) approves, then it is deleted; all kept in the record.');
+
+    // ---- Customers: admins add; admin edits / removals wait for a super admin (MASTER) ----
+    {
+      const db = authMockClient._db;
+      db.customers = db.customers || [];
+      db.ssr_customer_requests = [];
+      const idx = role => TEST_ROLES.indexOf(role);
+      const empOf = role => 'EMP-USER-' + idx(role);
+      db.staff_employees.forEach(e => { e.is_admin = false; e.is_super_admin = false; });
+      db.staff_employees.find(e => e.employee_id === empOf('CENTER IMAGE')).is_admin = true;          // admin on HALLMARK CENTER
+      db.staff_employees.find(e => e.employee_id === empOf('ASSAY CENTER RECEIVE')).is_admin = true;  // admin on ASSAY CENTER PART
+      db.staff_employees.find(e => e.employee_id === empOf(M)).is_super_admin = true;                 // super admin on MASTER
+      db.staff_employees.find(e => e.employee_id === empOf('SUPER ADMIN')).is_super_admin = true;     // super admin on HALLMARK CENTER
+      delete require.cache[require.resolve('./api/_handlers/admin/customers')];
+      const custApi = require('./api/_handlers/admin/customers');
+      const as = async (role, method, body) => {
+        const { req, res } = createMockReqRes({ method, headers: authHeaders('token-' + idx(role)), body });
+        await custApi(req, res);
+        return res;
+      };
+      // Adding
+      assert.strictEqual((await as('RECEIVE BATCH', 'POST', { action: 'ADD', customer: { name: 'Shree Gems' } })).statusCode, 403, 'A normal employee cannot add customers');
+      const add = await as('ASSAY CENTER RECEIVE', 'POST', { action: 'ADD', customer: { name: 'Shree Gems', gst: '19abcde1234f1z5' } });
+      assert.strictEqual(add.statusCode, 201, JSON.stringify(add.body));
+      const cid = add.body.customer.id;
+      assert.strictEqual(add.body.customer.name, 'SHREE GEMS');
+      assert.strictEqual(add.body.customer.state_code, '19', 'State code from the GST');
+      assert.strictEqual((await as('CENTER IMAGE', 'POST', { action: 'ADD', customer: { name: 'shree gems' } })).body.code, 'ALREADY_EXISTS');
+      // Editing: admin -> waits; super admin -> at once
+      assert.strictEqual((await as('RECEIVE BATCH', 'POST', { action: 'EDIT', id: cid, changes: { mobile: '9830012345' } })).statusCode, 403);
+      const ask = await as('CENTER IMAGE', 'POST', { action: 'EDIT', id: cid, changes: { mobile: '9830012345', address: 'Bowbazar' } });
+      assert.strictEqual(ask.statusCode, 202, JSON.stringify(ask.body));
+      assert.strictEqual(db.customers.find(c => c.id === cid).mobile, undefined, 'Nothing changes before approval');
+      const rmAsk = await as('CENTER IMAGE', 'POST', { action: 'REMOVE', id: cid, reason: 'Shop closed down' });
+      assert.strictEqual(rmAsk.statusCode, 202);
+      // Approvals only in MASTER by a super admin
+      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'APPROVE', ids: [ask.body.request.id] })).statusCode, 403, 'Not from HALLMARK CENTER');
+      const list = await as(M, 'GET');
+      assert.strictEqual(list.body.canApprove, true);
+      assert.strictEqual(list.body.pending.length, 2);
+      const both = await as(M, 'POST', { action: 'APPROVE', ids: [ask.body.request.id] });
+      assert.deepStrictEqual(both.body.done, [ask.body.request.id]);
+      assert.strictEqual(db.customers.find(c => c.id === cid).mobile, '9830012345', 'Approved: the change is saved');
+      assert.strictEqual(db.customers.find(c => c.id === cid).address, 'Bowbazar');
+      const rej = await as(M, 'POST', { action: 'REJECT', ids: [rmAsk.body.request.id], note: 'Still a customer' });
+      assert.deepStrictEqual(rej.body.done, [rmAsk.body.request.id]);
+      assert.ok(!db.customers.find(c => c.id === cid).removed_at, 'Rejected: the customer stays');
+      // Super admin: at once, and kept in the record
+      const direct = await as('SUPER ADMIN', 'POST', { action: 'EDIT', id: cid, changes: { area: 'Kolkata' } });
+      assert.strictEqual(direct.statusCode, 200, JSON.stringify(direct.body));
+      assert.strictEqual(db.customers.find(c => c.id === cid).area, 'Kolkata');
+      assert.strictEqual((await as('SUPER ADMIN', 'POST', { action: 'REMOVE', id: cid, reason: 'no' })).body.code, 'REASON_REQUIRED');
+      const gone = await as('SUPER ADMIN', 'POST', { action: 'REMOVE', id: cid, reason: 'Duplicate entry' });
+      assert.strictEqual(gone.statusCode, 200);
+      assert.ok(db.customers.find(c => c.id === cid).removed_at, 'Removed softly: the history stays');
+      assert.strictEqual(db.ssr_customer_requests.filter(r => r.status === 'APPROVED').length, 3, 'Every change is in the record');
+      db.staff_employees.forEach(e => { e.is_admin = false; e.is_super_admin = false; });
+    }
+    console.log('  ✓ Customers: admins add; admin edits/removals wait for a super admin in MASTER; super admin acts at once; all recorded.');
+
+    // ---- Working hours closed: only super admin employee IDs get in, on any role account ----
+    {
+      const db = authMockClient._db;
+      const idx = role => TEST_ROLES.indexOf(role);
+      db.lab_access_settings = [{ id: 1, closed: true }];
+      db.staff_employees.find(e => e.employee_id === 'EMP-USER-' + idx('RECEIVE BATCH')).is_super_admin = true;
+      const tryOp = async (role) => {
+        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders('token-' + idx(role)) });
+        const out = await patchedAuth.authenticateAndAuthorize(req, res, 'bootstrap');
+        return out.ok ? 200 : res.body.code;
+      };
+      assert.strictEqual(await tryOp('RECEIVE BATCH'), 200, 'A super admin employee gets in on HALLMARK CENTER');
+      assert.strictEqual(await tryOp('TAG GENERATION'), 'LAB_CLOSED', 'A normal employee is kept out');
+      assert.strictEqual(await tryOp('SUPER ADMIN'), 'LAB_CLOSED', 'The old super admin role email alone is not enough');
+      db.lab_access_settings = [{ id: 1, closed: false }];
+      db.staff_employees.forEach(e => { e.is_super_admin = false; });
+    }
+    console.log('  ✓ Working hours closed: only super admin employee IDs get in.');
 
     // ---- The whole history: every batch is sent (page after page), removed entries are listed ----
     {
@@ -783,7 +876,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete require.cache[require.resolve('./api/_handlers/stages/bootstrap')];
       const bootApi = require('./api/_handlers/stages/bootstrap');
       const ask = async (query) => {
-        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders('token-' + authLib.ALL_ROLES.indexOf('SUPER ADMIN')), query });
+        const { req, res } = createMockReqRes({ method: 'GET', headers: authHeaders('token-' + TEST_ROLES.indexOf('SUPER ADMIN')), query });
         await bootApi(req, res);
         return res;
       };
@@ -802,6 +895,8 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     // ---- Print stations: add + one-time pairing code, printer key, send tags, job status ----
     {
       const db = authMockClient._db;
+      // Print stations and printers: an admin or super admin employee ID
+      db.staff_employees.find(e => e.employee_id === 'EMP-USER-' + TEST_ROLES.indexOf('SUPER ADMIN')).is_admin = true;
       db.ssr_print_stations = [];
       db.ssr_print_jobs = [];
       db.ssr_station_printers = [];
@@ -814,7 +909,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       const billApi = require('./api/_handlers/stages/bill-generation');
       const recvApi = require('./api/_handlers/stages/receive-batch');
       const as = async (handler, role, method, body, query) => {
-        const headers = role ? authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`) : {};
+        const headers = role ? authHeaders(`token-${TEST_ROLES.indexOf(role)}`) : {};
         const { req, res } = createMockReqRes({ method, headers: Object.assign({ host: 'qsc147.vercel.app' }, headers), body, query });
         await handler(req, res);
         return res;
@@ -862,7 +957,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       assert.strictEqual(db.ssr_print_jobs[0].printer_id, list[0].id, 'The job goes to the chosen printer');
       const status = await as(tagApi, 'TAG GENERATION', 'POST', { action: 'PRINT_JOB_STATUS', jobId: db.ssr_print_jobs[0].id });
       assert.strictEqual(status.statusCode, 200);
-      assert.strictEqual((await as(tagApi, 'BILL GENERATION', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
+      assert.strictEqual((await as(tagApi, 'ASSAY CENTER RECEIVE', 'POST', { action: 'SEND_TO_PRINT_STATION', printerId: list[0].id, commands: 'X' })).statusCode, 403, 'Only tag staff send tags');
       // Bills: only stations with a bill printer; the page is checked and kept with its paper
       const billList = (await as(billApi, 'BILL GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations;
       assert.deepStrictEqual(billList.map(x => x.printerName), ['EPSON L3210']);
@@ -887,7 +982,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       // Receipts: this station has no receipt printer
       assert.deepStrictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'LIST_PRINT_STATIONS' })).body.stations, []);
       assert.strictEqual((await as(recvApi, 'RECEIVE BATCH', 'POST', { action: 'SEND_TO_PRINT_STATION', stationId, document: { html: '<p>R</p>', pageWmm: 80, pageHmm: 60, heightMm: 60 } })).body.code, 'NO_PRINTER');
-      assert.strictEqual((await as(recvApi, 'TAG GENERATION', 'POST', { action: 'LIST_PRINT_STATIONS' })).statusCode, 403, 'Each page only for its own role');
+      assert.strictEqual((await as(recvApi, 'ASSAY CENTER RECEIVE', 'POST', { action: 'LIST_PRINT_STATIONS' })).statusCode, 403, 'Each page only for its own role');
       // Print queue: each printer its own line by time; cancel own waiting job (or super admin)
       const tagJob = db.ssr_print_jobs.find(j => j.kind === 'TAGS');
       assert.ok(tagJob.sent_by_key, 'Who sent it is kept');
@@ -1002,7 +1097,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
       delete require.cache[require.resolve('./api/_handlers/stages/sheet-entry')];
       const sheetApi = require('./api/_handlers/stages/sheet-entry');
       const call = async (role, body, method = 'POST') => {
-        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${authLib.ALL_ROLES.indexOf(role)}`), body });
+        const { req, res } = createMockReqRes({ method, headers: authHeaders(`token-${TEST_ROLES.indexOf(role)}`), body });
         await sheetApi(req, res);
         return res;
       };
@@ -1085,7 +1180,7 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     current_stage: 'BILL_GENERATION'
   });
 
-  const billRoleIdx = authLib.ALL_ROLES.indexOf('BILL GENERATION');
+  const billRoleIdx = TEST_ROLES.indexOf('BILL GENERATION');
   const billToken = `token-${billRoleIdx}`;
   const idemBillKey = 'idem-bill-001';
 

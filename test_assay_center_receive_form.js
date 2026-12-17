@@ -228,6 +228,9 @@ setImmediate(async () => {
   getOrCreateEl('assay-recv-form-customer').value = 'TEST GOLD PALACE';
   getOrCreateEl('assay-recv-form-metal').value = 'Silver';
   getOrCreateEl('assay-recv-form-purity').value = '';
+  // A normal employee can only pick a saved customer; an admin may add a new one here
+  assert.strictEqual(window.getAssayRecvFormProblem().field, 'assay-recv-form-customer', 'FAIL: A normal employee cannot add a new customer');
+  window.LabSupabase = { isEmployeeAdmin: () => true, isEmployeeSuperAdmin: () => false };
   assert.strictEqual(window.getAssayRecvFormProblem().field, 'assay-recv-form-purity', 'FAIL: Missing purity must block photos');
   getOrCreateEl('assay-recv-form-purity').value = '92.5 Silver';
   getOrCreateEl('assay-recv-form-weight').value = '48.500';
@@ -311,6 +314,8 @@ const numberRequests = [];
 const sentIntakes = [];
 let cloudAnswers = false;
 window.LabSupabase = {
+  isEmployeeAdmin: () => true,
+  isEmployeeSuperAdmin: () => false,
   state: { projectStatus: { main: true, assayReceive: true } },
   assignIntakeNumbers: async (workflowId) => {
     numberRequests.push(workflowId);

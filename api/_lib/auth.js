@@ -5,35 +5,56 @@ const { getProjectClient } = require('./supabase-clients');
 const { getSecret: getStaffSecret, verifyStaffSession } = require('./staff-session');
 const { LAB_CLOSED_MESSAGE, MAINTENANCE_MESSAGE, readLabState, isClosedResult, maintenanceUntil } = require('./lab-hours');
 
-const ALL_ROLES = [
-  'SUPER ADMIN',
-  'ADMIN',
-  'ASSAY CENTER RECEIVE',
-  'CENTER IMAGE',
-  'RECEIVE BATCH',
-  'TAG GENERATION',
-  'BILL GENERATION',
-  'PAYMENT',
-  'DELIVERY',
-  'DELIVERY (ASSAY CENTER)'
-];
+// Three sign-in role accounts. A role account only decides which pages can be used; what a
+// person may change (super admin / admin / normal employee) is decided by their EMPLOYEE ID.
+const MASTER = 'MASTER HALLMARK CENTER';   // every page; super admin employee IDs only
+const HALLMARK = 'HALLMARK CENTER';        // the hallmarking steps
+const ASSAY_PART = 'ASSAY CENTER PART';    // assay centre receive + delivery (assay centre)
+const ALL_ROLES = [MASTER, HALLMARK, ASSAY_PART];
 
+// The old role accounts (before migration 21) count as one of the three, so nobody is
+// locked out until the migration renames them.
+const LEGACY_ROLES = {
+  'SUPER ADMIN': HALLMARK,
+  'ADMIN': HALLMARK,
+  'CENTER IMAGE': HALLMARK,
+  'RECEIVE BATCH': HALLMARK,
+  'TAG GENERATION': HALLMARK,
+  'BILL GENERATION': HALLMARK,
+  'PAYMENT': HALLMARK,
+  'DELIVERY': HALLMARK,
+  'ASSAY CENTER RECEIVE': ASSAY_PART,
+  'DELIVERY (ASSAY CENTER)': ASSAY_PART
+};
+
+// designation: who must have signed in (by employee ID) on top of the role account
 const STAGE_PERMISSIONS = {
-  'assay-receive': ['SUPER ADMIN', 'ADMIN', 'ASSAY CENTER RECEIVE'],
-  'center-image': ['SUPER ADMIN', 'ADMIN', 'CENTER IMAGE'],
-  'receive-batch': ['SUPER ADMIN', 'ADMIN', 'RECEIVE BATCH'],
-  'tag-generation': ['SUPER ADMIN', 'ADMIN', 'TAG GENERATION'],
-  'bill-generation': ['SUPER ADMIN', 'ADMIN', 'BILL GENERATION', 'PAYMENT'],
-  'delivery': ['SUPER ADMIN', 'ADMIN', 'DELIVERY'],
-  'delivery-assay': ['SUPER ADMIN', 'ADMIN', 'DELIVERY (ASSAY CENTER)'],
+  'assay-receive': [MASTER, ASSAY_PART],
+  'center-image': [MASTER, HALLMARK],
+  'receive-batch': [MASTER, HALLMARK],
+  'tag-generation': [MASTER, HALLMARK],
+  'bill-generation': [MASTER, HALLMARK],
+  'delivery': [MASTER, HALLMARK],
+  'delivery-assay': [MASTER, ASSAY_PART],
   'bootstrap': ALL_ROLES,
   'signed-url': ALL_ROLES,
   'staff-otp': ALL_ROLES,
-  'manage-employees': ['SUPER ADMIN'],
-  // Removing an entry: decided by the employee (admin / super admin), whatever role email
+  // Employees, working hours, sign-in codes, erase all data: MASTER + a super admin employee ID
+  'manage-employees': [MASTER],
+  // Vault trays, print stations and printers: an admin or super admin employee ID
+  'manage-equipment': [MASTER, HALLMARK],
+  // Customers: everyone reads; adding / editing / removing is checked by employee ID
+  'customers': ALL_ROLES,
+  // Removing an entry: admins ask; approving is in MASTER only (checked in the handler)
   'entry-removals': ALL_ROLES,
-  'admin-monitor': ['SUPER ADMIN', 'ADMIN'],
-  'admin-retry-sync': ['SUPER ADMIN', 'ADMIN']
+  'approvals': [MASTER],
+  'admin-monitor': [MASTER, HALLMARK],
+  'admin-retry-sync': [MASTER, HALLMARK]
+};
+const DESIGNATION_NEEDED = {
+  'manage-employees': 'superAdmin',
+  'approvals': 'superAdmin',
+  'manage-equipment': 'admin'
 };
 
 // Simple in-memory rate-limiter (per serverless instance / local server)
@@ -118,7 +139,8 @@ function extractBearerToken(req) {
 }
 
 function normalizeRole(role) {
-  return typeof role === 'string' ? role.trim().toUpperCase() : '';
+  const r = typeof role === 'string' ? role.trim().toUpperCase() : '';
+  return LEGACY_ROLES[r] || r;
 }
 
 function hasRolePermission(role, operationKey) {
@@ -205,13 +227,28 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     .select('id, email, full_name, role, badge_number, phone')
     .eq(col, val)
     .maybeSingle();
-  // is_super_admin comes with migration 18; before it, the employee is read without it
+  // is_super_admin comes with migration 18 and is_admin with 19; before them, without
   const employeeQuery = async (empId) => {
-    const r = await mainConn.client.from('staff_employees').select('employee_id, active, is_super_admin').eq('employee_id', empId).maybeSingle();
+    const t = mainConn.client;
+    let r = await t.from('staff_employees').select('employee_id, active, is_super_admin, is_admin').eq('employee_id', empId).maybeSingle();
+    if (r.error && /is_admin/i.test(r.error.message || '') && !/is_super_admin/i.test(r.error.message || '')) {
+      r = await t.from('staff_employees').select('employee_id, active, is_super_admin').eq('employee_id', empId).maybeSingle();
+    }
     if (r.error && /is_super_admin/i.test(r.error.message || '')) {
-      return mainConn.client.from('staff_employees').select('employee_id, active').eq('employee_id', empId).maybeSingle();
+      return t.from('staff_employees').select('employee_id, active').eq('employee_id', empId).maybeSingle();
     }
     return r;
+  };
+  // Until someone is marked super admin (or before migration 18), the MASTER account itself
+  // counts as super admin, so the lab can be set up without being locked out.
+  let noBossYet = null;
+  const nobodyIsSuperAdmin = async () => {
+    if (noBossYet !== null) return noBossYet;
+    try {
+      const r = await mainConn.client.from('staff_employees').select('employee_id').eq('is_super_admin', true).eq('active', true).limit(1);
+      noBossYet = r.error ? true : !(Array.isArray(r.data) && r.data.length);
+    } catch (e) { noBossYet = true; }
+    return noBossYet;
   };
 
   const [userRes, earlyProfile, earlyEmployee, labState] = await Promise.all([
@@ -258,22 +295,26 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     return { ok: false };
   }
 
-  // Working hours: when the super admin has closed the lab, only the super admin gets in
-  // (this also refuses sign-in codes, which go through here).
-  if (resolvedRole !== 'SUPER ADMIN' && isClosedResult(labState)) {
-    res.status(403).json({ error: LAB_CLOSED_MESSAGE, code: 'LAB_CLOSED' });
-    return { ok: false };
-  }
-  // Maintenance (after "Erase all data"): only super admins get in until it ends. Who is a
-  // super admin is decided by the EMPLOYEE ID (staff_employees.is_super_admin), not by the
-  // role email; that is checked below, once the employee is known.
+  // Working hours closed, maintenance, and the MASTER account: only super admin EMPLOYEE IDs
+  // get in (whatever role account they use). Checked below, once the employee is known.
+  const closed = isClosedResult(labState);
   const maintEnd = maintenanceUntil(labState);
-  const refuseMaintenance = () => {
-    res.status(403).json({ error: MAINTENANCE_MESSAGE, code: 'MAINTENANCE', until: new Date(maintEnd).toISOString() });
-    return { ok: false };
+  const refuse = (status, body) => { res.status(status).json(body); return { ok: false }; };
+  const refuseMaintenance = () => refuse(403, { error: MAINTENANCE_MESSAGE, code: 'MAINTENANCE', until: new Date(maintEnd).toISOString() });
+  const refuseClosed = () => refuse(403, { error: LAB_CLOSED_MESSAGE, code: 'LAB_CLOSED' });
+  const refuseMaster = () => refuse(403, { error: 'Only a super admin employee ID can sign in to the MASTER HALLMARK CENTER account.', code: 'MASTER_SUPER_ADMIN_ONLY' });
+  // Before migration 18 there is no flag: then the MASTER account decides
+  const isBossEmployee = (emp) => (emp && emp.is_super_admin !== undefined) ? emp.is_super_admin === true : resolvedRole === MASTER;
+  const isAdminEmployee = (emp) => isBossEmployee(emp) || Boolean(emp && emp.is_admin === true);
+  // Applies the super-admin-only gates to the employee who is signing in / signed in
+  const gate = async (emp) => {
+    let boss = isBossEmployee(emp);
+    if (!boss && resolvedRole === MASTER && await nobodyIsSuperAdmin()) boss = true;
+    if (maintEnd && !boss) return refuseMaintenance();
+    if (closed && !boss) return refuseClosed();
+    if (resolvedRole === MASTER && !boss) return refuseMaster();
+    return null;
   };
-  // Before migration 18 there is no flag: then the super admin role email decides, as before
-  const isBossEmployee = (emp) => (emp && emp.is_super_admin !== undefined) ? emp.is_super_admin === true : resolvedRole === 'SUPER ADMIN';
 
   if (operationKey && !hasRolePermission(resolvedRole, operationKey)) {
     res.status(403).json({
@@ -288,12 +329,14 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
   // sign-in code endpoints run before that pass exists.
   let staff = null;
   let employeeRow = null;
-  if (options.allowWithoutStaffSession && maintEnd) {
+  if (options.allowWithoutStaffSession && (maintEnd || closed || resolvedRole === MASTER)) {
     // Sign-in code steps: the employee ID typed on the sign-in page
     const empId = String(options.employeeId || '').trim().toUpperCase();
-    if (!empId) return refuseMaintenance();
+    if (!empId) return maintEnd ? refuseMaintenance() : closed ? refuseClosed() : refuseMaster();
     const { data: emp } = await employeeQuery(empId);
-    if (!emp || !emp.active || !isBossEmployee(emp)) return refuseMaintenance();
+    if (!emp || !emp.active) return maintEnd ? refuseMaintenance() : closed ? refuseClosed() : refuseMaster();
+    const stop = await gate(emp);
+    if (stop) return stop;
     employeeRow = emp;
   }
   if (!options.allowWithoutStaffSession) {
@@ -327,8 +370,23 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
       });
       return { ok: false };
     }
-    if (maintEnd && !isBossEmployee(emp)) return refuseMaintenance();
+    const stop = await gate(emp);
+    if (stop) return stop;
     employeeRow = emp;
+  }
+
+  // Super admin / admin by employee ID (MASTER counts as super admin until someone is marked)
+  let superAdmin = employeeRow ? isBossEmployee(employeeRow) : false;
+  if (employeeRow && !superAdmin && resolvedRole === MASTER && await nobodyIsSuperAdmin()) superAdmin = true;
+  const admin = superAdmin || (employeeRow ? isAdminEmployee(employeeRow) : false);
+  const needed = DESIGNATION_NEEDED[operationKey];
+  if (needed && !options.allowWithoutStaffSession) {
+    if (needed === 'superAdmin' && !superAdmin) {
+      return refuse(403, { error: 'Only a super admin employee ID can do this.', code: 'SUPER_ADMIN_ONLY' });
+    }
+    if (needed === 'admin' && !admin) {
+      return refuse(403, { error: 'Only an admin or super admin employee ID can do this.', code: 'ADMIN_ONLY' });
+    }
   }
 
   return {
@@ -336,14 +394,17 @@ async function authenticateAndAuthorize(req, res, operationKey, options = {}) {
     user,
     profile: profile || { id: user.id, email: user.email, role: resolvedRole, full_name: user.email },
     role: resolvedRole,
-    employee: staff ? { id: staff.emp, name: staff.name, superAdmin: isBossEmployee(employeeRow) } : null,
-    employeeSuperAdmin: employeeRow ? isBossEmployee(employeeRow) : null,
+    employee: staff ? { id: staff.emp, name: staff.name, superAdmin, admin } : null,
+    employeeSuperAdmin: employeeRow ? superAdmin : null,
+    employeeAdmin: employeeRow ? admin : null,
     sessionId: tokenSessionId,
     mainClient: mainConn.client
   };
 }
 
 module.exports = {
+  ROLES: { MASTER, HALLMARK, ASSAY_PART },
+  LEGACY_ROLES,
   ALL_ROLES,
   STAGE_PERMISSIONS,
   checkRateLimit,

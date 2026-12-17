@@ -11,4 +11,5 @@ module.exports = createDispatcher('resource', {
   'erase-all': () => require('../_handlers/admin/erase-all'),
   'removals': () => require('../_handlers/admin/removals'),
   'code-channels': () => require('../_handlers/admin/code-channels'),
+  'customers': () => require('../_handlers/admin/customers'),
 });

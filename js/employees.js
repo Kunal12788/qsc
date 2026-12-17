@@ -35,9 +35,12 @@
   function validId(v) { return /^[A-Z0-9_./-]{1,32}$/.test(v) && /[A-Z0-9]/.test(v); }
   function lab() { return window.LabSupabase || null; }
   function myId() { var L = lab(); return (L && L.getEmployeeId && L.getEmployeeId()) || ''; }
+  // Employees, working hours, sign-in codes and erase all data: only in the MASTER HALLMARK
+  // CENTER account, signed in with a super admin employee ID (the server checks it too)
   function isSuperAdmin() {
     var L = lab();
-    return Boolean(L && L.getCurrentRole && L.getCurrentRole() === 'SUPER ADMIN');
+    return Boolean(L && L.getCurrentRole && L.getCurrentRole() === 'MASTER HALLMARK CENTER' &&
+      L.isEmployeeSuperAdmin && L.isEmployeeSuperAdmin());
   }
   function canManage() {
     var L = lab();
@@ -71,7 +74,7 @@
         '<td>' + name + '</td>' +
         '<td>' + (e.whatsapp_number ? esc(showPhone(e.whatsapp_number)) : '<span class="emp-none">Email only</span>') + '</td>' +
         '<td>' + esc(e.personal_email) + '</td>' +
-        '<td>' + (e.is_super_admin ? '<span class="emp-boss">Super admin</span>' : (e.is_admin ? '<span class="emp-boss emp-boss--admin">Admin</span>' : '<span class="emp-none">Staff</span>')) + '</td>' +
+        '<td>' + (e.is_super_admin ? '<span class="emp-boss">Super admin</span>' : (e.is_admin ? '<span class="emp-boss emp-boss--admin">Admin</span>' : '<span class="emp-none">Employee</span>')) + '</td>' +
         '<td><span class="emp-status ' + (on ? 'emp-status--on">Active' : 'emp-status--off">Suspended') + '</span></td>' +
         '<td><div class="emp-actions">' +
           '<button type="button" data-act="edit" data-id="' + id + '" aria-label="Edit ' + name + '">Edit</button>' +
@@ -130,10 +133,7 @@
 
   // Sign-in codes: WhatsApp or Email for each role (super admin only)
   var ROLE_NAMES = {
-    'SUPER ADMIN': 'Hallmark Center', 'ADMIN': 'Admin', 'ASSAY CENTER RECEIVE': 'Assay centre receive',
-    'CENTER IMAGE': 'Centre image', 'RECEIVE BATCH': 'Receive batch', 'TAG GENERATION': 'Tag generation',
-    'BILL GENERATION': 'Bill generation', 'PAYMENT': 'Payment', 'DELIVERY': 'Delivery',
-    'DELIVERY (ASSAY CENTER)': 'Delivery (assay centre)'
+    'MASTER HALLMARK CENTER': 'MASTER HALLMARK CENTER', 'HALLMARK CENTER': 'HALLMARK CENTER', 'ASSAY CENTER PART': 'ASSAY CENTER PART'
   };
   var codeCh = null; // last answer from the server
   function codeChMsg(text, kind) {
@@ -179,7 +179,7 @@
     var role = btn.getAttribute('data-role'), ch = btn.getAttribute('data-ch');
     if (!codeCh || btn.getAttribute('aria-checked') === 'true') return;
     var name = ROLE_NAMES[role] || role, label = ch === 'EMAIL' ? 'email' : 'WhatsApp';
-    if (role === 'SUPER ADMIN' && !window.confirm('Send the Hallmark Center sign-in codes by ' + label + '?\n\nMake sure your own employee ID has ' + (ch === 'EMAIL' ? 'an email' : 'a WhatsApp number') + ' saved, or you may not get your code.')) return;
+    if (role === 'MASTER HALLMARK CENTER' && !window.confirm('Send the MASTER HALLMARK CENTER sign-in codes by ' + label + '?\n\nMake sure your own employee ID has ' + (ch === 'EMAIL' ? 'an email' : 'a WhatsApp number') + ' saved, or you may not get your code.')) return;
     Array.prototype.forEach.call(document.querySelectorAll('#code-ch-list .code-ch__opt'), function (b) { b.disabled = true; });
     var res = await lab().setCodeChannel(role, ch);
     if (res && res.success) {
@@ -199,12 +199,12 @@
     loadLabHours();
     loadCodeChannels();
     var allowed = canManage();
+    // Only the MASTER HALLMARK CENTER account (super admin) sees the employee list
+    $('emp-admin').hidden = !isSuperAdmin();
     $('emp-form').hidden = !allowed;
     $('emp-locked').hidden = allowed;
     if (!allowed) {
-      $('emp-locked').textContent = isSuperAdmin()
-        ? 'Employees can be managed once the app is connected to the cloud and you have signed in with your employee ID.'
-        : 'Only the Hallmark Center account can add or change employees.';
+      $('emp-locked').textContent = 'Employees can be managed once the app is connected to the cloud and you have signed in with your employee ID.';
       $('emp-table-wrap').hidden = true;
       $('emp-recent-wrap').hidden = true;
       $('emp-count').textContent = '';

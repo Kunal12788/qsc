@@ -3,25 +3,12 @@
 // GET                              -> { roles, channels, whatsappReady, emailReady, updatedAt, updatedBy }
 // POST { role, channel }           -> the same, after saving one role
 // POST { channels: { ROLE: CH } }  -> the same, after saving several
-// Only the Hallmark Center (super admin) role account, signed in with a super admin employee ID
-// (where migration 18 is run), may read or change it.
+// Only the MASTER HALLMARK CENTER account with a super admin employee ID (checked in auth).
 
 const { setCorsHeaders, authenticateAndAuthorize, ALL_ROLES } = require('../../_lib/auth');
 const { CHANNELS, DEFAULT_CHANNEL, NOT_SET_UP, cleanChannels, isMissingColumn, readCodeChannels } = require('../../_lib/code-channels');
 const { isWhatsAppConfigured } = require('../../_lib/whatsapp');
 const { isMailConfigured } = require('../../_lib/mailer');
-
-// The signed-in employee must be a super admin (migration 18). The role alone is enough
-// before migration 18, or while no employee is marked super admin yet (nobody is locked out).
-async function isSuperAdminEmployee(auth) {
-  const empId = auth.employee && auth.employee.id;
-  if (!empId) return false;
-  const r = await auth.mainClient.from('staff_employees').select('active, is_super_admin').eq('employee_id', empId).maybeSingle();
-  if (r.error) return /is_super_admin|column/i.test(r.error.message || '');
-  if (r.data && r.data.active !== false && r.data.is_super_admin === true) return true;
-  const any = await auth.mainClient.from('staff_employees').select('employee_id').eq('is_super_admin', true).eq('active', true).limit(1);
-  return !any.error && Array.isArray(any.data) && any.data.length === 0;
-}
 
 function answer(res, state, extra) {
   return res.status(200).json(Object.assign({
@@ -44,9 +31,6 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'manage-employees', { maxRequests: 60 });
   if (!auth.ok) return;
-  if (!(await isSuperAdminEmployee(auth))) {
-    return res.status(403).json({ error: 'Only a super admin employee ID can change where sign-in codes go.', code: 'SUPER_ADMIN_ONLY' });
-  }
   const db = auth.mainClient;
 
   const current = await readCodeChannels(db);

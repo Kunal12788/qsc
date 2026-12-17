@@ -107,11 +107,12 @@ module.exports = async (req, res) => {
   if (!auth.ok) return;
 
   const role = auth.role;
-  const isAdmin = role === 'SUPER ADMIN' || role === 'ADMIN';
-  const canAssayReceive = isAdmin || role === 'ASSAY CENTER RECEIVE' || role === 'CENTER IMAGE' || role === 'RECEIVE BATCH';
-  const canCenterImage = isAdmin || role === 'CENTER IMAGE' || role === 'RECEIVE BATCH';
-  const canDelivery = isAdmin || role === 'DELIVERY' || role === 'DELIVERY (ASSAY CENTER)';
-  const canDeliveryAssay = isAdmin || role === 'DELIVERY (ASSAY CENTER)';
+  // Records and Customers are shared by every role account, so every role gets every record.
+  const isAdmin = auth.employeeAdmin === true;
+  const canAssayReceive = true;
+  const canCenterImage = true;
+  const canDelivery = true;
+  const canDeliveryAssay = true;
 
   const op01 = canAssayReceive ? getProjectClient('assayReceive') : { configured: false };
   const op02 = canCenterImage ? getProjectClient('centerImage') : { configured: false };

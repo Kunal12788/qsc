@@ -12,6 +12,7 @@ const {
   parseNonNegativeNumber,
   isValidUuid
 } = require('../../_lib/auth');
+const { findCustomer, insertCustomer, cleanCustomerFields } = require('../../_lib/customers');
 const {
   generateIdempotencyKey,
   checkIdempotency,
@@ -120,10 +121,28 @@ module.exports = async (req, res) => {
   const workflowId = (body.workflowId && isValidUuid(body.workflowId))
     ? body.workflowId
     : crypto.randomUUID();
-  const customerId = sanitizeString(body.customerId || body.customer_id, 100) || `CUST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-  const customerName = sanitizeString(body.customerName || body.customer_name, 200);
+  let customerId = sanitizeString(body.customerId || body.customer_id, 100) || `CUST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  let customerName = sanitizeString(body.customerName || body.customer_name, 200);
   const action = sanitizeString(body.action, 20).toUpperCase() === 'SAVE' ? 'DRAFT' : 'SUBMITTED';
   const now = new Date().toISOString();
+
+  // The jeweller must be a saved customer. Only an admin or super admin (by employee ID) may
+  // add a new one here; normal employees pick an existing customer.
+  const known = await findCustomer(auth.mainClient, { id: body.customerId || body.customer_id, name: customerName });
+  if (known.error) {
+    return res.status(502).json({ error: 'Could not check the customer list. Try again.', code: 'CUSTOMER_LOOKUP_FAILED' });
+  }
+  const customerIsNew = !known.customer;
+  if (customerIsNew && auth.employeeAdmin !== true) {
+    return res.status(403).json({
+      error: `${customerName} is not a saved customer. Pick a customer from the list, or ask an admin or super admin to add this customer first.`,
+      code: 'CUSTOMER_NOT_FOUND'
+    });
+  }
+  if (known.customer) {
+    customerId = known.customer.id;
+    customerName = known.customer.name || customerName;
+  }
 
   // The employee typed on the intake form must be on the employee list; their name comes from there.
   const typedEmployeeId = sanitizeString(body.employeeId || body.employee_id, 32);
@@ -207,22 +226,22 @@ module.exports = async (req, res) => {
     });
   }
 
-  // 3. Ensure customer reference exists in Main Supabase (non-destructive upsert)
-  // Details the intake did not send are left out, so saved ones are never erased.
-  try {
-    const customerRow = {
-      id: customerId,
-      name: customerName,
-      workflow_id: workflowId,
-      idempotency_key: idempotencyKey
-    };
-    if (operationalRow.customer_phone) customerRow.mobile = operationalRow.customer_phone;
-    if (operationalRow.customer_bis) customerRow.bis = operationalRow.customer_bis;
-    if (operationalRow.customer_gst) customerRow.gst = operationalRow.customer_gst;
-    if (operationalRow.customer_address) customerRow.address = operationalRow.customer_address;
-    await auth.mainClient.from('customers').upsert(customerRow, { onConflict: 'id' });
-  } catch (_) {
-    // Non-fatal if customer already exists
+  // 3. A new customer (added by an admin / super admin) is saved. A saved customer's details
+  //    are never changed here: that goes through Customers (with approval for admins).
+  if (customerIsNew) {
+    try {
+      const fields = cleanCustomerFields({
+        name: customerName,
+        mobile: operationalRow.customer_phone || undefined,
+        bis: operationalRow.customer_bis || undefined,
+        gst: operationalRow.customer_gst || undefined,
+        address: operationalRow.customer_address || undefined
+      });
+      const added = await insertCustomer(auth.mainClient, fields, { id: customerId });
+      if (added.error && added.error.code !== '23505') console.warn('assay-receive: new customer not saved:', added.error.message);
+    } catch (_) {
+      // The intake is saved; the customer can be added again from Customers
+    }
   }
 
   // 4. Create central workflow in Main Supabase with status PENDING_CENTER_IMAGE

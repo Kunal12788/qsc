@@ -1,5 +1,5 @@
 // api/admin/vault-trays.js
-// Super admin only: the shared list of vault trays (migration 08).
+// Admins and super admins: the shared list of vault trays (migration 08).
 // POST   { id, name?, capacity, slotStart?, type? }  -> add a tray, or change one
 // DELETE { id }                                       -> remove a tray (only when no batch is in it)
 // Every device gets the list from /api/stages/bootstrap.
@@ -19,8 +19,8 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (!['POST', 'DELETE'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
 
-  // Same permission as managing employees: the super admin only.
-  const auth = await authenticateAndAuthorize(req, res, 'manage-employees', { maxRequests: 60 });
+  // Admins and super admins (by employee ID), on HALLMARK CENTER or MASTER HALLMARK CENTER.
+  const auth = await authenticateAndAuthorize(req, res, 'manage-equipment', { maxRequests: 60 });
   if (!auth.ok) return;
   const db = auth.mainClient;
   const by = (auth.employee && auth.employee.id) || auth.user.email || 'super admin';

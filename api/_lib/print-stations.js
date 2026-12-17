@@ -240,7 +240,7 @@ async function handleStageAction(req, res, auth, kind) {
   const body = req.body || {};
   const action = String(body.action || '').toUpperCase();
   const me = senderKey(auth);
-  const admin = auth.role === 'SUPER ADMIN';
+  const admin = auth.employeeAdmin === true;
 
   // The chosen printer (or, from an older page, the first printer of this kind on a PC)
   const findPrinter = async () => {

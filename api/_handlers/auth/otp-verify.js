@@ -3,7 +3,7 @@
 // (public.staff_access_log) and returns the signed employee pass that every later
 // /api request must carry.
 
-const { setCorsHeaders, authenticateAndAuthorize, sanitizeString } = require('../../_lib/auth');
+const { setCorsHeaders, authenticateAndAuthorize, sanitizeString, ROLES } = require('../../_lib/auth');
 const {
   CODE_MAX_ATTEMPTS,
   getSecret, normalizeEmployeeId, isValidEmployeeId, hashCode, safeEqual, signStaffSession
@@ -41,11 +41,14 @@ module.exports = async (req, res) => {
       .is('used_at', null)
       .order('created_at', { ascending: false })
       .limit(1),
-    // is_super_admin comes with migration 18
+    // is_super_admin comes with migration 18, is_admin with 19
     db.from('staff_employees')
-      .select('employee_id, full_name, active, is_super_admin')
+      .select('employee_id, full_name, active, is_super_admin, is_admin')
       .eq('employee_id', employeeId)
       .maybeSingle()
+      .then(r => (r.error && /is_admin|is_super_admin/i.test(r.error.message || ''))
+        ? db.from('staff_employees').select('employee_id, full_name, active, is_super_admin').eq('employee_id', employeeId).maybeSingle()
+        : r)
       .then(r => (r.error && /is_super_admin/i.test(r.error.message || ''))
         ? db.from('staff_employees').select('employee_id, full_name, active').eq('employee_id', employeeId).maybeSingle()
         : r)
@@ -128,8 +131,13 @@ module.exports = async (req, res) => {
     ok: true,
     staffSession: pass.token,
     expiresAt: new Date(pass.payload.exp).toISOString(),
-    // Super admin by employee ID (before migration 18: by the super admin role email)
-    employee: { id: employeeId, name: employee.full_name, superAdmin: employee.is_super_admin !== undefined ? employee.is_super_admin === true : auth.role === 'SUPER ADMIN' },
+    // Super admin / admin by employee ID (MASTER counts as super admin until someone is marked)
+    employee: {
+      id: employeeId,
+      name: employee.full_name,
+      superAdmin: employee.is_super_admin === true || auth.employeeSuperAdmin === true || (employee.is_super_admin === undefined && auth.role === ROLES.MASTER),
+      admin: employee.is_super_admin === true || employee.is_admin === true || auth.employeeSuperAdmin === true || (employee.is_super_admin === undefined && auth.role === ROLES.MASTER)
+    },
     role: auth.role
   });
 };
