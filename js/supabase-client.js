@@ -801,6 +801,9 @@
   // Working hours (super admin): read or switch.
   function getLabHours() { return apiRequest('GET', '/api/admin/lab-hours'); }
   function setLabHours(closed) { return apiRequest('POST', '/api/admin/lab-hours', { closed: Boolean(closed) }); }
+  // Sign-in codes: WhatsApp or email for each role (super admin only)
+  function getCodeChannels() { return apiRequest('GET', '/api/admin/code-channels'); }
+  function setCodeChannel(role, channel) { return apiRequest('POST', '/api/admin/code-channels', { role, channel }); }
   // Super admin: erase all work data and photos in every project (Settings)
   function eraseAllData(confirm, employeeId, continuePhotos) { return apiRequest('POST', '/api/admin/erase-all', { confirm, employeeId, continuePhotos: Boolean(continuePhotos) }); }
   // Public: is the lab open? Used by the sign-in page and to sign staff out when it closes.
@@ -2400,6 +2403,8 @@
     decideRemoval,
     removeEmployee,
     getLabHours,
+    getCodeChannels,
+    setCodeChannel,
     setLabHours,
     eraseAllData,
     getLabStatus,

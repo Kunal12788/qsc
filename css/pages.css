@@ -849,3 +849,24 @@ html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border
 .rjt-opt.is-on { border-color: rgb(var(--ink)); background: rgb(var(--ink) / .06); }
 .rjt-opt.is-full span { color: #94a3b8; }
 @media (max-width: 560px) { .rjt-box { width: 100%; } .rjt-in { flex: 1; width: auto; } }
+
+/* Settings > Security > Sign-in codes: WhatsApp or Email for each role (super admin) */
+.code-ch { padding: 1.125rem 1.25rem; margin-bottom: 1.25rem; border-radius: 1rem; background: rgb(var(--card-2)); }
+.code-ch[hidden] { display: none; }
+.code-ch__head p { margin-top: .25rem; max-width: 40rem; }
+.code-ch__ready { font-size: .8125rem; font-weight: 600; color: rgb(var(--muted, 100 116 139)); }
+.code-ch__ready .is-off { color: rgb(var(--bad)); }
+.code-ch__list { list-style: none; margin: .875rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.code-ch__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .625rem .75rem; border-radius: .75rem; background: rgb(var(--card, 255 255 255)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+.code-ch__role { font-size: .9375rem; font-weight: 650; }
+.code-ch__seg { display: inline-flex; padding: .1875rem; border-radius: .625rem; background: rgb(0 0 0 / .06); flex: none; }
+.code-ch__opt { min-width: 6.25rem; height: 2.25rem; padding: 0 .875rem; border: 0; border-radius: .5rem; background: transparent; font-size: .875rem; font-weight: 600; color: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .375rem; }
+.code-ch__opt[aria-checked="true"] { background: #fff; color: #0f172a; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.code-ch__opt[aria-checked="true"][data-ch="WHATSAPP"] { background: #128c4a; color: #fff; }
+.code-ch__opt[aria-checked="true"][data-ch="EMAIL"] { background: #1d4ed8; color: #fff; }
+.code-ch__opt:disabled { opacity: .55; cursor: progress; }
+.code-ch__opt:focus-visible { outline: 3px solid rgb(var(--focus)); outline-offset: 2px; }
+.code-ch__msg { min-height: 1.25rem; margin-top: .625rem; font-size: .8125rem; font-weight: 600; }
+.code-ch__msg.is-ok { color: rgb(var(--ok)); }
+.code-ch__msg.is-error { color: rgb(var(--bad)); }
+@media (max-width: 560px) { .code-ch__row { flex-direction: column; align-items: stretch; } .code-ch__opt { flex: 1; } .code-ch__seg { display: flex; } }

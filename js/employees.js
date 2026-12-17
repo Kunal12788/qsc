@@ -128,9 +128,76 @@
     msg(res.closed ? 'Working hours closed. Only you can sign in now.' : 'Working hours open. Staff can sign in.', 'ok');
   }
 
+  // Sign-in codes: WhatsApp or Email for each role (super admin only)
+  var ROLE_NAMES = {
+    'SUPER ADMIN': 'Hallmark Center', 'ADMIN': 'Admin', 'ASSAY CENTER RECEIVE': 'Assay centre receive',
+    'CENTER IMAGE': 'Centre image', 'RECEIVE BATCH': 'Receive batch', 'TAG GENERATION': 'Tag generation',
+    'BILL GENERATION': 'Bill generation', 'PAYMENT': 'Payment', 'DELIVERY': 'Delivery',
+    'DELIVERY (ASSAY CENTER)': 'Delivery (assay centre)'
+  };
+  var codeCh = null; // last answer from the server
+  function codeChMsg(text, kind) {
+    var m = $('code-ch-msg');
+    if (!m) return;
+    m.textContent = text || '';
+    m.className = 'code-ch__msg' + (kind ? ' is-' + kind : '');
+  }
+  function renderCodeChannels() {
+    var list = $('code-ch-list'), ready = $('code-ch-ready');
+    if (!list || !codeCh) return;
+    ready.innerHTML = 'WhatsApp: ' + (codeCh.whatsappReady ? 'ready' : '<span class="is-off">not set up on the server</span>') +
+      ' · Email: ' + (codeCh.emailReady ? 'ready' : '<span class="is-off">not set up on the server</span>');
+    list.innerHTML = (codeCh.roles || []).map(function (role) {
+      var ch = (codeCh.channels && codeCh.channels[role]) || codeCh.defaultChannel || 'WHATSAPP';
+      var name = ROLE_NAMES[role] || role;
+      var opt = function (value, label) {
+        return '<button type="button" class="code-ch__opt" role="radio" data-role="' + esc(role) + '" data-ch="' + value + '" aria-checked="' + (ch === value) + '"' +
+          ' tabindex="' + (ch === value ? '0' : '-1') + '">' + label + '</button>';
+      };
+      return '<li class="code-ch__row"><span class="code-ch__role" id="code-ch-' + esc(role.replace(/[^A-Z]/g, '')) + '">' + esc(name) + '</span>' +
+        '<span class="code-ch__seg" role="radiogroup" aria-labelledby="code-ch-' + esc(role.replace(/[^A-Z]/g, '')) + '">' +
+        opt('WHATSAPP', 'WhatsApp') + opt('EMAIL', 'Email') + '</span></li>';
+    }).join('');
+  }
+  async function loadCodeChannels() {
+    var box = $('code-channels');
+    if (!box) return;
+    box.hidden = !canManage() || !lab().getCodeChannels;
+    if (box.hidden) return;
+    var res = await lab().getCodeChannels();
+    if (!res || !res.success) {
+      if (res && res.status === 403) { box.hidden = true; return; } // not a super admin employee ID
+      $('code-ch-list').innerHTML = '';
+      codeChMsg((res && res.error) || 'Could not read the sign-in code settings.', 'error');
+      return;
+    }
+    codeCh = res;
+    codeChMsg('');
+    renderCodeChannels();
+  }
+  async function chooseCodeChannel(btn) {
+    var role = btn.getAttribute('data-role'), ch = btn.getAttribute('data-ch');
+    if (!codeCh || btn.getAttribute('aria-checked') === 'true') return;
+    var name = ROLE_NAMES[role] || role, label = ch === 'EMAIL' ? 'email' : 'WhatsApp';
+    if (role === 'SUPER ADMIN' && !window.confirm('Send the Hallmark Center sign-in codes by ' + label + '?\n\nMake sure your own employee ID has ' + (ch === 'EMAIL' ? 'an email' : 'a WhatsApp number') + ' saved, or you may not get your code.')) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#code-ch-list .code-ch__opt'), function (b) { b.disabled = true; });
+    var res = await lab().setCodeChannel(role, ch);
+    if (res && res.success) {
+      codeCh = res;
+      renderCodeChannels();
+      codeChMsg(name + ': sign-in codes now go by ' + label + '.', 'ok');
+      var again = document.querySelector('#code-ch-list .code-ch__opt[data-role="' + role + '"][data-ch="' + ch + '"]');
+      if (again) again.focus();
+    } else {
+      renderCodeChannels();
+      codeChMsg((res && res.error) || 'Could not save. Try again.', 'error');
+    }
+  }
+
   async function load() {
     if (!$('emp-admin') || loading) return;
     loadLabHours();
+    loadCodeChannels();
     var allowed = canManage();
     $('emp-form').hidden = !allowed;
     $('emp-locked').hidden = allowed;
@@ -264,6 +331,20 @@
     if (!$('emp-admin')) return;
     $('emp-form').addEventListener('submit', submit);
     if ($('lab-hours-switch')) $('lab-hours-switch').addEventListener('click', toggleLabHours);
+    if ($('code-ch-list')) {
+      $('code-ch-list').addEventListener('click', function (e) {
+        var b = e.target.closest('.code-ch__opt');
+        if (b && !b.disabled) chooseCodeChannel(b);
+      });
+      // Arrow keys move between WhatsApp and Email (radio group)
+      $('code-ch-list').addEventListener('keydown', function (e) {
+        var b = e.target.closest('.code-ch__opt');
+        if (!b || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
+        e.preventDefault();
+        var other = b.parentNode.querySelector('.code-ch__opt:not([data-ch="' + b.getAttribute('data-ch') + '"])');
+        if (other && !other.disabled) chooseCodeChannel(other);
+      });
+    }
     $('emp-rows').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-act]');
       if (!b) return;

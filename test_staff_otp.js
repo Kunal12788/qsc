@@ -431,6 +431,36 @@ function lastCode() {
   assert.strictEqual(sentMail[sentMail.length - 1].to, 'boss@gmail.com', 'FAIL: backup email goes to the personal email');
   r = await call(otpVerify, { token: 'tok-super', body: { employeeId: 'SSR-0001', code: lastCode() } });
   assert.strictEqual(r.status, 200, 'FAIL: the backup email code signs in: ' + JSON.stringify(r.body));
+  // The super admin chooses WhatsApp or Email for each role
+  const codeChannels = require('./api/_handlers/admin/code-channels');
+  r = await call(codeChannels, { method: 'GET', token: 'tok-super', pass: superPass9 });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.roles.includes('RECEIVE BATCH') && r.body.roles.includes('SUPER ADMIN'), 'FAIL: every role is listed');
+  assert.strictEqual(r.body.defaultChannel, 'WHATSAPP');
+  r = await call(codeChannels, { method: 'POST', token: 'tok-receive', pass, body: { role: 'RECEIVE BATCH', channel: 'EMAIL' } });
+  assert.strictEqual(r.status, 403, 'FAIL: only the super admin chooses');
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'BOTH' } });
+  assert.strictEqual(r.status, 400, 'FAIL: only WhatsApp or Email');
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'EMAIL' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.channels['SUPER ADMIN'], 'EMAIL');
+  whatsapp._setTestSender(async (m) => { sentWa.push(m); });
+  const waBefore = sentWa.length;
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.channel, 'email', 'FAIL: Email chosen: the code goes by email');
+  assert.strictEqual(r.body.chosen, 'EMAIL');
+  assert.strictEqual(sentWa.length, waBefore, 'FAIL: Email chosen: no WhatsApp message');
+  await new Promise((done) => setTimeout(done, 20));
+  r = await call(otpVerify, { token: 'tok-super', body: { employeeId: 'SSR-0001', code: lastCode() } });
+  assert.strictEqual(r.status, 200, 'FAIL: the email code signs in: ' + JSON.stringify(r.body));
+  r = await call(codeChannels, { method: 'POST', token: 'tok-super', pass: superPass9, body: { role: 'SUPER ADMIN', channel: 'WHATSAPP' } });
+  assert.strictEqual(r.body.channels['SUPER ADMIN'], 'WHATSAPP');
+  mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
+  r = await call(otpSend, { token: 'tok-super', body: { employeeId: 'SSR-0001' } });
+  assert.strictEqual(r.body.channel, 'whatsapp', 'FAIL: WhatsApp chosen again: the code goes on WhatsApp');
+  console.log('  ✓ Sign-in codes: the super admin chooses WhatsApp or Email for each role; the code goes there.');
   // Clearing the number: back to email only
   r = await call(employees, { method: 'PATCH', token: 'tok-super', pass: superPass9, body: { employeeId: 'SSR-0001', whatsappNumber: '' } });
   assert.strictEqual(r.status, 200);

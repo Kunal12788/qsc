@@ -4,6 +4,9 @@
 // on WhatsApp (Meta Cloud API) to the employee's WhatsApp number when the server and the
 // employee have one; otherwise, or if WhatsApp refuses, it emails it through Gmail SMTP to the
 // employee's personal email. Both are set by the super admin.
+// The super admin also chooses, for each role account, WhatsApp or email (migration 20,
+// Settings → Security → Sign-in codes). WhatsApp chosen: email is the fallback if WhatsApp
+// fails or the employee has no number. Email chosen: WhatsApp only if there is no email.
 // Speed: the lookups run together, and the email is sent in the background after the browser
 // has its answer (Gmail takes 1-2 seconds). If the email fails, the code is voided and marked,
 // and the code check tells the user to ask for a new one.
@@ -16,6 +19,7 @@ const {
 const { isMailConfigured, sendLoginCode, warmUp, preconnect } = require('../../_lib/mailer');
 const { runInBackground } = require('../../_lib/background');
 const { isWhatsAppConfigured, normalizeWhatsAppNumber, maskPhone, sendWhatsAppCode } = require('../../_lib/whatsapp');
+const { readCodeChannels, channelFor } = require('../../_lib/code-channels');
 
 const MAIL_FAILED = 'MAIL_FAILED';
 
@@ -72,14 +76,15 @@ module.exports = async (req, res) => {
       .eq('employee_id', employeeId)
       .maybeSingle();
   };
-  const [empRes, recentRes] = await Promise.all([
+  const [empRes, recentRes, channelsRes] = await Promise.all([
     findEmployee(),
     db.from('staff_login_codes')
       .select('created_at, sent_to')
       .eq('user_id', auth.user.id)
       .eq('employee_id', employeeId)
       .order('created_at', { ascending: false })
-      .limit(1)
+      .limit(1),
+    readCodeChannels(db)
   ]);
   steps.lookups = Date.now() - t0 - steps.auth;
   if (empRes.error) {
@@ -98,11 +103,16 @@ module.exports = async (req, res) => {
     return res.status(429).json({ error: 'A code was just sent. Wait a minute before asking for another.', code: 'RESEND_TOO_SOON' });
   }
 
-  const phone = whatsappOn ? normalizeWhatsAppNumber(employee.whatsapp_number) : '';
+  // Where this role's codes go (the super admin's choice)
+  const chosen = channelFor(channelsRes && channelsRes.channels, auth.role);
+  let phone = whatsappOn ? normalizeWhatsAppNumber(employee.whatsapp_number) : '';
   const email = mailOn ? employee.personal_email : '';
+  if (chosen === 'EMAIL' && email) phone = ''; // email chosen: no WhatsApp message
   if (!phone && !email) {
     return res.status(400).json({
-      error: 'This employee has no WhatsApp number for sign-in codes. Ask the super admin to add it.',
+      error: chosen === 'EMAIL'
+        ? 'This employee has no email for sign-in codes. Ask the super admin to add it.'
+        : 'This employee has no WhatsApp number for sign-in codes. Ask the super admin to add it.',
       code: 'NO_CODE_DESTINATION'
     });
   }
@@ -140,6 +150,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         sent: true,
         channel: 'whatsapp',
+        chosen,
         sentTo: maskPhone(phone),
         expiresInSeconds: Math.round(CODE_TTL_MS / 1000)
       });
@@ -177,6 +188,7 @@ module.exports = async (req, res) => {
   return res.status(200).json({
     sent: true,
     channel: 'email',
+    chosen,
     whatsappFailed: Boolean(whatsappError) || undefined,
     sentTo: maskEmail(employee.personal_email),
     expiresInSeconds: Math.round(CODE_TTL_MS / 1000)

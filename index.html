@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=6.7"/>
+  <link rel="stylesheet" href="css/pages.css?v=6.8"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -5028,6 +5028,17 @@
                   </div>
                 </section>
 
+                <!-- Super admin: where each role's sign-in codes go (WhatsApp or email) -->
+                <section class="code-ch" id="code-channels" aria-labelledby="code-ch-title" hidden>
+                  <div class="code-ch__head">
+                    <h2 id="code-ch-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Sign-in codes</h2>
+                    <p class="font-body-sm text-on-surface-variant">Choose where each role's employees get their sign-in code. If WhatsApp fails or the employee has no WhatsApp number, the code goes by email.</p>
+                    <p class="code-ch__ready" id="code-ch-ready"></p>
+                  </div>
+                  <ul class="code-ch__list" id="code-ch-list" aria-label="Sign-in code channel for each role"></ul>
+                  <p class="code-ch__msg" id="code-ch-msg" role="status" aria-live="polite"></p>
+                </section>
+
                 <!-- Super admin: erase all work data and photos (employees, trays, printers and settings stay) -->
                 <section id="erase-all" class="rounded-xl border-2 border-rose-300 bg-rose-50/60 p-4 flex flex-col gap-3" aria-labelledby="erase-all-title" hidden>
                   <div>
@@ -6393,7 +6404,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=6.9"></script>
+  <script src="js/supabase-client.js?v=7.0"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6408,7 +6419,7 @@
   <script src="js/app.js?v=14.7"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.6"></script>
-  <script src="js/employees.js?v=2.0"></script>
+  <script src="js/employees.js?v=2.1"></script>
 </body>
 </html>
 
