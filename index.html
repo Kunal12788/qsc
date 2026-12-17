@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="css/app.css?v=6.1"/>
   <link rel="stylesheet" href="css/styles.css?v=4.1"/>
   <link rel="stylesheet" href="css/shell.css?v=4.7"/>
-  <link rel="stylesheet" href="css/pages.css?v=7.1"/>
+  <link rel="stylesheet" href="css/pages.css?v=7.2"/>
   <link rel="stylesheet" href="css/glass.css?v=5.3"/>
 </head>
 
@@ -115,7 +115,6 @@
       <p class="shell-nav-group">Overview</p>
       <a class="nav-link" data-path="dashboard" href="#/dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label">Dashboard</span></a>
       <a class="nav-link hidden" data-path="approvals" href="#/approvals" style="display:none"><span class="material-symbols-outlined">task_alt</span><span class="nav-label">Approvals</span><span class="appr-count" data-appr-count hidden></span></a>
-      <a class="nav-link hidden" data-path="whatsapp" href="#/whatsapp" style="display:none"><span class="material-symbols-outlined">forum</span><span class="nav-label">WhatsApp</span><span class="appr-count" data-wa-count hidden></span></a>
       <p class="shell-nav-group">Workflow</p>
       <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label">Assay centre receive</span></a>
       <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive"><span class="material-symbols-outlined">photo_library</span><span class="nav-label">Centre image</span></a>
@@ -162,7 +161,6 @@
       <p class="shell-nav-group sidebar-text">Overview</p>
       <a class="nav-link" data-path="dashboard" href="#/dashboard" title="Dashboard"><span class="material-symbols-outlined">space_dashboard</span><span class="nav-label sidebar-text">Dashboard</span></a>
       <a class="nav-link hidden" data-path="approvals" href="#/approvals" title="Approvals" style="display:none"><span class="material-symbols-outlined">task_alt</span><span class="nav-label sidebar-text">Approvals</span><span class="appr-count" data-appr-count hidden></span></a>
-      <a class="nav-link hidden" data-path="whatsapp" href="#/whatsapp" title="WhatsApp" style="display:none"><span class="material-symbols-outlined">forum</span><span class="nav-label sidebar-text">WhatsApp</span><span class="appr-count" data-wa-count hidden></span></a>
       <p class="shell-nav-group sidebar-text">Workflow</p>
       <a class="nav-link" data-path="assay_center_receive" href="#/assay_center_receive" title="Assay centre receive"><span class="material-symbols-outlined">photo_camera_front</span><span class="nav-label sidebar-text">Assay centre receive</span></a>
       <a class="nav-link" data-path="center_image_receive" href="#/center_image_receive" title="Centre image"><span class="material-symbols-outlined">photo_library</span><span class="nav-label sidebar-text">Centre image</span></a>
@@ -4802,61 +4800,6 @@
 
 
         <!-- ========================================== -->
-        <!-- WHATSAPP (MASTER HALLMARK CENTER only)     -->
-        <!-- ========================================== -->
-        <section id="view-whatsapp" class="page-view hidden flex flex-col w-full pt-space-md wa">
-          <header class="stage-head page-head">
-            <div class="stage-head-main">
-              <h1 class="stage-head-title">WhatsApp</h1>
-              <p class="stage-head-desc">Sign-in codes sent from the lab's WhatsApp number, and messages people send to it.</p>
-            </div>
-            <div class="stage-head-actions">
-              <button type="button" class="ui-btn" onclick="SSRWhatsApp.load()"><span class="material-symbols-outlined" aria-hidden="true">refresh</span><span>Refresh</span></button>
-            </div>
-          </header>
-
-          <div class="wa-tabs" role="tablist" aria-label="WhatsApp">
-            <button type="button" role="tab" id="wa-tab-codes" aria-selected="true" aria-controls="wa-codes" data-wa-tab="codes">Sign-in codes</button>
-            <button type="button" role="tab" id="wa-tab-inbox" aria-selected="false" aria-controls="wa-inbox" data-wa-tab="inbox">Inbox <span class="appr-count" data-wa-count hidden></span></button>
-          </div>
-          <p class="appr-msg" id="wa-msg" role="status" aria-live="polite"></p>
-
-          <div id="wa-codes" role="tabpanel" aria-labelledby="wa-tab-codes" class="wa-panel">
-            <div class="appr-sum" role="group" aria-label="Show codes">
-              <button type="button" class="appr-chip" data-wa-filter="ALL" aria-pressed="true"><b id="wa-n-ALL">0</b><span>Codes sent (last 7 days)</span></button>
-              <button type="button" class="appr-chip" data-wa-filter="WAITING" aria-pressed="false"><b id="wa-n-WAITING">0</b><span>Not delivered yet</span></button>
-              <button type="button" class="appr-chip" data-wa-filter="READ" aria-pressed="false"><b id="wa-n-READ">0</b><span>Delivered or read</span></button>
-              <button type="button" class="appr-chip" data-wa-filter="FAILED" aria-pressed="false"><b id="wa-n-FAILED">0</b><span>Failed</span></button>
-            </div>
-            <div class="wa-table-wrap">
-              <table class="wa-table">
-                <caption class="sr-only">Sign-in codes sent on WhatsApp</caption>
-                <thead><tr><th scope="col">Sent</th><th scope="col">Employee</th><th scope="col">WhatsApp number</th><th scope="col">Account</th><th scope="col">Status</th></tr></thead>
-                <tbody id="wa-code-rows"></tbody>
-              </table>
-            </div>
-            <div class="appr-empty" id="wa-codes-empty" hidden><span class="material-symbols-outlined" aria-hidden="true">sms</span><p>No codes here yet.</p></div>
-            <p class="wa-window">Code records are kept for 7 days, then deleted automatically. Inbox conversations are kept.</p>
-          </div>
-
-          <div id="wa-inbox" role="tabpanel" aria-labelledby="wa-tab-inbox" class="wa-panel" hidden>
-            <div class="wa-chat">
-              <ul class="wa-chats" id="wa-chats" aria-label="Conversations"></ul>
-              <div class="wa-thread" id="wa-thread">
-                <div class="wa-thread-head" id="wa-thread-head"></div>
-                <ol class="wa-bubbles" id="wa-bubbles" aria-live="polite"></ol>
-                <form class="wa-reply" id="wa-reply" hidden>
-                  <label for="wa-reply-text" class="sr-only">Reply</label>
-                  <textarea id="wa-reply-text" rows="2" maxlength="4000" placeholder="Type a reply…"></textarea>
-                  <button type="submit" class="ui-btn ui-btn--primary" id="wa-send"><span class="material-symbols-outlined" aria-hidden="true">send</span><span>Send</span></button>
-                </form>
-                <p class="wa-window" id="wa-window"></p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ========================================== -->
         <!-- APPROVALS (MASTER HALLMARK CENTER only)    -->
         <!-- ========================================== -->
         <section id="view-approvals" class="page-view hidden flex flex-col w-full pt-space-md appr">
@@ -6513,7 +6456,7 @@
   <script src="js/logo-data.js"></script>
   <!-- Supabase Client & Cloud Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-client.js?v=7.3"></script>
+  <script src="js/supabase-client.js?v=7.4"></script>
   <!-- Application Engine Script -->
   <script src="js/jspdf.umd.min.js"></script>
   <script src="js/qrcode.min.js"></script>
@@ -6525,12 +6468,11 @@
   <script src="js/motion.js?v=3.1"></script>
   <script src="js/shell.js?v=4.0"></script>
   <script src="js/dashboard.js?v=4.1"></script>
-  <script src="js/app.js?v=15.0"></script>
+  <script src="js/app.js?v=15.1"></script>
   <script src="js/workflow.js?v=3.2"></script>
   <script src="js/session-watch.js?v=1.7"></script>
   <script src="js/employees.js?v=2.3"></script>
   <script src="js/approvals.js?v=1.0"></script>
-  <script src="js/whatsapp.js?v=1.0"></script>
 </body>
 </html>
 

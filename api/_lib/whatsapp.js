@@ -7,8 +7,6 @@
 //   WHATSAPP_TEMPLATE_NAME    approved Authentication template (default: login_code)
 //   WHATSAPP_TEMPLATE_LANG    its language code (default: en)
 //   WHATSAPP_COPY_BUTTON      "false" if the template has no "Copy code" button (default: has one)
-//   WHATSAPP_VERIFY_TOKEN     any long secret word, typed the same in Meta's webhook settings
-//   WHATSAPP_APP_SECRET       the Meta app's "App secret": proves a webhook call really comes from Meta
 // WhatsApp only lets a business start a chat with an approved template, so the code is sent
 // as the Authentication template's {{1}}.
 
@@ -48,8 +46,8 @@ async function sendWhatsAppCode({ to, code }) {
   if (!number) throw new Error('No valid WhatsApp number');
   const t0 = Date.now();
   if (testSender) {
-    const out = await testSender({ to: number, code });
-    return { how: 'test', ms: Date.now() - t0, id: (out && out.id) || null, to: number };
+    await testSender({ to: number, code });
+    return { how: 'test', ms: Date.now() - t0 };
   }
   const components = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
   if (!/^(false|0|no)$/i.test(env('WHATSAPP_COPY_BUTTON'))) {
@@ -79,37 +77,7 @@ async function sendWhatsAppCode({ to, code }) {
       const e = body && body.error;
       throw new Error(`WhatsApp refused (${res.status}${e && e.code ? `, code ${e.code}` : ''}): ${(e && (e.error_user_msg || e.message)) || 'no reason given'}`);
     }
-    return { how: 'whatsapp', ms: Date.now() - t0, id: (body.messages[0] && body.messages[0].id) || null, to: number };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// A normal text message (a reply from the inbox). WhatsApp allows it only within 24 hours of
-// the person's last message to the number.
-let testTextSender = null;
-async function sendWhatsAppText({ to, text }) {
-  const number = normalizeWhatsAppNumber(to);
-  if (!number) throw new Error('No valid WhatsApp number');
-  if (testTextSender) {
-    const out = await testTextSender({ to: number, text });
-    return { id: (out && out.id) || null, to: number };
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(`${GRAPH}/${encodeURIComponent(env('WHATSAPP_PHONE_NUMBER_ID'))}/messages`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env('WHATSAPP_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: number, type: 'text', text: { preview_url: false, body: text } }),
-      signal: controller.signal
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok || !body.messages) {
-      const e = body && body.error;
-      throw new Error(`WhatsApp refused (${res.status}${e && e.code ? `, code ${e.code}` : ''}): ${(e && (e.error_user_msg || e.message)) || 'no reason given'}`);
-    }
-    return { id: (body.messages[0] && body.messages[0].id) || null, to: number };
+    return { how: 'whatsapp', ms: Date.now() - t0 };
   } finally {
     clearTimeout(timer);
   }
@@ -120,7 +88,5 @@ module.exports = {
   normalizeWhatsAppNumber,
   maskPhone,
   sendWhatsAppCode,
-  sendWhatsAppText,
-  _setTestSender(fn) { testSender = fn; },
-  _setTestTextSender(fn) { testTextSender = fn; }
+  _setTestSender(fn) { testSender = fn; }
 };

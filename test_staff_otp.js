@@ -25,7 +25,6 @@ function createDb(seed) {
       eq(c, v) { filters.push((r) => r[c] === v); return q; },
       is(c, v) { filters.push((r) => (r[c] == null) === (v == null)); return q; },
       gt(c, v) { filters.push((r) => r[c] > v); return q; },
-      lt(c, v) { filters.push((r) => r[c] < v); return q; },
       in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
       order(c, o) { order = { c, asc: !o || o.ascending !== false }; return q; },
       limit(n) { limit = n; return q; },
@@ -492,76 +491,6 @@ function lastCode() {
   assert.strictEqual(r.body.employee.whatsapp_number, null);
   whatsapp._setTestSender(null);
   console.log('  ✓ WhatsApp: super admin saves numbers, codes go on WhatsApp, email takes over if WhatsApp refuses.');
-  // WhatsApp record: codes sent are kept (never the code), Meta's reports update them, messages arrive
-  {
-    const waLog = require('./api/_lib/whatsapp-log');
-    const crypto = require('crypto');
-    const db = mainDb._db;
-    db.ssr_whatsapp_messages = [];
-    whatsapp._setTestSender(async () => ({ id: 'wamid.CODE1' }));
-    db.staff_employees.push({ employee_id: '300300', full_name: 'Wa Test', personal_email: 'wa@gmail.com', active: true, whatsapp_number: '919830012345' });
-    mainDb._db.staff_login_codes.forEach((c) => { c.created_at = new Date(Date.now() - 120000).toISOString(); });
-    r = await call(otpSend, { token: 'tok-receive', body: { employeeId: '300300' } });
-    assert.strictEqual(r.body.channel, 'whatsapp', JSON.stringify(r.body));
-    const row = db.ssr_whatsapp_messages.find((m) => m.wa_id === 'wamid.CODE1');
-    assert.ok(row, 'FAIL: the code sent is recorded');
-    assert.strictEqual(row.kind, 'CODE'); assert.strictEqual(row.status, 'sent'); assert.strictEqual(row.employee_id, '300300');
-    assert.ok(!JSON.stringify(db.ssr_whatsapp_messages).match(/"body":"\d{6}"/), 'FAIL: the code itself is never kept');
-    const hook = (statuses, messages, contacts) => ({ entry: [{ changes: [{ value: { statuses, messages, contacts } }] }] });
-    await waLog.applyWebhook(mainDb, hook([{ id: 'wamid.CODE1', status: 'delivered', timestamp: '1797500000' }]));
-    assert.strictEqual(row.status, 'delivered');
-    await waLog.applyWebhook(mainDb, hook([{ id: 'wamid.CODE1', status: 'sent', timestamp: '1797500001' }]));
-    assert.strictEqual(row.status, 'delivered', 'FAIL: a status never goes back');
-    await waLog.applyWebhook(mainDb, hook([{ id: 'wamid.CODE1', status: 'read', timestamp: '1797500002' }]));
-    assert.strictEqual(row.status, 'read');
-    await waLog.applyWebhook(mainDb, hook(undefined, [{ id: 'wamid.IN1', from: '919830012345', timestamp: '1797500100', type: 'text', text: { body: 'Code not coming' } }], [{ wa_id: '919830012345', profile: { name: 'Boss' } }]));
-    const inMsg = db.ssr_whatsapp_messages.find((m) => m.wa_id === 'wamid.IN1');
-    assert.ok(inMsg && inMsg.direction === 'IN' && inMsg.body === 'Code not coming', 'FAIL: incoming message saved');
-    assert.strictEqual(inMsg.employee_id, '300300', 'FAIL: the sender is matched to the employee by number');
-    // Meta's signature
-    const raw = Buffer.from('{"entry":[]}');
-    const good = 'sha256=' + crypto.createHmac('sha256', 'app-secret').update(raw).digest('hex');
-    assert.strictEqual(waLog.signatureOk(raw, good, 'app-secret'), true);
-    assert.strictEqual(waLog.signatureOk(raw, 'sha256=00', 'app-secret'), false, 'FAIL: a wrong signature is refused');
-    assert.strictEqual(waLog.signatureOk(raw, undefined, 'app-secret'), false);
-    // The webhook check with Meta (GET)
-    const webhook = require('./api/_handlers/auth/whatsapp-webhook');
-    process.env.WHATSAPP_VERIFY_TOKEN = 'verify-me-123';
-    const getHook = (token) => new Promise((done) => {
-      const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b) { done({ status: this.statusCode, body: b }); } };
-      webhook({ method: 'GET', headers: {}, query: { 'hub.mode': 'subscribe', 'hub.verify_token': token, 'hub.challenge': '4242' } }, res);
-    });
-    assert.deepStrictEqual(await getHook('verify-me-123'), { status: 200, body: '4242' });
-    assert.strictEqual((await getHook('wrong')).status, 403);
-    delete process.env.WHATSAPP_VERIFY_TOKEN;
-    // Inbox: MASTER super admin only; reply only within 24 hours
-    const waApi = require('./api/_handlers/admin/whatsapp');
-    whatsapp._setTestTextSender(async () => ({ id: 'wamid.OUT1' }));
-    inMsg.created_at = new Date().toISOString();
-    r = await call(waApi, { method: 'GET', token: 'tok-receive', pass, body: {} });
-    assert.strictEqual(r.status, 403, 'FAIL: only MASTER sees WhatsApp');
-    db.staff_employees.find((e) => e.employee_id === 'SSR-0001').is_super_admin = true;
-    r = await call(waApi, { method: 'POST', token: 'tok-super', pass: superPass9, body: { action: 'REPLY', phone: '9830012345', text: 'Sending it by email' } });
-    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.ok(db.ssr_whatsapp_messages.some((m) => m.wa_id === 'wamid.OUT1' && m.direction === 'OUT' && m.sent_by === 'SSR-0001'));
-    inMsg.created_at = new Date(Date.now() - 25 * 3600000).toISOString();
-    r = await call(waApi, { method: 'POST', token: 'tok-super', pass: superPass9, body: { action: 'REPLY', phone: '9830012345', text: 'Late' } });
-    assert.strictEqual(r.body.code, 'WINDOW_CLOSED', 'FAIL: no reply after 24 hours');
-    db.staff_employees.find((e) => e.employee_id === 'SSR-0001').is_super_admin = undefined;
-    // Auto-clean: sign-in code records older than 7 days go; conversations stay
-    const old = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
-    db.ssr_whatsapp_messages.push({ id: 'old-code', direction: 'OUT', kind: 'CODE', phone: '919800000000', status: 'read', created_at: old },
-      { id: 'old-chat', direction: 'IN', kind: 'TEXT', phone: '919800000000', body: 'hello', status: 'received', created_at: old });
-    const cleaned = await waLog.cleanOldCodes(mainDb, true);
-    assert.strictEqual(cleaned.removed, 1, JSON.stringify(cleaned));
-    assert.ok(!db.ssr_whatsapp_messages.some((m) => m.id === 'old-code'), 'FAIL: a code record older than 7 days is deleted');
-    assert.ok(db.ssr_whatsapp_messages.some((m) => m.id === 'old-chat'), 'FAIL: inbox messages are kept');
-    assert.ok(db.ssr_whatsapp_messages.some((m) => m.wa_id === 'wamid.CODE1'), 'FAIL: a recent code record stays');
-    whatsapp._setTestTextSender(null);
-    whatsapp._setTestSender(null);
-    db.staff_employees.find((e) => e.employee_id === '300300').whatsapp_number = null;
-  }
-  console.log('  ✓ WhatsApp record: codes kept without the code, delivery reports, incoming messages, signature, 24-hour replies, 7-day clean-up of code records.');
 
   // 11. Maintenance: who counts as super admin is decided by the EMPLOYEE ID, not the role email
   mainDb._db.staff_employees.push({ employee_id: 'SSR-0500', full_name: 'Second Boss', personal_email: 'boss2@gmail.com', active: true, is_super_admin: false });

@@ -7,5 +7,4 @@ module.exports = createDispatcher('action', {
   'lab-status': () => require('../_handlers/auth/lab-status'),
   'otp-verify': () => require('../_handlers/auth/otp-verify'),
   'print-station': () => require('../_handlers/auth/print-station'),
-  'whatsapp-webhook': () => require('../_handlers/auth/whatsapp-webhook'),
 });
