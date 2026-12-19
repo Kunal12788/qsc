@@ -3991,12 +3991,12 @@
     rows.innerHTML = list.map(st => {
       const status = !st.paired
         ? `<span class="emp-status emp-status--off">${st.pairingOpen ? 'Waiting for setup' : 'Not set up'}</span>`
-        : (st.online ? '<span class="emp-status emp-status--on">Online</span>' : `<span class="emp-status emp-status--off">Offline</span><span class="ps-sub">seen ${escapeHtmlStr(timeAgo(st.lastSeenAt))}</span>`);
+        : (st.online ? '<span class="emp-status emp-status--on">PC online</span>' : `<span class="emp-status emp-status--off">PC offline</span><span class="ps-sub">seen ${escapeHtmlStr(timeAgo(st.lastSeenAt))}</span>`);
       // Every printer of this PC: its name (can be changed) and its Windows printer
       const printer = st.paired
         ? `<ul class="ps-printers">${(st.printers || []).map(p => `<li>
             <span class="ps-kind ps-kind--${p.kind.toLowerCase()}">${escapeHtmlStr(KIND_NAMES[p.kind] || p.kind)}</span>
-            <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}${st.online ? printerStateHtml(Object.assign({ online: true }, p)) : ''}</span>
+            <span class="ps-pname"><b>${escapeHtmlStr(p.label)}</b>${p.label !== p.printerName ? `<span class="ps-sub">${escapeHtmlStr(p.printerName)}</span>` : ''}${printerStateHtml(Object.assign({}, p, { online: st.online }))}</span>
             <span class="ps-pbtns"><button type="button" onclick="renameStationPrinter('${st.id}', '${p.id}')">Rename</button><button type="button" onclick="testPrintStation('${st.id}', '${p.id}')">Test</button></span>
           </li>`).join('') || '<li class="ps-sub">No printer chosen. Click “Set up again”.</li>'}</ul><span class="ps-sub">PC: ${escapeHtmlStr(st.computerName || '—')}</span>`
         : '—';
@@ -4230,13 +4230,16 @@
     const r = document.querySelector('#ps-send-list input[name="ps-send-printer"]:checked');
     return r ? r.value : '';
   }
-  // Ready / Printer off / Out of paper … as the printer's PC last said (or Online / Offline for the PC)
-  const PRINTER_STATE_WORDS = { READY: 'Ready', OFF: 'Printer off', PAPER_OUT: 'Out of paper', ERROR: 'Printer problem', PAUSED: 'Paused', NOT_FOUND: 'Not found' };
+  // Online / Offline / Out of paper … as the printer's PC checked it in the last minute.
+  // Online only when the PC is on AND it saw the printer ready (switched on and connected).
+  const PRINTER_STATE_WORDS = { READY: 'Online', OFF: 'Offline', PAPER_OUT: 'Out of paper', ERROR: 'Printer problem', PAUSED: 'Paused', NOT_FOUND: 'Not found' };
   function printerStateHtml(st) {
-    if (!st.online) return '<span class="ps-dot">PC offline</span>';
+    if (!st.online) return '<span class="ps-dot ps-dot--bad" title="The PC with this printer is off or not connected to the internet">Offline · PC is off</span>';
     const state = st.printerState || 'UNKNOWN';
-    if (state === 'READY' || state === 'UNKNOWN') return '<span class="ps-dot ps-dot--on">' + (state === 'READY' ? 'Ready' : 'Online') + '</span>';
-    return `<span class="ps-dot ps-dot--bad" title="${escapeHtmlStr(st.printerStateText || '')}">${escapeHtmlStr(PRINTER_STATE_WORDS[state] || st.printerStateText || 'Problem')}</span>`;
+    if (state === 'READY') return '<span class="ps-dot ps-dot--on" title="Switched on and connected">Online</span>';
+    if (state === 'UNKNOWN') return '<span class="ps-dot" title="The print program on this PC has not reported this printer in the last minute">Not checked</span>';
+    const why = state === 'OFF' ? 'Switched off or cable out' : (st.printerStateText || '');
+    return `<span class="ps-dot ps-dot--bad" title="${escapeHtmlStr(st.printerStateText || why)}">${escapeHtmlStr(PRINTER_STATE_WORDS[state] || 'Problem')}${why && state === 'OFF' ? ' · ' + escapeHtmlStr(why) : ''}</span>`;
   }
   function printerLineHtml(st) {
     const inLine = (st.waiting || 0) + (st.printing || 0);
@@ -4269,7 +4272,7 @@
     if (radio) radio.checked = true;
     const sayState = () => {
       const st = pickerStations.find(x => x.id === chosenPrinterId());
-      if (st && st.online && ['OFF', 'PAPER_OUT', 'ERROR', 'PAUSED'].includes(st.printerState)) pickerSay(`${st.label || st.name}: ${st.printerStateText || PRINTER_STATE_WORDS[st.printerState]}. It waits in the queue and prints as soon as the printer is ready.`, 'bad');
+      if (st && st.online && ['OFF', 'PAPER_OUT', 'ERROR', 'PAUSED'].includes(st.printerState)) pickerSay(`${st.label || st.name} is ${st.printerState === 'OFF' ? 'offline (switched off or its cable is out)' : (st.printerStateText || PRINTER_STATE_WORDS[st.printerState]).toLowerCase()}. Switch it on or pick another printer.`, 'bad');
       else if (st && !st.online) pickerSay(`${st.stationName || st.name} is offline. It waits in the queue and prints when that PC is back on.`, 'bad');
       else pickerSay('');
     };

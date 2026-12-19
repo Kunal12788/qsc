@@ -7,7 +7,9 @@
 # Before printing it checks the printer: switched off, out of paper or jammed, the job waits
 # (the sender sees why) and prints when the printer is back. "Printed" is said only when
 # Windows has really sent the job to the printer.
-# It tells the cloud how each printer is (ready / off / out of paper) and updates itself from
+# It tells the cloud how each printer is (ready / off / out of paper). A printer counts as off
+# when its USB connection is gone or it does not answer on the network, even if Windows still
+# says "Ready". It updates itself from
 # the website. If the super admin removes this station, it stops and removes itself from Startup.
 
 $ErrorActionPreference = 'Continue'
@@ -58,11 +60,81 @@ function Progress($jobId, [string]$note) {
   catch { return 'UNKNOWN' }
 }
 
+# Is the printer really there? Windows often still says "Ready" for a USB printer that is
+# switched off or unplugged, so the connection itself is checked:
+#  - USB: Windows' own list of USB printer connections. While the printer is on and plugged in,
+#    its connection (port USB001, USB002 ...) is "Linked"; switched off or unplugged, the
+#    "Linked" mark is gone.
+#  - Network (TCP/IP port): the printer must answer on its network port.
+# Answers 'YES', 'NO' or '' (could not tell: then Windows' own answer is used).
+$script:usbSeen = $null; $script:usbAt = [DateTime]::MinValue
+$script:netSeen = @{}
+function Usb-Ports {
+  if ($script:usbSeen -and ((Get-Date) - $script:usbAt).TotalSeconds -lt 3) { return $script:usbSeen }
+  $known = @{}; $linked = @{}
+  $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceClasses\{28d78fad-5a12-11d1-ae5b-0000f803a8c2}'
+  try {
+    foreach ($k in @(Get-ChildItem -Path $base -ErrorAction Stop)) {
+      # The port is "Base Name" + "Port Number" (USB + 1 = USB001); some Windows keep "Port Name"
+      $port = $null
+      try {
+        $dp = Get-ItemProperty -Path (Join-Path $k.PSPath '#\Device Parameters') -ErrorAction Stop
+        if ($dp.'Port Name') { $port = [string]$dp.'Port Name' }
+        elseif ($dp.'Base Name' -and $null -ne $dp.'Port Number') { $port = ('{0}{1:D3}' -f [string]$dp.'Base Name', [int]$dp.'Port Number') }
+      } catch { }
+      if (-not $port) { continue }
+      $port = ([string]$port).Trim().ToUpper()
+      $known[$port] = $true
+      $l = $null
+      try { $l = (Get-ItemProperty -Path (Join-Path $k.PSPath '#\Control') -Name 'Linked' -ErrorAction Stop).Linked } catch { }
+      if ([int]$l -eq 1) { $linked[$port] = $true }
+    }
+  } catch { }
+  $script:usbSeen = @{ known = $known; linked = $linked }; $script:usbAt = Get-Date
+  return $script:usbSeen
+}
+function Net-Answers([string]$hostName, [int]$port) {
+  $key = $hostName + ':' + $port
+  $c = $script:netSeen[$key]
+  if ($c -and ((Get-Date) - $c.at).TotalSeconds -lt 15) { return $c.ok }
+  $ok = $false
+  try {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $task = $tcp.ConnectAsync($hostName, $port)
+    $ok = $task.Wait(800) -and $tcp.Connected
+    $tcp.Close()
+  } catch { $ok = $false }
+  $script:netSeen[$key] = @{ ok = $ok; at = Get-Date }
+  return $ok
+}
+function Connected-Of($p) {
+  try {
+    $portName = ([string]$p.PortName).Trim().ToUpper()
+    if (-not $portName) { return '' }
+    if ($portName -match '^USB\d+') {
+      $u = Usb-Ports
+      if (-not $u.known.ContainsKey($portName)) { return '' }
+      if ($u.linked.ContainsKey($portName)) { return 'YES' } else { return 'NO' }
+    }
+    # Standard network ports only (RAW 9100 / LPR 515); WSD and other ports are left to Windows
+    if ($portName -match '^(IP6_|WSD)') { return '' }
+    $tp = Get-CimInstance -ClassName Win32_TCPIPPrinterPort -Filter ("Name='" + ($p.PortName -replace "'", "''") + "'") -ErrorAction Stop | Select-Object -First 1
+    if ($tp -and $tp.HostAddress -and ([int]$tp.Protocol -eq 1 -or [int]$tp.Protocol -eq 2)) {
+      $n = if ([int]$tp.Protocol -eq 2) { 515 } elseif ([int]$tp.PortNumber -gt 0) { [int]$tp.PortNumber } else { 9100 }
+      if (Net-Answers ([string]$tp.HostAddress) $n) { return 'YES' } else { return 'NO' }
+    }
+  } catch { }
+  return ''
+}
+
 # How a Windows printer is: READY, OFF, PAPER_OUT, ERROR, PAUSED or NOT_FOUND (+ words for people)
-function State-Of($p) {
+# -Cable: also check the USB / network connection (for the status shown on the website; a
+# print job itself is never held back by it)
+function State-Of($p, [switch]$Cable) {
   if (-not $p) { return @{ state = 'NOT_FOUND'; text = 'Not installed on this PC' } }
   $err = [int]$p.DetectedErrorState
   if ($p.WorkOffline -or [int]$p.PrinterStatus -eq 7 -or [int]$p.ExtendedPrinterStatus -eq 7 -or $err -eq 9) { return @{ state = 'OFF'; text = 'Printer is off or not connected' } }
+  if ($Cable -and (Connected-Of $p) -eq 'NO') { return @{ state = 'OFF'; text = 'Printer is switched off or its cable is out' } }
   if ($err -eq 4) { return @{ state = 'PAPER_OUT'; text = 'Out of paper' } }
   if ($err -eq 8) { return @{ state = 'ERROR'; text = 'Paper jam' } }
   if ($err -eq 7) { return @{ state = 'ERROR'; text = 'Printer cover is open' } }
@@ -80,7 +152,7 @@ function Get-PrinterStates {
   $names = @($cfg.printers | Where-Object { $_ } | ForEach-Object { [string]$_.name } | Select-Object -Unique)
   if (-not $names.Count) { return @() }
   try { $all = @(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop) } catch { return @() }
-  return @($names | ForEach-Object { $n = $_; $s = State-Of ($all | Where-Object { $_.Name -eq $n } | Select-Object -First 1); @{ name = $n; state = $s.state; text = $s.text } })
+  return @($names | ForEach-Object { $n = $_; $s = State-Of ($all | Where-Object { $_.Name -eq $n } | Select-Object -First 1) -Cable; @{ name = $n; state = $s.state; text = $s.text } })
 }
 
 # Waits until the printer can print. Returns READY, MISSING, CANCELLED or GONE.
