@@ -87,6 +87,7 @@ try {
 } catch {}
 
 Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/print-station/station.ps1') -OutFile (Join-Path $dir 'station.ps1')
+try { Unblock-File -Path (Join-Path $dir 'station.ps1') -ErrorAction SilentlyContinue } catch {}
 $config = [ordered]@{
   site = $Site
   stationId = $pair.stationId
@@ -168,19 +169,71 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' -or $_.kind -eq 'RECEI
   }
 }
 
-# 4. Start with Windows, hidden (a small file in this user's Startup folder)
+# 4. Start with Windows. The normal, trusted way business software starts: a named Scheduled
+#    Task with a clear description (not a hidden auto-start file, which antivirus mistrusts).
+#    If making the task is not allowed, fall back to the old Startup-folder way so it still starts.
 $station = Join-Path $dir 'station.ps1'
+$taskName = 'SSR Print Station'
+$taskDesc = 'SSR Print Station - prints hallmarking tags, bills and receipts sent from the website. Runs quietly in the background. Part of the SSR Hallmark Center system.'
+$psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$runArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $station + '"'
 $vbs = Join-Path $dir 'start-hidden.vbs'
-$cmdLine = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + $station + '""'
-@(
-  'Set sh = CreateObject("WScript.Shell")',
-  ('sh.Run "' + $cmdLine + '", 0, False')
-) | Set-Content -Path $vbs -Encoding ASCII
-$startup = [Environment]::GetFolderPath('Startup')
-Copy-Item -Force $vbs (Join-Path $startup 'SSR Print Station.vbs')
+$startupVbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'SSR Print Station.vbs'
 
-# 5. Start it now
-Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') | Out-Null
+# A small helper that registers the task, with this PC's values baked in (so it takes no
+# arguments). Run directly first; only if the PC refuses is it run as administrator once.
+$mkTask = Join-Path $dir 'make-task.ps1'
+$q = { param($v) "'" + ([string]$v -replace "'", "''") + "'" }
+@(
+  '# Registers the SSR Print Station auto-start task for this user.',
+  '$Exe  = ' + (& $q $psExe),
+  '$Args = ' + (& $q $runArgs),
+  '$Name = ' + (& $q $taskName),
+  '$Desc = ' + (& $q $taskDesc),
+  '$User = ' + (& $q ([Security.Principal.WindowsIdentity]::GetCurrent().Name)),
+  '$a = New-ScheduledTaskAction -Execute $Exe -Argument $Args',
+  '$t = New-ScheduledTaskTrigger -AtLogOn -User $User',
+  '$p = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited',
+  '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)',
+  'Register-ScheduledTask -TaskName $Name -Action $a -Trigger $t -Principal $p -Settings $s -Description $Desc -Force | Out-Null'
+) | Set-Content -Path $mkTask -Encoding UTF8
+
+$taskMade = $false
+try {
+  & $mkTask
+  $taskMade = [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
+} catch { $taskMade = $false }
+if (-not $taskMade) {
+  # The PC asked for administrator: one 'Yes' on the Windows prompt, then it is made
+  Say 'Windows will ask "Do you want to allow this app to make changes?" to set up auto-start - click Yes.' 'Yellow'
+  try {
+    $pe = Start-Process -FilePath $psExe -Verb RunAs -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File', ('"' + $mkTask + '"'))
+    if ($pe) { $pe.WaitForExit(60000) | Out-Null }
+    $taskMade = [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
+  } catch { $taskMade = $false }
+}
+
+if ($taskMade) {
+  # Clean up the old Startup launcher if a previous version left one
+  Remove-Item -Force -ErrorAction SilentlyContinue $startupVbs
+  Say 'Auto-start set up (Scheduled Task: "SSR Print Station").' 'Green'
+} else {
+  # Fallback: the old Startup-folder way, so the PC still prints even if the task could not be made
+  $cmdLine = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + $station + '""'
+  @(
+    'Set sh = CreateObject("WScript.Shell")',
+    ('sh.Run "' + $cmdLine + '", 0, False')
+  ) | Set-Content -Path $vbs -Encoding ASCII
+  Copy-Item -Force $vbs $startupVbs
+  Say 'Auto-start set up (Startup folder).' 'Green'
+}
+
+# 5. Start it now (whichever way; the program allows only one copy, so this is safe)
+if ($taskMade) {
+  try { Start-ScheduledTask -TaskName $taskName -ErrorAction Stop } catch { Start-Process -FilePath $psExe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $station + '"') -WindowStyle Hidden | Out-Null }
+} else {
+  Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') | Out-Null
+}
 
 Write-Host ''
 Say 'Done. This PC now prints what other computers send to it.' 'Green'

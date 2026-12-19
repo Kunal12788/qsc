@@ -10,7 +10,9 @@
 # It tells the cloud how each printer is (ready / off / out of paper). A printer counts as off
 # when its USB connection is gone or it does not answer on the network, even if Windows still
 # says "Ready". It updates itself from
-# the website. If the super admin removes this station, it stops and removes itself from Startup.
+# the website. It starts with Windows as a Scheduled Task named "SSR Print Station" (older PCs
+# start it from the Startup folder). If the super admin removes this station, it stops and
+# removes its own auto-start (the task and the old Startup file).
 
 $ErrorActionPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -711,7 +713,16 @@ function Update-Self {
     [System.IO.File]::WriteAllText($self, $new, (New-Object System.Text.UTF8Encoding($true)))
     Log 'A newer version came from the website. Starting it.'
     $mutex.ReleaseMutex(); $mutex.Dispose()
-    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $self + '"')) -WindowStyle Hidden
+    # Restart through the Scheduled Task when there is one (nothing hidden is launched by us);
+    # older installs with no task are restarted directly.
+    $hasTask = $false
+    try { $hasTask = [bool](Get-ScheduledTask -TaskName 'SSR Print Station' -ErrorAction SilentlyContinue) } catch {}
+    if ($hasTask) {
+      try { Start-ScheduledTask -TaskName 'SSR Print Station' -ErrorAction Stop }
+      catch { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $self + '"')) -WindowStyle Hidden }
+    } else {
+      Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $self + '"')) -WindowStyle Hidden
+    }
     exit 0
   } catch { }
 }
@@ -728,6 +739,8 @@ while ($true) {
     if (-not $r.ok) {
       if ($r.code -eq 'REVOKED') {
         Log 'This print station was removed or set up again elsewhere. Stopping.'
+        try { Unregister-ScheduledTask -TaskName 'SSR Print Station' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
+        try { & schtasks.exe /delete /tn 'SSR Print Station' /f 2>$null | Out-Null } catch {}
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Startup')) 'SSR Print Station.vbs')
         exit 0
       }
