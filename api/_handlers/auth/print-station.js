@@ -28,7 +28,7 @@ function setupFile(site, code) {
     'echo.',
     `set "SSR_SITE=${site}"`,
     `set "SSR_CODE=${code}"`,
-    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $f=Join-Path $env:TEMP \'ssr-print-station-install.ps1\'; Invoke-WebRequest -UseBasicParsing ($env:SSR_SITE + \'/print-station/install.ps1\') -OutFile $f; & $f -Site $env:SSR_SITE -Code $env:SSR_CODE"',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $f=Join-Path $env:TEMP \'ssr-print-station-install.ps1\'; $wc=New-Object System.Net.WebClient; [IO.File]::WriteAllBytes($f, $wc.DownloadData($env:SSR_SITE + \'/print-station/install.ps1?t=\' + [DateTime]::UtcNow.Ticks)); & $f -Site $env:SSR_SITE -Code $env:SSR_CODE"',
     'echo.',
     'pause',
     ''

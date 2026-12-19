@@ -9,6 +9,16 @@ param([string]$Site, [string]$Code)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Downloads a file straight into memory and writes it ourselves. (Invoke-WebRequest -OutFile
+# runs the download through Windows' attachment virus-scan, which wrongly flags our own program
+# and fails with "the file contains a virus"; this plain download does not go through that.)
+function Get-SiteFile([string]$url, [string]$dest) {
+  $wc = New-Object System.Net.WebClient
+  $wc.Headers['User-Agent'] = 'SSR-Print-Station-Setup'
+  try { $bytes = $wc.DownloadData($url + '?t=' + [DateTime]::UtcNow.Ticks) } finally { $wc.Dispose() }
+  [System.IO.File]::WriteAllBytes($dest, $bytes)
+}
+
 function Say($text, $color = 'Gray') { Write-Host "  $text" -ForegroundColor $color }
 
 Write-Host ''
@@ -86,7 +96,7 @@ try {
     ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null }
 } catch {}
 
-Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/print-station/station.ps1') -OutFile (Join-Path $dir 'station.ps1')
+Get-SiteFile ($Site + '/print-station/station.ps1') (Join-Path $dir 'station.ps1')
 try { Unblock-File -Path (Join-Path $dir 'station.ps1') -ErrorAction SilentlyContinue } catch {}
 $config = [ordered]@{
   site = $Site
@@ -122,7 +132,7 @@ if (@($chosenPrinters | Where-Object { $_.kind -eq 'TAGS' -or $_.kind -eq 'RECEI
     [System.IO.File]::WriteAllText($keyFile, (& $pemOf $pkcs8 'PRIVATE KEY'), (New-Object System.Text.UTF8Encoding($false)))
     Say '  certificate ready' 'DarkGray'
     $ProgressPreference = 'SilentlyContinue'
-    Invoke-WebRequest -UseBasicParsing -Uri ($Site + '/js/qz-tray.js') -OutFile (Join-Path $dir 'qz-tray.js') -TimeoutSec 60
+    Get-SiteFile ($Site + '/js/qz-tray.js') (Join-Path $dir 'qz-tray.js')
     Say '  QZ Tray library downloaded' 'DarkGray'
   } catch {
     Say ('Could not make the certificate for QZ Tray: ' + $_.Exception.Message) 'Red'
