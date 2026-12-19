@@ -1851,6 +1851,25 @@
       }
 
       if (!res.ok) {
+        // A step's final confirm needs the employee's emailed code: ask for it and send again.
+        // (Cancelled or not right: the confirm is not saved, and the answer says so.)
+        if (res.status === 428 && data && /^ACTION_CODE_/.test(String(data.code || '')) && method === 'POST' &&
+            !options.noActionCode && typeof window !== 'undefined' && window.SSRActionCode && typeof window.SSRActionCode.ask === 'function') {
+          const prev = options._actionState || null;
+          if (!prev || (prev.count || 0) < 6) {
+            const answer = await window.SSRActionCode.ask(data, prev);
+            if (answer && answer.code && answer.challenge) {
+              let nextBody = body;
+              if (typeof FormData !== 'undefined' && body instanceof FormData) {
+                nextBody.set('actionCode', answer.code); nextBody.set('actionChallenge', answer.challenge);
+              } else {
+                nextBody = Object.assign({}, body || {}, { actionCode: answer.code, actionChallenge: answer.challenge });
+              }
+              return apiRequest(method, endpoint, nextBody, Object.assign({}, options, { _actionState: Object.assign({}, answer, { count: ((prev && prev.count) || 0) + 1 }) }));
+            }
+          }
+          return { success: false, status: 428, cancelled: true, error: 'Not confirmed: the employee code was not entered.', data };
+        }
         // Scheduled maintenance (after "Erase all data"): staff are signed out at once
         if (res.status === 403 && data && data.code === 'MAINTENANCE' &&
             typeof window !== 'undefined' && typeof window.signOut === 'function' && !window.__ssrLabClosedOut) {
@@ -1928,6 +1947,11 @@
     'delivery': '/api/stages/delivery',
     'delivery-assay': '/api/stages/delivery-assay'
   };
+  // Emails a code to the employee to confirm a step (see js/action-code.js)
+  function requestActionCode(employeeId, action, ref) {
+    return apiRequest('POST', '/api/auth/action-code', { employeeId, action, ref: ref || '' }, { noActionCode: true });
+  }
+
   async function postStage(endpoint, body) {
     const url = STAGE_URLS[endpoint];
     if (!url) return { success: false, status: 400, error: 'Unknown stage: ' + endpoint };
@@ -2327,6 +2351,7 @@
     getRole: () => state.currentRole,
     getProjectStatus,
     fetchBootstrapData,
+    requestActionCode,
     historyStore,
     clearSavedHistory,
     deviceKey,

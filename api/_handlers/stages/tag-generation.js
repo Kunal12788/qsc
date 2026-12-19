@@ -24,6 +24,8 @@ const ps = require('../../_lib/print-stations');
 const { stageEmployee, respondEmployeeLookup } = require('../../_lib/staff-session');
 
 
+const { requireActionCode } = require('../../_lib/action-code');
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -129,6 +131,9 @@ module.exports = async (req, res) => {
   if (who.error) return res.status(who.status).json({ error: who.error, code: who.code });
   const byName = (who.employee && who.employee.name) || null;
   const byId = (who.employee && who.employee.id) || null;
+
+  // The final confirm needs the code emailed to the employee on it (checked before anything is saved)
+  if (!requireActionCode(req, res, auth, { action: 'TAGS', employeeId: byId, ref: body.workflowId })) return;
 
   // Another employee has this batch open at this stage
   const lock = await checkBatchLock(auth.mainClient, wf.id, 'tag-generation', deviceKeyOf(req));

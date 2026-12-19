@@ -91,6 +91,8 @@ async function activeEmployeeNames(mainClient) {
   }
 }
 
+const { requireActionCode } = require('../../_lib/action-code');
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -227,6 +229,9 @@ module.exports = async (req, res) => {
     if (!found.ok) return res.status(502).json({ error: `${label}: could not check the employee ID. Try again.` });
     people[key] = found.employee;
   }
+
+  // The final confirm needs the code emailed to the employee on it (checked before anything is saved)
+  if (!requireActionCode(req, res, auth, { action: 'RECEIVE_BATCH', employeeId: (people.receiver && people.receiver.id) || body.receiverEmployeeId, ref: body.workflowId })) return;
 
   // The tray spaces: one batch per space, checked and taken in the cloud
   const trays = await reserveTraySpaces(auth.mainClient, wf.id, body.traySpaces);

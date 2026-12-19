@@ -273,6 +273,10 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
 
 (async () => {
   console.log('=== RUNNING WORKFLOW TRANSITIONS & AUTH TEST SUITE ===');
+  // The step tests below confirm work without the emailed employee code; the code itself is
+  // tested on its own at the end (with the check on).
+  const actionCodeLib = require('./api/_lib/action-code');
+  actionCodeLib._setTestBypass(true);
 
   // -------------------------------------------------------------------------
   // 1. Strict 7-stage transition map & rejection of stage-skipping
@@ -376,9 +380,9 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
   assert.deepStrictEqual(authLib.ALL_ROLES, ['MASTER HALLMARK CENTER', 'HALLMARK CENTER', 'ASSAY CENTER PART']);
   const M = 'MASTER HALLMARK CENTER', H = 'HALLMARK CENTER', A = 'ASSAY CENTER PART';
   const expectedMatrix = {
-    [M]: ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'manage-employees', 'manage-equipment', 'customers', 'entry-removals', 'approvals', 'admin-monitor', 'admin-retry-sync'],
-    [H]: ['center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'bootstrap', 'signed-url', 'staff-otp', 'manage-equipment', 'customers', 'entry-removals', 'admin-monitor', 'admin-retry-sync'],
-    [A]: ['assay-receive', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'customers', 'entry-removals']
+    [M]: ['assay-receive', 'center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'action-code', 'manage-employees', 'manage-equipment', 'customers', 'entry-removals', 'approvals', 'admin-monitor', 'admin-retry-sync'],
+    [H]: ['center-image', 'receive-batch', 'tag-generation', 'bill-generation', 'delivery', 'bootstrap', 'signed-url', 'staff-otp', 'action-code', 'manage-equipment', 'customers', 'entry-removals', 'admin-monitor', 'admin-retry-sync'],
+    [A]: ['assay-receive', 'delivery-assay', 'bootstrap', 'signed-url', 'staff-otp', 'action-code', 'customers', 'entry-removals']
   };
   const allOperations = Object.keys(authLib.STAGE_PERMISSIONS);
   for (const role of authLib.ALL_ROLES) {
@@ -1280,6 +1284,77 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     assert.strictEqual(res.body.bill.total_amount, 267.28);
   }
   console.log('  ✓ Idempotency-key deduplication, duplicate prevention, and Stage 5 billing math verified.');
+
+  // ---- Confirming a step with the employee's emailed code ----
+  {
+    actionCodeLib._setTestBypass(false);
+    const mailer = require('./api/_lib/mailer');
+    const sent = [];
+    mailer._setTestTransport({ sendMail: async (m) => { sent.push(m); return { messageId: 'x' }; } });
+    const db = authMockClient._db;
+    const emp = db.staff_employees.find(e => e.employee_id === 'EMP-USER-4');
+    emp.personal_email = 'staff4@gmail.com'; emp.active = true;
+    delete require.cache[require.resolve('./api/_handlers/auth/action-code')];
+    const codeApi = require('./api/_handlers/auth/action-code');
+    const wfRef = crypto.randomUUID();
+    const askCode = async (body) => {
+      const { req, res } = createMockReqRes({ method: 'POST', headers: authHeaders('token-4'), body });
+      await codeApi(req, res);
+      return res;
+    };
+    // The step refuses a confirm without a code, before saving anything
+    const guard = (body, action, employeeId, ref) => {
+      const { req, res } = createMockReqRes({ method: 'POST', headers: {}, body });
+      const ok = actionCodeLib.requireActionCode(req, res, { employee: { id: 'EMP-USER-4' } }, { action, employeeId, ref });
+      return { ok, res };
+    };
+    let g = guard({}, 'TAGS', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.ok, false);
+    assert.strictEqual(g.res.statusCode, 428, 'FAIL: a confirm without the code is refused');
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_REQUIRED');
+    assert.strictEqual(g.res.body.employeeId, 'EMP-USER-4');
+    // The code is emailed to that employee; only a signed challenge comes back (never the code)
+    assert.strictEqual((await askCode({ employeeId: 'EMP-USER-4', action: 'NOPE', ref: wfRef })).statusCode, 400);
+    const r = await askCode({ employeeId: 'EMP-USER-4', action: 'TAGS', ref: wfRef });
+    assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));
+    assert.ok(r.body.challenge && !JSON.stringify(r.body).match(/"\d{6}"/), 'FAIL: the code is not sent back to the browser');
+    assert.strictEqual(sent.length, 1); assert.strictEqual(sent[0].to, 'staff4@gmail.com');
+    const code = (sent[0].text.match(/\b(\d{6})\b/) || [])[1];
+    assert.ok(code, 'FAIL: the email holds the code');
+    // Wrong code / another batch / another step / another employee: refused
+    g = guard({ actionCode: code === '000000' ? '111111' : '000000', actionChallenge: r.body.challenge }, 'TAGS', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_WRONG', 'FAIL: a wrong code is refused');
+    g = guard({ actionCode: code, actionChallenge: r.body.challenge }, 'TAGS', 'EMP-USER-4', crypto.randomUUID());
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_INVALID', 'FAIL: the code is only for its own batch');
+    g = guard({ actionCode: code, actionChallenge: r.body.challenge }, 'BILL', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_INVALID', 'FAIL: the code is only for its own step');
+    g = guard({ actionCode: code, actionChallenge: r.body.challenge }, 'TAGS', 'EMP-USER-3', wfRef);
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_INVALID', 'FAIL: the code is only for its own employee');
+    // A changed challenge is refused
+    g = guard({ actionCode: code, actionChallenge: r.body.challenge.slice(0, -2) + 'xx' }, 'TAGS', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_INVALID', 'FAIL: a forged challenge is refused');
+    // The right code: confirmed
+    g = guard({ actionCode: code, actionChallenge: r.body.challenge }, 'TAGS', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.ok, true, 'FAIL: the right code confirms: ' + JSON.stringify(g.res.body));
+    // Five wrong tries and the code stops working
+    const r2 = await askCode({ employeeId: 'EMP-USER-4', action: 'BILL', ref: wfRef });
+    const code2 = (sent[1].text.match(/\b(\d{6})\b/) || [])[1];
+    const wrong = code2 === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) guard({ actionCode: wrong, actionChallenge: r2.body.challenge }, 'BILL', 'EMP-USER-4', wfRef);
+    g = guard({ actionCode: code2, actionChallenge: r2.body.challenge }, 'BILL', 'EMP-USER-4', wfRef);
+    assert.strictEqual(g.res.body.code, 'ACTION_CODE_EXPIRED', 'FAIL: after 5 wrong tries the code is dead');
+    // A blocked employee gets no code
+    emp.active = false;
+    assert.ok([401, 404].includes((await askCode({ employeeId: 'EMP-USER-4', action: 'TAGS', ref: wfRef })).statusCode), 'FAIL: a blocked employee gets no code');
+    emp.active = true;
+    // Every step's final confirm has the check
+    for (const h of ['assay-receive', 'center-image', 'receive-batch', 'sheet-entry', 'tag-generation', 'bill-generation', 'delivery', 'delivery-assay']) {
+      assert.ok(require('fs').readFileSync(require('path').join(__dirname, 'api/_handlers/stages', h + '.js'), 'utf8').includes('requireActionCode(req, res, auth'), 'FAIL: ' + h + ' checks the code');
+    }
+    mailer._setTestTransport(null);
+    actionCodeLib._setTestBypass(true);
+  }
+  console.log('  ✓ Employee code: every final confirm needs the code emailed to the employee; only for that employee, step and batch; 5 tries.');
 
   // Restore
   clientsLib.getProjectClient = origGetProjectClient;

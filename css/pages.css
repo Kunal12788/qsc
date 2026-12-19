@@ -928,3 +928,22 @@ button.ui-btn.emp-bulk-block { color: #b91c1c !important; border-color: #fca5a5 
 .emp-pick input { width: 1.0625rem; height: 1.0625rem; accent-color: rgb(var(--ink)); cursor: pointer; }
 .emp-table tr.is-picked td { background: rgb(var(--card-2)); }
 .emp-old { display: inline-block; margin-left: .25rem; padding: .0625rem .375rem; border-radius: .375rem; background: #fef3c7; color: #92400e; font-size: .6875rem; font-weight: 650; white-space: nowrap; }
+
+/* ============================================================ Employee code to confirm a step == */
+.ac-back { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgb(15 23 42 / .55); }
+.ac-back[hidden] { display: none; }
+.ac-card { width: min(26rem, 100%); padding: 1.5rem; border-radius: 1.125rem; background: #fff; color: #0f172a; box-shadow: 0 24px 60px -20px rgb(0 0 0 / .45); }
+.ac-title { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.ac-sub { margin: .5rem 0 0; font-size: .875rem; color: #475569; }
+.ac-who { margin: .375rem 0 0; font-size: .875rem; color: #334155; }
+.ac-label { display: block; margin-top: 1rem; font-size: .8125rem; font-weight: 600; color: #334155; }
+.ac-code { width: 100%; height: 3.5rem; margin-top: .375rem; border: 1px solid #cbd5e1; border-radius: .75rem; text-align: center; font-size: 1.5rem; font-weight: 650; letter-spacing: .5em; padding-left: .5em; font-variant-numeric: tabular-nums; color: #0f172a; background: #f8fafc; }
+.ac-code:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+.ac-msg { min-height: 1.25rem; margin: .5rem 0 0; font-size: .8125rem; font-weight: 600; color: #475569; }
+.ac-msg.is-ok { color: #047857; }
+.ac-msg.is-bad { color: #b91c1c; }
+.ac-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+button.ac-btn { height: 2.625rem; padding: 0 1rem; border-radius: .625rem; font-size: .875rem; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #fff !important; color: #0f172a; }
+button.ac-btn--go { background: #15803d !important; border-color: #15803d; color: #fff; }
+button.ac-btn:disabled { opacity: .5; cursor: progress; }
+button.ac-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }

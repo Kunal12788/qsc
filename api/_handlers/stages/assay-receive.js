@@ -25,6 +25,8 @@ const { normalizeEmployeeId, findActiveEmployee, respondEmployeeLookup } = requi
 
 const BUCKET = 'assay-receive-images';
 
+const { requireActionCode } = require('../../_lib/action-code');
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -156,6 +158,9 @@ module.exports = async (req, res) => {
       ? found.employee
       : { id: normalizeEmployeeId(typedEmployeeId), name: '' }; // list unreachable: keep the typed ID
   }
+
+  // The final confirm needs the code emailed to the employee on it (checked before anything is saved)
+  if (action === 'SUBMITTED' && !requireActionCode(req, res, auth, { action: 'ASSAY_RECEIVE', employeeId: (intakeEmployee && intakeEmployee.id) || typedEmployeeId, ref: workflowId })) return;
 
   // The numbers always come from the database, whatever the browser sent (same intake = same numbers).
   let numbers = { receiveNo: undefined, jobDocket: undefined };

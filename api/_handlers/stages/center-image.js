@@ -25,6 +25,8 @@ const { normalizeEmployeeId, findActiveEmployee, respondEmployeeLookup } = requi
 
 const BUCKET = 'center-image-captures';
 
+const { requireActionCode } = require('../../_lib/action-code');
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -227,6 +229,9 @@ module.exports = async (req, res) => {
     }
     centreEmployee = found.ok ? found.employee : { id: normalizeEmployeeId(typedEmployeeId), name: '' };
   }
+
+  // The final confirm needs the code emailed to the employee on it (checked before anything is saved)
+  if (!requireActionCode(req, res, auth, { action: 'CENTER_IMAGE', employeeId: (centreEmployee && centreEmployee.id) || typedEmployeeId, ref: body.workflowId })) return;
 
   let capturedImagePaths = Array.isArray(body.capturedImagePaths)
     ? body.capturedImagePaths.map((p) => sanitizeString(p, 500)).filter(Boolean)

@@ -27,6 +27,8 @@ function cleanWeight(v, max) {
   return fire.round3(n);
 }
 
+const { requireActionCode } = require('../../_lib/action-code');
+
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -70,6 +72,9 @@ module.exports = async (req, res) => {
   if (!typedId) return res.status(400).json({ error: 'Type your Employee ID.', code: 'EMPLOYEE_REQUIRED' });
   const who = await stageEmployee(db, body, auth);
   if (who.error) return res.status(who.status).json({ error: who.error, code: who.code });
+  // The final confirm needs the code emailed to the employee on it; the code is for these jobs only
+  const sheetRef = 'SHEET:' + (Array.isArray(body.jobs) ? body.jobs.map((j) => String((j && j.jobNo) || '').trim().toUpperCase()).filter(Boolean).sort().join(',') : '');
+  if (!requireActionCode(req, res, auth, { action: 'SHEET_ENTRY', employeeId: (who.employee && who.employee.id) || typedId, ref: sheetRef })) return;
   const testedBy = sanitizeString(body.testedBy, 60);
   if (!testedBy) return res.status(400).json({ error: 'Type who tested it (Tested By).' });
 

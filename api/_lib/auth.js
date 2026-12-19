@@ -39,6 +39,8 @@ const STAGE_PERMISSIONS = {
   'bootstrap': ALL_ROLES,
   'signed-url': ALL_ROLES,
   'staff-otp': ALL_ROLES,
+  // The code that confirms a step's work (emailed to the employee on it)
+  'action-code': ALL_ROLES,
   // Employees, working hours, sign-in codes, erase all data: MASTER + a super admin employee ID
   'manage-employees': [MASTER],
   // Vault trays, print stations and printers: an admin or super admin employee ID
