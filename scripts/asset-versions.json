@@ -32,12 +32,12 @@
     "hash": "1d0ade3d8e5601a5"
   },
   "js/action-code.js": {
-    "v": "1.0",
-    "hash": "f34b347a2c69d244"
+    "v": "1.1",
+    "hash": "d58dc25c3f63aa64"
   },
   "js/app.js": {
-    "v": "15.2",
-    "hash": "e846f784b456c952"
+    "v": "15.3",
+    "hash": "914c7f96b34ac6ec"
   },
   "js/approvals.js": {
     "v": "1.0",
@@ -72,8 +72,8 @@
     "hash": "29e9eb5aa377c016"
   },
   "js/supabase-client.js": {
-    "v": "7.6",
-    "hash": "e970fc5258dc9ff5"
+    "v": "7.7",
+    "hash": "daa472221cb854a0"
   },
   "js/workflow.js": {
     "v": "3.2",

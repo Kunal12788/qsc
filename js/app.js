@@ -3234,6 +3234,10 @@
       return;
     }
 
+    // The employee's emailed code first: nothing changes until it is right
+    const tagCode = activeTagBatch.workflowId ? requireStepCode('TAGS', tagEmp.id, activeTagBatch.workflowId, saveTagData) : {};
+    if (!tagCode) return;
+
     activeTagRows = rows;
     activeTagBatch.tagData = rows;
     activeTagBatch.excelData = excelSheetData;
@@ -3246,6 +3250,7 @@
       const tagBatch = activeTagBatch;
       tagBatch.syncStatus = 'Synchronization Pending';
       queueCloudSave({
+        stepCode: tagCode,
         kind: 'tags',
         endpoint: 'tag-generation',
         workflowId: tagBatch.workflowId,
@@ -6111,6 +6116,9 @@
     const waitForLock = lockBeforeSave('delivery', activeDeliveryBatch, () => handleDeliverySubmit());
     if (waitForLock) return waitForLock;
     const deliveryCloud = cloudLocksOn() && Boolean(activeDeliveryBatch.workflowId);
+    // The employee's emailed code first: nothing changes until it is right
+    const deliveryCode = deliveryCloud ? requireStepCode('DELIVERY', delivEmp.id, activeDeliveryBatch.workflowId, () => handleDeliverySubmit()) : {};
+    if (!deliveryCode) return;
 
     const collector = document.getElementById('deliv-collector').value.trim();
     const collectorId = document.getElementById('deliv-collector-id').value.trim();
@@ -6160,6 +6168,7 @@
       newRecord.gatePassNo = 'WAITING';
       const photos = (newRecord.articlePhotos || []).map(p => (p && (p.src || p.photoUrl)) || p).filter(src => typeof src === 'string' && src.startsWith('data:'));
       queueCloudSave({
+        stepCode: deliveryCode,
         kind: 'delivery',
         endpoint: 'delivery',
         workflowId: deliveredBatch.workflowId,
@@ -8109,6 +8118,9 @@
       return;
     }
 
+    // The employee's emailed code first: nothing changes until it is right
+    const finalCode = batch.workflowId ? requireStepCode('DELIVERY_ASSAY', assayEmp.id, batch.workflowId, completeDeliveryAssaySubmission) : {};
+    if (!finalCode) return;
     // Mark as COMPLETED
     batch.deliveryAssayStatus = 'COMPLETED';
     batch.deliveryStatus = 'DELIVERED';
@@ -8121,6 +8133,7 @@
       const finalPhotos = (batch.visualCustody || []).filter(p => p.stageD && typeof p.stageD.photoUrl === 'string' && p.stageD.photoUrl.startsWith('data:'));
       batch.syncStatus = 'Synchronization Pending';
       queueCloudSave({
+        stepCode: finalCode,
         kind: 'final',
         endpoint: 'delivery-assay',
         workflowId: batch.workflowId,
@@ -9175,6 +9188,10 @@
     const sourceForLock = activeReceiveSourceDocket ? (state.intakeBatches || []).find(b => b.jobDocket === activeReceiveSourceDocket) : null;
     const waitForLock = lockBeforeSave('receive_batch', sourceForLock, executeSaveReceiveEntry);
     if (waitForLock) return waitForLock;
+    // The employee's emailed code first: nothing changes until it is right
+    const rbWorkflowId = (sourceForLock && sourceForLock.workflowId) || activeDraftBatch.workflowId;
+    const rbCode = rbWorkflowId ? requireStepCode('RECEIVE_BATCH', activeDraftBatch.receiverEmployeeId, rbWorkflowId, executeSaveReceiveEntry) : {};
+    if (!rbCode) return;
 
     // Attach billing, tag generation, and piece disposition metadata so batch progresses cleanly
     const totalPcs = activeDraftBatch.pcs || 0;
@@ -9230,6 +9247,7 @@
     if (cloudLocksOn() && targetBatch.workflowId) {
       targetBatch.syncStatus = 'Synchronization Pending';
       queueCloudSave({
+        stepCode: rbCode,
         kind: 'receive-batch',
         endpoint: 'receive-batch',
         workflowId: targetBatch.workflowId,
@@ -12816,11 +12834,15 @@
     if (!emp) return;
     const api = labApi('saveFireSheet');
     if (!api) { seSay('Saving sheets needs the live website.', 'bad'); return; }
+    // The employee's emailed code first (for exactly these jobs): nothing is saved until it is right
+    const sheetRef = 'SHEET:' + sePicked.map(p => String(p.jobNo || '').trim().toUpperCase()).filter(Boolean).sort().join(',');
+    const sheetCode = requireStepCode('SHEET_ENTRY', emp.id, sheetRef, seSave);
+    if (!sheetCode) return;
     seSaving = true;
     const btn = document.getElementById('btn-se-save'); if (btn) btn.disabled = true;
     seSay('Saving…');
     try {
-      const res = await api({ metal: 'GOLD', purity: sePurity, employeeId: emp.id, testedBy, checks,
+      const res = await api({ ...sheetCode, metal: 'GOLD', purity: sePurity, employeeId: emp.id, testedBy, checks,
         jobs: sePicked.map(p => { const v = seVal(p.key); return { workflowId: p.workflowId, jobNo: p.jobNo, sampleWt: v.sampleWt, tests: v.tests }; }) });
       if (!res || res.success === false) { seSay(`Not saved: ${(res && res.error) || 'no answer'}`, 'bad'); return; }
       const lot = res.sheet && res.sheet.lotNo;
@@ -16385,7 +16407,7 @@
       up.path = r.path;
       await outboxStore().put(job); // the photos already sent are not sent again
     }
-    const body = Object.assign({}, job.payload);
+    const body = Object.assign({}, job.payload, job.stepCode || {});
     if (job.pathsField) body[job.pathsField] = (Array.isArray(body[job.pathsField]) ? body[job.pathsField] : []).concat((job.uploads || []).map(u => u.path));
     const res = await postToCloud(job.endpoint, body);
     return { outcome: outboxOutcome(res || {}), res };
@@ -16563,8 +16585,12 @@
       return batch;
     }
 
+    // The employee's emailed code first: nothing changes until it is right
+    const billCode = requireStepCode('BILL', billEmp.id, batch.workflowId, confirmCurrentBill);
+    if (!billCode) return null;
     const cust = getCustomerDetailsForBill(batch);
     billConfirmInFlight = queueCloudSave({
+      stepCode: billCode,
       kind: 'bill',
       endpoint: 'bill-generation',
       workflowId: batch.workflowId,
@@ -18921,6 +18947,7 @@
   }
 
   // Confirm & Submit. With the cloud connected this returns a promise: first the number, then the save.
+  let assayRecvStepCode = null; // the code just confirmed for this intake (goes with its save)
   function confirmAndSubmitAssayRecvIntake() {
     if (assayRecvConfirmedBatch || assayRecvSaving) return null; // already saved / saving (double click)
     const formProblem = getAssayRecvFormProblem();
@@ -18932,6 +18959,10 @@
     if (!assayRecvWorkflowId) assayRecvWorkflowId = generateStableUuid();
     const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
     if (!lab || typeof lab.assignIntakeNumbers !== 'function') return saveAssayRecvIntake(null);
+    // The employee's emailed code first: no number is given and nothing is saved until it is right
+    const intakeCode = requireStepCode('ASSAY_RECEIVE', getAssayRecvEmployeeId(), assayRecvWorkflowId, confirmAndSubmitAssayRecvIntake);
+    if (!intakeCode) return null;
+    assayRecvStepCode = intakeCode;
 
     setAssayRecvSaving(true);
     return getAssayRecvCloudNumbers(assayRecvWorkflowId).then(numbers => {
@@ -19090,6 +19121,7 @@
     if (cloudNumbers) {
       newBatch.syncStatus = 'Synchronization Pending';
       queueCloudSave({
+        stepCode: assayRecvStepCode || {},
         kind: 'intake',
         endpoint: 'assay-receive',
         workflowId,
@@ -20139,6 +20171,43 @@
   }
   // Returns { id, name } when the typed Employee ID is confirmed. Otherwise says what is
   // missing, checks the ID, and runs retry() once it is found.
+  // ---- The employee's emailed code, asked BEFORE anything is saved or changes on screen ----
+  // Returns { actionCode, actionChallenge } when a code was just confirmed for this step + batch
+  // (it goes with the save), {} when no code is needed (no cloud), or null while the code
+  // window is open: the step then runs again by itself once the right code is typed.
+  const STEP_CODE_NAMES = {
+    ASSAY_RECEIVE: 'Assay centre receive', CENTER_IMAGE: 'Centre image', RECEIVE_BATCH: 'Receive batch',
+    SHEET_ENTRY: 'Sheet entry', TAGS: 'Tag generation', BILL: 'Bill generation', DELIVERY: 'Delivery',
+    DELIVERY_ASSAY: 'Delivery (assay centre)'
+  };
+  const approvedStepCodes = new Map();
+  let stepCodeWindowOpen = false;
+  function requireStepCode(action, employeeId, ref, retry) {
+    const ask = typeof window !== 'undefined' && window.SSRActionCode && window.SSRActionCode.ask;
+    const lab = typeof window !== 'undefined' ? window.LabSupabase : null;
+    if (!ask || !lab || typeof lab.requestActionCode !== 'function' || !cloudLocksOn() || !ref) return {};
+    const emp = String(employeeId || '').trim().toUpperCase();
+    const key = action + '|' + ref + '|' + emp;
+    const have = approvedStepCodes.get(key);
+    if (have && Date.now() - have.at < 9 * 60 * 1000) {
+      approvedStepCodes.delete(key);
+      return { actionCode: have.code, actionChallenge: have.challenge };
+    }
+    if (!emp) { showToast('TYPE YOUR EMPLOYEE ID FIRST.', 'warning'); return null; }
+    if (stepCodeWindowOpen) return null;
+    stepCodeWindowOpen = true;
+    window.SSRActionCode.ask({ action, label: STEP_CODE_NAMES[action] || action, employeeId: emp, ref, code: 'ACTION_CODE_REQUIRED' }, null).then(answer => {
+      stepCodeWindowOpen = false;
+      if (answer && answer.code && answer.challenge) {
+        approvedStepCodes.set(key, { code: answer.code, challenge: answer.challenge, at: Date.now() });
+        if (typeof retry === 'function') retry();
+      } else {
+        showToast('NOT CONFIRMED: THE EMPLOYEE CODE WAS NOT ENTERED. NOTHING WAS SAVED.', 'warning');
+      }
+    }, () => { stepCodeWindowOpen = false; });
+    return null;
+  }
+
   function requireStageEmployee(field, prefix, retry) {
     field.bind();
     if (field.confirmed()) return field.get();
@@ -20376,6 +20445,9 @@
     const draft = getCenterImageDraft(batch).slice();
     if (!draft.length) { showToast('TAKE AT LEAST ONE PHOTO FIRST.', 'warning'); return null; }
     const emp = centerImageEmployee.get();
+    // The employee's emailed code first: nothing changes until it is right
+    const centreCode = centerImageCloudOn(batch) ? requireStepCode('CENTER_IMAGE', emp && emp.id, batch.workflowId, submitCenterImagePhotos) : {};
+    if (!centreCode) return null;
 
     batch.centerImagePhotos = draft.map((p, i) => ({
       photoIndex: i + 1,
@@ -20397,7 +20469,7 @@
 
     if (centerImageCloudOn(batch)) {
       batch.syncStatus = 'Synchronization Pending';
-      syncCenterImageSubmission(batch, draft, emp);
+      syncCenterImageSubmission(batch, draft, emp, centreCode);
     }
 
     // Next employee types their own ID for the next batch.
@@ -20418,11 +20490,12 @@
   // Submit tells the cloud at once (every device sees the batch as submitted within a second)
   // with the photos already uploaded while they were taken. Photos still on their way are
   // added to the same batch a moment later by a second save, so nobody waits for them.
-  async function syncCenterImageSubmission(batch, draft, emp) {
+  async function syncCenterImageSubmission(batch, draft, emp, stepCode) {
     const intakeRefs = (batch.visualCustody || []).filter(p => p.stageA && p.stageA.captured).map(p => p.stageA.storagePath || p.tagCode);
     const ready = draft.filter(p => p.storagePath);
     const later = draft.filter(p => !p.storagePath);
     const first = queueCloudSave({
+      stepCode: stepCode || {},
       kind: 'centre',
       endpoint: 'center-image',
       workflowId: batch.workflowId,

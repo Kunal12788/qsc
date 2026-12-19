@@ -1,4 +1,5 @@
 // api/auth/action-code (handler)
+// POST { employeeId, action, ref, check: true, code, challenge } -> { ok } when the typed code is right
 // POST { employeeId, action, ref } -> emails a 6-digit code to that employee and answers
 // { sent, challenge, sentTo, expiresInSeconds, label }. The code itself is never sent back or kept.
 // The signed-in device must have an employee pass (any role account). See api/_lib/action-code.js.
@@ -6,7 +7,7 @@
 const { setCorsHeaders, authenticateAndAuthorize, checkRateLimit, sanitizeString } = require('../../_lib/auth');
 const { normalizeEmployeeId, isValidEmployeeId, maskEmail, generateCode } = require('../../_lib/staff-session');
 const { isMailConfigured, sendNotice } = require('../../_lib/mailer');
-const { ACTIONS, CODE_TTL_MS, makeChallenge } = require('../../_lib/action-code');
+const { ACTIONS, CODE_TTL_MS, makeChallenge, verifyActionCode } = require('../../_lib/action-code');
 
 module.exports = async (req, res) => {
   setCorsHeaders(res, 'POST, OPTIONS');
@@ -15,7 +16,6 @@ module.exports = async (req, res) => {
 
   const auth = await authenticateAndAuthorize(req, res, 'action-code', { maxRequests: 60 });
   if (!auth.ok) return;
-  if (!isMailConfigured()) return res.status(503).json({ error: 'Email is not set up on the server, so no code can be sent.', code: 'MAIL_NOT_CONFIGURED' });
 
   const body = req.body || {};
   const action = String(body.action || '').toUpperCase();
@@ -24,6 +24,14 @@ module.exports = async (req, res) => {
   if (!isValidEmployeeId(employeeId)) return res.status(400).json({ error: 'Type a valid Employee ID.', code: 'INVALID_EMPLOYEE_ID' });
   const ref = sanitizeString(body.ref, 300);
 
+  // CHECK: is the typed code right? (asked before the work is saved; the save checks again)
+  if (body.check === true) {
+    const v = verifyActionCode({ challenge: body.challenge, code: body.code, employeeId, action, ref });
+    if (v.ok) return res.status(200).json({ ok: true });
+    return res.status(400).json({ error: v.error, code: v.code, triesLeft: v.triesLeft });
+  }
+
+  if (!isMailConfigured()) return res.status(503).json({ error: 'Email is not set up on the server, so no code can be sent.', code: 'MAIL_NOT_CONFIGURED' });
   // Not more than 12 codes per employee in 10 minutes
   const limit = checkRateLimit(`action-code:${employeeId}`, { windowMs: 10 * 60 * 1000, maxRequests: 12 });
   if (!limit.allowed) return res.status(429).json({ error: 'Too many codes asked for. Wait a few minutes and try again.', code: 'RATE_LIMITED' });

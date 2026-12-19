@@ -71,10 +71,26 @@
         input.oninput = null;
         resolve(value);
       }
-      function submit() {
+      async function submit() {
         var code = input.value.replace(/\D/g, '');
         if (code.length !== 6) { say('Type all 6 digits.', 'bad'); input.focus(); return; }
         if (!challenge) { say('Send a code first.', 'bad'); return; }
+        // Checked with the server first: a wrong code never lets the work go on
+        var L = lab();
+        if (L && typeof L.checkActionCode === 'function') {
+          okBtn.disabled = resendBtn.disabled = true;
+          say('Checking the code…');
+          var r = await L.checkActionCode(info.employeeId, info.action, info.ref, code, challenge);
+          okBtn.disabled = resendBtn.disabled = false;
+          if (!r || !r.success || !r.ok) {
+            var why = (r && r.data && r.data.code) || (r && r.code) || '';
+            var left = r && r.data && r.data.triesLeft;
+            if (why === 'ACTION_CODE_EXPIRED' || why === 'ACTION_CODE_INVALID') { say(((r && r.error) || 'The code has expired.') + ' Press "Send a new code".', 'bad'); }
+            else say(((r && r.error) || 'That code is not right.') + (left != null ? ' ' + left + ' tries left.' : ''), 'bad');
+            input.select();
+            return;
+          }
+        }
         finish({ code: code, challenge: challenge, sentTo: sentTo });
       }
       async function newCode() {

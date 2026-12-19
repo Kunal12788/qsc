@@ -1951,6 +1951,9 @@
   function requestActionCode(employeeId, action, ref) {
     return apiRequest('POST', '/api/auth/action-code', { employeeId, action, ref: ref || '' }, { noActionCode: true });
   }
+  function checkActionCode(employeeId, action, ref, code, challenge) {
+    return apiRequest('POST', '/api/auth/action-code', { employeeId, action, ref: ref || '', check: true, code, challenge }, { noActionCode: true });
+  }
 
   async function postStage(endpoint, body) {
     const url = STAGE_URLS[endpoint];
@@ -2352,6 +2355,7 @@
     getProjectStatus,
     fetchBootstrapData,
     requestActionCode,
+    checkActionCode,
     historyStore,
     clearSavedHistory,
     deviceKey,

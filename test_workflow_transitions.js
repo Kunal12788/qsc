@@ -1333,6 +1333,13 @@ function createMockReqRes({ method = 'GET', headers = {}, body = {}, query = {} 
     // A changed challenge is refused
     g = guard({ actionCode: code, actionChallenge: r.body.challenge.slice(0, -2) + 'xx' }, 'TAGS', 'EMP-USER-4', wfRef);
     assert.strictEqual(g.res.body.code, 'ACTION_CODE_INVALID', 'FAIL: a forged challenge is refused');
+    // The window checks the typed code with the server BEFORE anything is saved
+    const chk = async (c) => askCode({ employeeId: 'EMP-USER-4', action: 'TAGS', ref: wfRef, check: true, code: c, challenge: r.body.challenge });
+    assert.strictEqual((await chk(code === '000000' ? '111111' : '000000')).body.code, 'ACTION_CODE_WRONG', 'FAIL: the check refuses a wrong code');
+    const okChk = await chk(code);
+    assert.strictEqual(okChk.statusCode, 200, JSON.stringify(okChk.body));
+    assert.strictEqual(okChk.body.ok, true, 'FAIL: the check accepts the right code');
+    assert.strictEqual(sent.length, 1, 'FAIL: checking a code sends no email');
     // The right code: confirmed
     g = guard({ actionCode: code, actionChallenge: r.body.challenge }, 'TAGS', 'EMP-USER-4', wfRef);
     assert.strictEqual(g.ok, true, 'FAIL: the right code confirms: ' + JSON.stringify(g.res.body));
