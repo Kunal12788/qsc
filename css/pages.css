@@ -866,10 +866,11 @@ html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border
 .appr-all input, .appr-pick input { width: 1.125rem; height: 1.125rem; accent-color: rgb(var(--ink)); cursor: pointer; }
 .appr-picked { font-size: .8125rem; color: rgb(var(--ink-2)); }
 .appr-bar-acts { display: flex; gap: .5rem; margin-left: auto; }
-.ui-btn.appr-btn-approve { background: #15803d !important; border-color: #15803d !important; color: #fff; }
-.ui-btn.appr-btn-approve:hover:not(:disabled) { background: #166534 !important; }
-.ui-btn.appr-btn-reject { color: #b91c1c; border-color: #fca5a5 !important; }
-.ui-btn.appr-btn-reject:hover:not(:disabled) { background: #fef2f2 !important; }
+/* "button" makes these stronger than glass.css (loaded after this file), which paints every .ui-btn white */
+button.ui-btn.appr-btn-approve { background: #15803d !important; border-color: #15803d !important; color: #fff !important; }
+button.ui-btn.appr-btn-approve:hover:not(:disabled) { background: #166534 !important; }
+button.ui-btn.appr-btn-reject { color: #b91c1c !important; border-color: #fca5a5 !important; }
+button.ui-btn.appr-btn-reject:hover:not(:disabled) { background: #fef2f2 !important; }
 .ui-btn:disabled { opacity: .45; cursor: not-allowed; }
 .appr-msg { min-height: 1.25rem; font-size: .875rem; font-weight: 600; }
 .appr-msg.is-ok { color: rgb(var(--ok)); }
@@ -922,7 +923,7 @@ html[data-theme="dark"] .rjt-seat.is-mine { background: rgb(var(--gold)); border
 .emp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .625rem .875rem; border-radius: .875rem; background: rgb(var(--card-2)); font-size: .875rem; font-weight: 600; }
 .emp-bulk[hidden] { display: none; }
 .emp-bulk > span:first-child { margin-right: auto; }
-.ui-btn.emp-bulk-block { color: #b91c1c; border-color: #fca5a5 !important; }
+button.ui-btn.emp-bulk-block { color: #b91c1c !important; border-color: #fca5a5 !important; }
 .emp-pick { width: 2.25rem; }
 .emp-pick input { width: 1.0625rem; height: 1.0625rem; accent-color: rgb(var(--ink)); cursor: pointer; }
 .emp-table tr.is-picked td { background: rgb(var(--card-2)); }
